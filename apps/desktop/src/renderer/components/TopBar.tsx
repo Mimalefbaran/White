@@ -48,6 +48,7 @@ export function SearchField({ query, onQueryChange }: SearchFieldProps) {
         spellCheck={false}
         autoFocus
       />
+      <span className="topbar__search-shortcut" aria-hidden="true">⌘</span>
     </label>
   );
 }
