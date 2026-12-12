@@ -67,6 +67,20 @@ try {
     await win.keyboard.press("Enter");
     assert.equal(await win.textContent(".tab-group__name"), "Research");
 
+    const groupTitle = win.locator('[data-group-id="group-work"] .tab-group__title');
+    const originalColor = await groupTitle.evaluate((element) => getComputedStyle(element).backgroundColor);
+    await win.click('[data-group-id="group-work"] .tab-group__menu-trigger');
+    await win.getByRole("menuitem", { name: "Change group color" }).click();
+    const changedColor = await groupTitle.evaluate((element) => getComputedStyle(element).backgroundColor);
+    assert.notEqual(changedColor, originalColor);
+
+    await win.locator('[data-tab-id="canvas"]').dragTo(
+      win.locator('[data-group-id="group-work"] .tab-group__tabs'),
+    );
+    assert.equal(await win.locator('[data-group-id="group-work"] [data-tab-id="canvas"]').count(), 1);
+    await win.locator('[data-tab-id="canvas"]').dragTo(win.locator(".tabs__loose"));
+    assert.equal(await win.locator(".tabs__loose [data-tab-id='canvas']").count(), 1);
+
     await win.locator('[data-tab-id="canvas"]').click({ button: "right" });
     await win.getByRole("menuitem", { name: "Create group from this tab" }).click();
     assert.equal(await win.locator(".tab-group").count(), 2);
