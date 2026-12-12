@@ -114,7 +114,7 @@ export function CalendarView() {
         ))}
         <div className="calendar-all-day-label">All day</div>
         {DAYS.map((day) => <div className="calendar-all-day-cell" key={day + "-all"} />)}
-        <button type="button" className="calendar-event calendar-event--study calendar-event--all-day" style={{ gridColumn: "4 / span 3", gridRow: 2 }} onClick={() => setSelectedEvent(EVENTS[0])}>
+        <button type="button" className="calendar-event calendar-event--study calendar-event--all-day" style={{ gridColumn: "4 / span 3", gridRow: "2" }} onClick={() => setSelectedEvent(EVENTS[0] ?? null)}>
           <strong>Exams</strong><small>09 AM - 10 AM</small>
         </button>
         <div className="calendar-time-axis">{HOURS.map((hour) => <span key={hour}>{hour}</span>)}</div>
