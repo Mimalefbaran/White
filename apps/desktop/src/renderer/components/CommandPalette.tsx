@@ -1,5 +1,5 @@
 import { useMemo, useState, type KeyboardEvent } from "react";
-import { Bold, Minus, Redo2, Search, Undo2 } from "lucide-react";
+import { Bold, Command as CommandIcon, Minus, Redo2, Scan, Search, Undo2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Glyph } from "./Glyph";
 
@@ -53,19 +53,25 @@ const COMMANDS: readonly SoftwareCommand[] = [
 interface CommandPaletteProps {
   onClose: () => void;
   onRun: (command: SoftwareCommandId) => void;
+  onSearch: (query: string) => void;
 }
 
-/** Slash-triggered command menu for the commands that are currently available. */
-export function CommandPalette({ onClose, onRun }: CommandPaletteProps) {
+/** Slash-triggered commands with a direct route into full-screen text search. */
+export function CommandPalette({ onClose, onRun, onSearch }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const trimmedQuery = query.trim();
+  const isSearchIntent = trimmedQuery.length > 0 && !trimmedQuery.startsWith("/");
+  const commandQuery = trimmedQuery.startsWith("/")
+    ? trimmedQuery.slice(1).trim().toLocaleLowerCase()
+    : trimmedQuery.toLocaleLowerCase();
+
   const filteredCommands = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase();
-    if (!normalized) return COMMANDS;
+    if (isSearchIntent || !commandQuery) return isSearchIntent ? [] : COMMANDS;
     return COMMANDS.filter((command) =>
-      (command.label + " " + command.description).toLocaleLowerCase().includes(normalized),
+      (command.label + " " + command.description).toLocaleLowerCase().includes(commandQuery),
     );
-  }, [query]);
+  }, [commandQuery, isSearchIntent]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Escape") {
@@ -83,9 +89,14 @@ export function CommandPalette({ onClose, onRun }: CommandPaletteProps) {
       });
       return;
     }
-    if (event.key === "Enter" && filteredCommands[activeIndex]) {
-      event.preventDefault();
-      onRun(filteredCommands[activeIndex].id);
+    if (event.key === "Enter") {
+      if (isSearchIntent) {
+        event.preventDefault();
+        onSearch(trimmedQuery);
+      } else if (filteredCommands[activeIndex]) {
+        event.preventDefault();
+        onRun(filteredCommands[activeIndex].id);
+      }
     }
   };
 
@@ -104,9 +115,19 @@ export function CommandPalette({ onClose, onRun }: CommandPaletteProps) {
         aria-label="Software commands"
       >
         <label className="command-palette__search">
-          <span className="command-palette__slash" aria-hidden="true">/</span>
+          <button
+            type="button"
+            className={isSearchIntent ? "command-palette__mode command-palette__mode--search" : "command-palette__mode"}
+            aria-label={isSearchIntent ? "Search all notes" : "Command mode"}
+            title={isSearchIntent ? "Open full-screen search" : "Commands"}
+            disabled={!isSearchIntent}
+            onClick={() => onSearch(trimmedQuery)}
+          >
+            <Glyph icon={isSearchIntent ? Scan : CommandIcon} size={17} />
+          </button>
           <input
             className="command-palette__input"
+            type="text"
             autoFocus
             value={query}
             onChange={(event) => {
@@ -114,14 +135,16 @@ export function CommandPalette({ onClose, onRun }: CommandPaletteProps) {
               setActiveIndex(0);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Type a command…"
-            aria-label="Filter commands"
+            placeholder="Type a command or text to search…"
+            aria-label="Filter commands or search text"
             autoComplete="off"
             spellCheck={false}
           />
         </label>
 
-        <div className="command-palette__heading">AVAILABLE COMMANDS</div>
+        <div className="command-palette__heading">
+          {isSearchIntent ? "TEXT SEARCH" : "AVAILABLE COMMANDS"}
+        </div>
         <div className="command-palette__items" role="listbox" aria-label="Commands">
           {filteredCommands.map((command, index) => {
             const Icon = command.icon;
@@ -150,7 +173,18 @@ export function CommandPalette({ onClose, onRun }: CommandPaletteProps) {
               </button>
             );
           })}
-          {filteredCommands.length === 0 && (
+          {isSearchIntent && (
+            <button
+              type="button"
+              className="command-palette__search-suggestion"
+              onClick={() => onSearch(trimmedQuery)}
+            >
+              <Glyph icon={Scan} size={16} />
+              <span>Search all notes for <strong>“{trimmedQuery}”</strong></span>
+              <kbd>↵</kbd>
+            </button>
+          )}
+          {!isSearchIntent && filteredCommands.length === 0 && (
             <p className="command-palette__empty">No matching commands</p>
           )}
         </div>

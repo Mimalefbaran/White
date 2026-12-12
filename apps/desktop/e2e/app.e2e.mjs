@@ -53,16 +53,41 @@ try {
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
   });
 
-  await step("slash opens the command palette and commands can run", async () => {
+  await step("slash command palette switches to full-screen text search with Scan", async () => {
     await win.locator(".note-body").click();
     await win.locator(".note-body").press("/");
     await win.waitForSelector(".command-palette");
     assert.equal(await win.locator(".command-palette__item").count(), 5);
+    assert.equal(await win.locator('.command-palette__mode[aria-label="Command mode"]').count(), 1);
 
+    await win.fill(".command-palette__input", "printing typesetting");
+    assert.equal(await win.locator(".command-palette__item").count(), 0);
+    assert.equal(await win.locator('.command-palette__mode[aria-label="Search all notes"]').count(), 1);
+    await win.click(".command-palette__mode--search");
+    await win.waitForSelector(".search-fullscreen");
+    assert.equal(await win.inputValue(".search-fullscreen__input"), "printing typesetting");
+    assert.equal(await win.locator(".search-fullscreen .search-result").count(), 1);
+    await win.locator(".search-fullscreen__input").press("Escape");
+    await win.waitForSelector(".search-fullscreen", { state: "detached" });
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
+  await step("slash opens executable commands", async () => {
+    await win.locator(".note-body").click();
+    await win.locator(".note-body").press("/");
+    await win.waitForSelector(".command-palette");
     await win.fill(".command-palette__input", "search notes");
     assert.equal(await win.locator(".command-palette__item").count(), 1);
     await win.click('[data-command="search"]');
     await win.waitForSelector(".search-panel");
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
+  await step("search has no native blue clear control", async () => {
+    await win.click(".topbar__search");
+    assert.equal(await win.locator('.topbar__search-input[type="search"]').count(), 0);
+    assert.equal(await win.locator('.topbar__search-input[type="text"]').count(), 1);
     assert.equal(await win.locator(".topbar__search-input").getAttribute("type"), "text");
     await win.locator(".topbar__search-input").press("Escape");
     await win.waitForSelector(".search-panel", { state: "detached" });

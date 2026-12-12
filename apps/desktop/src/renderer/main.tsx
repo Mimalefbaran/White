@@ -4,6 +4,7 @@ import "./styles/base.css";
 import "./styles/app.css";
 import "./styles/search.css";
 import "./styles/commands.css";
+import "./styles/fullscreen-search.css";
 import "./styles/note.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

@@ -4,6 +4,7 @@ import type { SearchNoteDto } from "../../shared/ipc";
 import { Glyph } from "./Glyph";
 
 export type SearchFilter = "all" | "pages" | "canvases";
+type SearchPresentation = "panel" | "fullscreen";
 
 const FILTERS: readonly { id: SearchFilter; label: string }[] = [
   { id: "all", label: "All results" },
@@ -20,6 +21,7 @@ interface SearchPanelProps {
   error: string | null;
   onFilterChange: (filter: SearchFilter) => void;
   onOpenResult: (id: string) => void;
+  presentation?: SearchPresentation;
 }
 
 function HighlightedText({ text, query }: { text: string; query: string }) {
@@ -53,6 +55,7 @@ export function SearchPanel({
   error,
   onFilterChange,
   onOpenResult,
+  presentation = "panel",
 }: SearchPanelProps) {
   // The current domain stores notes only; notes appear under Pages. Canvas
   // records become searchable here when that domain feature is introduced.
@@ -64,7 +67,11 @@ export function SearchPanel({
       : "No notes yet";
 
   return (
-    <aside className="search-panel" aria-label="Search results" aria-busy={loading}>
+    <aside
+      className={presentation === "fullscreen" ? "search-panel search-panel--fullscreen" : "search-panel"}
+      aria-label="Search results"
+      aria-busy={loading}
+    >
       <div className="search-panel__filters" role="tablist" aria-label="Search result type">
         {FILTERS.map((filter) => (
           <button
