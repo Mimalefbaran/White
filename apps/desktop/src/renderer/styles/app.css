@@ -228,3 +228,10 @@
 .breadcrumb__sep + .breadcrumb__crumb {
   margin-left: 9.5px;
 }
+
+.topbar__search-shortcut {
+  flex: none;
+  color: #777;
+  font-size: 15px;
+  line-height: 1;
+}
