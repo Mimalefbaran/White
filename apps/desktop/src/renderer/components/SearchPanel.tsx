@@ -29,7 +29,7 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
   );
   if (terms.length === 0) return <>{text}</>;
 
-  const escapeRegExp = (value: string) => value.replace(/[.*+?^$|[\]\\]/g, "\\$&");
+  const escapeRegExp = (value: string) => value.replace(/[|\\{}()[\]^$+*?.]/g, "\\value.replace(/[.*+?^$|[\]\\]/g, "\\$&")");
   const pattern = new RegExp("(" + terms.map(escapeRegExp).join("|") + ")", "gi");
   const parts = text.split(pattern);
   return (
