@@ -25,7 +25,7 @@ pnpm build && pnpm test:e2e   # the real app end to end (8 checks)
 The first `pnpm dev` / `pnpm start` downloads the Electron binary (developer tooling only;
 the app itself never uses the network).
 
-Tests: 81 unit/contract/boundary tests (domain 29, adapters 21, core 22, desktop 9)
+Tests: 82 unit/contract/boundary tests (domain 29, adapters 21, core 23, desktop 9)
 plus 8 end-to-end checks on the real app: designed first screen, local note search,
 sandbox, no network, edit, autosave, flush on close, restart persistence.
 
@@ -63,7 +63,7 @@ Repository layout:
 ```
 packages/domain            pure TypeScript: ids, HLC, events, note format, fold
 packages/ports             interfaces (Storage, Clock, Id, Policy) + storage contract suite
-packages/core              application services (CaptureService, ReplicationService)
+packages/core              application services (CaptureService, SearchService, ReplicationService)
 packages/adapters-desktop  SQLite storage, clock, ids, egress policy
 apps/desktop               Electron main/preload (shell + IPC) and the React renderer
 docs/design                the reference screenshot
