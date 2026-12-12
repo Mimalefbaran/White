@@ -48,9 +48,34 @@ try {
     assert.equal(await win.textContent(".tab--active .tab__label"), "Untitled");
     const tabs = await win.$$eval(".tab .tab__label", (els) => els.map((e) => e.textContent));
     assert.deepEqual(tabs, ["Untitled", "Calendar", "Canvas"]);
+    assert.equal(await win.locator(".tab-group__tabs .tab").count(), 2);
+    assert.equal(await win.locator(".tabs__loose .tab").count(), 1);
     assert.match(await win.textContent(".note-body"), /^Lorem Ipsum is simply dummy text/);
     assert.equal(await win.locator(".note-body hr").count(), 1);
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
+  });
+
+  await step("tab groups can collapse, expand, rename, and regroup tabs", async () => {
+    await win.click(".tab-group__collapse");
+    assert.equal(await win.locator(".tab-group__tabs .tab").count(), 0);
+    await win.click(".tab-group__collapse");
+    assert.equal(await win.locator(".tab-group__tabs .tab").count(), 2);
+
+    await win.dblclick(".tab-group__name");
+    await win.keyboard.press("ControlOrMeta+A");
+    await win.keyboard.type("Research");
+    await win.keyboard.press("Enter");
+    assert.equal(await win.textContent(".tab-group__name"), "Research");
+
+    await win.locator('[data-tab-id="canvas"]').click({ button: "right" });
+    await win.getByRole("menuitem", { name: "Create group from this tab" }).click();
+    assert.equal(await win.locator(".tab-group").count(), 2);
+    assert.equal(await win.locator('.tab-group [data-tab-id="canvas"]').count(), 1);
+
+    await win.locator('[data-tab-id="canvas"]').click({ button: "right" });
+    await win.getByRole("menuitem", { name: "Remove from New group" }).click();
+    assert.equal(await win.locator(".tab-group").count(), 1);
+    assert.equal(await win.locator(".tabs__loose [data-tab-id='canvas']").count(), 1);
   });
 
   await step("window content is 1280x800", async () => {

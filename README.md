@@ -37,7 +37,8 @@ On a fresh install the app opens on the note shown in the design.
 
 | Area | What exists |
 |---|---|
-| **UI** | The screen in `Note.png`: top bar (sidebar toggle, search, three tabs, new-tab, tab list, right-sidebar toggle), left and right rails, breadcrumb, Add Icon / Add Banner, title, property chips, New Property, rich-text body with a horizontal rule. |
+| **UI** | The screen in `Note.png`: top bar (sidebar toggle, search, grouped tabs, new-tab, tab list, right-sidebar toggle), left and right rails, breadcrumb, Add Icon / Add Banner, title, property chips, New Property, rich-text body with a horizontal rule. |
+| **Tab groups** | The initial note and Calendar tabs are in a named group; Canvas starts outside it. Groups can be collapsed, renamed, recoloured, ungrouped, and created from a tab's context menu. Tabs can be dragged into or out of a group. |
 | **Editing** | Editable title and body (paragraphs, **bold** with Ctrl/Cmd+B or `**x**`, `---` rule, undo/redo). The tab label and breadcrumb follow the title. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
 | **Persistence** | `core.db` (SQLite, WAL, `synchronous=FULL`): append-only `events`, `items`, `item_versions`, forward-only migrations with a pre-migration snapshot. |
@@ -72,8 +73,8 @@ docs/design                the reference screenshot
 ## UI fidelity
 
 The screenshot is 2560 × 1600: a 1280 × 800 window at 2×, so **1 CSS px = 2
-screenshot px**. All sizes were measured from the image (bounding boxes, colours,
-borders) and the result was compared with it pixel by pixel.
+screenshot px**. All sizes were measured from the image (bounding boxes, colours)
+and the result was compared with it pixel by pixel.
 
 * Frame colours, borders, tab backgrounds, chip colours: **exact** (identical RGB).
 * Every element position and size is within **±0.5 CSS px** of the screenshot
@@ -94,7 +95,7 @@ sidebar toggles, search, tab switching / closing / new tab, tab list, back and
 forward, Add Icon, Add Banner, the property chips and toggle, New Property, the
 more-options and new-note buttons, and the three bottom-left rail buttons.
 The Calendar and Canvas tabs have no content designed, so switching to them
-is not implemented.
+does not change the note editor content.
 
 Also deliberately absent, because the architecture schedules them with features
 that need a design first:
@@ -111,7 +112,8 @@ that need a design first:
 * **First-run content** is the design's note (`electron/main/seed.ts`), so a fresh
   install opens on the designed screen. It is ordinary user data.
 * **Editor schema** is only what the design shows (paragraph, bold, rule). Headings,
-  lists, links, etc. are added with their designs. Spellcheck is off (the design has no red underlines).
+  lists, links, etc. are added with their designs. Spellcheck is off (the design has no
+  red underlines).
 * **Empty title:** the tab and breadcrumb fall back to "Untitled".
 * **Window:** native OS frame; the design is the client area (1280 × 800).
 * **Core runs in the Electron main process** behind the ports, so it can move to its own
