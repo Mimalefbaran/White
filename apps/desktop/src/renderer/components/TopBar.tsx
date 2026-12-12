@@ -40,6 +40,7 @@ export function SearchField({ query, onQueryChange }: SearchFieldProps) {
       <input
         className="topbar__search-input"
         type="search"
+        maxLength={200}
         placeholder="Search"
         aria-label="Search"
         value={query}
