@@ -74,9 +74,9 @@
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: 1px;
+  gap: 3px;
   width: 100%;
-  min-height: 52px;
+  min-height: 56px;
   padding: 8px 10px;
   border-radius: 6px;
   color: #f0f0f0;
@@ -106,12 +106,13 @@
   color: #87c99c;
 }
 .search-result__section {
-  display: flex;
-  align-items: center;
-  gap: 5px;
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
   color: #929292;
-  font-size: 12px;
+  font-size: 11.5px;
   line-height: 16px;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .search-result__section svg {

@@ -1,27 +1,9 @@
+import { useMemo } from "react";
+import { FileText } from "lucide-react";
+import type { SearchNoteDto } from "../../shared/ipc";
 import { Glyph } from "./Glyph";
-import { FileText, LayoutDashboard } from "lucide-react";
 
 export type SearchFilter = "all" | "pages" | "canvases";
-type SearchResultKind = Exclude<SearchFilter, "all">;
-
-interface SearchResult {
-  id: string;
-  title: string;
-  section: string;
-  kind: SearchResultKind;
-}
-
-/**
- * UI fixture matching the supplied search design. Page/Canvas records and the
- * persisted full-text index are not part of the current domain model yet.
- */
-const SEARCH_RESULTS: readonly SearchResult[] = [
-  { id: "product-roadmap", title: "Product roadmap", section: "Product / Planning", kind: "pages" },
-  { id: "roadmap-workshop", title: "Roadmap workshop", section: "Product / Canvases", kind: "canvases" },
-  { id: "engineering-roadmap", title: "Engineering roadmap", section: "Engineering / Planning", kind: "pages" },
-  { id: "roadmap-decisions", title: "Roadmap decisions", section: "Product / Meeting notes", kind: "pages" },
-  { id: "release-roadmap", title: "Release roadmap", section: "Release planning / Canvases", kind: "canvases" },
-];
 
 const FILTERS: readonly { id: SearchFilter; label: string }[] = [
   { id: "all", label: "All results" },
@@ -31,44 +13,58 @@ const FILTERS: readonly { id: SearchFilter; label: string }[] = [
 
 interface SearchPanelProps {
   query: string;
+  results: readonly SearchNoteDto[];
   activeFilter: SearchFilter;
   selectedResultId: string;
+  loading: boolean;
+  error: string | null;
   onFilterChange: (filter: SearchFilter) => void;
-  onSelectResult: (id: string) => void;
+  onOpenResult: (id: string) => void;
 }
 
 function HighlightedText({ text, query }: { text: string; query: string }) {
-  // The initial fixture mirrors the green "roadmap" match in the reference.
-  const term = query.trim() || "roadmap";
-  const start = text.toLocaleLowerCase().indexOf(term.toLocaleLowerCase());
-  if (start < 0) return <>{text}</>;
+  const terms = useMemo(
+    () => [...new Set(query.trim().split(/\s+/).filter(Boolean))].sort((a, b) => b.length - a.length),
+    [query],
+  );
+  if (terms.length === 0) return <>{text}</>;
 
-  const end = start + term.length;
+  const escapeRegExp = (value: string) => value.replace(/[.*+?^$|[\]\\]/g, "\\$&");
+  const pattern = new RegExp("(" + terms.map(escapeRegExp).join("|") + ")", "gi");
+  const parts = text.split(pattern);
   return (
     <>
-      {text.slice(0, start)}
-      <mark className="search-result__match">{text.slice(start, end)}</mark>
-      {text.slice(end)}
+      {parts.map((part, index) => {
+        const matched = terms.some((term) => part.toLocaleLowerCase() === term.toLocaleLowerCase());
+        return matched
+          ? <mark className="search-result__match" key={index}>{part}</mark>
+          : <span key={index}>{part}</span>;
+      })}
     </>
   );
 }
 
 export function SearchPanel({
   query,
+  results,
   activeFilter,
   selectedResultId,
+  loading,
+  error,
   onFilterChange,
-  onSelectResult,
+  onOpenResult,
 }: SearchPanelProps) {
-  const normalizedQuery = query.trim().toLocaleLowerCase();
-  const results = SEARCH_RESULTS.filter((result) => {
-    const matchesFilter = activeFilter === "all" || result.kind === activeFilter;
-    const searchableText = (result.title + " " + result.section).toLocaleLowerCase();
-    return matchesFilter && (normalizedQuery === "" || searchableText.includes(normalizedQuery));
-  });
+  // The current domain stores notes only; notes appear under Pages. Canvas
+  // records become searchable here when that domain feature is introduced.
+  const visibleResults = activeFilter === "canvases" ? [] : results;
+  const emptyLabel = activeFilter === "canvases"
+    ? "No canvases yet"
+    : query.trim()
+      ? "No results found"
+      : "No notes yet";
 
   return (
-    <aside className="search-panel" aria-label="Search results">
+    <aside className="search-panel" aria-label="Search results" aria-busy={loading}>
       <div className="search-panel__filters" role="tablist" aria-label="Search result type">
         {FILTERS.map((filter) => (
           <button
@@ -86,35 +82,35 @@ export function SearchPanel({
       </div>
 
       <div className="search-panel__meta">
-        <span>{results.length} {results.length === 1 ? "result" : "results"}</span>
-        <span className="search-panel__sort">Best match first</span>
+        <span>{loading ? "Searching…" : visibleResults.length + (visibleResults.length === 1 ? " result" : " results")}</span>
+        <span className="search-panel__sort">{query.trim() ? "Best match first" : "Recently updated"}</span>
       </div>
 
       <div className="search-panel__results" role="list">
-        {results.map((result) => {
+        {error && <p className="search-panel__empty" role="alert">{error}</p>}
+        {!error && visibleResults.map((result) => {
           const selected = selectedResultId === result.id;
-          const ResultIcon = result.kind === "pages" ? FileText : LayoutDashboard;
           return (
             <div className="search-result__item" role="listitem" key={result.id}>
               <button
                 type="button"
                 className={selected ? "search-result search-result--active" : "search-result"}
                 aria-current={selected ? "true" : undefined}
-                onClick={() => onSelectResult(result.id)}
+                onClick={() => onOpenResult(result.id)}
               >
                 <span className="search-result__title">
-                  <HighlightedText text={result.title} query={query} />
+                  <HighlightedText text={result.title || "Untitled"} query={query} />
                 </span>
                 <span className="search-result__section">
-                  <Glyph icon={ResultIcon} size={12} stroke={1.6} />
-                  {result.section}
+                  <Glyph icon={FileText} size={12} stroke={1.6} />
+                  <HighlightedText text={result.excerpt || "Page"} query={query} />
                 </span>
               </button>
             </div>
           );
         })}
-        {results.length === 0 && (
-          <p className="search-panel__empty">No results found</p>
+        {!loading && !error && visibleResults.length === 0 && (
+          <p className="search-panel__empty">{emptyLabel}</p>
         )}
       </div>
     </aside>

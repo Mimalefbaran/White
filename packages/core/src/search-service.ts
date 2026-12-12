@@ -1,0 +1,111 @@
+import type { PMNode } from "@kos/domain";
+import type { CaptureService } from "./capture-service.js";
+
+const DEFAULT_LIMIT = 50;
+const MAX_LIMIT = 100;
+const MAX_QUERY_LENGTH = 200;
+const MAX_QUERY_TERMS = 12;
+const EXCERPT_LENGTH = 140;
+const EXCERPT_CONTEXT = 48;
+
+export interface NoteSearchResult {
+  id: string;
+  title: string;
+  excerpt: string;
+  updatedHlc: string;
+}
+
+/**
+ * Searches the current, locally stored note versions. This intentionally uses
+ * CaptureService rather than reaching into the database: the search service
+ * sees the same live notes as the rest of the application.
+ *
+ * The first implementation scans current note bodies in memory. A persistent
+ * FTS index can be introduced later behind this API without changing the UI.
+ */
+export class SearchService {
+  constructor(private readonly capture: Pick<CaptureService, "listNoteIds" | "getNote">) {}
+
+  searchNotes(query: string, requestedLimit = DEFAULT_LIMIT): NoteSearchResult[] {
+    if (typeof query !== "string" || query.length > MAX_QUERY_LENGTH) {
+      throw new Error("Invalid search query");
+    }
+
+    const normalizedQuery = normalize(query.trim());
+    const terms = [...new Set(normalizedQuery.split(/\s+/).filter(Boolean))].slice(0, MAX_QUERY_TERMS);
+    const limit = Number.isFinite(requestedLimit)
+      ? Math.min(MAX_LIMIT, Math.max(1, Math.trunc(requestedLimit)))
+      : DEFAULT_LIMIT;
+
+    const matches: Array<NoteSearchResult & { score: number }> = [];
+
+    for (const id of this.capture.listNoteIds()) {
+      const note = this.capture.getNote(id);
+      if (!note) continue;
+
+      const body = extractPlainText(note.doc).normalize("NFKC");
+      const normalizedTitle = normalize(note.title);
+      const normalizedBody = normalize(body);
+      let score = 0;
+      let matchesEveryTerm = true;
+
+      for (const term of terms) {
+        const titleCount = countOccurrences(normalizedTitle, term);
+        const bodyCount = countOccurrences(normalizedBody, term);
+        if (titleCount === 0 && bodyCount === 0) {
+          matchesEveryTerm = false;
+          break;
+        }
+        score += titleCount * 12 + bodyCount;
+        if (normalizedTitle.startsWith(term)) score += 3;
+      }
+
+      if (!matchesEveryTerm) continue;
+
+      matches.push({
+        id: note.id,
+        title: note.title,
+        excerpt: createExcerpt(body, terms),
+        updatedHlc: note.updatedHlc,
+        score,
+      });
+    }
+
+    matches.sort((a, b) => b.score - a.score || b.updatedHlc.localeCompare(a.updatedHlc));
+    return matches.slice(0, limit).map(({ score: _score, ...result }) => result);
+  }
+}
+
+function normalize(value: string): string {
+  return value.normalize("NFKC").toLocaleLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function extractPlainText(node: PMNode): string {
+  if (node.type === "text") return node.text ?? "";
+  const children = node.content?.map(extractPlainText).filter(Boolean) ?? [];
+  if (node.type === "paragraph") return children.join("");
+  return children.join(" ");
+}
+
+function countOccurrences(source: string, term: string): number {
+  let count = 0;
+  let from = 0;
+  while (true) {
+    const index = source.indexOf(term, from);
+    if (index < 0) return count;
+    count += 1;
+    from = index + Math.max(1, term.length);
+  }
+}
+
+function createExcerpt(body: string, terms: readonly string[]): string {
+  if (body.length <= EXCERPT_LENGTH) return body;
+
+  const normalizedBody = normalize(body);
+  const hits = terms.map((term) => normalizedBody.indexOf(term)).filter((index) => index >= 0);
+  const hit = hits.length > 0 ? Math.min(...hits) : 0;
+  const start = Math.max(0, hit - EXCERPT_CONTEXT);
+  const end = Math.min(body.length, start + EXCERPT_LENGTH);
+  const excerpt = body.slice(start, end).trim();
+  return (start > 0 ? "…" : "") + excerpt + (end < body.length ? "…" : "");
+}

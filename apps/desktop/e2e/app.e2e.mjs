@@ -3,7 +3,7 @@
  *
  *   pnpm build && pnpm test:e2e
  *
- * Linux CI without a display: xvfb-run -a pnpm test:e2e  (a larger virtual
+ * Linux CI without a display: xvfb-run -a pnpm test:e2e (a larger virtual
  * screen, e.g. -s "-screen 0 3000x2000x24", keeps the 1280x800 window intact).
  */
 import assert from "node:assert/strict";
@@ -53,19 +53,33 @@ try {
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
   });
 
-  await step("search panel filters pages and canvases", async () => {
+  await step("search reads real note titles and body text", async () => {
     await win.click(".topbar__search");
-    assert.equal(await win.locator(".search-panel").count(), 1);
-    assert.equal(await win.locator(".search-result").count(), 5);
-    await win.fill(".topbar__search-input", "engineering");
+    await win.locator(".search-result").first().waitFor();
     assert.equal(await win.locator(".search-result").count(), 1);
-    assert.equal(await win.locator(".search-result__title").first().textContent(), "Engineering roadmap");
+    assert.equal(await win.locator(".search-result__title").first().textContent(), "Untitled");
+
+    await win.fill(".topbar__search-input", "printing typesetting");
+    await win.waitForFunction(() => {
+      const excerpt = document.querySelector(".search-result__section")?.textContent?.toLowerCase() ?? "";
+      return excerpt.includes("printing") && excerpt.includes("typesetting");
+    });
+
+    await win.fill(".topbar__search-input", "not-in-this-note");
+    await win.waitForSelector(".search-panel__empty");
+    assert.match(await win.textContent(".search-panel__empty"), /No results/);
+
     await win.fill(".topbar__search-input", "");
     await win.click('.search-filter[data-filter="pages"]');
-    assert.equal(await win.locator(".search-result").count(), 3);
+    await win.locator(".search-result").first().waitFor();
+    assert.equal(await win.locator(".search-result").count(), 1);
+
     await win.click('.search-filter[data-filter="canvases"]');
-    assert.equal(await win.locator(".search-result").count(), 2);
-    await win.locator(".topbar__search-input").press("Escape");
+    assert.equal(await win.locator(".search-result").count(), 0);
+    assert.match(await win.textContent(".search-panel__empty"), /No canvases/);
+
+    await win.click('.search-filter[data-filter="pages"]');
+    await win.locator(".search-result").first().click();
     await win.waitForSelector(".search-panel", { state: "detached" });
   });
 
@@ -79,7 +93,7 @@ try {
       process: typeof process,
       require: typeof require,
     }));
-    assert.deepEqual(info.keys, ["flushDone", "onFlushRequest", "openNote", "saveNote"]);
+    assert.deepEqual(info.keys, ["flushDone", "onFlushRequest", "openNote", "saveNote", "searchNotes"]);
     assert.equal(info.process, "undefined");
     assert.equal(info.require, "undefined");
   });
