@@ -19,14 +19,14 @@ pnpm dev            # development (hot reload)
 pnpm build && pnpm start   # production build, run locally
 pnpm typecheck      # all packages
 pnpm test           # unit + contract + architecture-boundary tests
-pnpm build && pnpm test:e2e   # the real app end to end (7 checks)
+pnpm build && pnpm test:e2e   # the real app end to end (8 checks)
 ```
 
 The first `pnpm dev` / `pnpm start` downloads the Electron binary (developer tooling only;
 the app itself never uses the network).
 
 Tests: 74 unit/contract/boundary tests (domain 29, adapters 21, core 17, desktop 7)
-plus 7 end-to-end checks on the real app: designed first screen, sandbox, no network,
+plus 8 end-to-end checks on the real app: designed first screen, sandbox, no network,
 edit, autosave, flush on close, restart persistence.
 
 Data lives in the OS user-data folder under `workspace/core.db`
