@@ -115,18 +115,18 @@
   position: relative;
   display: flex;
   flex: none;
-  height: var(--topbar-h);
   align-items: stretch;
-}
-.tab-group__header {
-  display: flex;
-  flex: none;
   height: var(--topbar-h);
 }
-.tab-group__collapse {
+.tab-group--collapsed {
+  width: 54px;
+}
+.tab-group__compact {
   display: flex;
   flex: none;
-  width: 44px;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
   height: var(--topbar-h);
   color: #fff;
   background: var(--group-collapse-color);
@@ -134,12 +134,15 @@
   cursor: pointer;
 }
 .tab-group__title {
+  position: relative;
   display: flex;
+  flex: none;
   align-items: center;
-  width: 204px;
-  min-width: 0;
+  width: var(--group-width, 244px);
+  min-width: 104px;
+  max-width: 420px;
   height: var(--topbar-h);
-  padding: 0 9px 0 14px;
+  padding: 0 14px;
   color: #fff;
   background: var(--group-color);
 }
@@ -169,6 +172,19 @@
   color: #fff;
   cursor: pointer;
 }
+.tab-group__resize-handle {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: -2px;
+  width: 5px;
+  height: 100%;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.tab-group__resize-handle:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
 .tab-group__rename-input {
   width: 100%;
   min-width: 0;
@@ -186,13 +202,13 @@
   display: flex;
   flex: none;
 }
+/* The dropdown is anchored to the coloured group-title rectangle itself. */
 .tab-group__menu,
 .tabs__context-menu {
   position: absolute;
-  z-index: 20;
+  z-index: 30;
   display: flex;
   flex-direction: column;
-  min-width: 190px;
   padding: 5px;
   border: 1px solid #292929;
   border-radius: 6px;
@@ -200,8 +216,10 @@
   box-shadow: 0 8px 26px rgba(0, 0, 0, 0.52);
 }
 .tab-group__menu {
-  top: calc(var(--topbar-h) - 1px);
-  right: 0;
+  top: 100%;
+  left: 0;
+  min-width: 100%;
+  width: max-content;
 }
 .tab-group__menu button,
 .tabs__context-menu button {
