@@ -152,6 +152,12 @@ export class SqliteStorage implements StoragePort {
         this.promoteHead(itemId, version.versionId, e.hlc);
         return;
       }
+      case "calendar.event_created":
+      case "calendar.event_updated":
+      case "calendar.event_deleted":
+        // Calendar state is intentionally derived by folding the immutable event log.
+        // The log row has already been appended atomically; there is no mutable projection.
+        return;
     }
   }
 
