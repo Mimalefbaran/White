@@ -53,6 +53,21 @@ try {
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
   });
 
+  await step("weekly calendar opens and responds to week navigation", async () => {
+    await win.locator(".tab").nth(1).click();
+    await win.waitForSelector(".calendar-view");
+    assert.equal(await win.locator(".calendar-heading h1").textContent(), "March, 2026");
+    await win.getByRole("button", { name: "Next week" }).click();
+    assert.equal(await win.locator(".calendar-day-heading strong").first().textContent(), "12");
+    await win.getByRole("button", { name: "Today" }).click();
+    assert.equal(await win.locator(".calendar-day-heading strong").first().textContent(), "05");
+    await win.locator(".calendar-event--read").click();
+    assert.equal(await win.locator(".calendar-event-detail h2").textContent(), "Read Chapter 2");
+    await win.getByRole("button", { name: "Close event details" }).click();
+    await win.locator(".tab").first().click();
+    await win.waitForSelector(".note-body");
+  });
+
   await step("window content is 1280x800", async () => {
     assert.deepEqual(await win.evaluate(() => [innerWidth, innerHeight]), [1280, 800]);
   });

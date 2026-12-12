@@ -6,11 +6,21 @@ interface TabProps {
   icon: LucideIcon;
   label: string;
   active?: boolean;
+  onClick?: () => void;
 }
 
-function Tab({ icon, label, active = false }: TabProps) {
+function Tab({ icon, label, active = false, onClick }: TabProps) {
   return (
-    <div className={active ? "tab tab--active" : "tab"} role="tab" aria-selected={active}>
+    <div
+      className={active ? "tab tab--active" : "tab"}
+      role="tab"
+      aria-selected={active}
+      tabIndex={0}
+      onClick={onClick}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") onClick?.();
+      }}
+    >
       <Glyph icon={icon} />
       <span className="tab__label">{label}</span>
       <button type="button" className="tab__close" aria-label={`Close ${label}`}>
@@ -34,16 +44,31 @@ export function SidebarToggle() {
 }
 
 /** Search, tabs, new tab and the tab list. */
-export function TabStrip({ noteLabel, otherTabs }: TopBarLeadingProps & { otherTabs: readonly { kind: string; label: string }[] }) {
+export function TabStrip({
+  noteLabel,
+  otherTabs,
+  activeTab = "note",
+  onSelect,
+}: TopBarLeadingProps & {
+  otherTabs: readonly { kind: string; label: string }[];
+  activeTab?: "note" | "calendar";
+  onSelect?: (tab: string) => void;
+}) {
   return (
     <div className="topbar__strip">
       <button type="button" className="icon-btn topbar__search" aria-label="Search">
         <Glyph icon={Search} />
       </button>
       <div className="tabs" role="tablist">
-        <Tab icon={File} label={noteLabel} active />
-        {otherTabs.map((t) => (
-          <Tab key={t.kind} icon={t.kind === "calendar" ? Calendar : LayoutDashboard} label={t.label} />
+        <Tab icon={File} label={noteLabel} active={activeTab === "note"} onClick={() => onSelect?.("note")} />
+        {otherTabs.map((tab) => (
+          <Tab
+            key={tab.kind}
+            icon={tab.kind === "calendar" ? Calendar : LayoutDashboard}
+            label={tab.label}
+            active={tab.kind === activeTab}
+            onClick={() => onSelect?.(tab.kind)}
+          />
         ))}
         <button type="button" className="icon-btn tabs__new" aria-label="New tab">
           <Glyph icon={Plus} />

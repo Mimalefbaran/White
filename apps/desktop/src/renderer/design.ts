@@ -1,8 +1,7 @@
 /**
  * Values that appear in the reference design but that have no data model yet.
- * They are rendered exactly as designed and are NOT wired to anything: each
- * one becomes real when its feature is designed (folders, properties, tags,
- * calendar, canvas). Nothing here is persisted.
+ * Folder/property/tag labels and the Canvas placeholder are presentation-only.
+ * The Calendar tab now opens its weekly view; calendar events remain fixtures.
  */
 export const DESIGN_FIXTURE = {
   folderName: "Folder Name",
