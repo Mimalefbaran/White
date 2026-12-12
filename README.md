@@ -38,7 +38,7 @@ On a fresh install the app opens on the note shown in the design.
 | Area | What exists |
 |---|---|
 | **UI** | The screen in `Note.png`: top bar (sidebar toggle, search, grouped tabs, new-tab, tab list, right-sidebar toggle), left and right rails, breadcrumb, Add Icon / Add Banner, title, property chips, New Property, rich-text body with a horizontal rule. |
-| **Tab groups** | The initial note and Calendar tabs are in a named group; Canvas starts outside it. Groups can be collapsed, renamed, recoloured, ungrouped, and created from a tab's context menu. Tabs can be dragged into or out of a group. |
+| **Tab groups** | The compact orange group marker and the expanded purple group are independent groups. The note and Calendar tabs start in the expanded group; Canvas starts outside it. Dragging one ungrouped tab onto another creates a group; tabs can also be dragged into or out of existing groups. Group headers can be renamed, recoloured, collapsed, or resized; shrinking a header below the compact threshold turns it into the square marker. |
 | **Editing** | Editable title and body (paragraphs, **bold** with Ctrl/Cmd+B or `**x**`, `---` rule, undo/redo). The tab label and breadcrumb follow the title. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
 | **Persistence** | `core.db` (SQLite, WAL, `synchronous=FULL`): append-only `events`, `items`, `item_versions`, forward-only migrations with a pre-migration snapshot. |
