@@ -1,16 +1,6 @@
 import { compareHlc } from "./hlc.js";
-import type { DomainEvent, ItemKind } from "./events.js";
+import type { CalendarEventData, DomainEvent, ItemKind, VersionPayload } from "./events.js";
 
-/**
- * State is a fold of events (Day-One Contract #5).
- *
- * The fold is commutative and idempotent for the events it understands, which
- * is what lets two replicas that exchange event batches converge without a
- * coordinator: versions form a grow-only set and the head is the version with
- * the greatest HLC (last-writer-wins, deterministic tie-break by device id).
- * Concurrent edits to one note body are therefore resolved to one head while
- * every version stays in history; conflict copies arrive with sync (Phase 4).
- */
 export interface VersionState {
   id: string;
   itemId: string;
@@ -32,16 +22,24 @@ export interface ItemState {
   versions: Record<string, VersionState>;
 }
 
+export interface CalendarEventState extends CalendarEventData {
+  workspaceId: string;
+  createdHlc: string;
+  updatedHlc: string;
+  deletedHlc: string | null;
+}
+
 export interface WorkspaceState {
   items: Record<string, ItemState>;
+  calendarEvents: Record<string, CalendarEventState>;
 }
 
 export function emptyState(): WorkspaceState {
-  return { items: {} };
+  return { items: {}, calendarEvents: {} };
 }
 
-function addVersion(item: ItemState, e: DomainEvent, v: DomainEvent["payload"]["version"]): void {
-  if (item.versions[v.versionId]) return; // idempotent
+function addVersion(item: ItemState, e: DomainEvent, v: VersionPayload): void {
+  if (item.versions[v.versionId]) return;
   item.versions[v.versionId] = {
     id: v.versionId,
     itemId: item.id,
@@ -82,10 +80,40 @@ export function applyEvent(state: WorkspaceState, e: DomainEvent): void {
       addVersion(item, e, e.payload.version);
       return;
     }
+    case "calendar.event_created": {
+      const value = e.payload.event;
+      if (state.calendarEvents[value.id]) return;
+      state.calendarEvents[value.id] = {
+        ...value,
+        workspaceId: e.workspaceId,
+        createdHlc: e.hlc,
+        updatedHlc: e.hlc,
+        deletedHlc: null,
+      };
+      return;
+    }
+    case "calendar.event_updated": {
+      const current = state.calendarEvents[e.payload.eventId];
+      if (!current) throw new Error(`calendar.event_updated before event_created for ${e.payload.eventId}`);
+      if (current.deletedHlc || compareHlc(e.hlc, current.updatedHlc) <= 0) return;
+      state.calendarEvents[e.payload.eventId] = {
+        ...e.payload.event,
+        workspaceId: current.workspaceId,
+        createdHlc: current.createdHlc,
+        updatedHlc: e.hlc,
+        deletedHlc: null,
+      };
+      return;
+    }
+    case "calendar.event_deleted": {
+      const current = state.calendarEvents[e.payload.eventId];
+      if (!current) throw new Error(`calendar.event_deleted before event_created for ${e.payload.eventId}`);
+      if (!current.deletedHlc) current.deletedHlc = e.hlc;
+      return;
+    }
   }
 }
 
-/** Folds events (any order within causal constraints; duplicates ignored). */
 export function fold(events: Iterable<DomainEvent>): WorkspaceState {
   const state = emptyState();
   const seen = new Set<string>();

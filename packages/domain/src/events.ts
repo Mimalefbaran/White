@@ -2,14 +2,24 @@ import { isHlc } from "./hlc.js";
 import { isUuidV7 } from "./ids.js";
 
 /**
- * The append-only event log (Day-One Contract #5 and #6).
- *
- * Only source (S) and decision (D) mutations are events. In this first slice
- * the only S mutations are "a note item was created" and "a note got a new
- * immutable version". Derived data (X) and indexes (I) are not events.
+ * Append-only source and decision log (Day-One Contracts #2, #5 and #6).
+ * Calendar mutations are first-class events so the UI can rebuild its state
+ * from the same local-first log used by notes and replication.
  */
 export type ItemKind = "note" | "file" | "clip";
 export const ITEM_KINDS: readonly ItemKind[] = ["note", "file", "clip"];
+
+export type CalendarEventCategory = "study" | "work" | "game";
+
+export interface CalendarEventData {
+  id: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  category: CalendarEventCategory;
+  description: string;
+  allDay: boolean;
+}
 
 export interface EventEnvelope<T extends string, P> {
   eventId: string;
@@ -23,12 +33,12 @@ export interface EventEnvelope<T extends string, P> {
   payload: P;
 }
 
-/** One immutable item version, as persisted in `item_versions`. */
+/** One immutable item version, as persisted in item_versions. */
 export interface VersionPayload {
   versionId: string;
-  /** BLAKE3 of `bodyRef`. */
+  /** BLAKE3 of bodyRef. */
   contentHash: string;
-  /** Inline canonical JSON (starts with "{") or a blob reference ("blob:<hash>"). */
+  /** Inline canonical JSON or a blob reference (blob:<hash>). */
   bodyRef: string;
   parentVersionId: string | null;
 }
@@ -36,7 +46,6 @@ export interface VersionPayload {
 export interface ItemCreatedPayload {
   itemId: string;
   kind: ItemKind;
-  /** Items are born with their first version (items.head_version_id is NOT NULL). */
   version: VersionPayload;
 }
 
@@ -47,13 +56,24 @@ export interface ItemVersionAddedPayload {
 
 export type ItemCreatedEvent = EventEnvelope<"item.created", ItemCreatedPayload>;
 export type ItemVersionAddedEvent = EventEnvelope<"item.version_added", ItemVersionAddedPayload>;
-export type DomainEvent = ItemCreatedEvent | ItemVersionAddedEvent;
+export type CalendarEventCreated = EventEnvelope<"calendar.event_created", { event: CalendarEventData }>;
+export type CalendarEventUpdated = EventEnvelope<"calendar.event_updated", { eventId: string; event: CalendarEventData }>;
+export type CalendarEventDeleted = EventEnvelope<"calendar.event_deleted", { eventId: string }>;
+
+export type DomainEvent =
+  | ItemCreatedEvent
+  | ItemVersionAddedEvent
+  | CalendarEventCreated
+  | CalendarEventUpdated
+  | CalendarEventDeleted;
 export type DomainEventType = DomainEvent["type"];
 
-/** Current payload schema version of each event type. */
 export const CURRENT_EVENT_SCHEMA: Readonly<Record<DomainEventType, number>> = {
   "item.created": 1,
   "item.version_added": 1,
+  "calendar.event_created": 1,
+  "calendar.event_updated": 1,
+  "calendar.event_deleted": 1,
 };
 
 /* ------------------------------------------------------------------ */
@@ -71,7 +91,6 @@ export interface RawEvent {
   payload: unknown;
 }
 
-/** Transforms the payload of schema version N into version N+1. */
 export type Upcaster = (payload: unknown) => unknown;
 
 export interface UpcasterRegistry {
@@ -80,7 +99,6 @@ export interface UpcasterRegistry {
   upcasters: Readonly<Record<string, Upcaster>>;
 }
 
-/** Production registry. Empty because every type is still at its first schema version. */
 export const DEFAULT_UPCASTERS: UpcasterRegistry = {
   current: CURRENT_EVENT_SCHEMA,
   upcasters: {},
@@ -119,10 +137,33 @@ function isVersionPayload(v: unknown): v is VersionPayload {
   );
 }
 
-/**
- * Upcasts a raw event to the current schema and validates it.
- * Throws on anything malformed; callers decide whether that is fatal.
- */
+const CALENDAR_CATEGORIES: readonly CalendarEventCategory[] = ["study", "work", "game"];
+
+function isIsoDateTime(value: unknown): value is string {
+  return typeof value === "string" &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/.test(value) &&
+    Number.isFinite(Date.parse(value));
+}
+
+function isCalendarEventData(value: unknown): value is CalendarEventData {
+  if (!isObj(value)) return false;
+  const startsAt = value["startsAt"];
+  const endsAt = value["endsAt"];
+  return (
+    isUuidV7(value["id"]) &&
+    typeof value["title"] === "string" &&
+    value["title"].trim().length > 0 &&
+    value["title"].length <= 200 &&
+    isIsoDateTime(startsAt) &&
+    isIsoDateTime(endsAt) &&
+    Date.parse(endsAt) > Date.parse(startsAt) &&
+    CALENDAR_CATEGORIES.includes(value["category"] as CalendarEventCategory) &&
+    typeof value["description"] === "string" &&
+    value["description"].length <= 4000 &&
+    typeof value["allDay"] === "boolean"
+  );
+}
+
 export function parseEvent(raw: RawEvent, registry: UpcasterRegistry = DEFAULT_UPCASTERS): DomainEvent {
   const e = upcastEvent(raw, registry);
   if (!isUuidV7(e.eventId) || !isUuidV7(e.workspaceId) || !isUuidV7(e.deviceId) || !isHlc(e.hlc) || !isStr(e.actor)) {
@@ -141,6 +182,25 @@ export function parseEvent(raw: RawEvent, registry: UpcasterRegistry = DEFAULT_U
         throw new Error(`Malformed item.version_added payload: ${raw.eventId}`);
       }
       return e as ItemVersionAddedEvent;
+    }
+    case "calendar.event_created": {
+      if (!isObj(p) || !isCalendarEventData(p["event"])) {
+        throw new Error(`Malformed calendar.event_created payload: ${raw.eventId}`);
+      }
+      return e as CalendarEventCreated;
+    }
+    case "calendar.event_updated": {
+      const event = isObj(p) ? p["event"] : undefined;
+      if (!isObj(p) || !isUuidV7(p["eventId"]) || !isCalendarEventData(event) || p["eventId"] !== event.id) {
+        throw new Error(`Malformed calendar.event_updated payload: ${raw.eventId}`);
+      }
+      return e as CalendarEventUpdated;
+    }
+    case "calendar.event_deleted": {
+      if (!isObj(p) || !isUuidV7(p["eventId"])) {
+        throw new Error(`Malformed calendar.event_deleted payload: ${raw.eventId}`);
+      }
+      return e as CalendarEventDeleted;
     }
     default:
       throw new Error(`Unknown event type: ${e.type}`);

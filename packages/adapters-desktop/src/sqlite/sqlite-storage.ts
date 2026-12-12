@@ -1,5 +1,5 @@
 import Database from "better-sqlite3-multiple-ciphers";
-import { canonicalJson, compareHlc, parseEvent, type DomainEvent, type RawEvent } from "@kos/domain";
+import { canonicalJson, compareHlc, parseEvent, type DomainEvent, type RawEvent, type VersionPayload } from "@kos/domain";
 import type {
   CommitResult,
   ItemRecord,
@@ -155,7 +155,7 @@ export class SqliteStorage implements StoragePort {
     }
   }
 
-  private insertVersion(e: DomainEvent, itemId: string, v: DomainEvent["payload"]["version"]): void {
+  private insertVersion(e: DomainEvent, itemId: string, v: VersionPayload): void {
     this.stmts.insertVersion.run(
       v.versionId, itemId, e.workspaceId, v.contentHash, v.bodyRef, e.deviceId, e.hlc, v.parentVersionId,
     );

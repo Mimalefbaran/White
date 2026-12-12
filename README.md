@@ -19,15 +19,13 @@ pnpm dev            # development (hot reload)
 pnpm build && pnpm start   # production build, run locally
 pnpm typecheck      # all packages
 pnpm test           # unit + contract + architecture-boundary tests
-pnpm build && pnpm test:e2e   # the real app end to end (7 checks)
+pnpm build && pnpm test:e2e   # the real app end to end
 ```
 
 The first `pnpm dev` / `pnpm start` downloads the Electron binary (developer tooling only;
 the app itself never uses the network).
 
-Tests: 74 unit/contract/boundary tests (domain 29, adapters 21, core 17, desktop 7)
-plus 7 end-to-end checks on the real app: designed first screen, sandbox, no network,
-edit, autosave, flush on close, restart persistence.
+Unit, contract and architecture-boundary tests run across all workspace packages. End-to-end tests exercise the real app, including calendar event create/edit/delete, persistence after restart, renderer sandboxing and the no-network policy.
 
 Data lives in the OS user-data folder under `workspace/core.db`
 (set `KOS_USER_DATA=<dir>` to use another folder, e.g. a throw-away one).
@@ -37,10 +35,10 @@ On a fresh install the app opens on the note shown in the design.
 
 | Area | What exists |
 |---|---|
-| **UI** | The note screen in `Note.png` plus the weekly Calendar view: top bar, rails, note editor, weekly date grid, all-day and timed events, Study / Work / Game legend, week navigation, and event detail popover. |
-| **Editing** | Editable title and body (paragraphs, **bold** with Ctrl/Cmd+B or `**x**`, `---` rule, undo/redo). The tab label and breadcrumb follow the title. |
+| **UI** | The note screen in `Note.png` plus a live weekly Calendar view: week navigation, event counts, Study / Work / Game filters, all-day and timed events, event details, and create/edit/delete form. |
+| **Editing** | Editable title and body (paragraphs, **bold** with Ctrl/Cmd+B or `**x**`, `---` rule, undo/redo). Calendar events can be created, updated and tombstoned, with validation and duplicate-update suppression. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
-| **Persistence** | `core.db` (SQLite, WAL, `synchronous=FULL`): append-only `events`, `items`, `item_versions`, forward-only migrations with a pre-migration snapshot. |
+| **Persistence** | `core.db` (SQLite, WAL, `synchronous=FULL`): append-only `events`, `items`, `item_versions`. Calendar create/update/delete operations are immutable `calendar.event_*` entries; live calendar state is rebuilt by folding the event log. |
 | **Privacy posture** | Renderer is sandboxed (`contextIsolation`, no Node, typed bridge only), strict CSP (`connect-src 'none'`), egress gateway with a default-deny policy and a local audit log, all permissions refused, downloads and window creation blocked. The app makes no network request. |
 
 ## How it follows the architecture
@@ -61,9 +59,9 @@ On a fresh install the app opens on the note shown in the design.
 Repository layout:
 
 ```
-packages/domain            pure TypeScript: ids, HLC, events, note format, fold
+packages/domain            pure TypeScript: ids, HLC, note/calendar events, note format, fold
 packages/ports             interfaces (Storage, Clock, Id, Policy) + storage contract suite
-packages/core              application services (CaptureService, ReplicationService)
+packages/core              application services (CaptureService, CalendarService, ReplicationService)
 packages/adapters-desktop  SQLite storage, clock, ids, egress policy
 apps/desktop               Electron main/preload (shell + IPC) and the React renderer
 docs/design                the reference screenshot
@@ -93,8 +91,7 @@ Rendered as designed but **inert** (no behaviour is defined for them yet):
 sidebar toggles, search, tab switching / closing / new tab, tab list, back and
 forward, Add Icon, Add Banner, the property chips and toggle, New Property, the
 more-options and new-note buttons, and the three bottom-left rail buttons.
-The Calendar and Canvas tabs have no content designed, so switching to them
-is not implemented.
+The Calendar tab opens the weekly calendar. The Canvas tab remains a placeholder until its design is available.
 
 Also deliberately absent, because the architecture schedules them with features
 that need a design first:
@@ -108,6 +105,7 @@ that need a design first:
 
 ## Decisions worth knowing
 
+* **Calendar event data** is local to `core.db`; no third-party calendar sync is enabled. Calendar history is append-only, and delete is represented by a tombstone.
 * **First-run content** is the design's note (`electron/main/seed.ts`), so a fresh
   install opens on the designed screen. It is ordinary user data.
 * **Editor schema** is only what the design shows (paragraph, bold, rule). Headings,

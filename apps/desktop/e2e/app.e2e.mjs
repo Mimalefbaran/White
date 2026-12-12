@@ -1,10 +1,8 @@
 /**
- * End-to-end check of the real desktop app (Electron + renderer + core + SQLite).
+ * End-to-end checks for the real Electron renderer, typed bridge, core and SQLite.
  *
  *   pnpm build && pnpm test:e2e
- *
- * Linux CI without a display: xvfb-run -a pnpm test:e2e  (a larger virtual
- * screen, e.g. -s "-screen 0 3000x2000x24", keeps the 1280x800 window intact).
+ * Linux CI without a display: xvfb-run -a pnpm test:e2e.
  */
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -16,21 +14,15 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const { _electron: electron } = require("playwright-core");
 const electronPath = require("electron");
-
 const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
-if (!existsSync(join(appDir, "out", "main", "index.js"))) {
-  throw new Error("Build the app first: pnpm build");
-}
+if (!existsSync(join(appDir, "out", "main", "index.js"))) throw new Error("Build the app first: pnpm build");
 const dataDir = mkdtempSync(join(tmpdir(), "kos-e2e-"));
 const sandboxArgs = typeof process.getuid === "function" && process.getuid() === 0 ? ["--no-sandbox"] : [];
-
-const launch = () =>
-  electron.launch({
-    executablePath: electronPath,
-    args: [appDir, ...sandboxArgs],
-    env: { ...process.env, KOS_USER_DATA: dataDir },
-  });
-
+const launch = () => electron.launch({
+  executablePath: electronPath,
+  args: [appDir, ...sandboxArgs],
+  env: { ...process.env, KOS_USER_DATA: dataDir },
+});
 const steps = [];
 const step = async (name, fn) => {
   await fn();
@@ -43,7 +35,7 @@ try {
   let win = await app.firstWindow();
   await win.waitForSelector(".note-body", { timeout: 30_000 });
 
-  await step("first run opens the designed screen", async () => {
+  await step("first run opens the designed note screen", async () => {
     assert.equal(await win.inputValue(".note-title"), "Untitled");
     assert.equal(await win.textContent(".tab--active .tab__label"), "Untitled");
     const tabs = await win.$$eval(".tab .tab__label", (els) => els.map((e) => e.textContent));
@@ -53,17 +45,29 @@ try {
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
   });
 
-  await step("weekly calendar opens and responds to week navigation", async () => {
+  await step("calendar navigates weeks and supports event create and edit", async () => {
     await win.locator(".tab").nth(1).click();
     await win.waitForSelector(".calendar-view");
-    assert.equal(await win.locator(".calendar-heading h1").textContent(), "March, 2026");
+    const currentFirstDay = await win.locator(".calendar-day-heading strong").first().textContent();
     await win.getByRole("button", { name: "Next week" }).click();
-    assert.equal(await win.locator(".calendar-day-heading strong").first().textContent(), "12");
+    const nextFirstDay = await win.locator(".calendar-day-heading strong").first().textContent();
+    assert.notEqual(nextFirstDay, currentFirstDay);
     await win.getByRole("button", { name: "Today" }).click();
-    assert.equal(await win.locator(".calendar-day-heading strong").first().textContent(), "05");
-    await win.locator(".calendar-event--read").click();
-    assert.equal(await win.locator(".calendar-event-detail h2").textContent(), "Read Chapter 2");
-    await win.getByRole("button", { name: "Close event details" }).click();
+    assert.equal(await win.locator(".calendar-day-heading strong").first().textContent(), currentFirstDay);
+
+    await win.locator(".calendar-add").click();
+    await win.locator(".calendar-event-form input").nth(0).fill("Calendar integration event");
+    await win.locator(".calendar-event-form input[type=time]").nth(0).fill("10:00");
+    await win.locator(".calendar-event-form input[type=time]").nth(1).fill("11:00");
+    await win.locator(".calendar-event-form select").selectOption("work");
+    await win.locator(".calendar-form-actions button[type='submit']").click();
+    const created = win.locator(".calendar-event").filter({ hasText: "Calendar integration event" }).first();
+    await created.waitFor();
+    await created.click();
+    await win.getByRole("button", { name: "Edit" }).click();
+    await win.locator(".calendar-event-form input").nth(0).fill("Persisted calendar event");
+    await win.locator(".calendar-form-actions button[type='submit']").click();
+    await win.locator(".calendar-event").filter({ hasText: "Persisted calendar event" }).first().waitFor();
     await win.locator(".tab").first().click();
     await win.waitForSelector(".note-body");
   });
@@ -78,7 +82,16 @@ try {
       process: typeof process,
       require: typeof require,
     }));
-    assert.deepEqual(info.keys, ["flushDone", "onFlushRequest", "openNote", "saveNote"]);
+    assert.deepEqual(info.keys, [
+      "createCalendarEvent",
+      "deleteCalendarEvent",
+      "flushDone",
+      "listCalendarEvents",
+      "onFlushRequest",
+      "openNote",
+      "saveNote",
+      "updateCalendarEvent",
+    ]);
     assert.equal(info.process, "undefined");
     assert.equal(info.require, "undefined");
   });
@@ -87,12 +100,8 @@ try {
     const result = await win.evaluate(async () => {
       const out = {};
       for (const url of ["https://example.com/", "http://127.0.0.1:9/"]) {
-        try {
-          await fetch(url, { mode: "no-cors" });
-          out[url] = "reached";
-        } catch {
-          out[url] = "blocked";
-        }
+        try { await fetch(url, { mode: "no-cors" }); out[url] = "reached"; }
+        catch { out[url] = "blocked"; }
       }
       return out;
     });
@@ -120,11 +129,19 @@ try {
   win = await app.firstWindow();
   await win.waitForSelector(".note-body", { timeout: 30_000 });
 
-  await step("everything is still there after a restart", async () => {
+  await step("note and calendar events survive an application restart", async () => {
     assert.equal(await win.inputValue(".note-title"), "Persisted title");
     const body = await win.textContent(".note-body");
     assert.ok(body.includes("EDIT-1") && body.includes("EDIT-2"));
     assert.equal(await win.locator(".note-body hr").count(), 1);
+
+    await win.locator(".tab").nth(1).click();
+    const persisted = win.locator(".calendar-event").filter({ hasText: "Persisted calendar event" }).first();
+    await persisted.waitFor();
+    await persisted.click();
+    await win.getByRole("button", { name: "Delete" }).click();
+    await win.locator(".calendar-event").filter({ hasText: "Persisted calendar event" }).waitFor({ state: "detached" });
+    await win.locator(".tab").first().click();
   });
 
   await app.close();

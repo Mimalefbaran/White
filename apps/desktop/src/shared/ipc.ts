@@ -1,12 +1,14 @@
-import type { PMNode } from "@kos/domain";
+import type { CalendarEventCategory, PMNode } from "@kos/domain";
 
-/** IPC contract between the renderer (UI) and the core process. Types only. */
+/** IPC contract between the renderer (untrusted) and the core process. */
 export const IPC = {
   openNote: "kos:note:open",
   saveNote: "kos:note:save",
-  /** main -> renderer: save any pending edit now (window is closing). */
+  listCalendarEvents: "kos:calendar:list",
+  createCalendarEvent: "kos:calendar:create",
+  updateCalendarEvent: "kos:calendar:update",
+  deleteCalendarEvent: "kos:calendar:delete",
   flushRequest: "kos:flush:request",
-  /** renderer -> main: the pending edit has been saved. */
   flushDone: "kos:flush:done",
 } as const;
 
@@ -15,23 +17,45 @@ export interface NoteDto {
   title: string;
   doc: PMNode;
 }
-
 export interface SaveNoteRequest {
   id: string;
   title: string;
   doc: PMNode;
 }
-
 export interface SaveNoteResponse {
-  /** False when the content was identical to the stored head. */
   changed: boolean;
 }
 
-/** What the preload script exposes as `window.kos`. */
+export interface CalendarEventInputDto {
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  category: CalendarEventCategory;
+  description: string;
+  allDay: boolean;
+}
+export interface CalendarEventDto extends CalendarEventInputDto {
+  id: string;
+  workspaceId: string;
+  createdHlc: string;
+  updatedHlc: string;
+}
+export interface UpdateCalendarEventRequest {
+  id: string;
+  event: CalendarEventInputDto;
+}
+export interface SaveCalendarEventResponse {
+  event: CalendarEventDto;
+  changed: boolean;
+}
+
 export interface KosBridge {
   openNote(): Promise<NoteDto>;
   saveNote(request: SaveNoteRequest): Promise<SaveNoteResponse>;
-  /** Registers a handler for "save now"; returns an unsubscribe function. */
+  listCalendarEvents(): Promise<CalendarEventDto[]>;
+  createCalendarEvent(event: CalendarEventInputDto): Promise<CalendarEventDto>;
+  updateCalendarEvent(request: UpdateCalendarEventRequest): Promise<SaveCalendarEventResponse>;
+  deleteCalendarEvent(id: string): Promise<void>;
   onFlushRequest(handler: () => void): () => void;
   flushDone(): void;
 }

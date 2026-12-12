@@ -1,5 +1,6 @@
 import { createHlcClock, type HlcClock } from "@kos/domain";
 import type { ClockPort, IdPort, StoragePort } from "@kos/ports";
+import { CalendarService } from "./calendar-service.js";
 import { CaptureService } from "./capture-service.js";
 import { ReplicationService } from "./replication-service.js";
 
@@ -18,6 +19,7 @@ export interface Core {
   workspaceId: string;
   deviceId: string;
   capture: CaptureService;
+  calendar: CalendarService;
   replication: ReplicationService;
 }
 
@@ -50,6 +52,7 @@ export function createCore(deps: CoreDeps): Core {
     workspaceId,
     deviceId,
     capture: new CaptureService(ctx),
+    calendar: new CalendarService(ctx),
     replication: new ReplicationService(ctx),
   };
 }
