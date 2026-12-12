@@ -233,7 +233,7 @@ export function CalendarView() {
               <i className={`calendar-dot calendar-dot--${category}`} />{category[0]!.toUpperCase() + category.slice(1)}
             </button>
           ))}
-          <button type="button" className="calendar-add" onClick={() => openCreate()}><Plus size={15} /> Add event</button>
+          <button type="button" className="calendar-add" onClick={() => openCreate(weekStart)}><Plus size={15} /> Add event</button>
         </div>
       </header>
 
@@ -279,7 +279,7 @@ export function CalendarView() {
       </div>
 
       <div className="calendar-bottom-tools" aria-label="Calendar tools">
-        <button type="button" className="calendar-icon-button" aria-label="Add event" onClick={() => openCreate()}><CalendarPlus size={18} /></button>
+        <button type="button" className="calendar-icon-button" aria-label="Add event" onClick={() => openCreate(weekStart)}><CalendarPlus size={18} /></button>
         <button type="button" className="calendar-icon-button" aria-label="Tasks"><CalendarCheck size={18} /></button>
         <button type="button" className="calendar-icon-button" aria-label="Time settings"><Clock3 size={18} /></button>
       </div>
