@@ -219,7 +219,7 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps & {
       current.map((group) => {
         if (group.id !== groupId) return group;
         const currentIndex = GROUP_PALETTES.findIndex((palette) => palette.color === group.color);
-        const nextPalette = GROUP_PALETTES[(currentIndex + 1) % GROUP_PALETTES.length];
+        const nextPalette = GROUP_PALETTES[(currentIndex + 1) % GROUP_PALETTES.length] ?? GROUP_PALETTES[0];
         return { ...group, ...nextPalette };
       }),
     );
@@ -228,7 +228,7 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps & {
 
   const createGroupFromTab = (tabId: string) => {
     const groupId = `group-new-${nextGroupNumber}`;
-    const palette = GROUP_PALETTES[nextGroupNumber % GROUP_PALETTES.length];
+    const palette = GROUP_PALETTES[nextGroupNumber % GROUP_PALETTES.length] ?? GROUP_PALETTES[0];
     const newGroup: TabGroup = {
       id: groupId,
       name: "New group",
