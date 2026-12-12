@@ -9,7 +9,6 @@ import type {
 import {
   Calendar,
   ChevronDown,
-  ChevronRight,
   File,
   GalleryVerticalEnd,
   LayoutDashboard,
@@ -253,7 +252,7 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
 
     const source = tabs.find((tab) => tab.id === sourceTabId);
     const target = tabs.find((tab) => tab.id === targetTabId);
-    if (!source || !target || source.groupId === target.groupId) return;
+    if (!source || !target || (source.groupId !== null && source.groupId === target.groupId)) return;
 
     let destinationGroupId = target.groupId ?? source.groupId;
     let newGroup: TabGroup | null = null;
