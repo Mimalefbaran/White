@@ -13,7 +13,12 @@ function openNote(core: Core): NoteDto {
   }
   const note = core.capture.getNote(ids[0] as string);
   if (!note) throw new Error("The open note could not be read");
-  return { id: note.id, title: note.title, doc: note.doc };
+  return {
+    id: note.id,
+    title: note.title,
+    doc: note.doc,
+    ...(note.banner ? { banner: note.banner } : {}),
+  };
 }
 
 /**
@@ -34,7 +39,11 @@ export function registerNoteIpc(core: Core, trustedContents: () => WebContents |
   ipcMain.handle(IPC.saveNote, (e, raw: unknown): SaveNoteResponse => {
     if (!trusted(e)) throw new Error("Untrusted sender");
     const req = parseSaveRequest(raw);
-    const { changed } = core.capture.saveNote(req.id, { title: req.title, doc: req.doc });
+    const { changed } = core.capture.saveNote(req.id, {
+      title: req.title,
+      doc: req.doc,
+      ...(req.banner ? { banner: req.banner } : {}),
+    });
     return { changed };
   });
 }

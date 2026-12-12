@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canonicalJson } from "./canonical.js";
-import { emptyDoc, ensureBlockIds, hashNoteBody, isNoteBody, parseNoteBody, type PMNode } from "./note.js";
+import { emptyDoc, ensureBlockIds, hashNoteBody, isNoteBody, parseNoteBody, type NoteBanner, type PMNode } from "./note.js";
 
 const doc: PMNode = {
   type: "doc",
@@ -8,6 +8,12 @@ const doc: PMNode = {
     { type: "paragraph", content: [{ type: "text", text: "Hello", marks: [{ type: "bold" }] }, { type: "hardBreak" }] },
     { type: "horizontalRule" },
   ],
+};
+
+const banner: NoteBanner = {
+  layout: "horizontal",
+  src: "data:image/webp;base64,AA==",
+  alt: "banner.webp",
 };
 
 describe("canonical json", () => {
@@ -20,7 +26,7 @@ describe("canonical json", () => {
 
 describe("ensureBlockIds", () => {
   let n = 0;
-  const newId = () => `id-${++n}`;
+  const newId = () => "id-" + ++n;
 
   it("gives every block an id and leaves inline nodes alone", () => {
     const out = ensureBlockIds(doc, newId);
@@ -64,6 +70,48 @@ describe("note body", () => {
     const base = hashNoteBody({ schema: 1, title: "T", doc }).contentHash;
     expect(hashNoteBody({ schema: 1, title: "U", doc }).contentHash).not.toBe(base);
     expect(hashNoteBody({ schema: 1, title: "T", doc: emptyDoc() }).contentHash).not.toBe(base);
+  });
+
+  it("round-trips an optional banner while accepting existing banner-free notes", () => {
+    const legacy = hashNoteBody({ schema: 1, title: "T", doc });
+    expect(parseNoteBody(legacy.bodyRef).banner).toBeUndefined();
+
+    const withBanner = hashNoteBody({ schema: 1, title: "T", doc, banner });
+    expect(parseNoteBody(withBanner.bodyRef).banner).toEqual(banner);
+    expect(isNoteBody({ schema: 1, title: "T", doc, banner })).toBe(true);
+    expect(isNoteBody({
+      schema: 1,
+      title: "T",
+      doc,
+      banner: { ...banner, layout: "diagonal" },
+    })).toBe(false);
+  });
+
+  it("rejects malformed or oversized banner image data", () => {
+    expect(isNoteBody({
+      schema: 1,
+      title: "T",
+      doc,
+      banner: { ...banner, src: "https://example.com/banner.webp" },
+    })).toBe(false);
+    expect(isNoteBody({
+      schema: 1,
+      title: "T",
+      doc,
+      banner: { ...banner, src: "data:image/svg+xml;base64,PHN2Zz4=" },
+    })).toBe(false);
+    expect(isNoteBody({
+      schema: 1,
+      title: "T",
+      doc,
+      banner: { ...banner, src: "data:image/webp;base64," + "A".repeat(3_800_000) },
+    })).toBe(false);
+  });
+
+  it("hashes banner layout and image as part of the note version", () => {
+    const horizontal = hashNoteBody({ schema: 1, title: "T", doc, banner });
+    const vertical = hashNoteBody({ schema: 1, title: "T", doc, banner: { ...banner, layout: "vertical" } });
+    expect(vertical.contentHash).not.toBe(horizontal.contentHash);
   });
 
   it("round-trips and validates", () => {

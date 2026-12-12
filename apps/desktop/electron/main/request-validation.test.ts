@@ -3,10 +3,15 @@ import { parseSaveRequest } from "./request-validation";
 
 const ID = "01900000-0000-7000-8000-000000000001";
 const doc = { type: "doc", content: [{ type: "paragraph" }] };
+const banner = { layout: "horizontal", src: "data:image/webp;base64,AA==", alt: "banner.webp" };
 
 describe("IPC payload validation", () => {
   it("accepts a well-formed save request", () => {
     expect(parseSaveRequest({ id: ID, title: "T", doc })).toEqual({ id: ID, title: "T", doc });
+  });
+
+  it("accepts a valid optional banner", () => {
+    expect(parseSaveRequest({ id: ID, title: "T", doc, banner })).toEqual({ id: ID, title: "T", doc, banner });
   });
 
   it("rejects anything else", () => {
@@ -16,5 +21,7 @@ describe("IPC payload validation", () => {
     expect(() => parseSaveRequest({ id: ID, title: 1, doc })).toThrow(/title/);
     expect(() => parseSaveRequest({ id: ID, title: "T", doc: { type: "paragraph" } })).toThrow(/document/);
     expect(() => parseSaveRequest({ id: ID, title: "T", doc: { type: "doc", content: "x" } })).toThrow(/document/);
+    expect(() => parseSaveRequest({ id: ID, title: "T", doc, banner: { ...banner, layout: "diagonal" } })).toThrow(/banner/);
+    expect(() => parseSaveRequest({ id: ID, title: "T", doc, banner: { ...banner, src: "file:///tmp/banner.png" } })).toThrow(/banner/);
   });
 });

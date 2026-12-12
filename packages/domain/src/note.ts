@@ -2,9 +2,9 @@ import { canonicalJson, type Json } from "./canonical.js";
 import { blake3Hex } from "./hash.js";
 
 /**
- * Canonical note format (cloud-first §14.2, §16.6 item 4):
- * ProseMirror JSON with stable block ids. Projections (Markdown, plain text)
- * are derived data and are added together with the features that need them.
+ * Canonical note format (cloud-first §14.2, §16.6 item 4): ProseMirror JSON
+ * with stable block ids. Optional presentation metadata is stored with the
+ * note so it follows the same immutable-version and replication guarantees.
  */
 export interface PMMark {
   type: string;
@@ -19,18 +19,31 @@ export interface PMNode {
   text?: string;
 }
 
+export type NoteBannerLayout = "horizontal" | "vertical";
+
+export interface NoteBanner {
+  layout: NoteBannerLayout;
+  /** A locally rasterised data URL; remote URLs and SVG payloads are refused. */
+  src: string;
+  alt: string;
+}
+
 export interface NoteBody {
   /** Body schema version (bump together with an upcaster when the shape changes). */
   schema: 1;
   title: string;
   /** A ProseMirror `doc` node. */
   doc: PMNode;
+  /** Optional per-note banner. Absent on existing notes for backwards compatibility. */
+  banner?: NoteBanner;
 }
 
 export const NOTE_BODY_SCHEMA = 1 as const;
+export const MAX_NOTE_BANNER_DATA_URL_LENGTH = 3_800_000;
 
 /** Inline nodes never carry block ids. */
 const INLINE_NODE_TYPES = new Set(["text", "hardBreak"]);
+const BANNER_DATA_URL = /^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
 
 export function emptyDoc(): PMNode {
   return { type: "doc", content: [{ type: "paragraph" }] };
@@ -48,6 +61,20 @@ export function isPMNode(value: unknown): value is PMNode {
   return true;
 }
 
+/** Banner data is deliberately restricted to safe, locally rasterised images. */
+export function isNoteBanner(value: unknown): value is NoteBanner {
+  if (value === null || typeof value !== "object") return false;
+  const banner = value as Record<string, unknown>;
+  return (
+    (banner["layout"] === "horizontal" || banner["layout"] === "vertical") &&
+    typeof banner["src"] === "string" &&
+    banner["src"].length <= MAX_NOTE_BANNER_DATA_URL_LENGTH &&
+    BANNER_DATA_URL.test(banner["src"]) &&
+    typeof banner["alt"] === "string" &&
+    banner["alt"].length <= 255
+  );
+}
+
 export function isNoteBody(value: unknown): value is NoteBody {
   if (value === null || typeof value !== "object") return false;
   const b = value as Record<string, unknown>;
@@ -55,7 +82,8 @@ export function isNoteBody(value: unknown): value is NoteBody {
     b["schema"] === NOTE_BODY_SCHEMA &&
     typeof b["title"] === "string" &&
     isPMNode(b["doc"]) &&
-    (b["doc"] as PMNode).type === "doc"
+    (b["doc"] as PMNode).type === "doc" &&
+    (b["banner"] === undefined || isNoteBanner(b["banner"]))
   );
 }
 

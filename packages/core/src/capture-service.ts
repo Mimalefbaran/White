@@ -1,10 +1,12 @@
 import {
   ensureBlockIds,
   hashNoteBody,
+  isNoteBanner,
   isPMNode,
   parseNoteBody,
   NOTE_BODY_SCHEMA,
   type DomainEvent,
+  type NoteBanner,
   type NoteBody,
   type PMNode,
 } from "@kos/domain";
@@ -14,6 +16,8 @@ export interface NoteInput {
   title: string;
   /** A ProseMirror `doc` node. */
   doc: PMNode;
+  /** Optional banner metadata and locally rasterised image data. */
+  banner?: NoteBanner;
 }
 
 export interface NoteView {
@@ -21,6 +25,7 @@ export interface NoteView {
   workspaceId: string;
   title: string;
   doc: PMNode;
+  banner?: NoteBanner;
   versionId: string;
   contentHash: string;
   /** HLC of the head version. */
@@ -60,8 +65,8 @@ export class CaptureService {
 
   saveNote(itemId: string, input: NoteInput): SaveResult {
     const item = this.ctx.storage.getItem(itemId);
-    if (!item || item.kind !== "note") throw new Error(`Note not found: ${itemId}`);
-    if (item.deletedHlc) throw new Error(`Note is deleted: ${itemId}`);
+    if (!item || item.kind !== "note") throw new Error("Note not found: " + itemId);
+    if (item.deletedHlc) throw new Error("Note is deleted: " + itemId);
 
     const body = this.normalise(input);
     const { bodyRef, contentHash } = hashNoteBody(body);
@@ -90,6 +95,7 @@ export class CaptureService {
       workspaceId: item.workspaceId,
       title: body.title,
       doc: body.doc,
+      ...(body.banner ? { banner: body.banner } : {}),
       versionId: head.id,
       contentHash: head.contentHash,
       updatedHlc: head.hlc,
@@ -111,10 +117,12 @@ export class CaptureService {
       throw new Error("Invalid note title");
     }
     if (!isPMNode(input.doc) || input.doc.type !== "doc") throw new Error("Invalid note document");
+    if (input.banner !== undefined && !isNoteBanner(input.banner)) throw new Error("Invalid note banner");
     return {
       schema: NOTE_BODY_SCHEMA,
       title: input.title,
       doc: ensureBlockIds(input.doc, () => this.ctx.ids.newId()),
+      ...(input.banner ? { banner: input.banner } : {}),
     };
   }
 
@@ -133,7 +141,7 @@ export class CaptureService {
 
   private requireNote(itemId: string): NoteView {
     const n = this.getNote(itemId);
-    if (!n) throw new Error(`Note vanished after write: ${itemId}`);
+    if (!n) throw new Error("Note vanished after write: " + itemId);
     return n;
   }
 }

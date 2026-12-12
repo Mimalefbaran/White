@@ -1,4 +1,6 @@
+import { X } from "lucide-react";
 import { Breadcrumb } from "./components/Breadcrumb";
+import { Glyph } from "./components/Glyph";
 import { NoteEditor } from "./components/NoteEditor";
 import { NoteHeader } from "./components/NoteHeader";
 import { LeftRail, RightRail } from "./components/Rails";
@@ -7,10 +9,11 @@ import { DESIGN_FIXTURE, UNTITLED } from "./design";
 import { useNote } from "./useNote";
 
 export function App() {
-  const { note, title, setTitle, setDoc } = useNote();
+  const { note, title, banner, setTitle, setDoc, setBanner } = useNote();
   if (!note) return null;
 
   const label = title.trim() === "" ? UNTITLED : title;
+  const noteBannerClass = banner ? " note--banner-" + banner.layout : "";
 
   return (
     <div className="app">
@@ -26,14 +29,31 @@ export function App() {
       <main className="main">
         <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
         <div className="page">
-          <article className="note">
-            <NoteHeader
-              title={title}
-              onTitleChange={setTitle}
-              folderNoteLabel={DESIGN_FIXTURE.folderNoteLabel}
-              tagLabel={DESIGN_FIXTURE.tagLabel}
-            />
-            <NoteEditor key={note.id} initialDoc={note.doc} onChange={setDoc} />
+          <article className={"note" + noteBannerClass}>
+            {banner && (
+              <div className={"note-banner note-banner--" + banner.layout} data-banner-layout={banner.layout}>
+                <img src={banner.src} alt={banner.alt} draggable={false} />
+                <button
+                  type="button"
+                  className="note-banner__remove"
+                  aria-label="Remove banner"
+                  title="Remove banner"
+                  onClick={() => setBanner(null)}
+                >
+                  <Glyph icon={X} size={16} stroke={1.5} />
+                </button>
+              </div>
+            )}
+            <div className="note-content">
+              <NoteHeader
+                title={title}
+                onTitleChange={setTitle}
+                folderNoteLabel={DESIGN_FIXTURE.folderNoteLabel}
+                tagLabel={DESIGN_FIXTURE.tagLabel}
+                onBannerSelect={setBanner}
+              />
+              <NoteEditor key={note.id} initialDoc={note.doc} onChange={setDoc} />
+            </div>
           </article>
         </div>
       </main>

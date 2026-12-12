@@ -1,3 +1,5 @@
+import { useRef, useState, type ChangeEvent } from "react";
+import type { NoteBanner, NoteBannerLayout } from "@kos/domain";
 import { ChevronDown, FolderClosed, ImagePlus, Plus, Smile, Tag } from "lucide-react";
 import { Glyph } from "./Glyph";
 
@@ -6,10 +8,86 @@ interface NoteHeaderProps {
   onTitleChange: (title: string) => void;
   folderNoteLabel: string;
   tagLabel: string;
+  onBannerSelect: (banner: NoteBanner) => void;
+}
+
+const MAX_ORIGINAL_IMAGE_BYTES = 20 * 1024 * 1024;
+const MAX_PROCESSED_IMAGE_LENGTH = 3_800_000;
+const SUPPORTED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"]);
+
+/** Decode and rasterise user-selected images before they enter the note body. */
+async function prepareBanner(file: File, layout: NoteBannerLayout): Promise<NoteBanner> {
+  if (!SUPPORTED_IMAGE_TYPES.has(file.type)) {
+    throw new Error("Choose a PNG, JPEG, WebP, GIF or AVIF image.");
+  }
+  if (file.size > MAX_ORIGINAL_IMAGE_BYTES) {
+    throw new Error("The selected image is larger than 20 MB.");
+  }
+
+  const bitmap = await createImageBitmap(file);
+  try {
+    let scale = Math.min(1, 2048 / bitmap.width, 1600 / bitmap.height);
+    const canvas = document.createElement("canvas");
+
+    for (let attempt = 0; attempt < 7; attempt += 1) {
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Could not prepare the banner image.");
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(
+          (result) => result ? resolve(result) : reject(new Error("Could not encode the banner image.")),
+          "image/webp",
+          0.82,
+        );
+      });
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("Could not read the prepared image."));
+        reader.onload = () => typeof reader.result === "string"
+          ? resolve(reader.result)
+          : reject(new Error("Could not read the prepared image."));
+        reader.readAsDataURL(blob);
+      });
+
+      if (dataUrl.length <= MAX_PROCESSED_IMAGE_LENGTH) {
+        return { layout, src: dataUrl, alt: file.name.slice(0, 255) };
+      }
+      scale *= 0.75;
+    }
+    throw new Error("The image could not be reduced to the supported banner size.");
+  } finally {
+    bitmap.close();
+  }
 }
 
 /** Icon/banner actions, title, properties and the "New Property" row. */
-export function NoteHeader({ title, onTitleChange, folderNoteLabel, tagLabel }: NoteHeaderProps) {
+export function NoteHeader({ title, onTitleChange, folderNoteLabel, tagLabel, onBannerSelect }: NoteHeaderProps) {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const pendingLayout = useRef<NoteBannerLayout>("horizontal");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [bannerError, setBannerError] = useState<string | null>(null);
+
+  const chooseLayout = (layout: NoteBannerLayout) => {
+    pendingLayout.current = layout;
+    setMenuOpen(false);
+    setBannerError(null);
+    fileInput.current?.click();
+  };
+
+  const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    void prepareBanner(file, pendingLayout.current)
+      .then(onBannerSelect)
+      .catch((error: unknown) => {
+        setBannerError(error instanceof Error ? error.message : "Could not prepare the banner image.");
+      });
+  };
+
   return (
     <header className="note-header">
       <div className="note-header__actions">
@@ -17,11 +95,39 @@ export function NoteHeader({ title, onTitleChange, folderNoteLabel, tagLabel }: 
           <Glyph icon={Smile} size={12} stroke={1} />
           <span>Add Icon</span>
         </button>
-        <button type="button" className="note-action">
-          <Glyph icon={ImagePlus} size={12} stroke={1} />
-          <span>Add Banner</span>
-        </button>
+        <div className="note-banner-picker">
+          <button
+            type="button"
+            className="note-action"
+            aria-label="Add Banner"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <Glyph icon={ImagePlus} size={12} stroke={1} />
+            <span>Add Banner</span>
+          </button>
+          {menuOpen && (
+            <div className="note-banner-menu" role="menu" aria-label="Banner orientation">
+              <button type="button" role="menuitem" data-banner-layout="horizontal" onClick={() => chooseLayout("horizontal")}>
+                Horizontal Banner
+              </button>
+              <button type="button" role="menuitem" data-banner-layout="vertical" onClick={() => chooseLayout("vertical")}>
+                Vertical Banner
+              </button>
+            </div>
+          )}
+          <input
+            ref={fileInput}
+            className="note-banner-file"
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+            aria-label="Choose banner image"
+            onChange={handleImageChange}
+          />
+        </div>
       </div>
+      {bannerError && <p className="note-banner-error" role="alert">{bannerError}</p>}
 
       <input
         className="note-title"

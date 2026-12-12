@@ -14,8 +14,144 @@
   padding: 110px 0 120px 20px;
 }
 
+/* ---------- Per-note banners ---------- */
+.note-banner {
+  position: relative;
+  overflow: hidden;
+  background: var(--tab-bg);
+  border: 1px solid var(--line);
+}
+
+.note-banner > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  user-select: none;
+  pointer-events: none;
+}
+
+.note-banner__remove {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: rgb(3 3 3 / 78%);
+  color: var(--fg);
+  opacity: 0.72;
+  transition: opacity 120ms ease, background 120ms ease;
+}
+
+.note-banner__remove:hover,
+.note-banner__remove:focus-visible {
+  opacity: 1;
+  background: #171717;
+}
+
+.note--banner-horizontal {
+  width: 100%;
+  padding: 16px 24px 120px;
+}
+
+.note--banner-horizontal .note-banner {
+  width: min(100%, 1008px);
+  height: clamp(180px, 30vh, 300px);
+  margin: 0 auto 48px;
+}
+
+.note--banner-horizontal .note-content {
+  width: 417px;
+  max-width: 100%;
+  margin: 0 auto;
+  padding-left: 20px;
+}
+
+.note--banner-vertical {
+  display: grid;
+  grid-template-columns: 280px 417px;
+  justify-content: space-between;
+  align-items: start;
+  width: 100%;
+  max-width: none;
+  padding: 18px clamp(24px, 21vw, 320px) 120px 0;
+}
+
+.note--banner-vertical .note-banner {
+  grid-column: 1;
+  grid-row: 1;
+  width: 100%;
+  height: min(860px, calc(100vh - 82px));
+  min-height: 560px;
+  position: sticky;
+  top: 12px;
+}
+
+.note--banner-vertical .note-content {
+  grid-column: 2;
+  grid-row: 1;
+  width: 417px;
+  max-width: 100%;
+  margin-top: 125px;
+  padding-left: 20px;
+}
+
+/* ---------- Banner picker ---------- */
+.note-banner-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.note-banner-file {
+  display: none;
+}
+
+.note-banner-menu {
+  position: absolute;
+  z-index: 20;
+  top: 28px;
+  left: -8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 156px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #0a0a0a;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 55%);
+}
+
+.note-banner-menu button {
+  justify-content: flex-start;
+  min-height: 30px;
+  padding: 0 9px;
+  border-radius: 4px;
+  color: var(--fg-muted);
+  font-size: 11px;
+  text-align: left;
+}
+
+.note-banner-menu button:hover,
+.note-banner-menu button:focus-visible {
+  background: #1b1b1b;
+  color: var(--fg);
+}
+
+.note-banner-error {
+  margin: 5px 0 0;
+  color: var(--fg-muted);
+  font-size: 10px;
+  line-height: 14px;
+}
+
 /* ----- header ----- */
 .note-header__actions {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 26.5px;
@@ -120,4 +256,36 @@
 }
 .note-body strong {
   font-weight: 700;
+}
+
+@media (max-width: 900px) {
+  .note--banner-horizontal {
+    padding: 16px 16px 80px;
+  }
+
+  .note--banner-horizontal .note-banner {
+    height: clamp(160px, 26vh, 240px);
+    margin-bottom: 36px;
+  }
+
+  .note--banner-vertical {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    padding: 16px 16px 80px;
+  }
+
+  .note--banner-vertical .note-banner {
+    position: relative;
+    top: auto;
+    width: 100%;
+    height: min(38vh, 300px);
+    min-height: 180px;
+  }
+
+  .note--banner-vertical .note-content {
+    width: 417px;
+    max-width: 100%;
+    margin: 0 auto;
+  }
 }

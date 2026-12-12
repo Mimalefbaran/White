@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PMNode } from "@kos/domain";
+import type { NoteBanner, PMNode } from "@kos/domain";
 import type { NoteDto } from "../shared/ipc";
 
 const AUTOSAVE_DELAY_MS = 800;
@@ -7,8 +7,16 @@ const AUTOSAVE_DELAY_MS = 800;
 export interface NoteState {
   note: NoteDto | null;
   title: string;
+  banner: NoteBanner | null;
   setTitle: (title: string) => void;
   setDoc: (doc: PMNode) => void;
+  setBanner: (banner: NoteBanner | null) => void;
+}
+
+interface LatestNoteData {
+  title: string;
+  doc: PMNode;
+  banner: NoteBanner | null;
 }
 
 /**
@@ -20,7 +28,8 @@ export interface NoteState {
 export function useNote(): NoteState {
   const [note, setNote] = useState<NoteDto | null>(null);
   const [title, setTitleState] = useState("");
-  const latest = useRef<{ title: string; doc: PMNode } | null>(null);
+  const [banner, setBannerState] = useState<NoteBanner | null>(null);
+  const latest = useRef<LatestNoteData | null>(null);
   const dirty = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const noteId = useRef<string | null>(null);
@@ -33,8 +42,9 @@ export function useNote(): NoteState {
       .then((n) => {
         if (cancelled) return;
         noteId.current = n.id;
-        latest.current = { title: n.title, doc: n.doc };
+        latest.current = { title: n.title, doc: n.doc, banner: n.banner ?? null };
         setTitleState(n.title);
+        setBannerState(n.banner ?? null);
         setNote(n);
       })
       .catch((err: unknown) => console.error("Could not open the note", err));
@@ -54,7 +64,12 @@ export function useNote(): NoteState {
     dirty.current = false;
     inFlight.current = inFlight.current.then(() =>
       window.kos
-        .saveNote({ id, title: data.title, doc: data.doc })
+        .saveNote({
+          id,
+          title: data.title,
+          doc: data.doc,
+          ...(data.banner ? { banner: data.banner } : {}),
+        })
         .then(() => undefined)
         .catch((err: unknown) => {
           dirty.current = true; // keep the edit, retry on the next change or flush
@@ -87,6 +102,16 @@ export function useNote(): NoteState {
     [schedule],
   );
 
+  const setBanner = useCallback(
+    (next: NoteBanner | null) => {
+      setBannerState(next);
+      setNote((current) => current ? { ...current, banner: next ?? undefined } : current);
+      if (latest.current) latest.current = { ...latest.current, banner: next };
+      schedule();
+    },
+    [schedule],
+  );
+
   useEffect(() => {
     const off = window.kos.onFlushRequest(() => {
       void flush().finally(() => window.kos.flushDone());
@@ -101,5 +126,5 @@ export function useNote(): NoteState {
     };
   }, [flush]);
 
-  return { note, title, setTitle, setDoc };
+  return { note, title, banner, setTitle, setDoc, setBanner };
 }

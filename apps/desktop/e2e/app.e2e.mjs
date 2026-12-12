@@ -35,7 +35,23 @@ const steps = [];
 const step = async (name, fn) => {
   await fn();
   steps.push(name);
-  console.log(`  ok  ${name}`);
+  console.log("  ok  " + name);
+};
+
+const onePixelPng = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII=",
+  "base64",
+);
+
+const addBanner = async (win, layout, name) => {
+  await win.click('button[aria-label="Add Banner"]');
+  await win.click('button[data-banner-layout="' + layout + '"]');
+  await win.locator(".note-banner-file").setInputFiles({
+    name,
+    mimeType: "image/png",
+    buffer: onePixelPng,
+  });
+  await win.waitForSelector(".note-banner--" + layout + " img", { timeout: 10_000 });
 };
 
 try {
@@ -51,6 +67,13 @@ try {
     assert.match(await win.textContent(".note-body"), /^Lorem Ipsum is simply dummy text/);
     assert.equal(await win.locator(".note-body hr").count(), 1);
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
+    assert.equal(await win.locator(".note-banner").count(), 0);
+  });
+
+  await step("each note can display a horizontal banner", async () => {
+    await addBanner(win, "horizontal", "horizontal.png");
+    assert.equal(await win.locator(".note-banner").count(), 1);
+    assert.equal(await win.locator(".note-banner").getAttribute("data-banner-layout"), "horizontal");
   });
 
   await step("window content is 1280x800", async () => {
@@ -105,15 +128,48 @@ try {
   win = await app.firstWindow();
   await win.waitForSelector(".note-body", { timeout: 30_000 });
 
-  await step("everything is still there after a restart", async () => {
+  await step("title, body and horizontal banner survive an app restart", async () => {
     assert.equal(await win.inputValue(".note-title"), "Persisted title");
     const body = await win.textContent(".note-body");
     assert.ok(body.includes("EDIT-1") && body.includes("EDIT-2"));
     assert.equal(await win.locator(".note-body hr").count(), 1);
+    assert.equal(await win.locator(".note-banner--horizontal").count(), 1);
+  });
+
+  await step("changing to a vertical banner replaces the previous banner", async () => {
+    await addBanner(win, "vertical", "vertical.png");
+    assert.equal(await win.locator(".note-banner").count(), 1);
+    assert.equal(await win.locator(".note-banner--horizontal").count(), 0);
+    assert.equal(await win.locator(".note-banner--vertical").count(), 1);
+    await win.waitForTimeout(1200);
+    await app.close();
+  });
+
+  app = await launch();
+  win = await app.firstWindow();
+  await win.waitForSelector(".note-body", { timeout: 30_000 });
+
+  await step("vertical banner layout survives an app restart", async () => {
+    assert.equal(await win.locator(".note-banner").count(), 1);
+    assert.equal(await win.locator(".note-banner--vertical").count(), 1);
+    assert.equal(await win.locator(".note-banner--horizontal").count(), 0);
+  });
+
+  await step("removing a banner is persisted", async () => {
+    await win.click('button[aria-label="Remove banner"]');
+    await win.waitForTimeout(1200);
+    await app.close();
+  });
+
+  app = await launch();
+  win = await app.firstWindow();
+  await win.waitForSelector(".note-body", { timeout: 30_000 });
+  await step("a removed banner stays removed after restart", async () => {
+    assert.equal(await win.locator(".note-banner").count(), 0);
   });
 
   await app.close();
-  console.log(`\n${steps.length} end-to-end checks passed`);
+  console.log("\n" + steps.length + " end-to-end checks passed");
 } finally {
   rmSync(dataDir, { recursive: true, force: true });
 }
