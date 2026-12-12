@@ -48,47 +48,80 @@ try {
     assert.equal(await win.textContent(".tab--active .tab__label"), "Untitled");
     const tabs = await win.$$eval(".tab .tab__label", (els) => els.map((e) => e.textContent));
     assert.deepEqual(tabs, ["Untitled", "Calendar", "Canvas"]);
-    assert.equal(await win.locator(".tab-group__tabs .tab").count(), 2);
+    assert.equal(await win.locator(".tab-group").count(), 2);
+    assert.equal(await win.locator(".tab-group--collapsed .tab-group__compact").count(), 1);
+    assert.equal(await win.locator('[data-group-id="group-work"] .tab-group__tabs .tab').count(), 2);
     assert.equal(await win.locator(".tabs__loose .tab").count(), 1);
     assert.match(await win.textContent(".note-body"), /^Lorem Ipsum is simply dummy text/);
     assert.equal(await win.locator(".note-body hr").count(), 1);
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
   });
 
-  await step("tab groups can collapse, expand, rename, and regroup tabs", async () => {
-    await win.click(".tab-group__collapse");
-    assert.equal(await win.locator(".tab-group__tabs .tab").count(), 0);
-    await win.click(".tab-group__collapse");
-    assert.equal(await win.locator(".tab-group__tabs .tab").count(), 2);
+  await step("tab groups support anchored menus, compact resizing, and tab-to-tab grouping", async () => {
+    const group = win.locator('[data-group-id="group-work"]');
+    const groupTitle = group.locator(".tab-group__title");
 
-    await win.dblclick(".tab-group__name");
-    await win.keyboard.press("ControlOrMeta+A");
-    await win.keyboard.type("Research");
-    await win.keyboard.press("Enter");
-    assert.equal(await win.textContent(".tab-group__name"), "Research");
+    await group.locator(".tab-group__menu-trigger").click();
+    const menuAlignment = await group.locator(".tab-group__menu").evaluate((menu) => {
+      const menuRect = menu.getBoundingClientRect();
+      const titleRect = menu.parentElement.getBoundingClientRect();
+      return {
+        left: Math.round(menuRect.left - titleRect.left),
+        top: Math.round(menuRect.top - titleRect.bottom),
+      };
+    });
+    assert.deepEqual(menuAlignment, { left: 0, top: 0 });
 
-    const groupTitle = win.locator('[data-group-id="group-work"] .tab-group__title');
     const originalColor = await groupTitle.evaluate((element) => getComputedStyle(element).backgroundColor);
-    await win.click('[data-group-id="group-work"] .tab-group__menu-trigger');
     await win.getByRole("menuitem", { name: "Change group color" }).click();
     const changedColor = await groupTitle.evaluate((element) => getComputedStyle(element).backgroundColor);
     assert.notEqual(changedColor, originalColor);
 
-    await win.locator('[data-tab-id="canvas"]').dragTo(
-      win.locator('[data-group-id="group-work"] .tab-group__tabs'),
+    await group.locator(".tab-group__menu-trigger").click();
+    await win.getByRole("menuitem", { name: "Collapse group" }).click();
+    assert.equal(await group.getAttribute("data-collapsed"), "true");
+    assert.equal(await group.locator(".tab-group__compact").count(), 1);
+    await group.locator(".tab-group__compact").click();
+    assert.equal(await group.getAttribute("data-collapsed"), "false");
+
+    await win.dblclick('[data-group-id="group-work"] .tab-group__name');
+    await win.keyboard.press("ControlOrMeta+A");
+    await win.keyboard.type("Research");
+    await win.keyboard.press("Enter");
+    assert.equal(await win.textContent('[data-group-id="group-work"] .tab-group__name'), "Research");
+
+    const resizeHandle = group.locator(".tab-group__resize-handle");
+    const resizeBox = await resizeHandle.boundingBox();
+    assert.ok(resizeBox);
+    await win.mouse.move(resizeBox.x + resizeBox.width / 2, resizeBox.y + resizeBox.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(resizeBox.x - 180, resizeBox.y + resizeBox.height / 2);
+    await win.mouse.up();
+    assert.equal(await group.getAttribute("data-collapsed"), "true");
+    await group.locator(".tab-group__compact").click();
+    assert.equal(await group.getAttribute("data-collapsed"), "false");
+
+    await win.locator('[data-tab-id="note"]').click({ button: "right" });
+    await win.getByRole("menuitem", { name: "Remove from Research" }).click();
+    assert.equal(await win.locator(".tabs__loose [data-tab-id='note']").count(), 1);
+
+    await win.locator('[data-tab-id="canvas"]').dragTo(win.locator('[data-tab-id="note"]'));
+    const noteGroupId = await win.locator('[data-tab-id="note"]').evaluate((element) =>
+      element.closest(".tab-group")?.getAttribute("data-group-id"),
     );
-    assert.equal(await win.locator('[data-group-id="group-work"] [data-tab-id="canvas"]').count(), 1);
+    const canvasGroupId = await win.locator('[data-tab-id="canvas"]').evaluate((element) =>
+      element.closest(".tab-group")?.getAttribute("data-group-id"),
+    );
+    assert.ok(noteGroupId?.startsWith("group-new-"));
+    assert.equal(canvasGroupId, noteGroupId);
+    assert.equal(await win.locator(".tab-group").count(), 3);
+
+    await win.locator('[data-tab-id="canvas"]').dragTo(group.locator(".tab-group__title"));
+    assert.equal(
+      await win.locator('[data-group-id="group-work"] [data-tab-id="canvas"]').count(),
+      1,
+    );
     await win.locator('[data-tab-id="canvas"]').dragTo(win.locator(".tabs__loose"));
-    assert.equal(await win.locator(".tabs__loose [data-tab-id='canvas']").count(), 1);
-
-    await win.locator('[data-tab-id="canvas"]').click({ button: "right" });
-    await win.getByRole("menuitem", { name: "Create group from this tab" }).click();
-    assert.equal(await win.locator(".tab-group").count(), 2);
-    assert.equal(await win.locator('.tab-group [data-tab-id="canvas"]').count(), 1);
-
-    await win.locator('[data-tab-id="canvas"]').click({ button: "right" });
-    await win.getByRole("menuitem", { name: "Remove from New group" }).click();
-    assert.equal(await win.locator(".tab-group").count(), 1);
     assert.equal(await win.locator(".tabs__loose [data-tab-id='canvas']").count(), 1);
   });
 
