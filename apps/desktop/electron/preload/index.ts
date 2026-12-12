@@ -5,6 +5,7 @@ import { IPC, type KosBridge } from "../../src/shared/ipc";
 const bridge: KosBridge = {
   openNote: () => ipcRenderer.invoke(IPC.openNote),
   saveNote: (request) => ipcRenderer.invoke(IPC.saveNote, request),
+  savePdf: (request) => ipcRenderer.invoke(IPC.savePdf, request),
   onFlushRequest(handler) {
     const listener = () => handler();
     ipcRenderer.on(IPC.flushRequest, listener);

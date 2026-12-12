@@ -1,13 +1,20 @@
+import { useState } from "react";
 import { Breadcrumb } from "./components/Breadcrumb";
 import { NoteEditor } from "./components/NoteEditor";
 import { NoteHeader } from "./components/NoteHeader";
 import { LeftRail, RightRail } from "./components/Rails";
 import { RightSidebarToggle, SidebarToggle, TabStrip } from "./components/TopBar";
 import { DESIGN_FIXTURE, UNTITLED } from "./design";
+import { PdfReader } from "./PdfReader";
 import { useNote } from "./useNote";
 
 export function App() {
+  const [pdfOpen, setPdfOpen] = useState(false);
   const { note, title, setTitle, setDoc } = useNote();
+
+  if (pdfOpen) {
+    return <PdfReader onClose={() => setPdfOpen(false)} />;
+  }
   if (!note) return null;
 
   const label = title.trim() === "" ? UNTITLED : title;
@@ -15,7 +22,11 @@ export function App() {
   return (
     <div className="app">
       <SidebarToggle />
-      <TabStrip noteLabel={label} otherTabs={DESIGN_FIXTURE.otherTabs} />
+      <TabStrip
+        noteLabel={label}
+        otherTabs={DESIGN_FIXTURE.otherTabs}
+        onNewTab={() => setPdfOpen(true)}
+      />
       <RightSidebarToggle />
 
       <div className="line line--v-left" />

@@ -8,7 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +23,30 @@ if (!existsSync(join(appDir, "out", "main", "index.js"))) {
 }
 const dataDir = mkdtempSync(join(tmpdir(), "kos-e2e-"));
 const sandboxArgs = typeof process.getuid === "function" && process.getuid() === 0 ? ["--no-sandbox"] : [];
+const createTwoPagePdf = () => {
+  const pageOne = "BT /F1 18 Tf 50 700 Td (Test PDF Page One) Tj ET";
+  const pageTwo = "BT /F1 18 Tf 50 700 Td (Test PDF Page Two) Tj ET";
+  const objects = [
+    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+    "2 0 obj\n<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>\nendobj\n",
+    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 7 0 R >> >> /Contents 4 0 R >>\nendobj\n",
+    `4 0 obj\n<< /Length ${Buffer.byteLength(pageOne, "binary")} >>\nstream\n${pageOne}\nendstream\nendobj\n`,
+    "5 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >>\nendobj\n",
+    `6 0 obj\n<< /Length ${Buffer.byteLength(pageTwo, "binary")} >>\nstream\n${pageTwo}\nendstream\nendobj\n`,
+    "7 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+  ];
+  let source = "%PDF-1.4\n";
+  const offsets = [0];
+  for (const object of objects) {
+    offsets.push(Buffer.byteLength(source, "binary"));
+    source += object;
+  }
+  const xrefOffset = Buffer.byteLength(source, "binary");
+  source += "xref\n0 8\n0000000000 65535 f \n";
+  source += offsets.slice(1).map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
+  source += `trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  return Buffer.from(source, "binary");
+};
 
 const launch = () =>
   electron.launch({
@@ -53,6 +77,78 @@ try {
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
   });
 
+  await step("PDF reading view opens from the new-tab action and returns to notes", async () => {
+    await win.click(".tabs__new");
+    await win.waitForSelector(".pdf-app", { timeout: 10_000 });
+    assert.equal(await win.locator(".pdf-paper").count(), 1);
+    await win.locator('.pdf-toolbar-leading button[aria-label="Back to notes"]').click();
+    await win.waitForSelector(".note-body", { timeout: 10_000 });
+  });
+
+  await step("open a real PDF, navigate pages, and add reader annotations", async () => {
+    await win.click(".tabs__new");
+    await win.waitForSelector(".pdf-app", { timeout: 10_000 });
+    await win.setInputFiles(".pdf-file-input", {
+      name: "two-page-test.pdf",
+      mimeType: "application/pdf",
+      buffer: createTwoPagePdf(),
+    });
+    await win.waitForFunction(() => document.querySelector(".pdf-page-total")?.textContent?.trim() === "of 2");
+    assert.equal(await win.inputValue(".pdf-page-input"), "1");
+    await win.click('button[aria-label="Next page"]');
+    assert.equal(await win.inputValue(".pdf-page-input"), "2");
+
+    await win.click('button[aria-label="Highlight"]');
+    const overlay = win.locator(".pdf-annotation-overlay");
+    const bounds = await overlay.boundingBox();
+    assert.ok(bounds);
+    await win.mouse.move(bounds.x + 35, bounds.y + 35);
+    await win.mouse.down();
+    await win.mouse.move(bounds.x + 115, bounds.y + 90);
+    await win.mouse.up();
+    assert.equal(await overlay.locator(".pdf-annotation-highlight").count(), 1);
+
+    await win.click('button[aria-label="Area selection"]');
+    await win.mouse.move(bounds.x + 180, bounds.y + 140);
+    await win.mouse.down();
+    await win.mouse.move(bounds.x + 245, bounds.y + 195);
+    await win.mouse.up();
+    assert.equal(await overlay.locator(".pdf-annotation-area").count(), 1);
+
+    await win.click('button[aria-label="Comment"]');
+    await overlay.click({ position: { x: 150, y: 120 } });
+    await win.getByLabel("Comment text").fill("Check this section");
+    await win.getByRole("button", { name: "Add", exact: true }).click();
+    assert.equal(await overlay.locator(".pdf-annotation-note").count(), 1);
+
+    await win.click('button[aria-label="Add text"]');
+    await overlay.click({ position: { x: 250, y: 250 } });
+    await win.getByLabel("Annotation text").fill("Margin note");
+    await win.getByRole("button", { name: "Add", exact: true }).click();
+    assert.equal(await overlay.locator(".pdf-annotation-text").count(), 1);
+
+    const widthBeforeZoom = await win.locator(".pdf-page-frame").evaluate((element) => element.getBoundingClientRect().width);
+    await win.click('button[aria-label="Zoom in"]');
+    await win.waitForFunction((width) => document.querySelector(".pdf-page-frame")?.getBoundingClientRect().width > width, widthBeforeZoom);
+    assert.equal(await win.locator(".pdf-zoom-select select").inputValue(), "90");
+
+    await win.click('button[aria-label="Toggle document information"]');
+    assert.equal(await win.locator(".pdf-properties-panel").textContent().then((text) => text.includes("4 in this session")), true);
+
+    const savedPdfPath = join(dataDir, "saved-pdf-copy");
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    }, savedPdfPath);
+    await win.click('button[aria-label="More document actions"]');
+    await win.getByRole("button", { name: "Save a copy…" }).click();
+    await win.getByText("PDF copy saved.").waitFor({ timeout: 10_000 });
+    assert.equal(existsSync(savedPdfPath + ".pdf"), true);
+    assert.equal(readFileSync(savedPdfPath + ".pdf").subarray(0, 5).toString("ascii"), "%PDF-");
+
+    await win.click('button[aria-label="Back to notes"]');
+    await win.waitForSelector(".note-body", { timeout: 10_000 });
+  });
+
   await step("window content is 1280x800", async () => {
     assert.deepEqual(await win.evaluate(() => [innerWidth, innerHeight]), [1280, 800]);
   });
@@ -63,7 +159,7 @@ try {
       process: typeof process,
       require: typeof require,
     }));
-    assert.deepEqual(info.keys, ["flushDone", "onFlushRequest", "openNote", "saveNote"]);
+    assert.deepEqual(info.keys, ["flushDone", "onFlushRequest", "openNote", "saveNote", "savePdf"]);
     assert.equal(info.process, "undefined");
     assert.equal(info.require, "undefined");
   });

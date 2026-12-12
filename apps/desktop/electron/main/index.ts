@@ -6,6 +6,7 @@ import { createCore, type Core } from "@kos/core";
 import { IPC } from "../../src/shared/ipc";
 import { fileAuditSink, installEgressGateway } from "./egress-gateway";
 import { registerNoteIpc } from "./note-ipc";
+import { registerPdfIpc } from "./pdf-ipc";
 
 const APP_NAME = "AI Knowledge OS";
 const WINDOW_BACKGROUND = "#030303";
@@ -105,6 +106,7 @@ void app.whenReady().then(() => {
   installNetworkLockdown();
   core = openWorkspace();
   registerNoteIpc(core, () => mainWindow?.webContents);
+  registerPdfIpc(() => mainWindow?.webContents);
   createWindow();
 
   app.on("activate", () => {

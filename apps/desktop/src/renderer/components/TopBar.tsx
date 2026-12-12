@@ -22,6 +22,7 @@ function Tab({ icon, label, active = false }: TabProps) {
 
 interface TopBarLeadingProps {
   noteLabel: string;
+  onNewTab?: () => void;
 }
 
 /** Sidebar toggle (left rail column). */
@@ -34,7 +35,7 @@ export function SidebarToggle() {
 }
 
 /** Search, tabs, new tab and the tab list. */
-export function TabStrip({ noteLabel, otherTabs }: TopBarLeadingProps & { otherTabs: readonly { kind: string; label: string }[] }) {
+export function TabStrip({ noteLabel, otherTabs, onNewTab }: TopBarLeadingProps & { otherTabs: readonly { kind: string; label: string }[] }) {
   return (
     <div className="topbar__strip">
       <button type="button" className="icon-btn topbar__search" aria-label="Search">
@@ -45,7 +46,7 @@ export function TabStrip({ noteLabel, otherTabs }: TopBarLeadingProps & { otherT
         {otherTabs.map((t) => (
           <Tab key={t.kind} icon={t.kind === "calendar" ? Calendar : LayoutDashboard} label={t.label} />
         ))}
-        <button type="button" className="icon-btn tabs__new" aria-label="New tab">
+        <button type="button" className="icon-btn tabs__new" aria-label="Open PDF reading view" title="Open PDF reading view" onClick={onNewTab}>
           <Glyph icon={Plus} />
         </button>
       </div>
