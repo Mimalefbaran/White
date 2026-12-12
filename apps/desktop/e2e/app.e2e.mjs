@@ -66,6 +66,7 @@ try {
     await win.click(".command-palette__mode--search");
     await win.waitForSelector(".search-fullscreen");
     assert.equal(await win.inputValue(".search-fullscreen__input"), "printing typesetting");
+    await win.locator(".search-fullscreen .search-result").first().waitFor();
     assert.equal(await win.locator(".search-fullscreen .search-result").count(), 1);
     await win.locator(".search-fullscreen__input").press("Escape");
     await win.waitForSelector(".search-fullscreen", { state: "detached" });
