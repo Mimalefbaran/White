@@ -62,6 +62,16 @@ describe("SearchService", () => {
     expect(core.search.searchNotes("common", 20).map((result) => result.id)).toContain(first.id);
   });
 
+  it("normalizes Arabic and Persian letter variants", () => {
+    const { core } = openReplica();
+    const note = core.capture.createNote({
+      title: "کِتابخانه محلی",
+      doc: document(["یادداشت فارسی"]),
+    });
+
+    expect(core.search.searchNotes("كِتابخانه محلی").map((result) => result.id)).toEqual([note.id]);
+  });
+
   it("rejects oversized queries", () => {
     const { core } = openReplica();
     expect(() => core.search.searchNotes("x".repeat(201))).toThrow(/query/);
