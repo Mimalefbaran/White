@@ -26,7 +26,7 @@ The first `pnpm dev` / `pnpm start` downloads the Electron binary (developer too
 the app itself never uses the network).
 
 Tests: 74 unit/contract/boundary tests (domain 29, adapters 21, core 17, desktop 7)
-plus 7 end-to-end checks on the real app: designed first screen, sandbox, no network,
+plus 8 end-to-end checks on the real app: designed first screen, sandbox, no network,
 edit, autosave, flush on close, restart persistence.
 
 Data lives in the OS user-data folder under `workspace/core.db`

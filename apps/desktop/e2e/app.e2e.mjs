@@ -53,6 +53,50 @@ try {
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
   });
 
+  await step("closing the last note tab opens New Tab and Recent files reopens the note", async () => {
+    await win.click('.tab[data-tab-id="note"] .tab__close');
+    await win.waitForSelector(".new-tab-page");
+    assert.deepEqual(
+      await win.$eval(".tab .tab__label", (els) => els.map((e) => e.textContent)),
+      ["New tab"],
+    );
+    const sectionTitles = await win.$eval(".new-tab__title", (els) =>
+      els.map((el) => el.textContent),
+    );
+    assert.deepEqual(sectionTitles, [
+      "Recent files",
+      "Recent searches",
+      "Recent tabs",
+      "Recent events",
+    ]);
+
+    await win.locator('.new-tab__section[data-section="files"] .new-tab__toggle').click();
+    assert.equal(
+      await win.locator('.new-tab__section[data-section="files"] .new-tab__toggle').getAttribute("aria-expanded"),
+      "true",
+    );
+    await win.click(".new-tab__recent-file");
+    await win.waitForSelector(".note-body");
+
+    await win.click(".tabs__new");
+    await win.waitForSelector(".new-tab-page");
+    assert.deepEqual(
+      await win.$eval(".tab .tab__label", (els) => els.map((e) => e.textContent)),
+      ["Untitled", "New tab"],
+    );
+
+    await win.click('.tab[data-tab-id="note"] .tab__close');
+    await win.waitForSelector(".new-tab-page");
+    assert.deepEqual(
+      await win.$eval(".tab .tab__label", (els) => els.map((e) => e.textContent)),
+      ["New tab"],
+    );
+
+    await win.locator('.new-tab__section[data-section="files"] .new-tab__toggle').click();
+    await win.click(".new-tab__recent-file");
+    await win.waitForSelector(".note-body");
+  });
+
   await step("window content is 1280x800", async () => {
     assert.deepEqual(await win.evaluate(() => [innerWidth, innerHeight]), [1280, 800]);
   });
