@@ -114,7 +114,7 @@ export function CommandPalette({ onClose, onRun, onSearch }: CommandPaletteProps
         aria-modal="true"
         aria-label="Software commands"
       >
-        <label className="command-palette__search">
+        <div className="command-palette__search">
           <button
             type="button"
             className={isSearchIntent ? "command-palette__mode command-palette__mode--search" : "command-palette__mode"}
@@ -140,7 +140,7 @@ export function CommandPalette({ onClose, onRun, onSearch }: CommandPaletteProps
             autoComplete="off"
             spellCheck={false}
           />
-        </label>
+        </div>
 
         <div className="command-palette__heading">
           {isSearchIntent ? "TEXT SEARCH" : "AVAILABLE COMMANDS"}
