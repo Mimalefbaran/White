@@ -1,20 +1,26 @@
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, DragEvent as ReactDragEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from "react";
-import { Calendar, ChevronDown, ChevronRight, File, GalleryVerticalEnd, LayoutDashboard, PanelLeft, PanelRight, Plus, Search, X } from "lucide-react";
+import type {
+  CSSProperties,
+  DragEvent as ReactDragEvent,
+  KeyboardEvent as ReactKeyboardEvent,
+  MouseEvent as ReactMouseEvent,
+  PointerEvent as ReactPointerEvent,
+} from "react";
+import {
+  Calendar,
+  ChevronDown,
+  ChevronRight,
+  File,
+  GalleryVerticalEnd,
+  LayoutDashboard,
+  PanelLeft,
+  PanelRight,
+  Plus,
+  Search,
+  X,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Glyph } from "./Glyph";
-
-interface TabProps {
-  id: string;
-  kind: string;
-  label: string;
-  active?: boolean;
-  groupId: string | null;
-  groupAccent?: string;
-  onContextMenu: (event: ReactMouseEvent<HTMLDivElement>, tabId: string) => void;
-  onDragStart: (event: ReactDragEvent<HTMLDivElement>, tabId: string) => void;
-  onDrop: (event: ReactDragEvent<HTMLDivElement>, targetGroupId: string | null) => void;
-}
 
 interface TabItem {
   id: string;
@@ -30,10 +36,21 @@ interface TabGroup {
   accent: string;
   collapseColor: string;
   collapsed: boolean;
+  width: number;
+  keepEmpty?: boolean;
+}
+
+interface TabProps extends TabItem {
+  active?: boolean;
+  groupAccent?: string;
+  onContextMenu: (event: ReactMouseEvent<HTMLDivElement>, tabId: string) => void;
+  onDragStart: (event: ReactDragEvent<HTMLDivElement>, tabId: string) => void;
+  onDropOnTab: (event: ReactDragEvent<HTMLDivElement>, targetTabId: string) => void;
 }
 
 interface TabStripProps {
   noteLabel: string;
+  otherTabs: readonly { kind: string; label: string }[];
 }
 
 const GROUP_PALETTES = [
@@ -44,6 +61,8 @@ const GROUP_PALETTES = [
   { color: "#9463b7", accent: "#d7a4ed", collapseColor: "#71458f" },
 ] as const;
 
+const INITIAL_WORK_GROUP = GROUP_PALETTES[0]!;
+
 function Tab({
   id,
   kind,
@@ -53,7 +72,7 @@ function Tab({
   groupAccent,
   onContextMenu,
   onDragStart,
-  onDrop,
+  onDropOnTab,
 }: TabProps) {
   const icon: LucideIcon =
     kind === "calendar" ? Calendar : kind === "canvas" ? LayoutDashboard : File;
@@ -79,7 +98,7 @@ function Tab({
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
       }}
-      onDrop={(event) => onDrop(event, groupId)}
+      onDrop={(event) => onDropOnTab(event, id)}
     >
       <Glyph icon={icon} />
       <span className="tab__label">{label}</span>
@@ -105,19 +124,28 @@ export function SidebarToggle() {
 }
 
 /**
- * Tab strip with local tab-group controls. Group membership is presentation
- * state for the shell; note content and persistence stay in their existing
- * application layers.
+ * Tab strip with independent compact and expanded groups.
+ * Group membership remains presentation state; note data and persistence are
+ * deliberately kept in their existing application layers.
  */
-export function TabStrip({ noteLabel, otherTabs }: TabStripProps & {
-  otherTabs: readonly { kind: string; label: string }[];
-}) {
+export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
   const [groups, setGroups] = useState<TabGroup[]>([
+    {
+      id: "group-compact",
+      name: "Compact group",
+      color: "#f18d72",
+      accent: "#f18d72",
+      collapseColor: "#f18d72",
+      collapsed: true,
+      width: 54,
+      keepEmpty: true,
+    },
     {
       id: "group-work",
       name: "Group Name",
-      ...(GROUP_PALETTES[0] ?? { color: "#6d6ff4", accent: "#73df98", collapseColor: "#f18d72" }),
+      ...INITIAL_WORK_GROUP,
       collapsed: false,
+      width: 244,
     },
   ]);
   const [tabs, setTabs] = useState<TabItem[]>([
@@ -182,34 +210,96 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps & {
     setRenamingGroup(null);
   };
 
+  const applyTabMembership = (nextTabs: TabItem[], expandGroupId?: string) => {
+    setTabs(nextTabs);
+    setGroups((current) =>
+      current
+        .filter(
+          (group) =>
+            group.keepEmpty || nextTabs.some((tab) => tab.groupId === group.id),
+        )
+        .map((group) =>
+          group.id === expandGroupId ? { ...group, collapsed: false } : group,
+        ),
+    );
+  };
+
   const moveTabToGroup = (tabId: string, targetGroupId: string | null) => {
     const source = tabs.find((tab) => tab.id === tabId);
     if (!source || source.groupId === targetGroupId) return;
 
-    setTabs((current) =>
-      current.map((tab) => (tab.id === tabId ? { ...tab, groupId: targetGroupId } : tab)),
+    const nextTabs = tabs.map((tab) =>
+      tab.id === tabId ? { ...tab, groupId: targetGroupId } : tab,
+    );
+    applyTabMembership(nextTabs, targetGroupId ?? undefined);
+    setContextMenu(null);
+  };
+
+  /**
+   * Dropping one tab directly onto another is the gesture that creates a
+   * group. If either tab already belongs to a group, the dropped tab joins
+   * the target's group (or the source's group when the target is ungrouped).
+   */
+  const dropTabOnTab = (
+    event: ReactDragEvent<HTMLDivElement>,
+    targetTabId: string,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    const sourceTabId = event.dataTransfer.getData("text/plain") || draggedTabId;
+    setDraggedTabId(null);
+    if (!sourceTabId || sourceTabId === targetTabId) return;
+
+    const source = tabs.find((tab) => tab.id === sourceTabId);
+    const target = tabs.find((tab) => tab.id === targetTabId);
+    if (!source || !target || source.groupId === target.groupId) return;
+
+    let destinationGroupId = target.groupId ?? source.groupId;
+    let newGroup: TabGroup | null = null;
+
+    if (!destinationGroupId) {
+      const groupId = `group-new-${nextGroupNumber}`;
+      const palette = GROUP_PALETTES[nextGroupNumber % GROUP_PALETTES.length] ?? GROUP_PALETTES[0]!;
+      newGroup = {
+        id: groupId,
+        name: "New group",
+        ...palette,
+        collapsed: false,
+        width: 204,
+      };
+      destinationGroupId = groupId;
+      setNextGroupNumber((current) => current + 1);
+    }
+
+    const nextTabs = tabs.map((tab) =>
+      tab.id === sourceTabId || tab.id === targetTabId
+        ? { ...tab, groupId: destinationGroupId }
+        : tab,
     );
 
-    if (
-      source.groupId &&
-      !tabs.some((tab) => tab.id !== tabId && tab.groupId === source.groupId)
-    ) {
-      setGroups((current) => current.filter((group) => group.id !== source.groupId));
-    }
-    if (targetGroupId) {
-      setGroups((current) =>
-        current.map((group) =>
-          group.id === targetGroupId ? { ...group, collapsed: false } : group,
+    if (newGroup) {
+      setGroups((current) => [
+        ...current.filter(
+          (group) =>
+            group.keepEmpty || nextTabs.some((tab) => tab.groupId === group.id),
         ),
-      );
+        newGroup!,
+      ]);
+      setTabs(nextTabs);
+      beginRename(newGroup);
+    } else {
+      applyTabMembership(nextTabs, destinationGroupId);
     }
+
     setContextMenu(null);
   };
 
   const ungroup = (groupId: string) => {
-    setTabs((current) =>
-      current.map((tab) => (tab.groupId === groupId ? { ...tab, groupId: null } : tab)),
+    const nextTabs = tabs.map((tab) =>
+      tab.groupId === groupId ? { ...tab, groupId: null } : tab,
     );
+    setTabs(nextTabs);
     setGroups((current) => current.filter((group) => group.id !== groupId));
     setOpenGroupMenu(null);
   };
@@ -234,13 +324,21 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps & {
       name: "New group",
       ...palette,
       collapsed: false,
+      width: 204,
     };
+    const nextTabs = tabs.map((tab) =>
+      tab.id === tabId ? { ...tab, groupId } : tab,
+    );
     setNextGroupNumber((current) => current + 1);
-    setGroups((current) => [...current, newGroup]);
-    moveTabToGroup(tabId, groupId);
-    setRenameValue(newGroup.name);
-    setRenamingGroup(groupId);
-    setOpenGroupMenu(null);
+    setGroups((current) => [
+      ...current.filter(
+        (group) =>
+          group.keepEmpty || nextTabs.some((tab) => tab.groupId === group.id),
+      ),
+      newGroup,
+    ]);
+    setTabs(nextTabs);
+    beginRename(newGroup);
     setContextMenu(null);
   };
 
@@ -266,15 +364,54 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps & {
     event.dataTransfer.setData("text/plain", tabId);
   };
 
-  const handleDrop = (
+  const handleDropOnGroup = (
     event: ReactDragEvent<HTMLDivElement>,
-    targetGroupId: string | null,
+    targetGroupId: string,
   ) => {
     event.preventDefault();
     event.stopPropagation();
     const tabId = event.dataTransfer.getData("text/plain") || draggedTabId;
     if (tabId) moveTabToGroup(tabId, targetGroupId);
     setDraggedTabId(null);
+  };
+
+  const handleDropOutsideGroups = (event: ReactDragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const tabId = event.dataTransfer.getData("text/plain") || draggedTabId;
+    if (tabId) moveTabToGroup(tabId, null);
+    setDraggedTabId(null);
+  };
+
+  const resizeGroup = (
+    event: ReactPointerEvent<HTMLSpanElement>,
+    group: TabGroup,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const startX = event.clientX;
+    const startWidth = group.width;
+    const compactThreshold = 104;
+
+    const onMove = (moveEvent: PointerEvent) => {
+      const width = Math.max(54, Math.min(420, startWidth + moveEvent.clientX - startX));
+      const compact = width < compactThreshold;
+      setGroups((current) =>
+        current.map((item) =>
+          item.id === group.id
+            ? { ...item, width: compact ? 54 : width, collapsed: compact }
+            : item,
+        ),
+      );
+    };
+
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
   };
 
   const contextTab = contextMenu
@@ -286,109 +423,158 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps & {
       <button type="button" className="icon-btn topbar__search" aria-label="Search">
         <Glyph icon={Search} />
       </button>
+
       <div className="tabs" role="tablist" ref={tabsRef}>
         {groups.map((group) => {
           const members = tabs.filter((tab) => tab.groupId === group.id);
-          if (members.length === 0) return null;
+          if (members.length === 0 && !group.keepEmpty) return null;
+
           return (
             <div
-              className="tab-group"
+              className={group.collapsed ? "tab-group tab-group--collapsed" : "tab-group"}
               key={group.id}
               data-group-id={group.id}
+              data-collapsed={group.collapsed}
+              data-group-width={group.width}
               style={
                 {
                   "--group-color": group.color,
                   "--group-accent": group.accent,
                   "--group-collapse-color": group.collapseColor,
+                  "--group-width": `${group.width}px`,
                 } as CSSProperties
               }
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={(event) => handleDrop(event, group.id)}
+              onDragOver={(event) => {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "move";
+              }}
+              onDrop={(event) => handleDropOnGroup(event, group.id)}
             >
-              <div className="tab-group__header">
+              {group.collapsed ? (
                 <button
                   type="button"
-                  className="tab-group__collapse"
-                  aria-label={group.collapsed ? `Expand ${group.name}` : `Collapse ${group.name}`}
-                  aria-expanded={!group.collapsed}
+                  className="tab-group__compact"
+                  aria-label={`Expand ${group.name}`}
+                  aria-expanded="false"
+                  title={group.name}
                   onClick={() =>
                     setGroups((current) =>
                       current.map((item) =>
-                        item.id === group.id ? { ...item, collapsed: !item.collapsed } : item,
+                        item.id === group.id
+                          ? { ...item, collapsed: false, width: Math.max(item.width, 204) }
+                          : item,
                       ),
                     )
                   }
                 >
-                  <Glyph icon={group.collapsed ? ChevronRight : ChevronDown} size={16} />
+                  <Glyph icon={ChevronDown} size={16} />
                 </button>
+              ) : (
+                <>
+                  <div className="tab-group__title">
+                    {renamingGroup === group.id ? (
+                      <input
+                        ref={renameInputRef}
+                        className="tab-group__rename-input"
+                        aria-label="Group name"
+                        value={renameValue}
+                        onChange={(event) => setRenameValue(event.target.value)}
+                        onBlur={commitRename}
+                        onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
+                          if (event.key === "Enter") commitRename();
+                          if (event.key === "Escape") setRenamingGroup(null);
+                        }}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        className="tab-group__name"
+                        title="Double-click to rename group"
+                        onDoubleClick={() => beginRename(group)}
+                      >
+                        <span>{group.name}</span>
+                      </button>
+                    )}
 
-                <div className="tab-group__title">
-                  {renamingGroup === group.id ? (
-                    <input
-                      ref={renameInputRef}
-                      className="tab-group__rename-input"
-                      aria-label="Group name"
-                      value={renameValue}
-                      onChange={(event) => setRenameValue(event.target.value)}
-                      onBlur={commitRename}
-                      onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
-                        if (event.key === "Enter") commitRename();
-                        if (event.key === "Escape") setRenamingGroup(null);
-                      }}
-                    />
-                  ) : (
                     <button
                       type="button"
-                      className="tab-group__name"
-                      title="Double-click to rename group"
-                      onDoubleClick={() => beginRename(group)}
+                      className="tab-group__menu-trigger"
+                      aria-label={`Options for ${group.name}`}
+                      aria-haspopup="menu"
+                      aria-expanded={openGroupMenu === group.id}
+                      onClick={() =>
+                        setOpenGroupMenu((current) => (current === group.id ? null : group.id))
+                      }
                     >
-                      <span>{group.name}</span>
+                      <Glyph icon={ChevronDown} size={16} />
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    className="tab-group__menu-trigger"
-                    aria-label={`Options for ${group.name}`}
-                    aria-haspopup="menu"
-                    aria-expanded={openGroupMenu === group.id}
-                    onClick={() =>
-                      setOpenGroupMenu((current) => (current === group.id ? null : group.id))
-                    }
-                  >
-                    <Glyph icon={ChevronDown} size={16} />
-                  </button>
-                </div>
-              </div>
 
-              {!group.collapsed && (
-                <div className="tab-group__tabs">
-                  {members.map((tab) => (
-                    <Tab
-                      key={tab.id}
-                      {...tab}
-                      active={tab.id === "note"}
-                      groupAccent={group.accent}
-                      onContextMenu={handleContextMenu}
-                      onDragStart={handleDragStart}
-                      onDrop={handleDrop}
+                    {openGroupMenu === group.id && (
+                      <div className="tab-group__menu" role="menu">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => beginRename(group)}
+                        >
+                          Rename group
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => cycleGroupColor(group.id)}
+                        >
+                          Change group color
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setGroups((current) =>
+                              current.map((item) =>
+                                item.id === group.id ? { ...item, collapsed: true, width: 54 } : item,
+                              ),
+                            );
+                            setOpenGroupMenu(null);
+                          }}
+                        >
+                          Collapse group
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => ungroup(group.id)}
+                        >
+                          Ungroup tabs
+                        </button>
+                      </div>
+                    )}
+
+                    <span
+                      className="tab-group__resize-handle"
+                      role="separator"
+                      aria-orientation="vertical"
+                      aria-label={`Resize ${group.name} group`}
+                      title="Drag to resize; drag narrower to collapse"
+                      onPointerDown={(event) => resizeGroup(event, group)}
                     />
-                  ))}
-                </div>
-              )}
+                  </div>
 
-              {openGroupMenu === group.id && (
-                <div className="tab-group__menu" role="menu">
-                  <button type="button" role="menuitem" onClick={() => beginRename(group)}>
-                    Rename group
-                  </button>
-                  <button type="button" role="menuitem" onClick={() => cycleGroupColor(group.id)}>
-                    Change group color
-                  </button>
-                  <button type="button" role="menuitem" onClick={() => ungroup(group.id)}>
-                    Ungroup tabs
-                  </button>
-                </div>
+                  {!group.collapsed && (
+                    <div className="tab-group__tabs">
+                      {members.map((tab) => (
+                        <Tab
+                          key={tab.id}
+                          {...tab}
+                          active={tab.id === "note"}
+                          groupAccent={group.accent}
+                          onContextMenu={handleContextMenu}
+                          onDragStart={handleDragStart}
+                          onDropOnTab={dropTabOnTab}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
             </div>
           );
@@ -397,7 +583,7 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps & {
         <div
           className="tabs__loose"
           onDragOver={(event) => event.preventDefault()}
-          onDrop={(event) => handleDrop(event, null)}
+          onDrop={handleDropOutsideGroups}
         >
           {tabs
             .filter((tab) => tab.groupId === null)
@@ -408,7 +594,7 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps & {
                 active={tab.id === "note"}
                 onContextMenu={handleContextMenu}
                 onDragStart={handleDragStart}
-                onDrop={handleDrop}
+                onDropOnTab={dropTabOnTab}
               />
             ))}
         </div>
@@ -450,6 +636,7 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps & {
           </div>
         )}
       </div>
+
       <button type="button" className="icon-btn tabs__new" aria-label="New tab">
         <Glyph icon={Plus} />
       </button>
