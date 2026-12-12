@@ -202,7 +202,7 @@ export function CalendarView() {
             const isToday = cell.key === dateKey(new Date());
             return <div className={"month-cell" + (cell.outside ? " month-cell--outside" : "") + (isToday ? " month-cell--today" : "")} key={cell.key} onDoubleClick={() => openNewEvent(cell.date)}>
               <button className="month-date" onClick={() => openNewEvent(cell.date)} aria-label={`Add event on ${cell.key}`}>{cell.date.getDate()}</button>
-              <div className="month-events">{dayEvents.map(event => <button className={"month-event month-event--" + event.category} key={event.id} onClick={() => openEditEvent(event)} title={event.title}><span className="month-event__time">{event.allDay ? "All day" : event.time}</span><span className="month-event__title">{event.title}</span></button>)}</div>
+              <div className="month-events">{dayEvents.map(event => <button className={"month-event month-event--" + event.category} key={event.id} onClick={() => openEditEvent(event)} title={event.title}>{event.category !== "study" && <span className="event-dot"/>}<span className="month-event__time">{event.allDay ? "All day" : event.time}</span><span className="month-event__title">{event.title}</span></button>)}</div>
             </div>;
           })}
         </section>
