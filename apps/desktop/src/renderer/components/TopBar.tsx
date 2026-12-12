@@ -116,7 +116,7 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps & {
     {
       id: "group-work",
       name: "Group Name",
-      ...GROUP_PALETTES[0],
+      ...(GROUP_PALETTES[0] ?? { color: "#6d6ff4", accent: "#73df98", collapseColor: "#f18d72" }),
       collapsed: false,
     },
   ]);
@@ -219,7 +219,7 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps & {
       current.map((group) => {
         if (group.id !== groupId) return group;
         const currentIndex = GROUP_PALETTES.findIndex((palette) => palette.color === group.color);
-        const nextPalette = GROUP_PALETTES[(currentIndex + 1) % GROUP_PALETTES.length] ?? GROUP_PALETTES[0];
+        const nextPalette = GROUP_PALETTES[(currentIndex + 1) % GROUP_PALETTES.length] ?? GROUP_PALETTES[0]!;
         return { ...group, ...nextPalette };
       }),
     );
