@@ -25,8 +25,8 @@ pnpm build && pnpm test:e2e   # the real app end to end (8 checks)
 The first `pnpm dev` / `pnpm start` downloads the Electron binary (developer tooling only;
 the app itself never uses the network).
 
-Tests: 74 unit/contract/boundary tests (domain 29, adapters 21, core 17, desktop 7)
-plus 8 end-to-end checks on the real app: designed first screen, search filtering,
+Tests: 81 unit/contract/boundary tests (domain 29, adapters 21, core 22, desktop 9)
+plus 8 end-to-end checks on the real app: designed first screen, local note search,
 sandbox, no network, edit, autosave, flush on close, restart persistence.
 
 Data lives in the OS user-data folder under `workspace/core.db`
@@ -37,7 +37,7 @@ On a fresh install the app opens on the note shown in the design.
 
 | Area | What exists |
 |---|---|
-| **UI** | The screen in `Note.png`: top bar (sidebar toggle, search, three tabs, new-tab, tab list, right-sidebar toggle), left and right rails, breadcrumb, Add Icon / Add Banner, title, property chips, New Property, rich-text body with a horizontal rule. Search opens a left results pane with All results / Pages / Canvases filters and live filtering of the supplied design fixture. |
+| **UI** | The screen in `Note.png`: top bar (sidebar toggle, search, three tabs, new-tab, tab list, right-sidebar toggle), left and right rails, breadcrumb, Add Icon / Add Banner, title, property chips, New Property, rich-text body with a horizontal rule. Search opens a left results pane with All results / Pages / Canvases filters, searches note titles and rich-text bodies locally, highlights matches, and opens the selected note. |
 | **Editing** | Editable title and body (paragraphs, **bold** with Ctrl/Cmd+B or `**x**`, `---` rule, undo/redo). The tab label and breadcrumb follow the title. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
 | **Persistence** | `core.db` (SQLite, WAL, `synchronous=FULL`): append-only `events`, `items`, `item_versions`, forward-only migrations with a pre-migration snapshot. |
@@ -96,10 +96,7 @@ more-options and new-note buttons, and the three bottom-left rail buttons.
 The Calendar and Canvas tabs have no content designed, so switching to them
 is not implemented.
 
-The search pane currently filters a small in-renderer fixture that matches the
-supplied screenshot. Persisted full-text indexing / FTS, real Page and Canvas
-records, and navigation from a result into those records are not implemented;
-the current domain model stores notes only.
+Search currently scans the latest locally stored note versions through the core SearchService; it does not send note content over the network. The current domain model stores notes only, so the Pages filter contains notes and the Canvases filter remains empty. A persistent SQLite FTS index, Canvas records, folders, and path metadata are not implemented yet.
 
 Also deliberately absent, because the architecture schedules them with features
 that need a design first:
@@ -108,8 +105,8 @@ that need a design first:
   currently **not encrypted** (the SQLite engine that will encrypt it, SQLite3 Multiple
   Ciphers, is already in place). Do not store sensitive content until this step is done.
 * Folders, properties, tags (their labels in the design are display-only values in
-  `src/renderer/design.ts`), search/FTS, derived data, local models, import/export,
-  sync, packaging/signing/updates.
+  `src/renderer/design.ts`), a persistent FTS index, Canvas records, derived data,
+  local models, import/export, sync, packaging/signing/updates.
 
 ## Decisions worth knowing
 
@@ -121,9 +118,7 @@ that need a design first:
 * **Window:** native OS frame; the design is the client area (1280 × 800).
 * **Core runs in the Electron main process** behind the ports, so it can move to its own
   process later without touching the domain.
-* **Search view** is an interaction layer only at this stage: its sample result
-  records mirror the supplied reference, while persistent indexing and Page/Canvas
-  storage are deferred until those domain features are designed.
+* **Search** runs in the core process against the latest local note versions. It ranks title matches above body matches, requires all query terms, returns a short excerpt, and sorts empty-query results by most recently updated. The first implementation scans notes in memory; a persistent FTS index is deferred. Canvas search stays empty until Canvas records are designed.
 * **Versions:** Electron 45 (current stable; the report names 44 as of Aug 2026).
   `lucide-react` is pinned to 1.82.0, because the newest release was under the
   supply-chain minimum age.
