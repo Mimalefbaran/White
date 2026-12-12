@@ -1,0 +1,295 @@
+import Database from "better-sqlite3-multiple-ciphers";
+import { canonicalJson, compareHlc, parseEvent, type DomainEvent, type RawEvent } from "@kos/domain";
+import type {
+  CommitResult,
+  ItemRecord,
+  StoragePort,
+  StoredEvent,
+  VersionRecord,
+} from "@kos/ports";
+import { CORE_DB_MIGRATIONS, LATEST_CORE_DB_VERSION, type Migration } from "./migrations.js";
+
+export interface SqliteStorageOptions {
+  /** File path, or ":memory:". */
+  path: string;
+  /**
+   * Where to write the pre-migration snapshot when an existing database must
+   * be migrated. Required for file databases that may already hold data.
+   */
+  snapshotDir?: string;
+  /** Test hook: replace the migration list. */
+  migrations?: readonly Migration[];
+  /** Test hook / clock for snapshot names. */
+  now?: () => Date;
+}
+
+type Db = InstanceType<typeof Database>;
+
+interface ItemRow {
+  id: string;
+  workspace_id: string;
+  kind: ItemRecord["kind"];
+  head_version_id: string;
+  created_hlc: string;
+  deleted_hlc: string | null;
+}
+interface VersionRow {
+  id: string;
+  item_id: string;
+  workspace_id: string;
+  content_hash: string;
+  body_ref: string;
+  author_device_id: string;
+  hlc: string;
+  parent_version_id: string | null;
+}
+interface EventRow {
+  seq: number;
+  event_id: string;
+  workspace_id: string;
+  device_id: string;
+  hlc: string;
+  actor: string;
+  type: string;
+  schema_version: number;
+  payload: Buffer;
+}
+
+const toItem = (r: ItemRow): ItemRecord => ({
+  id: r.id,
+  workspaceId: r.workspace_id,
+  kind: r.kind,
+  headVersionId: r.head_version_id,
+  createdHlc: r.created_hlc,
+  deletedHlc: r.deleted_hlc,
+});
+const toVersion = (r: VersionRow): VersionRecord => ({
+  id: r.id,
+  itemId: r.item_id,
+  workspaceId: r.workspace_id,
+  contentHash: r.content_hash,
+  bodyRef: r.body_ref,
+  authorDeviceId: r.author_device_id,
+  hlc: r.hlc,
+  parentVersionId: r.parent_version_id,
+});
+
+/** core.db: the system of record (architecture §3.3). */
+export class SqliteStorage implements StoragePort {
+  private readonly stmts: ReturnType<typeof prepare>;
+  private readonly commitTx: (events: readonly DomainEvent[]) => CommitResult;
+
+  private constructor(private readonly db: Db) {
+    this.stmts = prepare(db);
+    this.commitTx = db.transaction((events: readonly DomainEvent[]) => this.commitInTx(events));
+  }
+
+  static open(options: SqliteStorageOptions): SqliteStorage {
+    const db = new Database(options.path);
+    try {
+      db.pragma("journal_mode = WAL");
+      db.pragma("synchronous = FULL"); // no acknowledged save is lost (risk R4)
+      db.pragma("foreign_keys = ON");
+      db.pragma("busy_timeout = 5000");
+      migrate(db, options);
+    } catch (err) {
+      db.close();
+      throw err;
+    }
+    return new SqliteStorage(db);
+  }
+
+  /* --------------------------- meta --------------------------- */
+
+  readMeta(key: string): string | undefined {
+    const row = this.stmts.getMeta.get(key) as { value: string } | undefined;
+    return row?.value;
+  }
+
+  writeMeta(key: string, value: string): void {
+    this.stmts.putMeta.run(key, value);
+  }
+
+  /* ---------------------- events + projection ---------------------- */
+
+  commit(events: readonly DomainEvent[]): CommitResult {
+    return this.commitTx(events);
+  }
+
+  private commitInTx(events: readonly DomainEvent[]): CommitResult {
+    let appended = 0;
+    let duplicates = 0;
+    for (const e of events) {
+      const res = this.stmts.insertEvent.run(
+        e.eventId, e.workspaceId, e.deviceId, e.hlc, e.actor, e.type, e.schemaVersion,
+        Buffer.from(canonicalJson(e.payload), "utf8"),
+      );
+      if (res.changes === 0) {
+        duplicates += 1;
+        continue;
+      }
+      appended += 1;
+      this.project(e);
+    }
+    return { appended, duplicates };
+  }
+
+  private project(e: DomainEvent): void {
+    switch (e.type) {
+      case "item.created": {
+        const { itemId, kind, version } = e.payload;
+        this.stmts.insertItem.run(itemId, e.workspaceId, kind, version.versionId, e.hlc);
+        this.insertVersion(e, itemId, version);
+        this.promoteHead(itemId, version.versionId, e.hlc);
+        return;
+      }
+      case "item.version_added": {
+        const { itemId, version } = e.payload;
+        const item = this.stmts.getItem.get(itemId) as ItemRow | undefined;
+        if (!item) throw new Error(`item.version_added for unknown item ${itemId}`);
+        if (item.workspace_id !== e.workspaceId) throw new Error("Cross-workspace event rejected");
+        this.insertVersion(e, itemId, version);
+        this.promoteHead(itemId, version.versionId, e.hlc);
+        return;
+      }
+    }
+  }
+
+  private insertVersion(e: DomainEvent, itemId: string, v: DomainEvent["payload"]["version"]): void {
+    this.stmts.insertVersion.run(
+      v.versionId, itemId, e.workspaceId, v.contentHash, v.bodyRef, e.deviceId, e.hlc, v.parentVersionId,
+    );
+  }
+
+  /** Head = version with the greatest HLC (last-writer-wins). */
+  private promoteHead(itemId: string, versionId: string, hlc: string): void {
+    const item = this.stmts.getItem.get(itemId) as ItemRow;
+    if (item.head_version_id === versionId) return;
+    const head = this.stmts.getVersion.get(item.head_version_id) as VersionRow | undefined;
+    if (!head || compareHlc(hlc, head.hlc) > 0) this.stmts.setHead.run(versionId, itemId);
+  }
+
+  readEvents(afterSeq: number, limit = 1_000_000): StoredEvent[] {
+    const rows = this.stmts.readEvents.all(afterSeq, limit) as EventRow[];
+    return rows.map((r) => {
+      const raw: RawEvent = {
+        eventId: r.event_id,
+        workspaceId: r.workspace_id,
+        deviceId: r.device_id,
+        hlc: r.hlc,
+        actor: r.actor,
+        type: r.type,
+        schemaVersion: r.schema_version,
+        payload: JSON.parse(r.payload.toString("utf8")) as unknown,
+      };
+      // Old payloads are upcast on read (Day-One Contract #6).
+      return { ...parseEvent(raw), seq: r.seq };
+    });
+  }
+
+  maxHlc(): string | undefined {
+    const row = this.stmts.maxHlc.get() as { m: string | null };
+    return row.m ?? undefined;
+  }
+
+  /* ----------------------------- reads ----------------------------- */
+
+  getItem(itemId: string): ItemRecord | undefined {
+    const r = this.stmts.getItem.get(itemId) as ItemRow | undefined;
+    return r ? toItem(r) : undefined;
+  }
+
+  getVersion(versionId: string): VersionRecord | undefined {
+    const r = this.stmts.getVersion.get(versionId) as VersionRow | undefined;
+    return r ? toVersion(r) : undefined;
+  }
+
+  listItems(): ItemRecord[] {
+    return (this.stmts.listItems.all() as ItemRow[]).map(toItem);
+  }
+
+  listVersions(itemId: string): VersionRecord[] {
+    return (this.stmts.listVersions.all(itemId) as VersionRow[]).map(toVersion);
+  }
+
+  close(): void {
+    this.db.close();
+  }
+
+  /** Test / diagnostics hook. */
+  schemaVersion(): number {
+    return this.db.pragma("user_version", { simple: true }) as number;
+  }
+
+  /** Test hook: raw handle, used only to prove DB-level invariants. */
+  unsafeRawHandle(): Db {
+    return this.db;
+  }
+}
+
+function prepare(db: Db) {
+  return {
+    getMeta: db.prepare("SELECT value FROM meta WHERE key = ?"),
+    putMeta: db.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"),
+    insertEvent: db.prepare(
+      "INSERT OR IGNORE INTO events (event_id, workspace_id, device_id, hlc, actor, type, schema_version, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ),
+    insertItem: db.prepare(
+      "INSERT OR IGNORE INTO items (id, workspace_id, kind, head_version_id, created_hlc) VALUES (?, ?, ?, ?, ?)",
+    ),
+    insertVersion: db.prepare(
+      "INSERT OR IGNORE INTO item_versions (id, item_id, workspace_id, content_hash, body_ref, author_device_id, hlc, parent_version_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ),
+    setHead: db.prepare("UPDATE items SET head_version_id = ? WHERE id = ?"),
+    getItem: db.prepare("SELECT * FROM items WHERE id = ?"),
+    getVersion: db.prepare("SELECT * FROM item_versions WHERE id = ?"),
+    listItems: db.prepare("SELECT * FROM items ORDER BY created_hlc ASC"),
+    listVersions: db.prepare("SELECT * FROM item_versions WHERE item_id = ? ORDER BY hlc ASC"),
+    readEvents: db.prepare("SELECT * FROM events WHERE seq > ? ORDER BY seq ASC LIMIT ?"),
+    maxHlc: db.prepare("SELECT MAX(hlc) AS m FROM events"),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+
+function migrate(db: Db, options: SqliteStorageOptions): void {
+  const migrations = options.migrations ?? CORE_DB_MIGRATIONS;
+  const latest = migrations[migrations.length - 1]?.version ?? 0;
+  const current = db.pragma("user_version", { simple: true }) as number;
+
+  if (current > latest) {
+    throw new Error(
+      `core.db is at schema version ${current}, newer than this app (${latest}). Update the app; the database is left untouched.`,
+    );
+  }
+  if (current === latest) return;
+
+  // A database that already has a schema holds user data: snapshot first.
+  if (current > 0 && options.path !== ":memory:") {
+    if (!options.snapshotDir) throw new Error("snapshotDir is required to migrate an existing database");
+    snapshot(db, options, current);
+  }
+
+  for (const m of migrations) {
+    if (m.version <= current) continue;
+    db.exec("BEGIN");
+    try {
+      db.exec(m.up);
+      db.pragma(`user_version = ${m.version}`);
+      db.exec("COMMIT");
+    } catch (err) {
+      db.exec("ROLLBACK");
+      throw new Error(`Migration ${m.version} (${m.description}) failed: ${(err as Error).message}`);
+    }
+  }
+}
+
+function snapshot(db: Db, options: SqliteStorageOptions, fromVersion: number): void {
+  const dir = options.snapshotDir as string;
+  const stamp = (options.now?.() ?? new Date()).toISOString().replace(/[:.]/g, "-");
+  const file = `${dir}/core.pre-migration-v${fromVersion}-${stamp}.db`;
+  // VACUUM INTO writes a consistent, defragmented copy of the live database.
+  db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
+}
+
+export { LATEST_CORE_DB_VERSION };

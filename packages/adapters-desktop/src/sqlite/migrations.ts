@@ -1,0 +1,84 @@
+/**
+ * Forward-only migrations for core.db (Day-One Contract #6).
+ * The schema version lives in `PRAGMA user_version`.
+ *
+ * Rules:
+ *  - a migration is never edited after release; add a new one;
+ *  - before migrating a database that already holds data, a snapshot is taken
+ *    (VACUUM INTO), so a failed or regretted migration can be rolled back by
+ *    restoring the snapshot (there are no down-migrations);
+ *  - a database newer than this build is refused, never downgraded.
+ */
+export interface Migration {
+  version: number;
+  description: string;
+  up: string;
+}
+
+export const CORE_DB_MIGRATIONS: readonly Migration[] = [
+  {
+    version: 1,
+    description: "meta, event log, items, item versions (source of truth)",
+    up: `
+      CREATE TABLE meta (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      ) STRICT;
+
+      -- Append-only log of source (S) and decision (D) mutations.
+      CREATE TABLE events (
+        seq            INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_id       TEXT NOT NULL UNIQUE,
+        workspace_id   TEXT NOT NULL,
+        device_id      TEXT NOT NULL,
+        hlc            TEXT NOT NULL,
+        actor          TEXT NOT NULL,
+        type           TEXT NOT NULL,
+        schema_version INTEGER NOT NULL,
+        payload        BLOB NOT NULL
+      ) STRICT;
+      CREATE INDEX events_hlc ON events (hlc);
+
+      CREATE TABLE items (
+        id              TEXT PRIMARY KEY,               -- UUIDv7
+        workspace_id    TEXT NOT NULL,
+        kind            TEXT NOT NULL CHECK (kind IN ('note', 'file', 'clip')),
+        head_version_id TEXT NOT NULL,
+        created_hlc     TEXT NOT NULL,
+        deleted_hlc     TEXT,                           -- tombstone
+        UNIQUE (workspace_id, id),
+        FOREIGN KEY (head_version_id) REFERENCES item_versions (id) DEFERRABLE INITIALLY DEFERRED
+      ) STRICT;
+
+      CREATE TABLE item_versions (
+        id                TEXT PRIMARY KEY,             -- UUIDv7
+        item_id           TEXT NOT NULL,
+        workspace_id      TEXT NOT NULL,
+        content_hash      TEXT NOT NULL,                -- BLAKE3 of canonical content
+        body_ref          TEXT NOT NULL,                -- inline JSON ("{...}") or "blob:<hash>"
+        author_device_id  TEXT NOT NULL,
+        hlc               TEXT NOT NULL,
+        parent_version_id TEXT REFERENCES item_versions (id) DEFERRABLE INITIALLY DEFERRED,
+        -- A reference can never cross workspaces (cloud-first §7.1).
+        FOREIGN KEY (workspace_id, item_id) REFERENCES items (workspace_id, id) DEFERRABLE INITIALLY DEFERRED
+      ) STRICT;
+      CREATE INDEX item_versions_item ON item_versions (item_id, hlc);
+
+      -- Day-One Contract #2: source is append-only.
+      CREATE TRIGGER events_no_update BEFORE UPDATE ON events
+        BEGIN SELECT RAISE(ABORT, 'events is append-only'); END;
+      CREATE TRIGGER events_no_delete BEFORE DELETE ON events
+        BEGIN SELECT RAISE(ABORT, 'events is append-only'); END;
+      CREATE TRIGGER item_versions_no_update BEFORE UPDATE ON item_versions
+        BEGIN SELECT RAISE(ABORT, 'item_versions is append-only'); END;
+      CREATE TRIGGER item_versions_no_delete BEFORE DELETE ON item_versions
+        BEGIN SELECT RAISE(ABORT, 'item_versions is append-only'); END;
+      CREATE TRIGGER items_no_delete BEFORE DELETE ON items
+        BEGIN SELECT RAISE(ABORT, 'items are tombstoned, never deleted'); END;
+      CREATE TRIGGER items_identity_immutable BEFORE UPDATE OF id, workspace_id, kind, created_hlc ON items
+        BEGIN SELECT RAISE(ABORT, 'item identity is immutable'); END;
+    `,
+  },
+];
+
+export const LATEST_CORE_DB_VERSION = CORE_DB_MIGRATIONS[CORE_DB_MIGRATIONS.length - 1]!.version;

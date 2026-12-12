@@ -1,0 +1,119 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { fold, isUuidV7, type PMNode } from "@kos/domain";
+import { fakeClock, openReplica } from "./test-helpers.js";
+
+const doc = (text: string): PMNode => ({
+  type: "doc",
+  content: [
+    { type: "paragraph", content: [{ type: "text", text, marks: [{ type: "bold" }] }] },
+    { type: "horizontalRule" },
+  ],
+});
+
+describe("CaptureService", () => {
+  it("mints a workspace id and device id on first run and keeps them", () => {
+    const { core, storage } = openReplica();
+    expect(isUuidV7(core.workspaceId)).toBe(true);
+    expect(isUuidV7(core.deviceId)).toBe(true);
+    expect(storage.readMeta("workspace_id")).toBe(core.workspaceId);
+  });
+
+  it("creates a note whose items, versions and events carry workspace_id and UUIDv7 ids", () => {
+    const { core, storage } = openReplica();
+    const n = core.capture.createNote({ title: "Untitled", doc: doc("Lorem Ipsum") });
+    expect(isUuidV7(n.id)).toBe(true);
+    expect(n.workspaceId).toBe(core.workspaceId);
+    const item = storage.getItem(n.id)!;
+    expect(item.workspaceId).toBe(core.workspaceId);
+    const events = storage.readEvents(0);
+    expect(events).toHaveLength(1);
+    expect(events[0]!.type).toBe("item.created");
+    expect(events[0]!.workspaceId).toBe(core.workspaceId);
+  });
+
+  it("assigns stable block ids and keeps them across saves", () => {
+    const { core } = openReplica();
+    const n = core.capture.createNote({ title: "T", doc: doc("a") });
+    const ids = n.doc.content!.map((b) => b.attrs!["id"]);
+    expect(ids.every((i) => isUuidV7(i))).toBe(true);
+    const saved = core.capture.saveNote(n.id, { title: "T", doc: { ...n.doc, content: [{ ...n.doc.content![0]!, content: [{ type: "text", text: "ab" }] }, n.doc.content![1]!] } });
+    expect(saved.changed).toBe(true);
+    expect(saved.note.doc.content!.map((b) => b.attrs!["id"])).toEqual(ids);
+  });
+
+  it("does not create a version when the content is unchanged (autosave is idempotent)", () => {
+    const { core, storage } = openReplica();
+    const n = core.capture.createNote({ title: "T", doc: doc("a") });
+    const again = core.capture.saveNote(n.id, { title: "T", doc: n.doc });
+    expect(again.changed).toBe(false);
+    expect(storage.listVersions(n.id)).toHaveLength(1);
+    expect(storage.readEvents(0)).toHaveLength(1);
+  });
+
+  it("appends an immutable version, linked to its parent, when the title or body changes", () => {
+    const { core, storage } = openReplica();
+    const n = core.capture.createNote({ title: "T", doc: doc("a") });
+    const r1 = core.capture.saveNote(n.id, { title: "New title", doc: n.doc });
+    expect(r1.changed).toBe(true);
+    expect(r1.note.title).toBe("New title");
+    const versions = storage.listVersions(n.id);
+    expect(versions).toHaveLength(2);
+    expect(versions[1]!.parentVersionId).toBe(versions[0]!.id);
+    expect(core.capture.getNote(n.id)!.versionId).toBe(versions[1]!.id);
+    // the first version is still readable and unchanged
+    expect(JSON.parse(versions[0]!.bodyRef).title).toBe("T");
+  });
+
+  it("rejects invalid input and unknown notes", () => {
+    const { core } = openReplica();
+    expect(() => core.capture.createNote({ title: 5 as unknown as string, doc: doc("a") })).toThrow(/title/);
+    expect(() => core.capture.createNote({ title: "x".repeat(1001), doc: doc("a") })).toThrow(/title/);
+    expect(() => core.capture.createNote({ title: "T", doc: { type: "paragraph" } })).toThrow(/document/);
+    expect(() => core.capture.saveNote("01900000-0000-7000-8000-000000000001", { title: "T", doc: doc("a") })).toThrow(/not found/);
+    expect(core.capture.getNote("nope")).toBeUndefined();
+  });
+
+  it("lists live notes oldest first", () => {
+    const clock = fakeClock();
+    const { core } = openReplica({ clock });
+    const a = core.capture.createNote({ title: "A", doc: doc("a") });
+    clock.advance(10);
+    const b = core.capture.createNote({ title: "B", doc: doc("b") });
+    expect(core.capture.listNoteIds()).toEqual([a.id, b.id]);
+  });
+
+  it("keeps live state equal to fold(events) after a series of edits (replay test)", () => {
+    const { core, storage } = openReplica();
+    const n = core.capture.createNote({ title: "T", doc: doc("a") });
+    for (let i = 0; i < 5; i++) core.capture.saveNote(n.id, { title: `T${i}`, doc: doc(`x${i}`) });
+    const folded = fold(storage.readEvents(0)).items[n.id]!;
+    expect(folded.headVersionId).toBe(storage.getItem(n.id)!.headVersionId);
+    expect(Object.keys(folded.versions).sort()).toEqual(storage.listVersions(n.id).map((v) => v.id).sort());
+  });
+
+  it("survives a restart: same ids, same note, and the clock never goes backwards", () => {
+    const dir = mkdtempSync(join(tmpdir(), "kos-restart-"));
+    try {
+      const path = join(dir, "core.db");
+      const clock1 = fakeClock(1_800_000_050_000);
+      const first = openReplica({ path, snapshotDir: dir, clock: clock1 });
+      const n = first.core.capture.createNote({ title: "T", doc: doc("a") });
+      const lastHlc = first.storage.maxHlc()!;
+      first.storage.close();
+
+      // restart with a wall clock that is *behind* what was persisted
+      const second = openReplica({ path, snapshotDir: dir, clock: fakeClock(1_800_000_000_000) });
+      expect(second.core.workspaceId).toBe(first.core.workspaceId);
+      expect(second.core.deviceId).toBe(first.core.deviceId);
+      expect(second.core.capture.getNote(n.id)!.title).toBe("T");
+      second.core.capture.saveNote(n.id, { title: "after restart", doc: doc("a") });
+      expect(second.storage.maxHlc()! > lastHlc).toBe(true);
+      second.storage.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

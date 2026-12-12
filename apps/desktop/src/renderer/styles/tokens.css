@@ -1,0 +1,20 @@
+/*
+ * Design tokens, measured from the reference screenshot (Note.png, 2560x1600).
+ * 1 CSS px == 2 screenshot px: the screenshot is a 1280x800 window at 2x.
+ */
+:root {
+  --bg: #030303;
+  --tab-bg: #080808;
+  --line: #22211d;
+  --line-tab: #1f1f1f;
+  --fg: #ffffff;
+  --fg-muted: #818181;
+  --chip-bg: #22211d;
+
+  --font: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* Frame geometry */
+  --topbar-h: 45px;
+  --rail-left-w: 46px;
+  --rail-right-w: 45px;
+}

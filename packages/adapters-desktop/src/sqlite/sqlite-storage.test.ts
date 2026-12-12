@@ -1,0 +1,122 @@
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { storageContract } from "@kos/ports/contract";
+import { SqliteStorage } from "./sqlite-storage.js";
+import { LATEST_CORE_DB_VERSION, type Migration } from "./migrations.js";
+
+// Every adapter must pass the shared contract.
+storageContract("SqliteStorage (:memory:)", () => SqliteStorage.open({ path: ":memory:" }));
+
+describe("SqliteStorage: database-level invariants (Day-One Contract #2)", () => {
+  const seed = () => {
+    const s = SqliteStorage.open({ path: ":memory:" });
+    const db = s.unsafeRawHandle();
+    // Deferred foreign keys: the circular items <-> item_versions rows need one transaction.
+    db.exec(`
+      BEGIN;
+      INSERT INTO items (id, workspace_id, kind, head_version_id, created_hlc) VALUES ('i', 'w', 'note', 'v', 'h1');
+      INSERT INTO item_versions (id, item_id, workspace_id, content_hash, body_ref, author_device_id, hlc)
+        VALUES ('v', 'i', 'w', 'c', '{}', 'd', 'h1');
+      INSERT INTO events (event_id, workspace_id, device_id, hlc, actor, type, schema_version, payload)
+        VALUES ('e', 'w', 'd', 'h1', 'user', 'item.created', 1, x'7b7d');
+      COMMIT;
+    `);
+    return db;
+  };
+
+  it("refuses to update or delete item versions", () => {
+    const db = seed();
+    expect(() => db.exec("UPDATE item_versions SET body_ref = 'x'")).toThrow(/append-only/);
+    expect(() => db.exec("DELETE FROM item_versions")).toThrow(/append-only/);
+  });
+
+  it("refuses to update or delete events", () => {
+    const db = seed();
+    expect(() => db.exec("UPDATE events SET type = 'x'")).toThrow(/append-only/);
+    expect(() => db.exec("DELETE FROM events")).toThrow(/append-only/);
+  });
+
+  it("never hard-deletes items and never changes their identity", () => {
+    const db = seed();
+    expect(() => db.exec("DELETE FROM items")).toThrow(/tombstoned/);
+    expect(() => db.exec("UPDATE items SET workspace_id = 'other'")).toThrow(/immutable/);
+    expect(() => db.exec("UPDATE items SET kind = 'file'")).toThrow(/immutable/);
+    // Tombstoning (deleted_hlc) and head changes stay possible.
+    expect(() => db.exec("UPDATE items SET deleted_hlc = 'h9'")).not.toThrow();
+  });
+
+  it("rejects a version whose workspace differs from its item's workspace", () => {
+    const db = seed();
+    db.exec("BEGIN");
+    db.exec(`INSERT INTO item_versions (id, item_id, workspace_id, content_hash, body_ref, author_device_id, hlc)
+             VALUES ('v2', 'i', 'OTHER', 'c', '{}', 'd', 'h2')`);
+    expect(() => db.exec("COMMIT")).toThrow(/FOREIGN KEY/);
+    db.exec("ROLLBACK");
+  });
+});
+
+describe("SqliteStorage: migrations (Day-One Contract #6)", () => {
+  let dir: string;
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "kos-mig-")); });
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+
+  const v2: Migration = { version: LATEST_CORE_DB_VERSION + 1, description: "test", up: "CREATE TABLE extra (x TEXT) STRICT;" };
+
+  it("creates the latest schema on a fresh database without a snapshot", () => {
+    const path = join(dir, "core.db");
+    const s = SqliteStorage.open({ path, snapshotDir: dir });
+    expect(s.schemaVersion()).toBe(LATEST_CORE_DB_VERSION);
+    s.close();
+    expect(readdirSync(dir).filter((f) => f.includes("pre-migration"))).toEqual([]);
+  });
+
+  it("snapshots an existing database before migrating it, and keeps its data", async () => {
+    const path = join(dir, "core.db");
+    const first = SqliteStorage.open({ path, snapshotDir: dir });
+    first.writeMeta("hello", "world");
+    first.close();
+
+    const migrated = SqliteStorage.open({ path, snapshotDir: dir, migrations: [...(await import("./migrations.js")).CORE_DB_MIGRATIONS, v2] });
+    expect(migrated.schemaVersion()).toBe(v2.version);
+    expect(migrated.readMeta("hello")).toBe("world");
+    migrated.close();
+
+    const snaps = readdirSync(dir).filter((f) => f.includes("pre-migration-v1"));
+    expect(snaps).toHaveLength(1);
+    const snap = SqliteStorage.open({ path: join(dir, snaps[0] as string), snapshotDir: dir });
+    expect(snap.readMeta("hello")).toBe("world");
+    expect(snap.schemaVersion()).toBe(1);
+    snap.close();
+  });
+
+  it("rolls a failed migration back and leaves the version unchanged", async () => {
+    const path = join(dir, "core.db");
+    SqliteStorage.open({ path, snapshotDir: dir }).close();
+    const bad: Migration = { version: 2, description: "bad", up: "CREATE TABLE ok (x TEXT) STRICT; THIS IS NOT SQL;" };
+    const { CORE_DB_MIGRATIONS } = await import("./migrations.js");
+    expect(() => SqliteStorage.open({ path, snapshotDir: dir, migrations: [...CORE_DB_MIGRATIONS, bad] })).toThrow(/Migration 2/);
+    const again = SqliteStorage.open({ path, snapshotDir: dir });
+    expect(again.schemaVersion()).toBe(1);
+    expect(() => again.unsafeRawHandle().prepare("SELECT * FROM ok").all()).toThrow();
+    again.close();
+  });
+
+  it("refuses a database that is newer than the app instead of downgrading it", async () => {
+    const path = join(dir, "core.db");
+    const { CORE_DB_MIGRATIONS } = await import("./migrations.js");
+    SqliteStorage.open({ path, snapshotDir: dir, migrations: [...CORE_DB_MIGRATIONS, v2] }).close();
+    expect(() => SqliteStorage.open({ path, snapshotDir: dir })).toThrow(/newer than this app/);
+  });
+
+  it("persists data across reopen (WAL)", () => {
+    const path = join(dir, "core.db");
+    const a = SqliteStorage.open({ path, snapshotDir: dir });
+    a.writeMeta("k", "v");
+    a.close();
+    const b = SqliteStorage.open({ path, snapshotDir: dir });
+    expect(b.readMeta("k")).toBe("v");
+    b.close();
+  });
+});

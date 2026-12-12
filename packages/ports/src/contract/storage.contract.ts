@@ -1,0 +1,150 @@
+import { describe, expect, it } from "vitest";
+import {
+  createHlcClock,
+  createUuidV7Generator,
+  fold,
+  hashNoteBody,
+  emptyDoc,
+  type DomainEvent,
+  type NoteBody,
+} from "@kos/domain";
+import type { StoragePort } from "../storage.js";
+
+/** Builds events for contract tests without any I/O. */
+function builder() {
+  let t = 1_800_000_000_000;
+  const nowMs = () => t++;
+  const randomBytes = (n: number) => {
+    const b = new Uint8Array(n);
+    for (let i = 0; i < n; i++) b[i] = Math.floor(Math.random() * 256);
+    return b;
+  };
+  const newId = createUuidV7Generator({ nowMs, randomBytes });
+  const workspaceId = newId();
+  const deviceId = newId();
+  const clock = createHlcClock(deviceId, nowMs);
+
+  const version = (title: string, parent: string | null) => {
+    const body: NoteBody = { schema: 1, title, doc: emptyDoc() };
+    const { bodyRef, contentHash } = hashNoteBody(body);
+    return { versionId: newId(), contentHash, bodyRef, parentVersionId: parent };
+  };
+  const created = (title = "Untitled"): DomainEvent => {
+    const v = version(title, null);
+    return {
+      eventId: newId(), workspaceId, deviceId, hlc: clock.tick(), actor: "user",
+      type: "item.created", schemaVersion: 1,
+      payload: { itemId: newId(), kind: "note", version: v },
+    };
+  };
+  const added = (itemId: string, parent: string, title: string, hlc = clock.tick()): DomainEvent => ({
+    eventId: newId(), workspaceId, deviceId, hlc, actor: "user",
+    type: "item.version_added", schemaVersion: 1,
+    payload: { itemId, version: version(title, parent) },
+  });
+  return { newId, clock, workspaceId, deviceId, created, added };
+}
+
+/**
+ * Contract test-suite for StoragePort. Every adapter must pass it
+ * (architecture §3.1: "contract tests every adapter must pass").
+ */
+export function storageContract(name: string, make: () => StoragePort): void {
+  describe(`StoragePort contract: ${name}`, () => {
+    it("round-trips meta values", () => {
+      const s = make();
+      expect(s.readMeta("x")).toBeUndefined();
+      s.writeMeta("x", "1");
+      s.writeMeta("x", "2");
+      expect(s.readMeta("x")).toBe("2");
+      s.close();
+    });
+
+    it("projects item.created into an item with its first version as head", () => {
+      const s = make(); const b = builder();
+      const e = b.created("A");
+      expect(s.commit([e])).toEqual({ appended: 1, duplicates: 0 });
+      const payload = (e as Extract<DomainEvent, { type: "item.created" }>).payload;
+      const item = s.getItem(payload.itemId)!;
+      expect(item.headVersionId).toBe(payload.version.versionId);
+      expect(item.workspaceId).toBe(b.workspaceId);
+      expect(item.deletedHlc).toBeNull();
+      expect(s.getVersion(payload.version.versionId)?.contentHash).toBe(payload.version.contentHash);
+      expect(s.listItems().map((i) => i.id)).toEqual([payload.itemId]);
+      s.close();
+    });
+
+    it("moves the head to the version with the greatest HLC", () => {
+      const s = make(); const b = builder();
+      const c = b.created() as Extract<DomainEvent, { type: "item.created" }>;
+      const v2 = b.added(c.payload.itemId, c.payload.version.versionId, "B") as Extract<DomainEvent, { type: "item.version_added" }>;
+      s.commit([c, v2]);
+      expect(s.getItem(c.payload.itemId)!.headVersionId).toBe(v2.payload.version.versionId);
+      expect(s.listVersions(c.payload.itemId)).toHaveLength(2);
+      s.close();
+    });
+
+    it("keeps the head when an older concurrent version arrives later (last-writer-wins)", () => {
+      const s = make(); const b = builder();
+      const c = b.created() as Extract<DomainEvent, { type: "item.created" }>;
+      // `older` is issued first (smaller HLC) but delivered after `newer`.
+      const older = b.added(c.payload.itemId, c.payload.version.versionId, "old") as Extract<DomainEvent, { type: "item.version_added" }>;
+      const newer = b.added(c.payload.itemId, c.payload.version.versionId, "new") as Extract<DomainEvent, { type: "item.version_added" }>;
+      expect(older.hlc < newer.hlc).toBe(true);
+      s.commit([c, newer]);
+      s.commit([older]);
+      expect(s.getItem(c.payload.itemId)!.headVersionId).toBe(newer.payload.version.versionId);
+      expect(s.listVersions(c.payload.itemId)).toHaveLength(3);
+      s.close();
+    });
+
+    it("is idempotent by eventId", () => {
+      const s = make(); const b = builder();
+      const e = b.created();
+      expect(s.commit([e])).toEqual({ appended: 1, duplicates: 0 });
+      expect(s.commit([e])).toEqual({ appended: 0, duplicates: 1 });
+      expect(s.readEvents(0)).toHaveLength(1);
+      s.close();
+    });
+
+    it("is atomic: a failing batch leaves nothing behind", () => {
+      const s = make(); const b = builder();
+      const good = b.created();
+      const orphan = b.added(b.newId(), b.newId(), "orphan"); // item does not exist
+      expect(() => s.commit([good, orphan])).toThrow();
+      expect(s.readEvents(0)).toHaveLength(0);
+      expect(s.listItems()).toHaveLength(0);
+      s.close();
+    });
+
+    it("returns events in append order and supports paging by seq", () => {
+      const s = make(); const b = builder();
+      const c = b.created() as Extract<DomainEvent, { type: "item.created" }>;
+      const v2 = b.added(c.payload.itemId, c.payload.version.versionId, "B");
+      s.commit([c, v2]);
+      const all = s.readEvents(0);
+      expect(all.map((e) => e.eventId)).toEqual([c.eventId, v2.eventId]);
+      expect(all[0]!.seq).toBeLessThan(all[1]!.seq);
+      expect(s.readEvents(all[0]!.seq).map((e) => e.eventId)).toEqual([v2.eventId]);
+      expect(s.readEvents(0, 1)).toHaveLength(1);
+      expect(s.maxHlc()).toBe(v2.hlc);
+      s.close();
+    });
+
+    it("stays equal to fold(events) (Day-One Contract #5)", () => {
+      const s = make(); const b = builder();
+      const c = b.created() as Extract<DomainEvent, { type: "item.created" }>;
+      const v2 = b.added(c.payload.itemId, c.payload.version.versionId, "B") as Extract<DomainEvent, { type: "item.version_added" }>;
+      const v3 = b.added(c.payload.itemId, v2.payload.version.versionId, "C");
+      s.commit([c]); s.commit([v2, v3]);
+      const live = s.listItems().map((i) => ({ ...i, versions: s.listVersions(i.id).map((v) => v.id) }));
+      const folded = Object.values(fold(s.readEvents(0)).items).map((i) => ({
+        id: i.id, workspaceId: i.workspaceId, kind: i.kind, headVersionId: i.headVersionId,
+        createdHlc: i.createdHlc, deletedHlc: i.deletedHlc,
+        versions: Object.values(i.versions).sort((x, y) => (x.hlc < y.hlc ? -1 : 1)).map((v) => v.id),
+      }));
+      expect(live).toEqual(folded);
+      s.close();
+    });
+  });
+}

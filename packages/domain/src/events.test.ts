@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { CURRENT_EVENT_SCHEMA, DEFAULT_UPCASTERS, parseEvent, upcastEvent, type RawEvent } from "./events.js";
+import { formatHlc } from "./hlc.js";
+
+const id = (n: number) => `01900000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+const hlc = formatHlc({ wallMs: 1_800_000_000_000, counter: 0, deviceId: id(3) });
+
+const created = (over: Partial<RawEvent> = {}): RawEvent => ({
+  eventId: id(1), workspaceId: id(2), deviceId: id(3), hlc, actor: "user",
+  type: "item.created", schemaVersion: 1,
+  payload: { itemId: id(4), kind: "note", version: { versionId: id(5), contentHash: "h", bodyRef: "{}", parentVersionId: null } },
+  ...over,
+});
+
+describe("event parsing", () => {
+  it("accepts a well-formed current event", () => {
+    expect(parseEvent(created()).type).toBe("item.created");
+  });
+
+  it("rejects malformed envelopes and payloads", () => {
+    expect(() => parseEvent(created({ eventId: "x" }))).toThrow(/envelope/);
+    expect(() => parseEvent(created({ hlc: "x" }))).toThrow(/envelope/);
+    expect(() => parseEvent(created({ payload: {} }))).toThrow(/payload/);
+    expect(() => parseEvent(created({ type: "item.exploded" }))).toThrow(/Unknown event type/);
+  });
+
+  it("refuses events from a newer schema instead of misreading them", () => {
+    expect(() => parseEvent(created({ schemaVersion: 2 }))).toThrow(/newer schema/);
+  });
+});
+
+describe("upcasters (Day-One Contract #6)", () => {
+  // A synthetic future where item.created moved from schema 1 to 3.
+  const registry = {
+    current: { ...CURRENT_EVENT_SCHEMA, "item.created": 3 },
+    upcasters: {
+      "item.created@1": (p: unknown) => ({ ...(p as object), addedInV2: true }),
+      "item.created@2": (p: unknown) => ({ ...(p as object), addedInV3: true }),
+    },
+  };
+
+  it("applies upcasters in order up to the current version", () => {
+    const up = upcastEvent(created(), registry);
+    expect(up.schemaVersion).toBe(3);
+    expect(up.payload).toMatchObject({ addedInV2: true, addedInV3: true });
+  });
+
+  it("fails loudly when a step is missing", () => {
+    const broken = { current: registry.current, upcasters: { "item.created@2": registry.upcasters["item.created@2"] } };
+    expect(() => upcastEvent(created(), broken)).toThrow(/No upcaster/);
+  });
+
+  it("is a no-op for events already at the current version", () => {
+    expect(upcastEvent(created(), DEFAULT_UPCASTERS)).toEqual(created());
+  });
+});

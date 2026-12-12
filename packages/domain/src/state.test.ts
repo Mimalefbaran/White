@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { fold } from "./state.js";
+import { formatHlc } from "./hlc.js";
+import type { DomainEvent } from "./events.js";
+
+const id = (n: number) => `01900000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+const h = (wall: number, dev = 3) => formatHlc({ wallMs: wall, counter: 0, deviceId: id(dev) });
+const v = (n: number, parent: number | null) => ({
+  versionId: id(n), contentHash: `h${n}`, bodyRef: "{}", parentVersionId: parent === null ? null : id(parent),
+});
+
+const created: DomainEvent = {
+  eventId: id(100), workspaceId: id(2), deviceId: id(3), hlc: h(1000), actor: "user",
+  type: "item.created", schemaVersion: 1, payload: { itemId: id(10), kind: "note", version: v(11, null) },
+};
+const editA: DomainEvent = {
+  eventId: id(101), workspaceId: id(2), deviceId: id(3), hlc: h(2000, 3), actor: "user",
+  type: "item.version_added", schemaVersion: 1, payload: { itemId: id(10), version: v(12, 11) },
+};
+const editB: DomainEvent = {
+  eventId: id(102), workspaceId: id(2), deviceId: id(4), hlc: h(3000, 4), actor: "user",
+  type: "item.version_added", schemaVersion: 1, payload: { itemId: id(10), version: v(13, 11) },
+};
+
+describe("fold", () => {
+  it("picks the version with the greatest HLC as head", () => {
+    expect(fold([created, editA, editB]).items[id(10)]!.headVersionId).toBe(id(13));
+  });
+
+  it("is independent of delivery order and ignores duplicates", () => {
+    const x = fold([created, editA, editB]);
+    const y = fold([editB, created, editA, editA, created]);
+    expect(y).toEqual(x);
+  });
+
+  it("keeps every version in history (concurrent edits are not lost)", () => {
+    expect(Object.keys(fold([created, editA, editB]).items[id(10)]!.versions)).toHaveLength(3);
+  });
+
+  it("rejects a version for an item that was never created", () => {
+    expect(() => fold([editA])).toThrow(/before item.created/);
+  });
+});

@@ -1,0 +1,24 @@
+{
+  "name": "knowledge-os",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AI Knowledge OS: local-first desktop app (Architecture: Local-First, Hybrid-AI revision).",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @kos/desktop dev",
+    "build": "pnpm --filter @kos/desktop build",
+    "start": "pnpm --filter @kos/desktop start",
+    "typecheck": "pnpm -r --workspace-concurrency=1 typecheck",
+    "test": "pnpm -r --workspace-concurrency=1 test",
+    "test:e2e": "pnpm --filter @kos/desktop test:e2e"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "@types/node": "^22.0.0"
+  }
+}

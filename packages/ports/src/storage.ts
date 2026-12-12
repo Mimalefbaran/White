@@ -1,0 +1,50 @@
+import type { DomainEvent, ItemKind, VersionState } from "@kos/domain";
+
+/** An item row (the projection of its events). */
+export interface ItemRecord {
+  id: string;
+  workspaceId: string;
+  kind: ItemKind;
+  headVersionId: string;
+  createdHlc: string;
+  deletedHlc: string | null;
+}
+
+export type VersionRecord = VersionState;
+
+export type StoredEvent = DomainEvent & { seq: number };
+
+export interface CommitResult {
+  appended: number;
+  /** Events whose eventId was already in the log (ignored, idempotent). */
+  duplicates: number;
+}
+
+/**
+ * StoragePort: the system of record for source (S) and decisions (D).
+ *
+ * Contract (verified by `storageContract`, which every adapter must pass):
+ *  - `commit` is atomic: either every event of the batch is appended and
+ *    projected, or none is.
+ *  - `commit` is idempotent by `eventId`.
+ *  - Versions are immutable; an item's head is the version with the greatest HLC.
+ *  - Events are returned by `readEvents` in append order (`seq`).
+ */
+export interface StoragePort {
+  readMeta(key: string): string | undefined;
+  writeMeta(key: string, value: string): void;
+
+  commit(events: readonly DomainEvent[]): CommitResult;
+  readEvents(afterSeq: number, limit?: number): StoredEvent[];
+  /** Highest HLC present in the event log, used to seed the local clock. */
+  maxHlc(): string | undefined;
+
+  getItem(itemId: string): ItemRecord | undefined;
+  getVersion(versionId: string): VersionRecord | undefined;
+  /** Items ordered by createdHlc ascending. */
+  listItems(): ItemRecord[];
+  /** Versions of one item ordered by hlc ascending. */
+  listVersions(itemId: string): VersionRecord[];
+
+  close(): void;
+}

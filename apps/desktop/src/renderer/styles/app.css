@@ -1,0 +1,175 @@
+/* ---------- Frame: 5 columns x 3 rows (all values in CSS px) ---------- */
+.app {
+  display: grid;
+  width: 100vw;
+  height: 100vh;
+  grid-template-columns: var(--rail-left-w) 1px minmax(0, 1fr) 1px var(--rail-right-w);
+  grid-template-rows: var(--topbar-h) 1px minmax(0, 1fr);
+  background: var(--bg);
+}
+
+.line {
+  background: var(--line);
+}
+.line--v-left {
+  grid-column: 2;
+  grid-row: 1 / -1;
+}
+.line--v-right {
+  grid-column: 4;
+  grid-row: 1 / -1;
+}
+.line--h {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+/* ---------- Icon buttons ---------- */
+.icon-btn {
+  color: var(--fg-muted);
+}
+
+/* ---------- Top bar ---------- */
+.topbar__cell {
+  grid-row: 1;
+  height: var(--topbar-h);
+}
+.topbar__sidebar--left {
+  grid-column: 1;
+}
+.topbar__sidebar--right {
+  grid-column: 5;
+  padding-right: 1px;
+}
+
+.topbar__strip {
+  grid-column: 3;
+  grid-row: 1;
+  display: flex;
+  min-width: 0;
+  height: var(--topbar-h);
+}
+
+.topbar__search {
+  flex: none;
+  width: 50px; /* 49 + 1px right border */
+  padding-right: 5px;
+  border-right: 1px solid var(--line-tab);
+}
+
+.tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.tab {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 206px; /* 205 + 1px right border */
+  padding: 0 13px;
+  background: var(--tab-bg);
+  border-right: 1px solid var(--line-tab);
+  color: var(--fg-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.tab--active {
+  background: var(--bg);
+}
+.tab--active::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: var(--fg);
+}
+.tab__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tab__close {
+  flex: none;
+}
+
+.tabs__new {
+  flex: none;
+  width: 46px;
+  height: var(--topbar-h);
+}
+
+.topbar__tablist {
+  flex: none;
+  width: 46px;
+  height: var(--topbar-h);
+}
+
+/* ---------- Rails ---------- */
+.rail {
+  grid-row: 3;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.rail--left {
+  grid-column: 1;
+  justify-content: flex-end;
+}
+.rail--right {
+  grid-column: 5;
+  justify-content: space-between;
+  padding-right: 1px;
+}
+.rail__btn {
+  flex: none;
+  width: 100%;
+  height: 46px;
+}
+
+/* ---------- Main ---------- */
+.main {
+  grid-column: 3;
+  grid-row: 3;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.breadcrumb {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 46px;
+  padding-left: 7px;
+  color: var(--fg-muted);
+  font-size: 14px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.breadcrumb__nav {
+  width: 32px;
+  height: 46px;
+}
+/* The design places these arrows half a pixel up and to the left of centre. */
+.breadcrumb__nav svg {
+  transform: translate(-0.5px, -0.5px);
+}
+.breadcrumb__crumb {
+  position: relative;
+  top: -1px;
+  margin-left: 7px;
+}
+.breadcrumb__sep {
+  display: flex;
+  margin: 2px 0 0 11px;
+}
+.breadcrumb__sep + .breadcrumb__crumb {
+  margin-left: 9.5px;
+}
