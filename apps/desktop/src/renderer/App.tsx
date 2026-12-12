@@ -32,7 +32,7 @@ export function App() {
       <div className="line line--v-right" />
       <div className="line line--h" />
 
-      <LeftRail />
+      <LeftRail onCalendarClick={() => setActiveTab("calendar")} />
       <main className={activeTab === "calendar" ? "main main--calendar" : "main"}>
         {activeTab === "calendar" ? (
           <CalendarView />
