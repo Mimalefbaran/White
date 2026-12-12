@@ -13,15 +13,43 @@ function Tab({ icon, label, active = false }: TabProps) {
     <div className={active ? "tab tab--active" : "tab"} role="tab" aria-selected={active}>
       <Glyph icon={icon} />
       <span className="tab__label">{label}</span>
-      <button type="button" className="tab__close" aria-label={`Close ${label}`}>
+      <button type="button" className="tab__close" aria-label={"Close " + label}>
         <Glyph icon={X} />
       </button>
     </div>
   );
 }
 
-interface TopBarLeadingProps {
+interface TabStripProps {
   noteLabel: string;
+  otherTabs: readonly { kind: string; label: string }[];
+  searchOpen: boolean;
+  onOpenSearch: () => void;
+}
+
+interface SearchFieldProps {
+  query: string;
+  onQueryChange: (query: string) => void;
+}
+
+/** Search input shown in the top bar while the results panel is open. */
+export function SearchField({ query, onQueryChange }: SearchFieldProps) {
+  return (
+    <label className="topbar__search-field">
+      <Glyph icon={Search} size={19} />
+      <input
+        className="topbar__search-input"
+        type="search"
+        placeholder="Search"
+        aria-label="Search"
+        value={query}
+        onChange={(event) => onQueryChange(event.target.value)}
+        autoComplete="off"
+        spellCheck={false}
+        autoFocus
+      />
+    </label>
+  );
 }
 
 /** Sidebar toggle (left rail column). */
@@ -34,16 +62,18 @@ export function SidebarToggle() {
 }
 
 /** Search, tabs, new tab and the tab list. */
-export function TabStrip({ noteLabel, otherTabs }: TopBarLeadingProps & { otherTabs: readonly { kind: string; label: string }[] }) {
+export function TabStrip({ noteLabel, otherTabs, searchOpen, onOpenSearch }: TabStripProps) {
   return (
     <div className="topbar__strip">
-      <button type="button" className="icon-btn topbar__search" aria-label="Search">
-        <Glyph icon={Search} />
-      </button>
+      {!searchOpen && (
+        <button type="button" className="icon-btn topbar__search" aria-label="Search" onClick={onOpenSearch}>
+          <Glyph icon={Search} />
+        </button>
+      )}
       <div className="tabs" role="tablist">
         <Tab icon={File} label={noteLabel} active />
-        {otherTabs.map((t) => (
-          <Tab key={t.kind} icon={t.kind === "calendar" ? Calendar : LayoutDashboard} label={t.label} />
+        {otherTabs.map((tab) => (
+          <Tab key={tab.kind} icon={tab.kind === "calendar" ? Calendar : LayoutDashboard} label={tab.label} />
         ))}
         <button type="button" className="icon-btn tabs__new" aria-label="New tab">
           <Glyph icon={Plus} />

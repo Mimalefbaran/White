@@ -2,6 +2,7 @@ import "@fontsource-variable/inter";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/app.css";
+import "./styles/search.css";
 import "./styles/note.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

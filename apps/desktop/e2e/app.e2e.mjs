@@ -35,7 +35,7 @@ const steps = [];
 const step = async (name, fn) => {
   await fn();
   steps.push(name);
-  console.log(`  ok  ${name}`);
+  console.log("  ok  " + name);
 };
 
 try {
@@ -51,6 +51,22 @@ try {
     assert.match(await win.textContent(".note-body"), /^Lorem Ipsum is simply dummy text/);
     assert.equal(await win.locator(".note-body hr").count(), 1);
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
+  });
+
+  await step("search panel filters pages and canvases", async () => {
+    await win.click(".topbar__search");
+    assert.equal(await win.locator(".search-panel").count(), 1);
+    assert.equal(await win.locator(".search-result").count(), 5);
+    await win.fill(".topbar__search-input", "engineering");
+    assert.equal(await win.locator(".search-result").count(), 1);
+    assert.equal(await win.locator(".search-result__title").first().textContent(), "Engineering roadmap");
+    await win.fill(".topbar__search-input", "");
+    await win.click('.search-filter[data-filter="pages"]');
+    assert.equal(await win.locator(".search-result").count(), 3);
+    await win.click('.search-filter[data-filter="canvases"]');
+    assert.equal(await win.locator(".search-result").count(), 2);
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
   });
 
   await step("window content is 1280x800", async () => {
@@ -113,7 +129,7 @@ try {
   });
 
   await app.close();
-  console.log(`\n${steps.length} end-to-end checks passed`);
+  console.log("\n" + steps.length + " end-to-end checks passed");
 } finally {
   rmSync(dataDir, { recursive: true, force: true });
 }

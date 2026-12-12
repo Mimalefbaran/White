@@ -17,4 +17,5 @@
   --topbar-h: 45px;
   --rail-left-w: 46px;
   --rail-right-w: 45px;
+  --search-panel-w: clamp(240px, 28vw, 358px);
 }
