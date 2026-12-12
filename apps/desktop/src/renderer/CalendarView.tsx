@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, CircleHelp, MoreVertical, PanelLeft, PanelRight, Plus, Search, Settings, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Glyph } from "./components/Glyph";
 
@@ -127,7 +128,6 @@ export function CalendarView() {
 
   const year = month.getFullYear();
   const monthIndex = month.getMonth();
-  const days = new Date(year, monthIndex + 1, 0).getDate();
   const firstDay = (new Date(year, monthIndex, 1).getDay() + 6) % 7;
   const cells = useMemo<CalendarCell[]>(() => Array.from({ length: 42 }, (_, index) => {
     const date = new Date(year, monthIndex, index - firstDay + 1);
@@ -151,7 +151,7 @@ export function CalendarView() {
     setEditorOpen(true);
   };
 
-  const saveEvent = (event: React.FormEvent<HTMLFormElement>) => {
+  const saveEvent = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const title = draft.title.trim();
     if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(draft.date)) return;
