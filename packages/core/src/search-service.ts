@@ -1,4 +1,4 @@
-import type { PMNode } from "@kos/domain";
+import { compareHlc, type PMNode } from "@kos/domain";
 import type { CaptureService } from "./capture-service.js";
 
 const DEFAULT_LIMIT = 50;
@@ -71,13 +71,20 @@ export class SearchService {
       });
     }
 
-    matches.sort((a, b) => b.score - a.score || b.updatedHlc.localeCompare(a.updatedHlc));
+    matches.sort((a, b) => b.score - a.score || compareHlc(b.updatedHlc, a.updatedHlc));
     return matches.slice(0, limit).map(({ score: _score, ...result }) => result);
   }
 }
 
 function normalize(value: string): string {
-  return value.normalize("NFKC").toLocaleLowerCase().replace(/\s+/g, " ").trim();
+  return value.normalize("NFKC")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[يى]/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/\u200c/g, "")
+    .toLocaleLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function extractPlainText(node: PMNode): string {
