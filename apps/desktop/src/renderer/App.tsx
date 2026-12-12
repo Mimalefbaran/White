@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { SearchNoteDto } from "../shared/ipc";
 import { Breadcrumb } from "./components/Breadcrumb";
+import { CommandPalette, type SoftwareCommandId } from "./components/CommandPalette";
 import { NoteEditor } from "./components/NoteEditor";
 import { NoteHeader } from "./components/NoteHeader";
 import { LeftRail, RightRail } from "./components/Rails";
@@ -17,12 +18,16 @@ export function App() {
   const [searchResults, setSearchResults] = useState<SearchNoteDto[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [commandOpen, setCommandOpen] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setSearchOpen((open) => !open);
+      } else if (event.key === "/" && event.target instanceof Element && event.target.closest(".note-body")) {
+        event.preventDefault();
+        setCommandOpen(true);
       } else if (event.key === "Escape") {
         setSearchOpen(false);
       }
@@ -64,6 +69,16 @@ export function App() {
       .catch((error: unknown) => {
         setSearchError(error instanceof Error ? error.message : "The note could not be opened");
       });
+  };
+
+  const runCommand = (command: SoftwareCommandId) => {
+    setCommandOpen(false);
+    if (command === "search") {
+      setSearchQuery("");
+      setSearchOpen(true);
+      return;
+    }
+    window.dispatchEvent(new CustomEvent("kos:editor-command", { detail: command }));
   };
 
   return (
@@ -111,6 +126,12 @@ export function App() {
         </div>
       </main>
       <RightRail />
+      {commandOpen && (
+        <CommandPalette
+          onClose={() => setCommandOpen(false)}
+          onRun={runCommand}
+        />
+      )}
     </div>
   );
 }

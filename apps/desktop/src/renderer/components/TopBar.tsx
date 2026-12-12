@@ -39,7 +39,7 @@ export function SearchField({ query, onQueryChange }: SearchFieldProps) {
       <Glyph icon={Search} size={19} />
       <input
         className="topbar__search-input"
-        type="search"
+        type="text"
         maxLength={200}
         placeholder="Search"
         aria-label="Search"

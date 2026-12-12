@@ -53,6 +53,21 @@ try {
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
   });
 
+  await step("slash opens the command palette and commands can run", async () => {
+    await win.locator(".note-body").click();
+    await win.locator(".note-body").press("/");
+    await win.waitForSelector(".command-palette");
+    assert.equal(await win.locator(".command-palette__item").count(), 5);
+
+    await win.fill(".command-palette__input", "search notes");
+    assert.equal(await win.locator(".command-palette__item").count(), 1);
+    await win.click('[data-command="search"]');
+    await win.waitForSelector(".search-panel");
+    assert.equal(await win.locator(".topbar__search-input").getAttribute("type"), "text");
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
   await step("search reads real note titles and body text", async () => {
     await win.click(".topbar__search");
     await win.locator(".search-result").first().waitFor();
