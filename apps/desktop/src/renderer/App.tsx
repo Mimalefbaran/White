@@ -11,7 +11,7 @@ import { useNote } from "./useNote";
 export function App() {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const { note, title, setTitle, setDoc } = useNote();
-  if (calendarOpen) return <CalendarView onCalendarClick={() => setCalendarOpen(true)} />;
+  if (calendarOpen) return <CalendarView onCalendarClick={() => setCalendarOpen(false)} />;
   if (!note) return null;
   const label = title.trim() === "" ? UNTITLED : title;
   return (
