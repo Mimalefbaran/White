@@ -14,7 +14,7 @@
   --font: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
   /* Frame geometry */
-  --topbar-h: 45px;
+  --topbar-h: 46px;
   --rail-left-w: 46px;
-  --rail-right-w: 45px;
+  --rail-right-w: 46px;
 }
