@@ -295,7 +295,6 @@ export function CalendarView({ createRequest = 0 }: { createRequest?: number }) 
 
   const beginDrag = (down: ReactPointerEvent, mode: DragMode, source?: CalendarEventDto, createDate?: string) => {
     if (down.button !== 0 || !gridRef.current) return;
-    down.preventDefault();
     down.stopPropagation();
     const origin = { x: down.clientX, y: down.clientY };
     const first = pointerSlot(origin.x, origin.y);
@@ -346,6 +345,7 @@ export function CalendarView({ createRequest = 0 }: { createRequest?: number }) 
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
       setDragPreview(null);
       if (!moved || !current) return;
       justDragged.current = true;
@@ -358,6 +358,7 @@ export function CalendarView({ createRequest = 0 }: { createRequest?: number }) 
 
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   };
 
   const chooseCalendar = (category: EventCategory) => {
