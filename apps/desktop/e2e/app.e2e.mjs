@@ -51,7 +51,13 @@ try {
     assert.equal(await win.locator(".tab-group").count(), 2);
     assert.equal(await win.locator(".tab-group--collapsed .tab-group__compact").count(), 1);
     assert.equal(await win.locator('[data-group-id="group-work"] .tab-group__tabs .tab').count(), 2);
-    assert.equal(await win.locator(".tabs__loose .tab").count(), 1);
+    assert.equal(await win.locator('.tabs > [data-tab-id="canvas"]').count(), 1);
+    assert.deepEqual(
+      await win.$eval(".tabs > .tab, .tabs > .tab-group", (items) =>
+        items.map((item) => item.getAttribute("data-tab-id") ?? item.getAttribute("data-group-id")),
+      ),
+      ["group-compact", "group-work", "canvas"],
+    );
     assert.match(await win.textContent(".note-body"), /^Lorem Ipsum is simply dummy text/);
     assert.equal(await win.locator(".note-body hr").count(), 1);
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
@@ -105,7 +111,26 @@ try {
     await win.getByRole("menuitem", { name: "Remove from Research" }).click();
     assert.equal(await win.locator(".tabs__loose [data-tab-id='note']").count(), 1);
 
-    await win.locator('[data-tab-id="canvas"]').dragTo(win.locator('[data-tab-id="note"]'));
+    // The left and right 24% of a tab are reorder zones, not group zones.
+    const noteTab = win.locator('[data-tab-id="note"]');
+    const calendarTab = win.locator('[data-tab-id="calendar"]');
+    await noteTab.dragTo(calendarTab, { targetPosition: { x: 202, y: 22 } });
+    assert.deepEqual(
+      await group.locator(".tab-group__tabs .tab").evaluateAll((items) =>
+        items.map((item) => item.getAttribute("data-tab-id")),
+      ),
+      ["calendar", "note"],
+    );
+    await noteTab.dragTo(calendarTab, { targetPosition: { x: 2, y: 22 } });
+    assert.deepEqual(
+      await group.locator(".tab-group__tabs .tab").evaluateAll((items) =>
+        items.map((item) => item.getAttribute("data-tab-id")),
+      ),
+      ["note", "calendar"],
+    );
+
+    // A middle drop on a loose tab groups the two tabs.
+    await win.locator('[data-tab-id="canvas"]').dragTo(noteTab);
     const noteGroupId = await win.locator('[data-tab-id="note"]').evaluate((element) =>
       element.closest(".tab-group")?.getAttribute("data-group-id"),
     );
@@ -121,8 +146,18 @@ try {
       await win.locator('[data-group-id="group-work"] [data-tab-id="canvas"]').count(),
       1,
     );
-    await win.locator('[data-tab-id="canvas"]').dragTo(win.locator(".tabs__loose"));
-    assert.equal(await win.locator(".tabs__loose [data-tab-id='canvas']").count(), 1);
+
+    // Dropping a grouped tab into unused tab-strip space ungroups it.
+    const tabsBounds = await win.locator(".tabs").boundingBox();
+    assert.ok(tabsBounds);
+    await win.locator('[data-tab-id="canvas"]').dragTo(win.locator(".tabs"), {
+      targetPosition: { x: tabsBounds.width - 6, y: 22 },
+    });
+    assert.equal(await win.locator('.tabs > [data-tab-id="canvas"]').count(), 1);
+    assert.equal(
+      await win.locator('[data-group-id="group-work"] [data-tab-id="canvas"]').count(),
+      0,
+    );
   });
 
   await step("window content is 1280x800", async () => {
