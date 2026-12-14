@@ -146,7 +146,7 @@ try {
     await win.locator(".calendar-day-lane").nth(2).locator(".calendar-event").filter({ hasText: "Overlapping event" }).waitFor({ state: "detached" });
 
     // An all-day event can span several days and remains one continuous bar.
-    await win.locator(".calendar-day-heading").filter({ has: win.locator("strong", { hasText: /^\d+$/ }) }).nth(2).click();
+    await win.locator(`.calendar-day-heading[data-date="${date}"]`).click();
     await win.locator(".calendar-event-form").waitFor();
     await win.locator(".calendar-event-form input").nth(0).fill("Multi-day all-day event");
     await win.locator(".calendar-event-form input[type=date]").nth(0).fill(date);
