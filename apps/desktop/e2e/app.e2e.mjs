@@ -119,9 +119,31 @@ try {
     await win.locator(".calendar-event-detail").waitFor();
     await win.getByRole("button", { name: "Edit" }).click();
     await win.locator(".calendar-event-form input").nth(0).fill("Persisted calendar event");
+    await win.locator(".calendar-event-form select[name='repeat']").selectOption("weekly");
+    await win.locator(".calendar-event-form select[name='alert']").selectOption("15m");
+    await win.locator(".calendar-event-form select[name='priority']").selectOption("high");
+    await win.locator(".calendar-event-form input[name='tags']").fill("planning, design");
+    await win.locator(".calendar-event-form input[name='flagged']").check();
+    await win.locator(".calendar-event-form input[name='location']").fill("Studio 4");
+    await win.locator(".calendar-event-form input[name='reminderAt']").fill(`${date}T11:30`);
     await win.locator(".calendar-form-actions button[type='submit']").click();
     const persistedEvent = win.locator(".calendar-event").filter({ hasText: "Persisted calendar event" }).first();
     await persistedEvent.waitFor();
+    await persistedEvent.click();
+    await win.locator(".calendar-event-detail").waitFor();
+    const detailText = await win.locator(".calendar-event-detail").innerText();
+    for (const expected of ["Repeat: Weekly", "Alert: 15m before", "Flagged", "Priority: High", "Tags: planning, design", "Location: Studio 4", "Reminder:"]) {
+      assert.ok(detailText.includes(expected), `event details should show ${expected}`);
+    }
+    await win.getByRole("button", { name: "Edit" }).click();
+    assert.equal(await win.locator(".calendar-event-form select[name='repeat']").inputValue(), "weekly");
+    assert.equal(await win.locator(".calendar-event-form select[name='alert']").inputValue(), "15m");
+    assert.equal(await win.locator(".calendar-event-form select[name='priority']").inputValue(), "high");
+    assert.equal(await win.locator(".calendar-event-form input[name='tags']").inputValue(), "planning, design");
+    assert.equal(await win.locator(".calendar-event-form input[name='flagged']").isChecked(), true);
+    assert.equal(await win.locator(".calendar-event-form input[name='location']").inputValue(), "Studio 4");
+    assert.equal(await win.locator(".calendar-event-form input[name='reminderAt']").inputValue(), `${date}T11:30`);
+    await win.getByRole("button", { name: "Cancel" }).click();
 
     // Alt+M opens Month View; Alt+W returns to the scrollable Week View.
     await win.keyboard.press("Alt+m");
