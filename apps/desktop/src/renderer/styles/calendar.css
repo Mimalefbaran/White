@@ -45,3 +45,7 @@
 @media(max-width:700px){.calendar-main{padding:0 6px 6px}.calendar-crumb{gap:5px;font-size:11px}.calendar-heading__row h1{font-size:18px}.calendar-month-nav{gap:3px}.calendar-meta{flex-wrap:wrap;gap:6px}.calendar-meta>i{display:none}.calendar-toolbar{padding-bottom:7px}.calendar-search{width:60%;min-width:0}.month-cell{padding:4px 2px}.month-date{font-size:11px}.month-event{font-size:9px;line-height:15px;padding:0 2px;gap:3px}.month-event__time{display:none}}
 
 .month-event.month-event--study{display:flex}
+
+/* Calendar is rendered inside the shared application shell. */
+.calendar-main--embedded{flex:1;width:100%;min-height:0;overflow:hidden}
+.rail__btn--active{color:var(--fg)}
