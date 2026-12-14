@@ -76,15 +76,21 @@ try {
     await win.getByRole("button", { name: "Today" }).click();
     assert.equal(await win.locator(".calendar-day-heading strong").first().textContent(), currentFirstDay);
 
-    await win.locator(".calendar-add").click();
-    await win.locator(".calendar-event-form input").nth(0).fill("Calendar integration event");
-    await win.locator(".calendar-event-form input[type=time]").nth(0).fill("10:00");
-    await win.locator(".calendar-event-form input[type=time]").nth(1).fill("11:00");
-    await win.locator(".calendar-event-form select").selectOption("work");
-    await win.locator(".calendar-form-actions button[type='submit']").click();
-    const created = win.locator(".calendar-event").filter({ hasText: "Calendar integration event" }).first();
-    await created.waitFor();
-    await created.click();
+    assert.equal(await win.locator(".calendar-empty-state").count(), 0);
+    await win.getByRole("button", { name: "Add Calendar" }).click();
+    await win.getByRole("menuitem", { name: "Use work calendar" }).click();
+    await win.locator(".calendar-add-menu").waitFor({ state: "detached" });
+
+    const lane = win.locator(".calendar-day-lane").nth(2);
+    const laneBox = await lane.boundingBox();
+    assert.ok(laneBox);
+    const startX = laneBox.x + laneBox.width / 2;
+    await win.mouse.move(startX, laneBox.y + laneBox.height * 0.167);
+    await win.mouse.down();
+    await win.mouse.move(startX, laneBox.y + laneBox.height * 0.333, { steps: 8 });
+    await win.mouse.up();
+
+    await win.locator(".calendar-event-detail").waitFor();
     await win.getByRole("button", { name: "Edit" }).click();
     await win.locator(".calendar-event-form input").nth(0).fill("Persisted calendar event");
     await win.locator(".calendar-form-actions button[type='submit']").click();

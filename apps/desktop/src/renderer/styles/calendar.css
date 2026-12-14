@@ -127,6 +127,45 @@
   cursor: pointer;
 }
 .calendar-add:hover { color: #eee; }
+.calendar-add-wrap { position: relative; }
+.calendar-add-menu {
+  position: absolute;
+  z-index: 20;
+  top: 28px;
+  left: -8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 205px;
+  padding: 9px;
+  border: 1px solid #333;
+  border-radius: 6px;
+  background: #111;
+  box-shadow: 0 10px 30px #000b;
+}
+.calendar-add-menu > strong {
+  padding: 3px 6px 7px;
+  color: #eee;
+  font-size: 11px;
+  font-weight: 600;
+}
+.calendar-add-menu > button {
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 31px;
+  padding: 5px 6px;
+  border-radius: 4px;
+  color: #ddd;
+  cursor: pointer;
+}
+.calendar-add-menu > button:hover { background: #222; }
+.calendar-add-menu > button small {
+  margin-left: auto;
+  color: #777;
+  font-size: 9px;
+}
 
 /* The grid fills the full main pane. The 28px time gutter and 68/24px
    header bands match the reference proportions at the 1280x800 design size. */
@@ -214,6 +253,8 @@
 }
 .calendar-day-lane {
   position: relative;
+  cursor: crosshair;
+  touch-action: none;
   min-width: 0;
   grid-row: 3;
   border-right: 1px solid #202020;
@@ -246,15 +287,6 @@
   border-radius: 50%;
   background: #ff4545;
 }
-.calendar-empty-slot {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-}
-
 /* Timed and all-day events */
 .calendar-event {
   position: absolute;
@@ -277,6 +309,24 @@
 .calendar-event:hover {
   filter: brightness(1.04);
   z-index: 6;
+}
+.calendar-day-lane > .calendar-event { cursor: grab; touch-action: none; }
+.calendar-day-lane > .calendar-event:active { cursor: grabbing; }
+.calendar-event--preview {
+  z-index: 7;
+  border: 1px dashed var(--event-accent);
+  opacity: .88;
+  pointer-events: none;
+}
+.calendar-event__resize {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 9px;
+  cursor: ns-resize;
+  touch-action: none;
 }
 .calendar-event strong {
   display: block;
@@ -345,32 +395,6 @@
   padding: 10px;
   color: #777;
   font-size: 11px;
-}
-.calendar-empty-state {
-  position: absolute;
-  top: 48%;
-  left: 46%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  color: #888;
-  font-size: 11px;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-.calendar-empty-state strong {
-  color: #ddd;
-  font-size: 13px;
-}
-.calendar-empty-state button {
-  margin-top: 3px;
-  padding: 7px 10px;
-  border: 1px solid #383838;
-  border-radius: 5px;
-  color: #ddd;
-  pointer-events: auto;
-  cursor: pointer;
 }
 .calendar-error {
   margin: 5px 0;

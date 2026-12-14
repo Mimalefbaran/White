@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 import {
-  CalendarPlus,
   ChevronLeft,
   ChevronRight,
   MoreHorizontal,
@@ -50,18 +49,21 @@ function formatMonth(input: Date): string {
   const month = new Intl.DateTimeFormat("en-US", { month: "long" }).format(input);
   return `${month}, ${input.getFullYear()}`;
 }
-function formatEventTime(event: CalendarEventDto): string {
-  if (event.allDay) return "All day";
+function formatTimeRange(startsAt: string, endsAt: string, allDay = false): string {
+  if (allDay) return "All day";
   const formatter = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
-  return `${formatter.format(new Date(event.startsAt))} – ${formatter.format(new Date(event.endsAt))}`;
+  return `${formatter.format(new Date(startsAt))} – ${formatter.format(new Date(endsAt))}`;
 }
-function makeDraft(date: Date): EventDraft {
+function formatEventTime(event: CalendarEventDto): string {
+  return formatTimeRange(event.startsAt, event.endsAt, event.allDay);
+}
+function makeDraft(date: Date, category: EventCategory = "study"): EventDraft {
   return {
     title: "",
     date: dateInputValue(date),
     startTime: "10:00",
     endTime: "11:00",
-    category: "study",
+    category,
     description: "",
     allDay: false,
   };
@@ -96,24 +98,45 @@ function toEventInput(draft: EventDraft): CalendarEventInputDto {
 function eventDay(event: CalendarEventDto): string {
   return dateInputValue(new Date(event.startsAt));
 }
+const GRID_START = 9 * 60;
+const GRID_END = 15 * 60;
+const GRID_HEIGHT_RATIO = 0.919;
+const SNAP_MINUTES = 15;
+type DragMode = "create" | "move" | "resize";
+interface DragPreview {
+  date: string;
+  start: number;
+  end: number;
+  category: EventCategory;
+  title: string;
+  hideId?: string;
+}
+
+function rangePosition(startMinutes: number, endMinutes: number): { top: string; height: string } | null {
+  if (endMinutes <= GRID_START || startMinutes >= GRID_END) return null;
+  const top = Math.max(0, startMinutes - GRID_START);
+  const bottom = Math.min(GRID_END, endMinutes);
+  const duration = bottom - Math.max(GRID_START, startMinutes);
+  return {
+    top: `calc(${(top / (GRID_END - GRID_START)) * 100 * GRID_HEIGHT_RATIO}% + 5px)`,
+    height: `calc(${(duration / (GRID_END - GRID_START)) * 100 * GRID_HEIGHT_RATIO}% - 10px)`,
+  };
+}
 function eventPosition(event: CalendarEventDto): { top: string; height: string } | null {
   if (event.allDay) return null;
   const start = new Date(event.startsAt);
   const end = new Date(event.endsAt);
-  const startMinutes = start.getHours() * 60 + start.getMinutes();
-  const endMinutes = end.getHours() * 60 + end.getMinutes();
-  const gridStart = 9 * 60;
-  const gridEnd = 15 * 60;
-  const timelineHeight = 91.9;
-  const eventInsetPx = 5;
-  if (endMinutes <= gridStart || startMinutes >= gridEnd) return null;
-  const top = Math.max(0, startMinutes - gridStart);
-  const bottom = Math.min(gridEnd, endMinutes);
-  const duration = bottom - Math.max(gridStart, startMinutes);
-  return {
-    top: `calc(${(top / (gridEnd - gridStart)) * timelineHeight}% + ${eventInsetPx}px)`,
-    height: `calc(${(duration / (gridEnd - gridStart)) * timelineHeight}% - ${eventInsetPx * 2}px)`,
-  };
+  return rangePosition(
+    start.getHours() * 60 + start.getMinutes(),
+    end.getHours() * 60 + end.getMinutes(),
+  );
+}
+function dateAtMinutes(date: string, minutes: number): string {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(year!, month! - 1, day!, Math.floor(minutes / 60), minutes % 60, 0, 0).toISOString();
+}
+function snapMinutes(value: number): number {
+  return Math.round(value / SNAP_MINUTES) * SNAP_MINUTES;
 }
 
 export function CalendarView({ createRequest = 0 }: { createRequest?: number }) {
@@ -123,6 +146,11 @@ export function CalendarView({ createRequest = 0 }: { createRequest?: number }) 
   const [draft, setDraft] = useState<EventDraft | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [enabledCategories, setEnabledCategories] = useState<EventCategory[]>(CATEGORIES);
+  const [defaultCategory, setDefaultCategory] = useState<EventCategory>("study");
+  const [showCalendarMenu, setShowCalendarMenu] = useState(false);
+  const [dragPreview, setDragPreview] = useState<DragPreview | null>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const justDragged = useRef(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -154,7 +182,7 @@ export function CalendarView({ createRequest = 0 }: { createRequest?: number }) 
   const visibleEvents = events.filter((event) => enabledCategories.includes(event.category));
   const openCreate = (date = new Date()) => {
     setEditingId(null);
-    setDraft(makeDraft(date));
+    setDraft(makeDraft(date, defaultCategory));
     setSelectedEvent(null);
     setError(null);
   };
@@ -168,7 +196,7 @@ export function CalendarView({ createRequest = 0 }: { createRequest?: number }) 
     if (createRequest <= handledCreateRequest.current) return;
     handledCreateRequest.current = createRequest;
     setEditingId(null);
-    setDraft(makeDraft(weekStart));
+    setDraft(makeDraft(weekStart, defaultCategory));
     setSelectedEvent(null);
     setError(null);
   }, [createRequest, weekStart]);
@@ -216,6 +244,128 @@ export function CalendarView({ createRequest = 0 }: { createRequest?: number }) 
       : [...current, category]);
   };
 
+  const pointerSlot = (clientX: number, clientY: number) => {
+    const grid = gridRef.current;
+    const firstLane = grid?.querySelector<HTMLElement>(".calendar-day-lane");
+    if (!grid || !firstLane) return null;
+    const gridRect = grid.getBoundingClientRect();
+    const laneRect = firstLane.getBoundingClientRect();
+    const columnWidth = (gridRect.width - 28) / 7;
+    const column = Math.max(0, Math.min(6, Math.floor((clientX - gridRect.left - 28) / columnWidth)));
+    const activeHeight = laneRect.height * GRID_HEIGHT_RATIO;
+    const fraction = Math.max(0, Math.min(1, (clientY - laneRect.top) / activeHeight));
+    return {
+      column,
+      minutes: GRID_START + fraction * (GRID_END - GRID_START),
+    };
+  };
+
+  const saveDraggedEvent = async (preview: DragPreview, source?: CalendarEventDto) => {
+    setError(null);
+    try {
+      if (source) {
+        const result = await window.kos.updateCalendarEvent({
+          id: source.id,
+          event: {
+            title: source.title,
+            startsAt: dateAtMinutes(preview.date, preview.start),
+            endsAt: dateAtMinutes(preview.date, preview.end),
+            category: source.category,
+            description: source.description,
+            allDay: false,
+          },
+        });
+        setEvents((current) => current.map((event) => event.id === source.id ? result.event : event));
+      } else {
+        const created = await window.kos.createCalendarEvent({
+          title: "New event",
+          startsAt: dateAtMinutes(preview.date, preview.start),
+          endsAt: dateAtMinutes(preview.date, preview.end),
+          category: preview.category,
+          description: "",
+          allDay: false,
+        });
+        setEvents((current) => [...current, created].sort((a, b) => a.startsAt.localeCompare(b.startsAt)));
+        setSelectedEvent(created);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save calendar event.");
+    }
+  };
+
+  const beginDrag = (down: ReactPointerEvent, mode: DragMode, source?: CalendarEventDto, createDate?: string) => {
+    if (down.button !== 0 || !gridRef.current) return;
+    down.preventDefault();
+    down.stopPropagation();
+    const origin = { x: down.clientX, y: down.clientY };
+    const first = pointerSlot(origin.x, origin.y);
+    if (!first) return;
+    const sourceStart = source ? new Date(source.startsAt).getHours() * 60 + new Date(source.startsAt).getMinutes() : 0;
+    const sourceEnd = source ? new Date(source.endsAt).getHours() * 60 + new Date(source.endsAt).getMinutes() : 0;
+    const duration = sourceEnd - sourceStart;
+    const grabOffset = source ? first.minutes - sourceStart : 0;
+    const anchor = Math.floor(first.minutes / SNAP_MINUTES) * SNAP_MINUTES;
+    let current: DragPreview | null = null;
+    let moved = false;
+
+    const onMove = (event: PointerEvent) => {
+      if (!moved && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) < 4) return;
+      moved = true;
+      const point = pointerSlot(event.clientX, event.clientY);
+      if (!point) return;
+      if (mode === "create") {
+        const lower = Math.min(anchor, point.minutes);
+        const upper = Math.max(anchor, point.minutes);
+        const start = Math.max(GRID_START, Math.min(GRID_END - SNAP_MINUTES, Math.floor(lower / SNAP_MINUTES) * SNAP_MINUTES));
+        const end = Math.max(start + SNAP_MINUTES, Math.min(GRID_END, Math.ceil(upper / SNAP_MINUTES) * SNAP_MINUTES));
+        current = { date: createDate ?? days[first.column]!.key, start, end, category: defaultCategory, title: "New event" };
+      } else if (source && mode === "move") {
+        const start = Math.max(GRID_START, Math.min(GRID_END - duration, snapMinutes(point.minutes - grabOffset)));
+        current = {
+          date: days[point.column]!.key,
+          start,
+          end: start + duration,
+          category: source.category,
+          title: source.title,
+          hideId: source.id,
+        };
+      } else if (source) {
+        const end = Math.max(sourceStart + SNAP_MINUTES, Math.min(GRID_END, snapMinutes(point.minutes)));
+        current = {
+          date: eventDay(source),
+          start: sourceStart,
+          end,
+          category: source.category,
+          title: source.title,
+          hideId: source.id,
+        };
+      }
+      setDragPreview(current);
+    };
+
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      setDragPreview(null);
+      if (!moved || !current) return;
+      justDragged.current = true;
+      window.setTimeout(() => { justDragged.current = false; }, 0);
+      if (mode === "create") void saveDraggedEvent(current);
+      else if (source && (current.date !== eventDay(source) || current.start !== sourceStart || current.end !== sourceEnd)) {
+        void saveDraggedEvent(current, source);
+      }
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const chooseCalendar = (category: EventCategory) => {
+    setDefaultCategory(category);
+    setEnabledCategories((current) => current.includes(category) ? current : [...current, category]);
+    setShowCalendarMenu(false);
+  };
+
   return (
     <section className="calendar-view" aria-label="Weekly calendar">
       <div className="calendar-navigation">
@@ -246,12 +396,28 @@ export function CalendarView({ createRequest = 0 }: { createRequest?: number }) 
               <i className={`calendar-dot calendar-dot--${category}`} />{category[0]!.toUpperCase() + category.slice(1)}
             </button>
           ))}
-          <button type="button" className="calendar-add" onClick={() => openCreate(weekStart)}><Plus size={15} /> Add event</button>
+          <div className="calendar-add-wrap">
+            <button type="button" className="calendar-add" aria-label="Add Calendar" aria-expanded={showCalendarMenu} onClick={() => setShowCalendarMenu((value) => !value)}>
+              <Plus size={15} /> Add Calendar
+            </button>
+            {showCalendarMenu && (
+              <div className="calendar-add-menu" role="menu" aria-label="Choose a calendar">
+                <strong>Choose a calendar</strong>
+                {CATEGORIES.map((category) => (
+                  <button type="button" role="menuitem" key={category} aria-label={`Use ${category} calendar`} onClick={() => chooseCalendar(category)}>
+                    <i className={`calendar-dot calendar-dot--${category}`} />
+                    <span>{category[0]!.toUpperCase() + category.slice(1)}</span>
+                    <small>{defaultCategory === category ? "Default" : "Use for new events"}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
       {error && <div className="calendar-error" role="alert">{error}</div>}
-      <div className="calendar-week-grid">
+      <div className="calendar-week-grid" ref={gridRef}>
         <div className="calendar-corner" />
         {days.map((day) => (
           <div className={day.isToday ? "calendar-day-heading calendar-day-heading--selected" : "calendar-day-heading"} key={day.key}>
@@ -274,33 +440,54 @@ export function CalendarView({ createRequest = 0 }: { createRequest?: number }) 
           const now = new Date();
           const showNow = day.isToday && now.getHours() >= 9 && now.getHours() < 15;
           return (
-            <div className={day.isToday ? "calendar-day-lane calendar-day-lane--selected" : "calendar-day-lane"} key={day.key + "-lane"} style={{ gridColumn: index + 2, gridRow: 3 }}>
+            <div
+              className={day.isToday ? "calendar-day-lane calendar-day-lane--selected" : "calendar-day-lane"}
+              key={day.key + "-lane"}
+              style={{ gridColumn: index + 2, gridRow: 3 }}
+              onPointerDown={(pointer) => {
+                if (pointer.target === pointer.currentTarget) beginDrag(pointer, "create", undefined, day.key);
+              }}
+            >
               {showNow && <div className="calendar-now-line" style={{ top: `${((now.getHours() * 60 + now.getMinutes() - 540) / 360) * 91.9}%` }}><i /></div>}
               {dayEvents.map((event) => {
                 const position = eventPosition(event);
                 if (!position) return null;
                 return (
-                  <button type="button" key={event.id} className={`calendar-event calendar-event--${event.category}`} style={position} onClick={() => setSelectedEvent(event)} aria-label={`${event.title}, ${formatEventTime(event)}`}>
-                    <span className="calendar-event__grip" /><strong>{event.title}</strong><small>{formatEventTime(event)}</small><span className="calendar-event__grip calendar-event__grip--bottom" />
+                  <button
+                    type="button"
+                    key={event.id}
+                    className={`calendar-event calendar-event--${event.category}`}
+                    style={{ ...position, visibility: dragPreview?.hideId === event.id ? "hidden" : undefined }}
+                    onPointerDown={(pointer) => beginDrag(pointer, "move", event)}
+                    onClick={() => { if (!justDragged.current) setSelectedEvent(event); }}
+                    aria-label={`${event.title}, ${formatEventTime(event)}`}
+                  >
+                    <span className="calendar-event__grip" />
+                    <strong>{event.title}</strong>
+                    <small>{formatEventTime(event)}</small>
+                    <span className="calendar-event__grip calendar-event__grip--bottom" />
+                    <span className="calendar-event__resize" onPointerDown={(pointer) => beginDrag(pointer, "resize", event)} />
                   </button>
                 );
               })}
-              <button type="button" className="calendar-empty-slot" aria-label={`Add event on ${day.label} ${day.number}`} onDoubleClick={() => openCreate(day.date)} />
+              {dragPreview && dragPreview.date === day.key && (
+                <div
+                  className={`calendar-event calendar-event--${dragPreview.category} calendar-event--preview`}
+                  style={rangePosition(dragPreview.start, dragPreview.end) ?? undefined}
+                >
+                  <strong>{dragPreview.title}</strong>
+                  <small>{formatTimeRange(
+                    dateAtMinutes(dragPreview.date, dragPreview.start),
+                    dateAtMinutes(dragPreview.date, dragPreview.end),
+                  )}</small>
+                </div>
+              )}
             </div>
           );
         })}
       </div>
 
       {loading && <div className="calendar-loading">Loading events…</div>}
-      {!loading && events.length === 0 && (
-        <div className="calendar-empty-state">
-          <CalendarPlus size={22} />
-          <strong>No events yet</strong>
-          <span>Create an event to start filling your week.</span>
-          <button type="button" onClick={() => openCreate()}>Create your first event</button>
-        </div>
-      )}
-
       {selectedEvent && (
         <div className="calendar-detail-backdrop" onClick={() => setSelectedEvent(null)}>
           <div className="calendar-event-detail" role="dialog" aria-modal="true" aria-label={selectedEvent.title} onClick={(event) => event.stopPropagation()}>
