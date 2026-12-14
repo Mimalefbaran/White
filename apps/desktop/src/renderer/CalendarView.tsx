@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { ChevronLeft, ChevronRight, MoreVertical, Plus, Search, Trash2, X } from "lucide-react";
-import { Glyph } from "./components/Glyph";
 
 type Category = "study" | "work" | "game";
 type CalendarEvent = {
