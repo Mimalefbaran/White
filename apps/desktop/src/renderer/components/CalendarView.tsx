@@ -342,10 +342,17 @@ export function CalendarView({ createRequest = 0 }: { createRequest?: number }) 
       setDragPreview(current);
     };
 
-    const onUp = () => {
+    const cleanup = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+    };
+    const onCancel = () => {
+      cleanup();
+      setDragPreview(null);
+    };
+    const onUp = () => {
+      cleanup();
       setDragPreview(null);
       if (!moved || !current) return;
       justDragged.current = true;
@@ -358,7 +365,7 @@ export function CalendarView({ createRequest = 0 }: { createRequest?: number }) 
 
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
+    window.addEventListener("pointercancel", onCancel);
   };
 
   const chooseCalendar = (category: EventCategory) => {
