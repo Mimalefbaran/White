@@ -278,10 +278,6 @@
 .calendar-form-actions button[type="submit"] { background: #e6e6e6; color: #111; border-color: #e6e6e6; }
 .calendar-form-actions button:disabled { opacity: .5; cursor: default; }
 
-.calendar-rail-tools { position: absolute; top: 229px; right: 1px; left: 0; display: flex; flex-direction: column; }
-.calendar-rail-tools .rail__btn { height: 42px; cursor: pointer; }
-.calendar-rail-tools .rail__btn:hover { color: #fff; background: #161616; }
-
 @media (max-width: 760px) {
   .calendar-view { padding: 0 5px 30px; }
   .calendar-navigation__crumbs { gap: 5px; }

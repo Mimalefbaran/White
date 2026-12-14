@@ -323,7 +323,7 @@ function layoutMonthWeek(dates: string[], events: CalendarEventDto[]): MonthPlac
   return output;
 }
 
-export function CalendarView({ createRequest = 0 }: { createRequest?: number }) {
+export function CalendarView() {
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [viewMode, setViewMode] = useState<ViewMode>("week");
   const [events, setEvents] = useState<CalendarEventDto[]>([]);
@@ -338,7 +338,6 @@ export function CalendarView({ createRequest = 0 }: { createRequest?: number }) 
   const timelineRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const justDragged = useRef(false);
-  const handledCreateRequest = useRef(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -415,15 +414,6 @@ export function CalendarView({ createRequest = 0 }: { createRequest?: number }) 
     setSelectedEvent(null);
     setError(null);
   };
-
-  useEffect(() => {
-    if (createRequest <= handledCreateRequest.current) return;
-    handledCreateRequest.current = createRequest;
-    setEditingId(null);
-    setDraft(makeDraft(weekStart, defaultCategory));
-    setSelectedEvent(null);
-    setError(null);
-  }, [createRequest, weekStart]);
 
   const changeDraft = <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => {
     setDraft((current) => current ? { ...current, [key]: value } : current);
@@ -695,9 +685,7 @@ export function CalendarView({ createRequest = 0 }: { createRequest?: number }) 
 
           <div className="calendar-all-day-label">All day</div>
           {weekDays.map((day) => (
-            <div className="calendar-all-day-cell" key={day.key + "-all"}>
-              <span>All day</span>
-            </div>
+            <div className="calendar-all-day-cell" key={day.key + "-all"} />
           ))}
           <div className="calendar-all-day-events" style={{ gridColumn: "2 / span 7", gridRow: 2 }}>
             {allDayPlacements.map((item) => (

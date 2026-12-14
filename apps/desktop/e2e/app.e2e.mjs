@@ -66,7 +66,9 @@ try {
         scrollViewportHeight: scroll.clientHeight,
         timelineHeight: body.getBoundingClientRect().height,
         hourLabels: document.querySelectorAll(".calendar-hour-label").length,
-        railTools: document.querySelectorAll(".calendar-rail-tools .rail__btn").length,
+        railTools: document.querySelectorAll(".calendar-rail-tools").length,
+        allDayLabelCount: document.querySelectorAll(".calendar-all-day-label").length + document.querySelectorAll(".calendar-all-day-cell span").length,
+        allDayTimelineEvents: document.querySelectorAll(".calendar-timeline-body .calendar-event--all-day").length,
       };
     });
     assert.ok(geometry.gridWidth > 1100, `calendar grid should fill the main pane: ${geometry.gridWidth}`);
@@ -78,7 +80,10 @@ try {
     assert.equal(geometry.hourLabels, 24);
     assert.equal(geometry.scrollTop, 9 * 72);
     assert.ok(geometry.scrollViewportHeight < geometry.timelineHeight);
-    assert.equal(geometry.railTools, 7);
+    assert.equal(geometry.railTools, 0);
+    assert.equal(geometry.allDayLabelCount, 1);
+    assert.equal(geometry.allDayTimelineEvents, 0);
+    assert.equal(await win.locator(".calendar-all-day-events").count(), 1);
     const currentFirstDay = await win.locator(".calendar-day-heading strong").first().textContent();
     await win.getByRole("button", { name: "Next week" }).click();
     const nextFirstDay = await win.locator(".calendar-day-heading strong").first().textContent();
@@ -141,7 +146,8 @@ try {
     await win.locator(".calendar-day-lane").nth(2).locator(".calendar-event").filter({ hasText: "Overlapping event" }).waitFor({ state: "detached" });
 
     // An all-day event can span several days and remains one continuous bar.
-    await win.locator(".calendar-rail-tools [aria-label='Create event']").click();
+    await win.locator(".calendar-day-heading").filter({ has: win.locator("strong", { hasText: /^\d+$/ }) }).nth(2).click();
+    await win.locator(".calendar-event-form").waitFor();
     await win.locator(".calendar-event-form input").nth(0).fill("Multi-day all-day event");
     await win.locator(".calendar-event-form input[type=date]").nth(0).fill(date);
     await win.locator(".calendar-event-form input[type=checkbox]").check();

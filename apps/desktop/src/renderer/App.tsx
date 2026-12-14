@@ -11,7 +11,6 @@ import { useNote } from "./useNote";
 export function App() {
   const { note, title, setTitle, setDoc } = useNote();
   const [activeTab, setActiveTab] = useState<"note" | "calendar">("note");
-  const [calendarCreateRequest, setCalendarCreateRequest] = useState(0);
   if (!note) return null;
 
   const label = title.trim() === "" ? UNTITLED : title;
@@ -36,7 +35,7 @@ export function App() {
       <LeftRail onCalendarClick={() => setActiveTab("calendar")} />
       <main className={activeTab === "calendar" ? "main main--calendar" : "main"}>
         {activeTab === "calendar" ? (
-          <CalendarView createRequest={calendarCreateRequest} />
+          <CalendarView />
         ) : (
           <>
             <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
@@ -54,7 +53,7 @@ export function App() {
           </>
         )}
       </main>
-      <RightRail calendarMode={activeTab === "calendar"} onCreateEvent={() => setCalendarCreateRequest((value) => value + 1)} />
+      <RightRail />
     </div>
   );
 }
