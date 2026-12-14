@@ -342,16 +342,16 @@ export function CalendarView({ createRequest = 0 }: { createRequest?: number }) 
       setDragPreview(current);
     };
 
-    const cleanup = () => {
+    function cleanup() {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
-    };
-    const onCancel = () => {
+    }
+    function onCancel() {
       cleanup();
       setDragPreview(null);
-    };
-    const onUp = () => {
+    }
+    function onUp() {
       cleanup();
       setDragPreview(null);
       if (!moved || !current) return;
@@ -361,7 +361,7 @@ export function CalendarView({ createRequest = 0 }: { createRequest?: number }) 
       else if (source && (current.date !== eventDay(source) || current.start !== sourceStart || current.end !== sourceEnd)) {
         void saveDraggedEvent(current, source);
       }
-    };
+    }
 
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
