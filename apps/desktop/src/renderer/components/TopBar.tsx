@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   CSSProperties,
   DragEvent as ReactDragEvent,
@@ -39,12 +39,22 @@ interface TabGroup {
   keepEmpty?: boolean;
 }
 
+type DropPosition = "before" | "after" | "group";
+
 interface TabProps extends TabItem {
   active?: boolean;
+  dragged: boolean;
+  dropPosition: DropPosition | null;
   groupAccent?: string;
   onContextMenu: (event: ReactMouseEvent<HTMLDivElement>, tabId: string) => void;
   onDragStart: (event: ReactDragEvent<HTMLDivElement>, tabId: string) => void;
-  onDropOnTab: (event: ReactDragEvent<HTMLDivElement>, targetTabId: string) => void;
+  onDragOverTab: (event: ReactDragEvent<HTMLDivElement>, tabId: string) => void;
+  onDropOnTab: (
+    event: ReactDragEvent<HTMLDivElement>,
+    targetTabId: string,
+    position: DropPosition,
+  ) => void;
+  onDragEnd: () => void;
 }
 
 interface TabStripProps {
@@ -62,16 +72,28 @@ const GROUP_PALETTES = [
 
 const INITIAL_WORK_GROUP = GROUP_PALETTES[0]!;
 
+function getDropPosition(event: ReactDragEvent<HTMLDivElement>): DropPosition {
+  const rect = event.currentTarget.getBoundingClientRect();
+  const relativeX = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 0.5;
+  if (relativeX < 0.24) return "before";
+  if (relativeX > 0.76) return "after";
+  return "group";
+}
+
 function Tab({
   id,
   kind,
   label,
   active = false,
   groupId,
+  dragged,
+  dropPosition,
   groupAccent,
   onContextMenu,
   onDragStart,
+  onDragOverTab,
   onDropOnTab,
+  onDragEnd,
 }: TabProps) {
   const icon: LucideIcon =
     kind === "calendar" ? Calendar : kind === "canvas" ? LayoutDashboard : File;
@@ -79,6 +101,8 @@ function Tab({
     "tab",
     active ? "tab--active" : "",
     groupId ? "tab--grouped" : "",
+    dragged ? "tab--dragging" : "",
+    dropPosition ? `tab--drop-${dropPosition}` : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -93,11 +117,9 @@ function Tab({
       style={groupAccent ? ({ "--group-accent": groupAccent } as CSSProperties) : undefined}
       onContextMenu={(event) => onContextMenu(event, id)}
       onDragStart={(event) => onDragStart(event, id)}
-      onDragOver={(event) => {
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "move";
-      }}
-      onDrop={(event) => onDropOnTab(event, id)}
+      onDragOver={(event) => onDragOverTab(event, id)}
+      onDrop={(event) => onDropOnTab(event, id, getDropPosition(event))}
+      onDragEnd={onDragEnd}
     >
       <Glyph icon={icon} />
       <span className="tab__label">{label}</span>
@@ -165,9 +187,52 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
     top: number;
   } | null>(null);
   const [draggedTabId, setDraggedTabId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{
+    id: string;
+    position: DropPosition;
+  } | null>(null);
   const [nextGroupNumber, setNextGroupNumber] = useState(1);
   const tabsRef = useRef<HTMLDivElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
+
+  const groupMap = useMemo(
+    () => new Map(groups.map((group) => [group.id, group])),
+    [groups],
+  );
+
+  // Render each group at the position of its first member. Loose tabs stay
+  // interleaved with groups and preserve their relative order.
+  const entries = useMemo(() => {
+    const seen = new Set<string>();
+    const usedGroupIds = new Set(
+      tabs.map((tab) => tab.groupId).filter((id): id is string => Boolean(id)),
+    );
+    const result: Array<
+      | { type: "tab"; tab: TabItem }
+      | { type: "group"; group: TabGroup; tabs: TabItem[] }
+    > = [];
+
+    for (const tab of tabs) {
+      const group = tab.groupId ? groupMap.get(tab.groupId) : undefined;
+      if (!group) {
+        result.push({ type: "tab", tab });
+        continue;
+      }
+      if (seen.has(group.id)) continue;
+      seen.add(group.id);
+      result.push({
+        type: "group",
+        group,
+        tabs: tabs.filter((item) => item.groupId === group.id),
+      });
+    }
+
+    const pinnedEmptyGroups = groups
+      .filter((group) => group.keepEmpty && !usedGroupIds.has(group.id))
+      .map((group) => ({ type: "group" as const, group, tabs: [] }));
+
+    return [...pinnedEmptyGroups, ...result];
+  }, [groupMap, groups, tabs]);
 
   useEffect(() => {
     setTabs((current) =>
@@ -187,6 +252,7 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
       setContextMenu(null);
       setOpenGroupMenu(null);
       setRenamingGroup(null);
+      setDropTarget(null);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -239,62 +305,95 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
    * group. If either tab already belongs to a group, the dropped tab joins
    * the target's group (or the source's group when the target is ungrouped).
    */
+  const reorderTab = (
+    sourceTabId: string,
+    targetTabId: string,
+    position: "before" | "after",
+    targetGroupId: string | null,
+  ) => {
+    if (sourceTabId === targetTabId) return;
+    const source = tabs.find((tab) => tab.id === sourceTabId);
+    if (!source || !tabs.some((tab) => tab.id === targetTabId)) return;
+
+    const nextTabs = tabs.filter((tab) => tab.id !== sourceTabId);
+    const targetIndex = nextTabs.findIndex((tab) => tab.id === targetTabId);
+    if (targetIndex < 0) return;
+
+    const validGroupId =
+      targetGroupId && groups.some((group) => group.id === targetGroupId)
+        ? targetGroupId
+        : null;
+    const moved = { ...source, groupId: validGroupId };
+    nextTabs.splice(targetIndex + (position === "after" ? 1 : 0), 0, moved);
+    applyTabMembership(nextTabs, validGroupId ?? undefined);
+    setContextMenu(null);
+  };
+
+  const createGroupWithTabs = (tabIds: readonly string[]) => {
+    const selected = new Set(tabIds.filter((id) => tabs.some((tab) => tab.id === id)));
+    if (selected.size < 2) return;
+
+    const groupId = `group-new-${nextGroupNumber}`;
+    const palette =
+      GROUP_PALETTES[nextGroupNumber % GROUP_PALETTES.length] ??
+      GROUP_PALETTES[0]!;
+    const newGroup: TabGroup = {
+      id: groupId,
+      name: "",
+      ...palette,
+      collapsed: false,
+      width: 244,
+    };
+    const nextTabs = tabs.map((tab) =>
+      selected.has(tab.id) ? { ...tab, groupId } : tab,
+    );
+
+    setNextGroupNumber((value) => value + 1);
+    setGroups((current) => [
+      ...current.filter(
+        (group) =>
+          group.keepEmpty || nextTabs.some((tab) => tab.groupId === group.id),
+      ),
+      newGroup,
+    ]);
+    setTabs(nextTabs);
+    setRenameValue("");
+    setRenamingGroup(groupId);
+    setContextMenu(null);
+  };
+
   const dropTabOnTab = (
     event: ReactDragEvent<HTMLDivElement>,
     targetTabId: string,
+    position: DropPosition,
   ) => {
     event.preventDefault();
     event.stopPropagation();
 
-    const sourceTabId = event.dataTransfer.getData("text/plain") || draggedTabId;
-    setDraggedTabId(null);
+    const sourceTabId =
+      event.dataTransfer.getData("text/plain") || draggedTabId;
     if (!sourceTabId || sourceTabId === targetTabId) return;
 
     const source = tabs.find((tab) => tab.id === sourceTabId);
     const target = tabs.find((tab) => tab.id === targetTabId);
-    if (!source || !target || (source.groupId !== null && source.groupId === target.groupId)) return;
+    if (!source || !target) return;
 
-    let destinationGroupId = target.groupId ?? source.groupId;
-    let newGroup: TabGroup | null = null;
-
-    if (!destinationGroupId) {
-      const groupId = `group-new-${nextGroupNumber}`;
-      const palette = GROUP_PALETTES[nextGroupNumber % GROUP_PALETTES.length] ?? GROUP_PALETTES[0]!;
-      newGroup = {
-        id: groupId,
-        name: "New group",
-        ...palette,
-        collapsed: false,
-        width: 204,
-      };
-      destinationGroupId = groupId;
-      setNextGroupNumber((current) => current + 1);
-    }
-
-    const nextTabs = tabs.map((tab) =>
-      tab.id === sourceTabId || tab.id === targetTabId
-        ? { ...tab, groupId: destinationGroupId }
-        : tab,
-    );
-
-    if (newGroup) {
-      setGroups((current) => [
-        ...current.filter(
-          (group) =>
-            group.keepEmpty || nextTabs.some((tab) => tab.groupId === group.id),
-        ),
-        newGroup!,
-      ]);
-      setTabs(nextTabs);
-      beginRename(newGroup);
+    if (position === "before" || position === "after") {
+      reorderTab(sourceTabId, targetTabId, position, target.groupId);
+    } else if (target.groupId) {
+      if (source.groupId !== target.groupId) {
+        moveTabToGroup(sourceTabId, target.groupId);
+      }
     } else {
-      applyTabMembership(nextTabs, destinationGroupId);
+      // Dropping a grouped tab on a loose tab moves only that pair into a new group.
+      createGroupWithTabs([sourceTabId, targetTabId]);
     }
 
-    setContextMenu(null);
+    setDropTarget(null);
+    setDraggedTabId(null);
   };
 
-  const ungroup = (groupId: string) => {
+    const ungroup = (groupId: string) => {
     const nextTabs = tabs.map((tab) =>
       tab.groupId === groupId ? { ...tab, groupId: null } : tab,
     );
@@ -359,26 +458,70 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
     tabId: string,
   ) => {
     setDraggedTabId(tabId);
+    setDropTarget(null);
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", tabId);
+  };
+
+  const handleDragOverTab = (
+    event: ReactDragEvent<HTMLDivElement>,
+    tabId: string,
+  ) => {
+    if (!draggedTabId || draggedTabId === tabId) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = "move";
+    setDropTarget({ id: tabId, position: getDropPosition(event) });
+  };
+
+  const handleDragEnd = () => {
+    setDraggedTabId(null);
+    setDropTarget(null);
   };
 
   const handleDropOnGroup = (
     event: ReactDragEvent<HTMLDivElement>,
     targetGroupId: string,
   ) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest(".tab")) return;
     event.preventDefault();
     event.stopPropagation();
     const tabId = event.dataTransfer.getData("text/plain") || draggedTabId;
     if (tabId) moveTabToGroup(tabId, targetGroupId);
+    setDropTarget(null);
     setDraggedTabId(null);
   };
 
-  const handleDropOutsideGroups = (event: ReactDragEvent<HTMLDivElement>) => {
+  const handleDragOverEmptyStrip = (
+    event: ReactDragEvent<HTMLDivElement>,
+  ) => {
+    if (!draggedTabId) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest(".tab, .tab-group")) return;
+    const source = tabs.find((tab) => tab.id === draggedTabId);
+    if (!source?.groupId) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    setDropTarget({ id: "ungroup-zone", position: "group" });
+  };
+
+  const handleDropOnEmptyStrip = (
+    event: ReactDragEvent<HTMLDivElement>,
+  ) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest(".tab, .tab-group")) return;
     event.preventDefault();
     event.stopPropagation();
     const tabId = event.dataTransfer.getData("text/plain") || draggedTabId;
-    if (tabId) moveTabToGroup(tabId, null);
+    const source = tabs.find((tab) => tab.id === tabId);
+    if (source?.groupId) {
+      const nextTabs = tabs.map((tab) =>
+        tab.id === tabId ? { ...tab, groupId: null } : tab,
+      );
+      applyTabMembership(nextTabs);
+    }
+    setDropTarget(null);
     setDraggedTabId(null);
   };
 
@@ -423,14 +566,52 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
         <Glyph icon={Search} />
       </button>
 
-      <div className="tabs" role="tablist" ref={tabsRef}>
-        {groups.map((group) => {
-          const members = tabs.filter((tab) => tab.groupId === group.id);
+      <div
+        className={[
+          "tabs",
+          dropTarget?.id === "ungroup-zone" ? "tabs--ungroup-target" : "",
+        ].filter(Boolean).join(" ")}
+        role="tablist"
+        ref={tabsRef}
+        onDragOver={handleDragOverEmptyStrip}
+        onDrop={handleDropOnEmptyStrip}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            setDropTarget((current) =>
+              current?.id === "ungroup-zone" ? null : current,
+            );
+          }
+        }}
+      >
+        {entries.map((entry) => {
+          if (entry.type === "tab") {
+            const tab = entry.tab;
+            return (
+              <Tab
+                key={tab.id}
+                {...tab}
+                active={tab.id === "note"}
+                dragged={draggedTabId === tab.id}
+                dropPosition={dropTarget?.id === tab.id ? dropTarget.position : null}
+                onContextMenu={handleContextMenu}
+                onDragStart={handleDragStart}
+                onDragOverTab={handleDragOverTab}
+                onDropOnTab={dropTabOnTab}
+                onDragEnd={handleDragEnd}
+              />
+            );
+          }
+          const { group } = entry;
+          const members = entry.tabs;
           if (members.length === 0 && !group.keepEmpty) return null;
 
           return (
             <div
-              className={group.collapsed ? "tab-group tab-group--collapsed" : "tab-group"}
+              className={[
+                "tab-group",
+                group.collapsed ? "tab-group--collapsed" : "",
+                dropTarget?.id === group.id ? "tab-group--drop-target" : "",
+              ].filter(Boolean).join(" ")}
               key={group.id}
               data-group-id={group.id}
               data-collapsed={group.collapsed}
@@ -444,10 +625,20 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
                 } as CSSProperties
               }
               onDragOver={(event) => {
+                const target = event.target instanceof Element ? event.target : null;
+                if (!draggedTabId || target?.closest(".tab")) return;
                 event.preventDefault();
                 event.dataTransfer.dropEffect = "move";
+                setDropTarget({ id: group.id, position: "group" });
               }}
               onDrop={(event) => handleDropOnGroup(event, group.id)}
+              onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                  setDropTarget((current) =>
+                    current?.id === group.id ? null : current,
+                  );
+                }
+              }}
             >
               {group.collapsed ? (
                 <button
@@ -566,9 +757,13 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
                           {...tab}
                           active={tab.id === "note"}
                           groupAccent={group.accent}
+                          dragged={draggedTabId === tab.id}
+                          dropPosition={dropTarget?.id === tab.id ? dropTarget.position : null}
                           onContextMenu={handleContextMenu}
                           onDragStart={handleDragStart}
+                          onDragOverTab={handleDragOverTab}
                           onDropOnTab={dropTabOnTab}
+                          onDragEnd={handleDragEnd}
                         />
                       ))}
                     </div>
@@ -578,25 +773,6 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
             </div>
           );
         })}
-
-        <div
-          className="tabs__loose"
-          onDragOver={(event) => event.preventDefault()}
-          onDrop={handleDropOutsideGroups}
-        >
-          {tabs
-            .filter((tab) => tab.groupId === null)
-            .map((tab) => (
-              <Tab
-                key={tab.id}
-                {...tab}
-                active={tab.id === "note"}
-                onContextMenu={handleContextMenu}
-                onDragStart={handleDragStart}
-                onDropOnTab={dropTabOnTab}
-              />
-            ))}
-        </div>
 
         {contextMenu && contextTab && (
           <div
