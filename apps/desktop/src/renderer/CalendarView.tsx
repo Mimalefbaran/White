@@ -103,7 +103,7 @@ function loadEvents(): CalendarEvent[] {
 
 const monthLabel = (date: Date) => date.toLocaleDateString("en-US", { month: "long", year: "numeric" });
 
-export function CalendarView() {
+export function CalendarView({ onCalendarClick }: { onCalendarClick?: () => void }) {
   const [month, setMonth] = useState(() => new Date(2026, 2, 1));
   const [events, setEvents] = useState<CalendarEvent[]>(loadEvents);
   const [activeCategories, setActiveCategories] = useState<Category[]>(["study", "work", "game"]);
@@ -184,7 +184,7 @@ export function CalendarView() {
       <div className="calendar-topbar__right"><button aria-label="Calendar options"><Glyph icon={CalendarDays}/></button><button aria-label="Toggle right sidebar"><Glyph icon={PanelRight}/></button></div>
     </header>
     <div className="calendar-workspace">
-      <aside className="calendar-rail"><div className="calendar-rail__spacer"/><button aria-label="Customize"><Glyph icon={SlidersHorizontal}/></button><button className="is-active" aria-label="Calendar"><Glyph icon={CalendarDays}/></button><button aria-label="Help"><Glyph icon={CircleHelp}/></button><button aria-label="Settings"><Glyph icon={Settings}/></button></aside>
+      <aside className="calendar-rail"><div className="calendar-rail__spacer"/><button aria-label="Customize"><Glyph icon={SlidersHorizontal}/></button><button className="is-active" aria-label="Calendar" aria-current="page" onClick={onCalendarClick}><Glyph icon={CalendarDays}/></button><button aria-label="Help"><Glyph icon={CircleHelp}/></button><button aria-label="Settings"><Glyph icon={Settings}/></button></aside>
       <main className="calendar-main">
         <div className="calendar-crumb"><button aria-label="Previous month" onClick={() => setMonth(new Date(year, monthIndex - 1, 1))}><ChevronLeft/></button><button aria-label="Next month" onClick={() => setMonth(new Date(year, monthIndex + 1, 1))}><ChevronRight/></button><span>Calendar</span><ChevronRight/><span>Work</span><ChevronRight/><span>Month View</span><div className="calendar-crumb__spacer"/><button onClick={() => setMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>Today</button><button aria-label="More"><MoreVertical/></button></div>
         <div className="calendar-heading">
