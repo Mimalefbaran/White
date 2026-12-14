@@ -8,7 +8,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 0 8px 62px 16px;
+  padding: 0 7px 62px 16px;
   color: #f5f5f5;
   background: #030303;
 }
@@ -68,7 +68,7 @@
 /* Month title and legend */
 .calendar-heading {
   flex: none;
-  padding: 13px 0 11px;
+  padding: 13px 0 10px;
 }
 .calendar-heading h1 {
   margin: 0 0 14px;
@@ -545,10 +545,11 @@
 .rail--right-calendar { position: relative; }
 .calendar-rail-tools {
   position: absolute;
-  top: 230px;
+  top: 229px;
   right: 1px;
   left: 0;
   display: flex;
   flex-direction: column;
 }
-.calendar-rail-tools .rail__btn { height: 42px; }
+.calendar-rail-tools .rail__btn { height: 42px; cursor: pointer; }
+.calendar-rail-tools .rail__btn:hover { color: #fff; background: #161616; }
