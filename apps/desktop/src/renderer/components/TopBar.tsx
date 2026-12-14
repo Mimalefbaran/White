@@ -46,6 +46,7 @@ interface TabProps extends TabItem {
   dragged: boolean;
   dropPosition: DropPosition | null;
   groupAccent?: string;
+  contextMenuOpen: boolean;
   onContextMenu: (event: ReactMouseEvent<HTMLDivElement>, tabId: string) => void;
   onDragStart: (event: ReactDragEvent<HTMLDivElement>, tabId: string) => void;
   onDragOverTab: (event: ReactDragEvent<HTMLDivElement>, tabId: string) => void;
@@ -89,6 +90,7 @@ function Tab({
   dragged,
   dropPosition,
   groupAccent,
+  contextMenuOpen,
   onContextMenu,
   onDragStart,
   onDragOverTab,
@@ -113,7 +115,7 @@ function Tab({
       data-tab-id={id}
       role="tab"
       aria-selected={active}
-      draggable
+      draggable={!contextMenuOpen}
       style={groupAccent ? ({ "--group-accent": groupAccent } as CSSProperties) : undefined}
       onContextMenu={(event) => onContextMenu(event, id)}
       onDragStart={(event) => onDragStart(event, id)}
@@ -194,6 +196,54 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
   const [nextGroupNumber, setNextGroupNumber] = useState(1);
   const tabsRef = useRef<HTMLDivElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!draggedTabId) return undefined;
+
+    const isTabGroupTarget = (event: DragEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      return Boolean(target?.closest(".tab, .tab-group, .tabs__new"));
+    };
+
+    const handleDragOverOutsideTabs = (event: DragEvent) => {
+      if (isTabGroupTarget(event)) return;
+      const source = tabs.find((tab) => tab.id === draggedTabId);
+      if (!source?.groupId) return;
+
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+      setDropTarget({ id: "ungroup-zone", position: "group" });
+    };
+
+    const handleDropOutsideTabs = (event: DragEvent) => {
+      if (isTabGroupTarget(event)) return;
+      const sourceTabId =
+        event.dataTransfer?.getData("text/plain") || draggedTabId;
+      const source = tabs.find((tab) => tab.id === sourceTabId);
+      if (!source?.groupId) return;
+
+      event.preventDefault();
+      const nextTabs = tabs.map((tab) =>
+        tab.id === sourceTabId ? { ...tab, groupId: null } : tab,
+      );
+      setTabs(nextTabs);
+      setGroups((current) =>
+        current.filter(
+          (group) =>
+            group.keepEmpty || nextTabs.some((tab) => tab.groupId === group.id),
+        ),
+      );
+      setDropTarget(null);
+      setDraggedTabId(null);
+    };
+
+    document.addEventListener("dragover", handleDragOverOutsideTabs);
+    document.addEventListener("drop", handleDropOutsideTabs);
+    return () => {
+      document.removeEventListener("dragover", handleDragOverOutsideTabs);
+      document.removeEventListener("drop", handleDropOutsideTabs);
+    };
+  }, [draggedTabId, tabs]);
 
   const groupMap = useMemo(
     () => new Map(groups.map((group) => [group.id, group])),
@@ -591,6 +641,7 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
                 key={tab.id}
                 {...tab}
                 active={tab.id === "note"}
+                contextMenuOpen={contextMenu?.tabId === tab.id}
                 dragged={draggedTabId === tab.id}
                 dropPosition={dropTarget?.id === tab.id ? dropTarget.position : null}
                 onContextMenu={handleContextMenu}
@@ -626,7 +677,10 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
               }
               onDragOver={(event) => {
                 const target = event.target instanceof Element ? event.target : null;
-                if (!draggedTabId || target?.closest(".tab")) return;
+                const sourceAlreadyInGroup = tabs.some(
+                  (tab) => tab.id === draggedTabId && tab.groupId === group.id,
+                );
+                if (!draggedTabId || sourceAlreadyInGroup || target?.closest(".tab")) return;
                 event.preventDefault();
                 event.dataTransfer.dropEffect = "move";
                 setDropTarget({ id: group.id, position: "group" });
@@ -756,6 +810,7 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
                           key={tab.id}
                           {...tab}
                           active={tab.id === "note"}
+                          contextMenuOpen={contextMenu?.tabId === tab.id}
                           groupAccent={group.accent}
                           dragged={draggedTabId === tab.id}
                           dropPosition={dropTarget?.id === tab.id ? dropTarget.position : null}
