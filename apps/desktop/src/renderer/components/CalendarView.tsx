@@ -610,7 +610,10 @@ export function CalendarView({ createRequest = 0 }: { createRequest?: number }) 
       return new Date(current.getFullYear(), current.getMonth() + amount, 1);
     });
   };
-  const goToday = () => setWeekStart(startOfWeek(new Date()));
+  const goToday = () => {
+    const now = new Date();
+    setWeekStart(viewMode === "week" ? startOfWeek(now) : new Date(now.getFullYear(), now.getMonth(), 1));
+  };
 
   const renderEventAction = (event: CalendarEventDto) => ({
     onClick: () => { if (!justDragged.current) setSelectedEvent(event); },

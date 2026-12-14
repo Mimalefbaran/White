@@ -97,7 +97,7 @@ try {
     const date = await lane.getAttribute("data-date");
     assert.ok(laneBox && scrollBox && date);
     const startX = laneBox.x + laneBox.width / 2;
-    const visibleYForHour = (hour) => scrollBox.y + hour * 72 - 9 * 72 + 18;
+    const visibleYForHour = (hour, offset = 2) => scrollBox.y + hour * 72 - 9 * 72 + offset;
 
     // Double-click an empty slot to open a one-hour event draft at that time.
     await win.mouse.dblclick(startX, visibleYForHour(10));
@@ -109,7 +109,7 @@ try {
     // Drag from 12:00 to 13:00 to create and persist an event.
     await win.mouse.move(startX, visibleYForHour(12));
     await win.mouse.down();
-    await win.mouse.move(startX, visibleYForHour(13), { steps: 8 });
+    await win.mouse.move(startX, visibleYForHour(13, -4), { steps: 8 });
     await win.mouse.up();
     await win.locator(".calendar-event-detail").waitFor();
     await win.getByRole("button", { name: "Edit" }).click();
@@ -125,7 +125,7 @@ try {
     await win.locator(".calendar-timeline-scroll").waitFor();
 
     // Two simultaneous events are laid out in separate horizontal lanes.
-    await win.mouse.dblclick(startX, visibleYForHour(12));
+    await win.mouse.dblclick(startX, visibleYForHour(13));
     await win.locator(".calendar-event-form").waitFor();
     await win.locator(".calendar-event-form input").nth(0).fill("Overlapping event");
     await win.locator(".calendar-event-form input[type=time]").nth(0).fill("12:30");
