@@ -52,14 +52,20 @@ try {
       const grid = document.querySelector(".calendar-week-grid").getBoundingClientRect();
       const head = document.querySelector(".calendar-day-heading").getBoundingClientRect();
       const allDay = document.querySelector(".calendar-all-day-cell").getBoundingClientRect();
-      const time = document.querySelector(".calendar-day-lane").getBoundingClientRect();
+      const lane = document.querySelector(".calendar-day-lane").getBoundingClientRect();
+      const scroll = document.querySelector(".calendar-timeline-scroll");
+      const body = document.querySelector(".calendar-timeline-body");
       return {
         gridWidth: grid.width,
         gridTop: grid.top,
         gridBottom: grid.bottom,
         dayHeaderHeight: head.height,
         allDayHeight: allDay.height,
-        timeHeight: time.height,
+        timeHeight: lane.height,
+        scrollTop: scroll.scrollTop,
+        scrollViewportHeight: scroll.clientHeight,
+        timelineHeight: body.getBoundingClientRect().height,
+        hourLabels: document.querySelectorAll(".calendar-hour-label").length,
         railTools: document.querySelectorAll(".calendar-rail-tools .rail__btn").length,
       };
     });
@@ -67,7 +73,11 @@ try {
     assert.ok(geometry.gridTop > 165 && geometry.gridTop < 185, `unexpected grid top: ${geometry.gridTop}`);
     assert.ok(geometry.dayHeaderHeight >= 66 && geometry.dayHeaderHeight <= 70);
     assert.ok(geometry.allDayHeight >= 22 && geometry.allDayHeight <= 26);
-    assert.ok(geometry.timeHeight > 450);
+    assert.equal(geometry.timelineHeight, 24 * 72);
+    assert.equal(geometry.timeHeight, 24 * 72);
+    assert.equal(geometry.hourLabels, 24);
+    assert.equal(geometry.scrollTop, 9 * 72);
+    assert.ok(geometry.scrollViewportHeight < geometry.timelineHeight);
     assert.equal(geometry.railTools, 7);
     const currentFirstDay = await win.locator(".calendar-day-heading strong").first().textContent();
     await win.getByRole("button", { name: "Next week" }).click();
@@ -83,18 +93,68 @@ try {
 
     const lane = win.locator(".calendar-day-lane").nth(2);
     const laneBox = await lane.boundingBox();
-    assert.ok(laneBox);
+    const scrollBox = await win.locator(".calendar-timeline-scroll").boundingBox();
+    const date = await lane.getAttribute("data-date");
+    assert.ok(laneBox && scrollBox && date);
     const startX = laneBox.x + laneBox.width / 2;
-    await win.mouse.move(startX, laneBox.y + laneBox.height * 0.167);
-    await win.mouse.down();
-    await win.mouse.move(startX, laneBox.y + laneBox.height * 0.333, { steps: 8 });
-    await win.mouse.up();
+    const visibleYForHour = (hour) => scrollBox.y + hour * 72 - 9 * 72 + 18;
 
+    // Double-click an empty slot to open a one-hour event draft at that time.
+    await win.mouse.dblclick(startX, visibleYForHour(10));
+    await win.locator(".calendar-event-form").waitFor();
+    assert.equal(await win.locator(".calendar-event-form input[type=time]").nth(0).inputValue(), "10:00");
+    assert.equal(await win.locator(".calendar-event-form input[type=time]").nth(1).inputValue(), "11:00");
+    await win.getByRole("button", { name: "Cancel" }).click();
+
+    // Drag from 12:00 to 13:00 to create and persist an event.
+    await win.mouse.move(startX, visibleYForHour(12));
+    await win.mouse.down();
+    await win.mouse.move(startX, visibleYForHour(13), { steps: 8 });
+    await win.mouse.up();
     await win.locator(".calendar-event-detail").waitFor();
     await win.getByRole("button", { name: "Edit" }).click();
     await win.locator(".calendar-event-form input").nth(0).fill("Persisted calendar event");
     await win.locator(".calendar-form-actions button[type='submit']").click();
-    await win.locator(".calendar-event").filter({ hasText: "Persisted calendar event" }).first().waitFor();
+    const persistedEvent = win.locator(".calendar-event").filter({ hasText: "Persisted calendar event" }).first();
+    await persistedEvent.waitFor();
+
+    // Alt+M opens Month View; Alt+W returns to the scrollable Week View.
+    await win.keyboard.press("Alt+m");
+    await win.locator(".calendar-month-view").waitFor();
+    await win.keyboard.press("Alt+w");
+    await win.locator(".calendar-timeline-scroll").waitFor();
+
+    // Two simultaneous events are laid out in separate horizontal lanes.
+    await win.mouse.dblclick(startX, visibleYForHour(12));
+    await win.locator(".calendar-event-form").waitFor();
+    await win.locator(".calendar-event-form input").nth(0).fill("Overlapping event");
+    await win.locator(".calendar-event-form input[type=time]").nth(0).fill("12:30");
+    await win.locator(".calendar-event-form input[type=time]").nth(1).fill("13:30");
+    await win.locator(".calendar-form-actions button[type='submit']").click();
+    const overlapA = await win.locator(".calendar-day-lane").nth(2).locator(".calendar-event").filter({ hasText: "Persisted calendar event" }).first().boundingBox();
+    const overlapB = await win.locator(".calendar-day-lane").nth(2).locator(".calendar-event").filter({ hasText: "Overlapping event" }).first().boundingBox();
+    assert.ok(overlapA && overlapB);
+    assert.ok(overlapA.width < laneBox.width * 0.6 && overlapB.width < laneBox.width * 0.6);
+
+    await win.locator(".calendar-day-lane").nth(2).locator(".calendar-event").filter({ hasText: "Overlapping event" }).focus();
+    await win.keyboard.press("Delete");
+    await win.locator(".calendar-day-lane").nth(2).locator(".calendar-event").filter({ hasText: "Overlapping event" }).waitFor({ state: "detached" });
+
+    // An all-day event can span several days and remains one continuous bar.
+    await win.locator(".calendar-rail-tools [aria-label='Create event']").click();
+    await win.locator(".calendar-event-form input").nth(0).fill("Multi-day all-day event");
+    await win.locator(".calendar-event-form input[type=date]").nth(0).fill(date);
+    await win.locator(".calendar-event-form input[type=checkbox]").check();
+    const lastDay = new Date(date + "T12:00:00");
+    lastDay.setDate(lastDay.getDate() + 2);
+    const lastDayKey = lastDay.getFullYear() + "-" + String(lastDay.getMonth()+1).padStart(2,"0") + "-" + String(lastDay.getDate()).padStart(2,"0");
+    await win.locator(".calendar-event-form input[type=date]").nth(1).fill(lastDayKey);
+    await win.locator(".calendar-form-actions button[type='submit']").click();
+    const multiDay = win.locator(".calendar-all-day-events .calendar-event").filter({ hasText: "Multi-day all-day event" }).first();
+    await multiDay.waitFor();
+    const multiDayBox = await multiDay.boundingBox();
+    assert.ok(multiDayBox && multiDayBox.width > laneBox.width * 2.5);
+
     await win.locator(".tab").first().click();
     await win.waitForSelector(".note-body");
   });

@@ -35,8 +35,8 @@ On a fresh install the app opens on the note shown in the design.
 
 | Area | What exists |
 |---|---|
-| **UI** | The note screen in `Note.png` plus a live weekly Calendar view: week navigation, event counts, Study / Work / Game filters, all-day and timed events, event details, and create/edit/delete form. |
-| **Editing** | Editable title and body (paragraphs, **bold** with Ctrl/Cmd+B or `**x**`, `---` rule, undo/redo). Calendar events can be created, updated and tombstoned, with validation and duplicate-update suppression. |
+| **UI** | The note screen in `Note.png` plus weekly and monthly calendar views: a scrollable 24-hour time grid, initial 09:00 position, multi-day all-day bars, overlapping event lanes, event counts, Study / Work / Game filters, and event details. |
+| **Editing** | Editable title and body (paragraphs, **bold** with Ctrl/Cmd+B or `**x**`, `---` rule, undo/redo). Calendar events support 15-minute drag creation, double-click one-hour drafts, drag move/resize, keyboard deletion, multi-day all-day ranges, create/update and tombstone deletion. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
 | **Persistence** | `core.db` (SQLite, WAL, `synchronous=FULL`): append-only `events`, `items`, `item_versions`. Calendar create/update/delete operations are immutable `calendar.event_*` entries; live calendar state is rebuilt by folding the event log. |
 | **Privacy posture** | Renderer is sandboxed (`contextIsolation`, no Node, typed bridge only), strict CSP (`connect-src 'none'`), egress gateway with a default-deny policy and a local audit log, all permissions refused, downloads and window creation blocked. The app makes no network request. |
@@ -91,7 +91,7 @@ Rendered as designed but **inert** (no behaviour is defined for them yet):
 sidebar toggles, search, tab switching / closing / new tab, tab list, back and
 forward, Add Icon, Add Banner, the property chips and toggle, New Property, the
 more-options and new-note buttons, and the three bottom-left rail buttons.
-The Calendar tab opens the weekly calendar. The Canvas tab remains a placeholder until its design is available.
+The Calendar tab supports Week View and Month View (Alt+W / Alt+M). The Canvas tab remains a placeholder until its design is available.
 
 Also deliberately absent, because the architecture schedules them with features
 that need a design first:
@@ -105,7 +105,7 @@ that need a design first:
 
 ## Decisions worth knowing
 
-* **Calendar event data** is local to `core.db`; no third-party calendar sync is enabled. Calendar history is append-only, and delete is represented by a tombstone.
+* **Calendar event data** is local to `core.db`; no third-party calendar sync is enabled. Calendar history is append-only, and delete is represented by a tombstone. Daily-note integration, Day Planner lines, recurring series/occurrence exceptions, and calendar undo/redo are still pending.
 * **First-run content** is the design's note (`electron/main/seed.ts`), so a fresh
   install opens on the designed screen. It is ordinary user data.
 * **Editor schema** is only what the design shows (paragraph, bold, rule). Headings,
