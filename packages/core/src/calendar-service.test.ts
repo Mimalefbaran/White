@@ -27,9 +27,28 @@ describe("CalendarService", () => {
     expect(unchanged.changed).toBe(false);
     expect(storage.readEvents(0)).toHaveLength(1);
 
-    const updated = core.calendar.updateEvent(created.id, { ...input, title: "Updated review" });
+    const updated = core.calendar.updateEvent(created.id, {
+      ...input,
+      title: "Updated review",
+      repeat: "weekly",
+      alert: "15m",
+      tags: ["planning", "release"],
+      flagged: true,
+      priority: "high",
+      location: "Studio 4",
+      reminderAt: "2026-03-05T09:45:00.000Z",
+    });
     expect(updated.changed).toBe(true);
-    expect(updated.event.title).toBe("Updated review");
+    expect(updated.event).toMatchObject({
+      title: "Updated review",
+      repeat: "weekly",
+      alert: "15m",
+      tags: ["planning", "release"],
+      flagged: true,
+      priority: "high",
+      location: "Studio 4",
+      reminderAt: "2026-03-05T09:45:00.000Z",
+    });
     expect(storage.readEvents(0).map((event) => event.type)).toEqual(["calendar.event_created", "calendar.event_updated"]);
 
     core.calendar.deleteEvent(created.id);
@@ -45,6 +64,9 @@ describe("CalendarService", () => {
     expect(() => core.calendar.createEvent({ ...input, title: " " })).toThrow(/title/);
     expect(() => core.calendar.createEvent({ ...input, endsAt: input.startsAt })).toThrow(/after its start/);
     expect(() => core.calendar.createEvent({ ...input, category: "other" as unknown as "work" })).toThrow(/category/);
+    expect(() => core.calendar.createEvent({ ...input, repeat: "hourly" as never })).toThrow(/repeat/);
+    expect(() => core.calendar.createEvent({ ...input, tags: ["x".repeat(41)] })).toThrow(/tags/);
+    expect(() => core.calendar.createEvent({ ...input, reminderAt: "not-a-date" })).toThrow(/reminder/);
     expect(() => core.calendar.updateEvent("01900000-0000-7000-8000-000000000001", input)).toThrow(/not found/);
     expect(() => core.calendar.deleteEvent("01900000-0000-7000-8000-000000000001")).toThrow(/not found/);
   });
@@ -78,12 +100,18 @@ describe("CalendarService", () => {
     try {
       const path = join(dir, "core.db");
       const first = openReplica({ path, snapshotDir: dir, clock: fakeClock() });
-      const created = first.core.calendar.createEvent(input);
+      const created = first.core.calendar.createEvent({
+        ...input, repeat: "monthly", alert: "1h", tags: ["review"],
+        flagged: true, priority: "medium", location: "Meeting room",
+        reminderAt: "2026-03-05T09:00:00.000Z",
+      });
       first.storage.close();
 
       const second = openReplica({ path, snapshotDir: dir, clock: fakeClock() });
       expect(second.core.calendar.getEvent(created.id)).toMatchObject({
         id: created.id, title: input.title, category: input.category,
+        repeat: "monthly", alert: "1h", tags: ["review"], flagged: true,
+        priority: "medium", location: "Meeting room", reminderAt: "2026-03-05T09:00:00.000Z",
       });
       second.core.calendar.updateEvent(created.id, { ...input, title: "Persisted edit" });
       second.storage.close();

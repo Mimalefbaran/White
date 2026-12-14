@@ -22,6 +22,13 @@ describe("IPC payload validation", () => {
     expect(parseSaveRequest({ id: ID, title: "T", doc })).toEqual({ id: ID, title: "T", doc });
   });
 
+  it("normalizes omitted calendar metadata from older renderer requests", () => {
+    expect(parseCreateCalendarEventRequest(calendarEvent)).toMatchObject({
+      repeat: "none", alert: "none", tags: [], flagged: false,
+      priority: "none", location: "", reminderAt: null,
+    });
+  });
+
   it("accepts well-formed calendar requests", () => {
     expect(parseCreateCalendarEventRequest(calendarEvent)).toEqual(calendarEvent);
     expect(parseUpdateCalendarEventRequest({ id: ID, event: calendarEvent })).toEqual({ id: ID, event: calendarEvent });
@@ -37,6 +44,9 @@ describe("IPC payload validation", () => {
     expect(() => parseCreateCalendarEventRequest({ ...calendarEvent, title: "" })).toThrow(/title/);
     expect(() => parseCreateCalendarEventRequest({ ...calendarEvent, category: "unknown" })).toThrow(/category/);
     expect(() => parseCreateCalendarEventRequest({ ...calendarEvent, description: "x".repeat(4001) })).toThrow(/description/);
+    expect(() => parseCreateCalendarEventRequest({ ...calendarEvent, repeat: "hourly" })).toThrow(/repeat/);
+    expect(() => parseCreateCalendarEventRequest({ ...calendarEvent, tags: ["x".repeat(41)] })).toThrow(/tags/);
+    expect(() => parseCreateCalendarEventRequest({ ...calendarEvent, reminderAt: "not-a-date" })).toThrow(/reminder/);
     expect(() => parseUpdateCalendarEventRequest({ id: "nope", event: calendarEvent })).toThrow(/id/);
     expect(() => parseDeleteCalendarEventRequest("bad-id")).toThrow(/id/);
   });

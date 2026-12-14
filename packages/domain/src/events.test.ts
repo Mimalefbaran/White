@@ -12,6 +12,16 @@ const created = (over: Partial<RawEvent> = {}): RawEvent => ({
   ...over,
 });
 
+const legacyCalendarEvent = {
+  id: id(6),
+  title: "Planning session",
+  startsAt: "2026-03-05T10:00:00.000Z",
+  endsAt: "2026-03-05T11:00:00.000Z",
+  category: "work",
+  description: "",
+  allDay: false,
+};
+
 describe("event parsing", () => {
   it("accepts a well-formed current event", () => {
     expect(parseEvent(created()).type).toBe("item.created");
@@ -22,6 +32,32 @@ describe("event parsing", () => {
     expect(() => parseEvent(created({ hlc: "x" }))).toThrow(/envelope/);
     expect(() => parseEvent(created({ payload: {} }))).toThrow(/payload/);
     expect(() => parseEvent(created({ type: "item.exploded" }))).toThrow(/Unknown event type/);
+  });
+
+  it("upcasts v1 calendar events with defaults for newly-added metadata", () => {
+    const parsed = parseEvent(created({
+      type: "calendar.event_created",
+      schemaVersion: 1,
+      payload: { event: legacyCalendarEvent },
+    }));
+    expect(parsed).toMatchObject({
+      schemaVersion: 2,
+      payload: { event: {
+        repeat: "none", alert: "none", tags: [], flagged: false,
+        priority: "none", location: "", reminderAt: null,
+      } },
+    });
+  });
+
+  it("rejects malformed v2 calendar metadata", () => {
+    expect(() => parseEvent(created({
+      type: "calendar.event_created",
+      schemaVersion: 2,
+      payload: { event: {
+        ...legacyCalendarEvent, repeat: "none", alert: "none", tags: [],
+        flagged: false, priority: "urgent", location: "", reminderAt: null,
+      } },
+    }))).toThrow(/payload/);
   });
 
   it("refuses events from a newer schema instead of misreading them", () => {
