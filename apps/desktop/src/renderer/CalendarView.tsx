@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, CircleHelp, MoreVertical, PanelLeft, PanelRight, Plus, Search, Settings, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, MoreVertical, Plus, Search, Trash2, X } from "lucide-react";
 import { Glyph } from "./components/Glyph";
 
 type Category = "study" | "work" | "game";
@@ -103,7 +103,7 @@ function loadEvents(): CalendarEvent[] {
 
 const monthLabel = (date: Date) => date.toLocaleDateString("en-US", { month: "long", year: "numeric" });
 
-export function CalendarView({ onCalendarClick }: { onCalendarClick?: () => void }) {
+export function CalendarView() {
   const [month, setMonth] = useState(() => new Date(2026, 2, 1));
   const [events, setEvents] = useState<CalendarEvent[]>(loadEvents);
   const [activeCategories, setActiveCategories] = useState<Category[]>(["study", "work", "game"]);
@@ -178,14 +178,7 @@ export function CalendarView({ onCalendarClick }: { onCalendarClick?: () => void
 
   const eventCount = events.filter(event => event.date.startsWith(`${year}-${String(monthIndex + 1).padStart(2, "0")}-`)).length;
 
-  return <div className="calendar-shell">
-    <header className="calendar-topbar">
-      <div className="calendar-topbar__left"><button aria-label="Toggle sidebar"><Glyph icon={PanelLeft}/></button><button aria-label="Search"><Glyph icon={Search}/></button></div>
-      <div className="calendar-topbar__right"><button aria-label="Calendar options"><Glyph icon={CalendarDays}/></button><button aria-label="Toggle right sidebar"><Glyph icon={PanelRight}/></button></div>
-    </header>
-    <div className="calendar-workspace">
-      <aside className="calendar-rail"><div className="calendar-rail__spacer"/><button aria-label="Customize"><Glyph icon={SlidersHorizontal}/></button><button className="is-active" aria-label="Calendar" aria-current="page" onClick={onCalendarClick}><Glyph icon={CalendarDays}/></button><button aria-label="Help"><Glyph icon={CircleHelp}/></button><button aria-label="Settings"><Glyph icon={Settings}/></button></aside>
-      <main className="calendar-main">
+  return <div className="calendar-main calendar-main--embedded">
         <div className="calendar-crumb"><button aria-label="Previous month" onClick={() => setMonth(new Date(year, monthIndex - 1, 1))}><ChevronLeft/></button><button aria-label="Next month" onClick={() => setMonth(new Date(year, monthIndex + 1, 1))}><ChevronRight/></button><span>Calendar</span><ChevronRight/><span>Work</span><ChevronRight/><span>Month View</span><div className="calendar-crumb__spacer"/><button onClick={() => setMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>Today</button><button aria-label="More"><MoreVertical/></button></div>
         <div className="calendar-heading">
           <div className="calendar-heading__row"><h1>{monthLabel(month)}</h1><div className="calendar-month-nav"><button aria-label="Previous month" onClick={() => setMonth(new Date(year, monthIndex - 1, 1))}><ChevronLeft/></button><button onClick={() => setMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>Today</button><button aria-label="Next month" onClick={() => setMonth(new Date(year, monthIndex + 1, 1))}><ChevronRight/></button></div></div>
@@ -206,10 +199,6 @@ export function CalendarView({ onCalendarClick }: { onCalendarClick?: () => void
             </div>;
           })}
         </section>
-      </main>
-      <aside className="calendar-right-rail"><button aria-label="More options"><Glyph icon={MoreVertical}/></button><div/><button aria-label="New event" onClick={() => openNewEvent()}><Glyph icon={Plus}/></button></aside>
-    </div>
-
     {editorOpen && <div className="calendar-modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setEditorOpen(false); }}>
       <form className="calendar-event-editor" onSubmit={saveEvent}>
         <div className="calendar-editor-header"><h2>{editingId ? "Edit event" : "New event"}</h2><button type="button" aria-label="Close" onClick={() => setEditorOpen(false)}><X/></button></div>
