@@ -109,7 +109,7 @@ try {
 
     await win.locator('[data-tab-id="note"]').click({ button: "right" });
     await win.getByRole("menuitem", { name: "Remove from Research" }).click();
-    assert.equal(await win.locator(".tabs__loose [data-tab-id='note']").count(), 1);
+    assert.equal(await win.locator('.tabs > [data-tab-id="note"]').count(), 1);
 
     // The left and right 24% of a tab are reorder zones, not group zones.
     const noteTab = win.locator('[data-tab-id="note"]');
