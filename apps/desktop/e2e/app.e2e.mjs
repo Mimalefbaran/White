@@ -167,7 +167,7 @@ try {
       await win.locator('[data-group-id="group-work"] [data-tab-id="canvas"]').count(),
       1,
     );
-    await win.locator('[data-tab-id="canvas"]').dragTo(win.locator(".note-body"));
+    await win.locator('[data-tab-id="canvas"]').dragTo(win.locator(".breadcrumb"));
     assert.equal(await win.locator('.tabs > [data-tab-id="canvas"]').count(), 1);
     assert.equal(
       await win.locator('[data-group-id="group-work"] [data-tab-id="canvas"]').count(),
