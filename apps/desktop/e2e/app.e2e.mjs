@@ -108,7 +108,9 @@ try {
     assert.equal(await group.getAttribute("data-collapsed"), "false");
 
     await win.locator('[data-tab-id="note"]').click({ button: "right" });
+    assert.equal(await win.locator('[data-tab-id="note"]').getAttribute("draggable"), "false");
     await win.getByRole("menuitem", { name: "Remove from Research" }).click();
+    assert.equal(await win.locator('[data-tab-id="note"]').getAttribute("draggable"), "true");
     assert.equal(await win.locator('.tabs > [data-tab-id="note"]').count(), 1);
 
     // The left and right 24% of a tab are reorder zones, not group zones.
@@ -153,6 +155,19 @@ try {
     await win.locator('[data-tab-id="canvas"]').dragTo(win.locator(".tabs"), {
       targetPosition: { x: tabsBounds.width - 6, y: 22 },
     });
+    assert.equal(await win.locator('.tabs > [data-tab-id="canvas"]').count(), 1);
+    assert.equal(
+      await win.locator('[data-group-id="group-work"] [data-tab-id="canvas"]').count(),
+      0,
+    );
+
+    // A grouped tab dropped outside the tab strip also becomes independent.
+    await win.locator('[data-tab-id="canvas"]').dragTo(group.locator(".tab-group__title"));
+    assert.equal(
+      await win.locator('[data-group-id="group-work"] [data-tab-id="canvas"]').count(),
+      1,
+    );
+    await win.locator('[data-tab-id="canvas"]').dragTo(win.locator(".note-body"));
     assert.equal(await win.locator('.tabs > [data-tab-id="canvas"]').count(), 1);
     assert.equal(
       await win.locator('[data-group-id="group-work"] [data-tab-id="canvas"]').count(),
