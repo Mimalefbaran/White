@@ -949,7 +949,7 @@ export function CalendarView() {
               <label className="calendar-all-day-toggle"><input type="checkbox" name="flagged" checked={draft.flagged} onChange={(event) => changeDraft("flagged", event.target.checked)} /> Flag</label>
               <label>Reminder<input name="reminderAt" type="datetime-local" value={draft.reminderAt} onChange={(event) => changeDraft("reminderAt", event.target.value)} /></label>
             </div>
-            {error && <div className="calendar-error" role="alert">{error}</div>
+            {error && <div className="calendar-error" role="alert">{error}</div>}
             <div className="calendar-form-actions">
               <button type="button" onClick={() => setDraft(null)} disabled={saving}>Cancel</button>
               <button type="submit" disabled={saving}>{saving ? "Saving…" : editingId ? "Save changes" : "Create event"}</button>

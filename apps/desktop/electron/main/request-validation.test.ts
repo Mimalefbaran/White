@@ -30,8 +30,18 @@ describe("IPC payload validation", () => {
   });
 
   it("accepts well-formed calendar requests", () => {
-    expect(parseCreateCalendarEventRequest(calendarEvent)).toEqual(calendarEvent);
-    expect(parseUpdateCalendarEventRequest({ id: ID, event: calendarEvent })).toEqual({ id: ID, event: calendarEvent });
+    const normalized = {
+      ...calendarEvent,
+      repeat: "none",
+      alert: "none",
+      tags: [],
+      flagged: false,
+      priority: "none",
+      location: "",
+      reminderAt: null,
+    };
+    expect(parseCreateCalendarEventRequest(calendarEvent)).toEqual(normalized);
+    expect(parseUpdateCalendarEventRequest({ id: ID, event: calendarEvent })).toEqual({ id: ID, event: normalized });
     expect(parseDeleteCalendarEventRequest(ID)).toBe(ID);
   });
 
