@@ -10,6 +10,9 @@ export type ItemKind = "note" | "file" | "clip";
 export const ITEM_KINDS: readonly ItemKind[] = ["note", "file", "clip"];
 
 export type CalendarEventCategory = "study" | "work" | "game";
+export type CalendarRepeat = "none" | "daily" | "weekly" | "monthly" | "yearly";
+export type CalendarAlert = "none" | "at-time" | "5m" | "15m" | "30m" | "1h" | "1d";
+export type CalendarPriority = "none" | "low" | "medium" | "high";
 
 export interface CalendarEventData {
   id: string;
@@ -19,6 +22,13 @@ export interface CalendarEventData {
   category: CalendarEventCategory;
   description: string;
   allDay: boolean;
+  repeat: CalendarRepeat;
+  alert: CalendarAlert;
+  tags: string[];
+  flagged: boolean;
+  priority: CalendarPriority;
+  location: string;
+  reminderAt: string | null;
 }
 
 export interface EventEnvelope<T extends string, P> {
@@ -71,8 +81,8 @@ export type DomainEventType = DomainEvent["type"];
 export const CURRENT_EVENT_SCHEMA: Readonly<Record<DomainEventType, number>> = {
   "item.created": 1,
   "item.version_added": 1,
-  "calendar.event_created": 1,
-  "calendar.event_updated": 1,
+  "calendar.event_created": 2,
+  "calendar.event_updated": 2,
   "calendar.event_deleted": 1,
 };
 
@@ -99,9 +109,33 @@ export interface UpcasterRegistry {
   upcasters: Readonly<Record<string, Upcaster>>;
 }
 
+function upcastCalendarEventV2(payload: unknown): unknown {
+  if (payload === null || typeof payload !== "object" || Array.isArray(payload)) return payload;
+  const envelope = payload as Record<string, unknown>;
+  const rawEvent = envelope["event"];
+  if (rawEvent === null || typeof rawEvent !== "object" || Array.isArray(rawEvent)) return payload;
+  const event = rawEvent as Record<string, unknown>;
+  return {
+    ...envelope,
+    event: {
+      ...event,
+      repeat: event["repeat"] ?? "none",
+      alert: event["alert"] ?? "none",
+      tags: event["tags"] ?? [],
+      flagged: event["flagged"] ?? false,
+      priority: event["priority"] ?? "none",
+      location: event["location"] ?? "",
+      reminderAt: event["reminderAt"] ?? null,
+    },
+  };
+}
+
 export const DEFAULT_UPCASTERS: UpcasterRegistry = {
   current: CURRENT_EVENT_SCHEMA,
-  upcasters: {},
+  upcasters: {
+    "calendar.event_created@1": upcastCalendarEventV2,
+    "calendar.event_updated@1": upcastCalendarEventV2,
+  },
 };
 
 export function upcastEvent(raw: RawEvent, registry: UpcasterRegistry = DEFAULT_UPCASTERS): RawEvent {
@@ -138,6 +172,9 @@ function isVersionPayload(v: unknown): v is VersionPayload {
 }
 
 const CALENDAR_CATEGORIES: readonly CalendarEventCategory[] = ["study", "work", "game"];
+const CALENDAR_REPEATS: readonly CalendarRepeat[] = ["none", "daily", "weekly", "monthly", "yearly"];
+const CALENDAR_ALERTS: readonly CalendarAlert[] = ["none", "at-time", "5m", "15m", "30m", "1h", "1d"];
+const CALENDAR_PRIORITIES: readonly CalendarPriority[] = ["none", "low", "medium", "high"];
 
 function isIsoDateTime(value: unknown): value is string {
   return typeof value === "string" &&
@@ -160,7 +197,17 @@ function isCalendarEventData(value: unknown): value is CalendarEventData {
     CALENDAR_CATEGORIES.includes(value["category"] as CalendarEventCategory) &&
     typeof value["description"] === "string" &&
     value["description"].length <= 4000 &&
-    typeof value["allDay"] === "boolean"
+    typeof value["allDay"] === "boolean" &&
+    CALENDAR_REPEATS.includes(value["repeat"] as CalendarRepeat) &&
+    CALENDAR_ALERTS.includes(value["alert"] as CalendarAlert) &&
+    Array.isArray(value["tags"]) &&
+    value["tags"].length <= 20 &&
+    value["tags"].every((tag) => typeof tag === "string" && tag.trim().length > 0 && tag.length <= 40) &&
+    typeof value["flagged"] === "boolean" &&
+    CALENDAR_PRIORITIES.includes(value["priority"] as CalendarPriority) &&
+    typeof value["location"] === "string" &&
+    value["location"].length <= 300 &&
+    (value["reminderAt"] === null || isIsoDateTime(value["reminderAt"]))
   );
 }
 

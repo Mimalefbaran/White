@@ -1,4 +1,4 @@
-import type { CalendarEventCategory, PMNode } from "@kos/domain";
+import type { CalendarAlert, CalendarEventCategory, CalendarPriority, CalendarRepeat, PMNode } from "@kos/domain";
 
 /** IPC contract between the renderer (untrusted) and the core process. */
 export const IPC = {
@@ -33,8 +33,22 @@ export interface CalendarEventInputDto {
   category: CalendarEventCategory;
   description: string;
   allDay: boolean;
+  repeat?: CalendarRepeat;
+  alert?: CalendarAlert;
+  tags?: string[];
+  flagged?: boolean;
+  priority?: CalendarPriority;
+  location?: string;
+  reminderAt?: string | null;
 }
 export interface CalendarEventDto extends CalendarEventInputDto {
+  repeat: CalendarRepeat;
+  alert: CalendarAlert;
+  tags: string[];
+  flagged: boolean;
+  priority: CalendarPriority;
+  location: string;
+  reminderAt: string | null;
   id: string;
   workspaceId: string;
   createdHlc: string;
