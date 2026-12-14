@@ -31,6 +31,13 @@ type EventDraft = {
   category: EventCategory;
   description: string;
   allDay: boolean;
+  repeat: NonNullable<CalendarEventInputDto["repeat"]>;
+  alert: NonNullable<CalendarEventInputDto["alert"]>;
+  tagsText: string;
+  flagged: boolean;
+  priority: NonNullable<CalendarEventInputDto["priority"]>;
+  location: string;
+  reminderAt: string;
 };
 interface DragPreview {
   date: string;
@@ -117,6 +124,15 @@ function formatTimeRange(startsAt: string, endsAt: string, allDay = false): stri
 function formatEventTime(event: CalendarEventDto): string {
   return formatTimeRange(event.startsAt, event.endsAt, event.allDay);
 }
+function dateTimeLocalValue(value: string | null | undefined): string {
+  if (!value) return "";
+  const date = new Date(value);
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+function titleCase(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
 function eventDay(event: CalendarEventDto): string {
   return dateInputValue(new Date(event.startsAt));
 }
@@ -144,6 +160,13 @@ function makeDraft(date: Date, category: EventCategory = "study"): EventDraft {
     category,
     description: "",
     allDay: false,
+    repeat: "none",
+    alert: "none",
+    tagsText: "",
+    flagged: false,
+    priority: "none",
+    location: "",
+    reminderAt: "",
   };
 }
 function draftFromEvent(event: CalendarEventDto): EventDraft {
@@ -158,6 +181,13 @@ function draftFromEvent(event: CalendarEventDto): EventDraft {
     category: event.category,
     description: event.description,
     allDay: event.allDay,
+    repeat: event.repeat ?? "none",
+    alert: event.alert ?? "none",
+    tagsText: (event.tags ?? []).join(", "),
+    flagged: event.flagged ?? false,
+    priority: event.priority ?? "none",
+    location: event.location ?? "",
+    reminderAt: dateTimeLocalValue(event.reminderAt),
   };
 }
 function toEventInput(draft: EventDraft): CalendarEventInputDto {
@@ -178,6 +208,13 @@ function toEventInput(draft: EventDraft): CalendarEventInputDto {
     category: draft.category,
     description: draft.description,
     allDay: draft.allDay,
+    repeat: draft.repeat,
+    alert: draft.alert,
+    tags: [...new Set(draft.tagsText.split(",").map((tag) => tag.trim()).filter(Boolean))],
+    flagged: draft.flagged,
+    priority: draft.priority,
+    location: draft.location.trim(),
+    reminderAt: draft.reminderAt ? new Date(draft.reminderAt).toISOString() : null,
   };
 }
 function dateAtMinutes(date: string, minutes: number): string {
@@ -490,6 +527,13 @@ export function CalendarView() {
             category: source.category,
             description: source.description,
             allDay: false,
+            repeat: source.repeat,
+            alert: source.alert,
+            tags: source.tags,
+            flagged: source.flagged,
+            priority: source.priority,
+            location: source.location,
+            reminderAt: source.reminderAt,
           },
         });
         updateEventList(result.event);
@@ -849,6 +893,15 @@ export function CalendarView() {
             <h2>{selectedEvent.title}</h2><p>{selectedEvent.description || selectedEvent.category[0]!.toUpperCase() + selectedEvent.category.slice(1)}</p>
             <span className="calendar-detail-time">{new Intl.DateTimeFormat("en-US", { dateStyle: "full" }).format(new Date(selectedEvent.startsAt))}</span>
             <span className="calendar-detail-time">{formatEventTime(selectedEvent)}</span>
+            <div className="calendar-detail-meta">
+              {selectedEvent.repeat !== "none" && <span>Repeat: {titleCase(selectedEvent.repeat)}</span>}
+              {selectedEvent.alert !== "none" && <span>Alert: {selectedEvent.alert === "at-time" ? "At event time" : `${selectedEvent.alert} before`}</span>}
+              {selectedEvent.flagged && <span>Flagged</span>}
+              {selectedEvent.priority !== "none" && <span>Priority: {titleCase(selectedEvent.priority)}</span>}
+              {selectedEvent.tags.length > 0 && <span>Tags: {selectedEvent.tags.join(", ")}</span>}
+              {selectedEvent.location && <span>Location: {selectedEvent.location}</span>}
+              {selectedEvent.reminderAt && <span>Reminder: {new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(selectedEvent.reminderAt))}</span>}
+            </div>
             <div className="calendar-detail-actions">
               <button type="button" onClick={() => openEdit(selectedEvent)}><Pencil size={14} /> Edit</button>
               <button type="button" className="calendar-delete-button" onClick={() => void handleDelete(selectedEvent)}><Trash2 size={14} /> Delete</button>
@@ -879,7 +932,24 @@ export function CalendarView() {
               <option value="study">Study</option><option value="work">Work</option><option value="game">Game</option>
             </select></label>
             <label>Description<textarea rows={3} maxLength={4000} value={draft.description} onChange={(event) => changeDraft("description", event.target.value)} placeholder="Notes (optional)" /></label>
-            {error && <div className="calendar-error" role="alert">{error}</div>}
+            <div className="calendar-form-section">
+              <div className="calendar-form-meta-grid">
+                <label>Repeat<select name="repeat" value={draft.repeat} onChange={(event) => changeDraft("repeat", event.target.value as EventDraft["repeat"])}>
+                  <option value="none">Does not repeat</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option>
+                </select></label>
+                <label>Alert<select name="alert" value={draft.alert} onChange={(event) => changeDraft("alert", event.target.value as EventDraft["alert"])}>
+                  <option value="none">None</option><option value="at-time">At event time</option><option value="5m">5 minutes before</option><option value="15m">15 minutes before</option><option value="30m">30 minutes before</option><option value="1h">1 hour before</option><option value="1d">1 day before</option>
+                </select></label>
+                <label>Priority<select name="priority" value={draft.priority} onChange={(event) => changeDraft("priority", event.target.value as EventDraft["priority"])}>
+                  <option value="none">None</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
+                </select></label>
+                <label>Location<input name="location" maxLength={300} value={draft.location} onChange={(event) => changeDraft("location", event.target.value)} placeholder="Add a location" /></label>
+              </div>
+              <label>Tags<input name="tags" maxLength={500} value={draft.tagsText} onChange={(event) => changeDraft("tagsText", event.target.value)} placeholder="Comma-separated tags" /></label>
+              <label className="calendar-all-day-toggle"><input type="checkbox" name="flagged" checked={draft.flagged} onChange={(event) => changeDraft("flagged", event.target.checked)} /> Flag</label>
+              <label>Reminder<input name="reminderAt" type="datetime-local" value={draft.reminderAt} onChange={(event) => changeDraft("reminderAt", event.target.value)} /></label>
+            </div>
+            {error && <div className="calendar-error" role="alert">{error}</div>
             <div className="calendar-form-actions">
               <button type="button" onClick={() => setDraft(null)} disabled={saving}>Cancel</button>
               <button type="submit" disabled={saving}>{saving ? "Saving…" : editingId ? "Save changes" : "Create event"}</button>
