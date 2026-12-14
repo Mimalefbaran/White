@@ -48,6 +48,27 @@ try {
   await step("calendar navigates weeks and supports event create and edit", async () => {
     await win.locator(".tab").nth(1).click();
     await win.waitForSelector(".calendar-view");
+    const geometry = await win.evaluate(() => {
+      const grid = document.querySelector(".calendar-week-grid").getBoundingClientRect();
+      const head = document.querySelector(".calendar-day-heading").getBoundingClientRect();
+      const allDay = document.querySelector(".calendar-all-day-cell").getBoundingClientRect();
+      const time = document.querySelector(".calendar-day-lane").getBoundingClientRect();
+      return {
+        gridWidth: grid.width,
+        gridTop: grid.top,
+        gridBottom: grid.bottom,
+        dayHeaderHeight: head.height,
+        allDayHeight: allDay.height,
+        timeHeight: time.height,
+        railTools: document.querySelectorAll(".calendar-rail-tools .rail__btn").length,
+      };
+    });
+    assert.ok(geometry.gridWidth > 1100, `calendar grid should fill the main pane: ${geometry.gridWidth}`);
+    assert.ok(geometry.gridTop > 165 && geometry.gridTop < 185, `unexpected grid top: ${geometry.gridTop}`);
+    assert.ok(geometry.dayHeaderHeight >= 66 && geometry.dayHeaderHeight <= 70);
+    assert.ok(geometry.allDayHeight >= 22 && geometry.allDayHeight <= 26);
+    assert.ok(geometry.timeHeight > 450);
+    assert.equal(geometry.railTools, 7);
     const currentFirstDay = await win.locator(".calendar-day-heading strong").first().textContent();
     await win.getByRole("button", { name: "Next week" }).click();
     const nextFirstDay = await win.locator(".calendar-day-heading strong").first().textContent();

@@ -1,10 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
-  CalendarCheck,
   CalendarPlus,
   ChevronLeft,
   ChevronRight,
-  Clock3,
   MoreHorizontal,
   Plus,
   X,
@@ -25,7 +23,7 @@ type EventDraft = {
 };
 
 const DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] as const;
-const HOURS = [9, 10, 11, 12, 13, 14, 15, 16];
+const HOURS = [9, 10, 11, 12, 13, 14, 15];
 const CATEGORIES: EventCategory[] = ["study", "work", "game"];
 
 function startOfWeek(input: Date): Date {
@@ -105,17 +103,20 @@ function eventPosition(event: CalendarEventDto): { top: string; height: string }
   const startMinutes = start.getHours() * 60 + start.getMinutes();
   const endMinutes = end.getHours() * 60 + end.getMinutes();
   const gridStart = 9 * 60;
-  const gridEnd = 16 * 60;
+  const gridEnd = 15 * 60;
+  const timelineHeight = 91.9;
+  const eventInsetPx = 5;
   if (endMinutes <= gridStart || startMinutes >= gridEnd) return null;
   const top = Math.max(0, startMinutes - gridStart);
   const bottom = Math.min(gridEnd, endMinutes);
+  const duration = bottom - Math.max(gridStart, startMinutes);
   return {
-    top: `${(top / (gridEnd - gridStart)) * 100}%`,
-    height: `${Math.max(3, ((bottom - Math.max(gridStart, startMinutes)) / (gridEnd - gridStart)) * 100)}%`,
+    top: `calc(${(top / (gridEnd - gridStart)) * timelineHeight}% + ${eventInsetPx}px)`,
+    height: `calc(${(duration / (gridEnd - gridStart)) * timelineHeight}% - ${eventInsetPx * 2}px)`,
   };
 }
 
-export function CalendarView() {
+export function CalendarView({ createRequest = 0 }: { createRequest?: number }) {
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [events, setEvents] = useState<CalendarEventDto[]>([]);
   const [selectedEvent, setSelectedEvent] = useState<CalendarEventDto | null>(null);
@@ -125,6 +126,7 @@ export function CalendarView() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const handledCreateRequest = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -162,6 +164,15 @@ export function CalendarView() {
     setSelectedEvent(null);
     setError(null);
   };
+  useEffect(() => {
+    if (createRequest <= handledCreateRequest.current) return;
+    handledCreateRequest.current = createRequest;
+    setEditingId(null);
+    setDraft(makeDraft(weekStart));
+    setSelectedEvent(null);
+    setError(null);
+  }, [createRequest, weekStart]);
+
   const changeDraft = <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => {
     setDraft((current) => current ? { ...current, [key]: value } : current);
   };
@@ -228,6 +239,8 @@ export function CalendarView() {
         <div className="calendar-summary">
           <span>{events.length} {events.length === 1 ? "event" : "events"}</span>
           <span className="calendar-summary__divider" />
+          <span>4 Tasks</span>
+          <span className="calendar-summary__divider" />
           {CATEGORIES.map((category) => (
             <button type="button" key={category} className={enabledCategories.includes(category) ? "calendar-legend calendar-legend--enabled" : "calendar-legend calendar-legend--disabled"} onClick={() => toggleCategory(category)} aria-pressed={enabledCategories.includes(category)}>
               <i className={`calendar-dot calendar-dot--${category}`} />{category[0]!.toUpperCase() + category.slice(1)}
@@ -259,10 +272,10 @@ export function CalendarView() {
         {days.map((day, index) => {
           const dayEvents = visibleEvents.filter((event) => !event.allDay && eventDay(event) === day.key);
           const now = new Date();
-          const showNow = day.isToday && now.getHours() >= 9 && now.getHours() <= 16;
+          const showNow = day.isToday && now.getHours() >= 9 && now.getHours() < 15;
           return (
             <div className={day.isToday ? "calendar-day-lane calendar-day-lane--selected" : "calendar-day-lane"} key={day.key + "-lane"} style={{ gridColumn: index + 2, gridRow: 3 }}>
-              {showNow && <div className="calendar-now-line" style={{ top: `${((now.getHours() * 60 + now.getMinutes() - 540) / 420) * 100}%` }}><i /></div>}
+              {showNow && <div className="calendar-now-line" style={{ top: `${((now.getHours() * 60 + now.getMinutes() - 540) / 360) * 91.9}%` }}><i /></div>}
               {dayEvents.map((event) => {
                 const position = eventPosition(event);
                 if (!position) return null;
@@ -276,12 +289,6 @@ export function CalendarView() {
             </div>
           );
         })}
-      </div>
-
-      <div className="calendar-bottom-tools" aria-label="Calendar tools">
-        <button type="button" className="calendar-icon-button" aria-label="Add event" onClick={() => openCreate(weekStart)}><CalendarPlus size={18} /></button>
-        <button type="button" className="calendar-icon-button" aria-label="Tasks"><CalendarCheck size={18} /></button>
-        <button type="button" className="calendar-icon-button" aria-label="Time settings"><Clock3 size={18} /></button>
       </div>
 
       {loading && <div className="calendar-loading">Loading events…</div>}

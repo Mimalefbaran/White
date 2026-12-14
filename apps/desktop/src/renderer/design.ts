@@ -1,7 +1,7 @@
 /**
  * Values that appear in the reference design but that have no data model yet.
  * Folder/property/tag labels and the Canvas placeholder are presentation-only.
- * The Calendar tab now opens its weekly view; calendar events remain fixtures.
+ * Calendar events are stored through CalendarService in the local event log.
  */
 export const DESIGN_FIXTURE = {
   folderName: "Folder Name",
