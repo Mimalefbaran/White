@@ -3,16 +3,18 @@ import type { FormEvent } from "react";
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Plus, Trash2, X } from "lucide-react";
 
 type Category = "study" | "work" | "game";
-type CalendarEvent = {
+type ItemKind = "task" | "event";
+type CalendarItem = {
   id: string;
   date: string;
   time: string;
   title: string;
   category: Category;
   allDay: boolean;
+  kind: ItemKind;
 };
 
-type EventDraft = Omit<CalendarEvent, "id">;
+type EventDraft = Omit<CalendarItem, "id">;
 type CalendarCell = { date: Date; outside: boolean; key: string };
 
 const STORAGE_KEY = "white.calendar.events.v1";
@@ -29,7 +31,7 @@ const createId = () => typeof crypto !== "undefined" && "randomUUID" in crypto
   ? crypto.randomUUID()
   : `event-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
-const seedEvents: CalendarEvent[] = [
+const seedEvents: CalendarItem[] = [
   ["2026-03-01", "14:00", "Design review", "study", false],
   ["2026-03-02", "09:30", "Planning", "work", false],
   ["2026-03-02", "14:00", "Research", "game", false],
@@ -80,21 +82,41 @@ const seedEvents: CalendarEvent[] = [
   title: title as string,
   category: category as Category,
   allDay: allDay as boolean,
+  kind: "event" as const,
 }));
 
-function loadEvents(): CalendarEvent[] {
+function loadEvents(): CalendarItem[] {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return seedEvents;
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return seedEvents;
-    return parsed.filter((item): item is CalendarEvent =>
-      item && typeof item.id === "string" &&
-      typeof item.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(item.date) &&
-      typeof item.title === "string" && typeof item.time === "string" &&
-      ["study", "work", "game"].includes(item.category) &&
-      typeof item.allDay === "boolean"
-    );
+
+    return parsed.flatMap((value): CalendarItem[] => {
+      if (!value || typeof value !== "object") return [];
+      const item = value as Record<string, unknown>;
+      // Older records have no item kind, so preserve them as Events.
+      const kind = item.kind === undefined ? "event" : item.kind;
+      if (
+        typeof item.id !== "string" ||
+        typeof item.date !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(item.date) ||
+        typeof item.title !== "string" ||
+        typeof item.time !== "string" ||
+        !["study", "work", "game"].includes(String(item.category)) ||
+        typeof item.allDay !== "boolean" ||
+        (kind !== "task" && kind !== "event")
+      ) return [];
+      return [{
+        id: item.id,
+        date: item.date,
+        time: item.time,
+        title: item.title,
+        category: item.category as Category,
+        allDay: item.allDay,
+        kind,
+      }];
+    });
   } catch {
     return seedEvents;
   }
@@ -104,7 +126,7 @@ const monthLabel = (date: Date) => `${date.toLocaleDateString("en-US", { month: 
 
 export function CalendarView() {
   const [month, setMonth] = useState(() => new Date(2026, 2, 1));
-  const [events, setEvents] = useState<CalendarEvent[]>(loadEvents);
+  const [events, setEvents] = useState<CalendarItem[]>(loadEvents);
   const [activeCategories, setActiveCategories] = useState<Category[]>(["study", "work", "game"]);
   const [defaultCategory, setDefaultCategory] = useState<Category>("study");
   const [showCalendarMenu, setShowCalendarMenu] = useState(false);
@@ -140,11 +162,11 @@ export function CalendarView() {
 
   const openNewEvent = (date = new Date(year, monthIndex, 1)) => {
     setEditingId(null);
-    setDraft({ date: dateKey(date), time: "09:00", title: "", category: defaultCategory, allDay: false });
+    setDraft({ date: dateKey(date), time: "09:00", title: "", category: defaultCategory, allDay: false, kind: "event" });
     setEditorOpen(true);
   };
 
-  const openEditEvent = (event: CalendarEvent) => {
+  const openEditEvent = (event: CalendarItem) => {
     setEditingId(event.id);
     setDraft({ date: event.date, time: event.time, title: event.title, category: event.category, allDay: event.allDay });
     setEditorOpen(true);
@@ -181,7 +203,9 @@ export function CalendarView() {
     setShowCalendarMenu(false);
   };
 
-  const eventCount = events.filter(event => event.date.startsWith(`${year}-${String(monthIndex + 1).padStart(2, "0")}-`)).length;
+  const monthItems = events.filter(item => item.date.startsWith(`${year}-${String(monthIndex + 1).padStart(2, "0")}-`));
+  const eventCount = monthItems.filter(item => item.kind === "event").length;
+  const taskCount = monthItems.filter(item => item.kind === "task").length;
 
   return <div className="calendar-main calendar-main--embedded">
         <div className="calendar-crumb">
@@ -226,7 +250,7 @@ export function CalendarView() {
         </div>
         <div className="calendar-heading">
           <h1>{monthLabel(month)}</h1>
-          <div className="calendar-meta"><span>{eventCount} event{eventCount === 1 ? "" : "s"}</span><i/><span>4 Tasks</span><i/>
+          <div className="calendar-meta"><span>{eventCount} event{eventCount === 1 ? "" : "s"}</span><i/><span>{taskCount} Tasks</span><i/>
             {(Object.keys(categoryLabels) as Category[]).map(category => <button key={category} className={"calendar-legend" + (activeCategories.includes(category) ? "" : " is-muted")} onClick={() => toggleCategory(category)} aria-pressed={activeCategories.includes(category)}><b className={category}/>{categoryLabels[category]}</button>)}
             <div className="calendar-add-wrap">
               <button className="calendar-add" aria-expanded={showCalendarMenu} onClick={() => setShowCalendarMenu(value => !value)}><Plus/> Add Calendar</button>
@@ -248,13 +272,25 @@ export function CalendarView() {
             const isToday = cell.key === dateKey(new Date());
             return <div className={"month-cell" + (cell.outside ? " month-cell--outside" : "") + (isToday ? " month-cell--today" : "")} key={cell.key} onDoubleClick={() => openNewEvent(cell.date)}>
               <button className="month-date" onClick={() => openNewEvent(cell.date)} aria-label={`Add event on ${cell.key}`}>{cell.date.getDate()}</button>
-              <div className="month-events">{dayEvents.map(event => <button className={"month-event month-event--" + event.category} key={event.id} onClick={() => openEditEvent(event)} title={event.title}>{event.category !== "study" && <span className="event-dot"/>}<span className="month-event__time">{event.allDay ? "All day" : event.time}</span><span className="month-event__title">{event.title}</span></button>)}</div>
+                            <div className="month-events">{dayEvents.map(event => (
+                <button
+                  className={"month-event month-event--" + event.kind + " month-event--" + event.category}
+                  key={event.id}
+                  onClick={() => openEditEvent(event)}
+                  title={event.title}
+                >
+                  {event.kind === "task" && <span className={"event-dot event-dot--" + event.category} /> }
+                  <span className="month-event__time">{event.allDay ? "All day" : event.time}</span>
+                  <span className="month-event__title">{event.title}</span>
+                </button>
+              ))}</div>
             </div>;
           })}
         </section>
     {editorOpen && <div className="calendar-modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setEditorOpen(false); }}>
       <form className="calendar-event-editor" onSubmit={saveEvent}>
-        <div className="calendar-editor-header"><h2>{editingId ? "Edit event" : "New event"}</h2><button type="button" aria-label="Close" onClick={() => setEditorOpen(false)}><X/></button></div>
+        <div className="calendar-editor-header"><h2>{editingId ? "Edit " + draft.kind : "New " + draft.kind}</h2><button type="button" aria-label="Close" onClick={() => setEditorOpen(false)}><X/></button></div>
+        <label className="calendar-field"><span>Type</span><select value={draft.kind} onChange={event => setDraft(current => ({ ...current, kind: event.target.value as ItemKind }))}><option value="event">Event</option><option value="task">Task</option></select></label>
         <label className="calendar-field"><span>Title</span><input autoFocus required maxLength={120} value={draft.title} onChange={event => setDraft(current => ({ ...current, title: event.target.value }))} placeholder="What are you planning?"/></label>
         <div className="calendar-editor-row"><label className="calendar-field"><span>Date</span><input type="date" required value={draft.date} onChange={event => setDraft(current => ({ ...current, date: event.target.value }))}/></label>
           <label className="calendar-field"><span>Time</span><input type="time" disabled={draft.allDay} value={draft.time} onChange={event => setDraft(current => ({ ...current, time: event.target.value }))}/></label></div>
