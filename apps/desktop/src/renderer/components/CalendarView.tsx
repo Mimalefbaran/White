@@ -776,6 +776,7 @@ export function CalendarView() {
                   <div
                     className={day.isToday ? "calendar-day-lane calendar-day-lane--selected" : "calendar-day-lane"}
                     key={day.key + "-lane"}
+                    data-date={day.key}
                     style={{ gridColumn: index + 2, gridRow: 1 }}
                     onPointerDown={(pointer) => {
                       if (pointer.target === pointer.currentTarget) beginDrag(pointer, "create", undefined, day.key);
