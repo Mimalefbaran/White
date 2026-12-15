@@ -79,3 +79,76 @@
 .month-event--task .event-dot--work{background:#f4c27a}
 .month-event--task .event-dot--game{background:#82aaff}
 .month-event--task .month-event__time{font-variant-numeric:tabular-nums}
+
+
+/* Task completion: keep the category dot at rest and reveal a circular
+   checkbox on hover or keyboard focus. Completed titles become subdued. */
+.month-event--task{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  min-height:20px;
+  padding:0 1px;
+  background:transparent!important;
+  color:#eee;
+  border-radius:0;
+  outline:0!important;
+  filter:none!important;
+}
+.month-event--task:hover{outline:0!important;filter:none!important}
+.task-checkbox{
+  width:15px;
+  height:15px;
+  min-width:15px;
+  flex:0 0 15px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  border:1px solid transparent;
+  border-radius:50%;
+  color:#c7c7c7;
+  padding:0;
+  opacity:1;
+}
+.task-checkbox__dot{
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  display:block;
+}
+.task-checkbox__dot--study{background:#b9baff}
+.task-checkbox__dot--work{background:#f4c27a}
+.task-checkbox__dot--game{background:#82aaff}
+.month-event--task:hover .task-checkbox,
+.task-checkbox:focus-visible,
+.task-checkbox[aria-pressed="true"]{
+  border-color:currentColor;
+}
+.task-checkbox:focus-visible{outline:1px solid #aaa;outline-offset:2px}
+.task-checkbox[aria-pressed="true"]{background:#262626}
+.month-event__edit{
+  all:unset;
+  box-sizing:border-box;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  flex:1;
+  min-width:0;
+  overflow:hidden;
+  color:inherit;
+  font:inherit;
+  line-height:20px;
+  white-space:nowrap;
+  text-align:left;
+  cursor:pointer;
+}
+.month-event__edit .month-event__title{
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.month-event--task.is-completed .month-event__title{
+  color:#858585;
+  text-decoration:line-through;
+  text-decoration-thickness:1px;
+}
+.month-event--task.is-completed .month-event__time{color:#777}
