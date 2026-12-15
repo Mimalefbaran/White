@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { ChevronLeft, ChevronRight, Plus, Search, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Trash2, X } from "lucide-react";
 
 type Category = "study" | "work" | "game";
 type CalendarEvent = {
@@ -108,7 +108,6 @@ export function CalendarView() {
   const [activeCategories, setActiveCategories] = useState<Category[]>(["study", "work", "game"]);
   const [defaultCategory, setDefaultCategory] = useState<Category>("study");
   const [showCalendarMenu, setShowCalendarMenu] = useState(false);
-  const [search, setSearch] = useState("");
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<EventDraft>({
@@ -136,9 +135,8 @@ export function CalendarView() {
   }), [year, monthIndex, firstDay]);
 
   const visibleEvents = useMemo(() => events.filter(event =>
-    activeCategories.includes(event.category) &&
-    event.title.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
-  ), [events, activeCategories, search]);
+    activeCategories.includes(event.category)
+  ), [events, activeCategories]);
 
   const openNewEvent = (date = new Date(year, monthIndex, 1)) => {
     setEditingId(null);
@@ -186,7 +184,7 @@ export function CalendarView() {
   const eventCount = events.filter(event => event.date.startsWith(`${year}-${String(monthIndex + 1).padStart(2, "0")}-`)).length;
 
   return <div className="calendar-main calendar-main--embedded">
-        <div className="calendar-crumb"><button aria-label="Previous month" onClick={() => setMonth(new Date(year, monthIndex - 1, 1))}><ChevronLeft/></button><button aria-label="Next month" onClick={() => setMonth(new Date(year, monthIndex + 1, 1))}><ChevronRight/></button><span>Calendar</span><ChevronRight/><span>Work</span><ChevronRight/><span>Month View</span><div className="calendar-crumb__spacer"/><button onClick={() => setMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>Today</button></div>
+        <div className="calendar-crumb"><span>Calendar</span><ChevronRight/><span>Work</span><ChevronRight/><span>Month View</span><div className="calendar-crumb__spacer"/><button onClick={() => setMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>Today</button><div className="calendar-crumb__month-controls"><button aria-label="Previous month" onClick={() => setMonth(new Date(year, monthIndex - 1, 1))}><ChevronLeft/></button><button aria-label="Next month" onClick={() => setMonth(new Date(year, monthIndex + 1, 1))}><ChevronRight/></button></div></div>
         <div className="calendar-heading">
           <h1>{monthLabel(month)}</h1>
           <div className="calendar-meta"><span>{eventCount} event{eventCount === 1 ? "" : "s"}</span><i/><span>4 Tasks</span><i/>
@@ -204,7 +202,6 @@ export function CalendarView() {
             </div>
           </div>
         </div>
-        <div className="calendar-toolbar"><label className="calendar-search"><Search/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search events…" aria-label="Search events"/>{search && <button aria-label="Clear search" onClick={() => setSearch("")}><X/></button>}</label><button className="calendar-create" onClick={() => openNewEvent()}><Plus/> New event</button></div>
         <section className="month-grid" aria-label="Calendar month view">
           {["MON","TUE","WED","THU","FRI","SAT","SUN"].map(day => <div className="month-weekday" key={day}>{day}</div>)}
           {cells.map(cell => {
