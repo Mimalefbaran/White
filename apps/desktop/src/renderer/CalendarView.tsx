@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import type { FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { FormEvent, MouseEvent as ReactMouseEvent } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, Plus, Trash2, X } from "lucide-react";
 
 type Category = "study" | "work" | "game";
@@ -17,6 +17,7 @@ type CalendarItem = {
 
 type EventDraft = Omit<CalendarItem, "id">;
 type CalendarCell = { date: Date; outside: boolean; key: string };
+type CellContextMenu = { x: number; y: number; date: string };
 
 const STORAGE_KEY = "white.calendar.events.v1";
 const categoryLabels: Record<Category, string> = { study: "Study", work: "Work", game: "Game" };
@@ -134,6 +135,8 @@ export function CalendarView() {
   const [defaultCategory, setDefaultCategory] = useState<Category>("study");
   const [showCalendarMenu, setShowCalendarMenu] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [cellContextMenu, setCellContextMenu] = useState<CellContextMenu | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<EventDraft>({
     date: dateKey(new Date(2026, 2, 1)),
@@ -152,6 +155,26 @@ export function CalendarView() {
       // The calendar remains usable for this session if storage is unavailable.
     }
   }, [events]);
+
+  useEffect(() => {
+    if (!cellContextMenu) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!contextMenuRef.current?.contains(event.target as Node)) {
+        setCellContextMenu(null);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setCellContextMenu(null);
+    };
+
+    window.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [cellContextMenu]);
 
   const year = month.getFullYear();
   const monthIndex = month.getMonth();
@@ -283,7 +306,19 @@ export function CalendarView() {
           {cells.map(cell => {
             const dayEvents = visibleEvents.filter(event => event.date === cell.key).sort((a, b) => Number(a.allDay) === Number(b.allDay) ? a.time.localeCompare(b.time) : Number(b.allDay) - Number(a.allDay));
             const isToday = cell.key === dateKey(new Date());
-            return <div className={"month-cell" + (cell.outside ? " month-cell--outside" : "") + (isToday ? " month-cell--today" : "")} key={cell.key} onDoubleClick={() => openNewEvent(cell.date)}>
+            return <div
+              className={"month-cell" + (cell.outside ? " month-cell--outside" : "") + (isToday ? " month-cell--today" : "")}
+              key={cell.key}
+              onDoubleClick={() => openNewEvent(cell.date)}
+              onContextMenu={(event: ReactMouseEvent<HTMLDivElement>) => {
+                event.preventDefault();
+                setCellContextMenu({
+                  x: Math.max(8, Math.min(event.clientX, window.innerWidth - 184)),
+                  y: Math.max(8, Math.min(event.clientY, window.innerHeight - 58)),
+                  date: cell.key,
+                });
+              }}
+            >
               <button className="month-date" onClick={() => openNewEvent(cell.date)} aria-label={`Add event on ${cell.key}`}>{cell.date.getDate()}</button>
                             <div className="month-events">{dayEvents.map(event => (
                 event.kind === "task" ? (
@@ -326,6 +361,29 @@ export function CalendarView() {
             </div>;
           })}
         </section>
+        {cellContextMenu && (
+          <div
+            ref={contextMenuRef}
+            className="calendar-cell-context-menu"
+            role="menu"
+            aria-label={`Create item for ${cellContextMenu.date}`}
+            style={{ left: cellContextMenu.x, top: cellContextMenu.y }}
+          >
+            <span className="calendar-cell-context-menu__label">{cellContextMenu.date}</span>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const [year, month, day] = cellContextMenu.date.split("-").map(Number);
+                openNewEvent(new Date(year, month - 1, day));
+                setCellContextMenu(null);
+              }}
+            >
+              <Plus size={14} />
+              <span>New event</span>
+            </button>
+          </div>
+        )}
     {editorOpen && <div className="calendar-modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setEditorOpen(false); }}>
       <form className="calendar-event-editor" onSubmit={saveEvent}>
         <div className="calendar-editor-header"><h2>{editingId ? "Edit " + draft.kind : "New " + draft.kind}</h2><button type="button" aria-label="Close" onClick={() => setEditorOpen(false)}><X/></button></div>
