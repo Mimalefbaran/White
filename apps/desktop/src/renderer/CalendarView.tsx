@@ -138,6 +138,7 @@ export function CalendarView() {
     title: "",
     category: "study",
     allDay: false,
+    kind: "event",
   });
 
   useEffect(() => {
@@ -168,7 +169,7 @@ export function CalendarView() {
 
   const openEditEvent = (event: CalendarItem) => {
     setEditingId(event.id);
-    setDraft({ date: event.date, time: event.time, title: event.title, category: event.category, allDay: event.allDay });
+    setDraft({ date: event.date, time: event.time, title: event.title, category: event.category, allDay: event.allDay, kind: event.kind });
     setEditorOpen(true);
   };
 
