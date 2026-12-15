@@ -21,6 +21,7 @@ type CalendarCell = { date: Date; outside: boolean; key: string };
 type CellContextMenu = { x: number; y: number; date: string };
 
 const STORAGE_KEY = "white.calendar.events.v1";
+const STUDIO_SAMPLE_MIGRATION_KEY = "white.calendar.studio-sample-migrated.v1";
 const categoryLabels: Record<Category, string> = { study: "Study", work: "Work", game: "Game" };
 
 const dateKey = (date: Date) => {
@@ -94,6 +95,7 @@ function loadEvents(): CalendarItem[] {
     if (!raw) return seedEvents;
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return seedEvents;
+    const shouldMigrateStudioSamples = window.localStorage.getItem(STUDIO_SAMPLE_MIGRATION_KEY) !== "1";
 
     const loadedItems = parsed.flatMap((value): CalendarItem[] => {
       if (!value || typeof value !== "object") return [];
@@ -125,11 +127,11 @@ function loadEvents(): CalendarItem[] {
 
     // Convert the previous sample's three one-day Studio entries into one
     // inclusive multi-day event, without changing unrelated saved entries.
-    const hasLegacyStudioStart = loadedItems.some(item =>
+    const hasLegacyStudioStart = shouldMigrateStudioSamples && loadedItems.some(item =>
       item.kind === "event" && item.allDay && item.category === "study" &&
       item.date === "2026-03-07" && item.title === "Studio"
     );
-    const migratedItems = loadedItems
+    const migratedItems = shouldMigrateStudioSamples ? loadedItems
       .filter(item => !(
         hasLegacyStudioStart &&
         item.kind === "event" &&
@@ -148,8 +150,11 @@ function loadEvents(): CalendarItem[] {
           return { ...item, endDate: "2026-03-21" };
         }
         return item;
-      });
+      }) : loadedItems;
 
+    if (shouldMigrateStudioSamples) {
+      window.localStorage.setItem(STUDIO_SAMPLE_MIGRATION_KEY, "1");
+    }
     return migratedItems;
   } catch {
     return seedEvents;
