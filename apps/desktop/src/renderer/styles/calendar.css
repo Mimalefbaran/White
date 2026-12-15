@@ -1,0 +1,297 @@
+.calendar-shell{height:100vh;width:100vw;background:#030303;color:#f5f5f5;font-family:var(--font);display:flex;flex-direction:column;overflow:hidden}.calendar-topbar{height:46px;flex:none;border-bottom:1px solid #222;display:flex;justify-content:space-between}.calendar-topbar__left,.calendar-topbar__right{display:flex}.calendar-topbar button,.calendar-crumb button,.calendar-rail button,.calendar-right-rail button{width:46px;color:#858585;display:flex;align-items:center;justify-content:center}.calendar-topbar__left button+button,.calendar-topbar__right button{border-left:1px solid #222}.calendar-workspace{display:grid;grid-template-columns:46px minmax(0,1fr) 46px;min-height:0;flex:1}.calendar-rail,.calendar-right-rail{border-right:1px solid #222;display:flex;flex-direction:column;align-items:stretch}.calendar-rail__spacer{flex:1}.calendar-rail button,.calendar-right-rail button{height:46px;flex:none}.calendar-rail .is-active{color:#ddd}.calendar-right-rail{border-right:0;border-left:1px solid #222;justify-content:space-between}.calendar-main{min-width:0;min-height:0;display:flex;flex-direction:column;padding:0 16px 10px}.calendar-crumb{height:54px;flex:none;display:flex;align-items:center;gap:12px;color:#858585;font-size:14px}.calendar-crumb>svg{width:15px;height:15px;color:#777}.calendar-crumb button{width:28px;height:36px}.calendar-crumb button:nth-last-child(2){width:auto;color:#ddd;padding:0 10px}.calendar-crumb__spacer{flex:1}.calendar-heading{padding:10px 0 23px;flex:none}.calendar-heading h1{font-size:24px;line-height:30px;font-weight:650;margin:0 0 18px}.calendar-meta{display:flex;align-items:center;gap:13px;font-size:14px;color:#ddd}.calendar-meta>i{height:20px;width:1px;background:#282828}.calendar-legend{display:flex;align-items:center;gap:8px}.calendar-legend b,.event-dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}.study{background:#b9baff}.work{background:#f4c27a}.game{background:#82aaff}.calendar-add{display:flex;align-items:center;gap:8px;color:#777}.calendar-add svg{width:15px;height:15px}.month-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:38px repeat(6,minmax(0,1fr));border-top:1px solid #242424;border-left:1px solid #242424}.month-weekday{display:flex;align-items:center;justify-content:center;color:#858585;font-size:12px;border-right:1px solid #242424;border-bottom:1px solid #242424}.month-cell{min-width:0;min-height:0;padding:9px 8px;border-right:1px solid #242424;border-bottom:1px solid #242424;overflow:hidden}.month-cell--outside{color:#555}.month-date{font-size:14px;display:block;margin-bottom:8px}.month-cell--outside .month-date{color:#555}.month-events{display:flex;flex-direction:column;gap:6px;min-width:0}.month-event{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;line-height:20px;display:flex;align-items:center;gap:6px;color:#eee}.month-event--study{background:#bdbfff;color:#080812;border-radius:4px;padding:0 6px;display:block}.month-event--study .event-dot{display:none}.month-event--work .event-dot{background:#f4c27a}.month-event--game .event-dot{background:#82aaff}.calendar-add-form{display:flex;gap:8px;margin:-10px 0 14px}.calendar-add-form input{background:#111;border:1px solid #333;color:#fff;padding:8px 10px;min-width:240px}.calendar-add-form button{background:#ddd;color:#111;padding:0 12px;border-radius:4px}@media(max-width:900px){.calendar-main{padding:0 8px 8px}.calendar-heading h1{font-size:20px}.calendar-meta{gap:8px;font-size:11px}.calendar-cell{padding:5px}.month-cell{padding:6px 4px}.month-event{font-size:10px;line-height:17px}.calendar-rail,.calendar-right-rail{width:36px}.calendar-workspace{grid-template-columns:36px minmax(0,1fr) 36px}}@media(max-height:700px){.calendar-heading{padding-bottom:12px}.calendar-heading h1{margin-bottom:10px}.month-cell{padding-top:5px}.month-date{margin-bottom:4px}.month-events{gap:3px}}.calendar-add:hover{background:#171717}
+/* Event management */
+.calendar-legend{background:transparent;border:0;padding:4px 2px;border-radius:3px}
+.calendar-legend.is-muted{opacity:.35}
+.month-cell--today{background:#101010;border-right:2px solid #8587c8}
+.month-date{all:unset;display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 3px;margin:-2px 0 5px -3px;border-radius:4px;color:inherit;font:inherit;cursor:pointer}
+.month-date:hover{background:#242424;color:#fff}
+.month-cell--today .month-date{background:transparent;color:#fff}
+.month-event{all:unset;box-sizing:border-box;width:100%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;font-size:12px;line-height:20px;display:flex;align-items:center;gap:6px;color:#eee;border-radius:4px;padding:0 5px}
+.month-event:hover{filter:brightness(1.15);outline:1px solid #ffffff40}
+.month-event--study{background:#bdbfff;color:#080812}
+.month-event--work .month-event__time,.month-event--game .month-event__time{font-variant-numeric:tabular-nums}
+.month-event__time{flex:none}
+.month-event__title{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.month-event--study .month-event__time{margin-right:1px}
+.calendar-modal-backdrop{position:fixed;inset:0;z-index:20;background:#000a;display:flex;align-items:center;justify-content:center;padding:20px}
+.calendar-event-editor{width:min(440px,100%);background:#111;border:1px solid #343434;border-radius:9px;box-shadow:0 18px 70px #000b;padding:20px;display:flex;flex-direction:column;gap:15px;color:#eee}
+.calendar-editor-header{display:flex;align-items:center;justify-content:space-between}
+.calendar-editor-header h2{margin:0;font-size:17px;font-weight:600}
+.calendar-editor-header button{color:#999;display:flex;padding:4px}
+.calendar-editor-header svg{width:18px;height:18px}
+.calendar-field{display:flex;flex-direction:column;gap:7px;min-width:0;flex:1}
+.calendar-field>span{font-size:12px;color:#aaa}
+.calendar-field input,.calendar-field select{width:100%;height:36px;background:#080808;border:1px solid #373737;border-radius:4px;padding:0 10px;color:#eee;font:inherit;color-scheme:dark;min-width:0}
+.calendar-field input:focus,.calendar-field select:focus{outline:1px solid #999aff;border-color:#999aff}
+.calendar-editor-row{display:flex;gap:12px}
+.calendar-all-day{display:flex;align-items:center;gap:8px;color:#ccc;font-size:12px}
+.calendar-all-day input{accent-color:#bdbfff}
+.calendar-editor-actions{display:flex;align-items:center;gap:9px;padding-top:5px}
+.calendar-editor-actions>span{flex:1}
+.calendar-editor-actions button{height:34px;padding:0 12px;border-radius:4px;font-size:12px}
+.calendar-delete{display:inline-flex;align-items:center;gap:6px;color:#ff9696}
+.calendar-delete svg{width:14px;height:14px}
+.calendar-cancel{border:1px solid #393939;color:#ccc}
+.calendar-save{background:#c2c3ff;color:#090912;font-weight:600}
+@media(max-width:700px){.calendar-main{padding:0 6px 6px}.calendar-crumb{gap:5px;font-size:11px}.calendar-heading h1{font-size:18px}.calendar-meta{flex-wrap:wrap;gap:6px}.calendar-meta>i{display:none}.month-cell{padding:4px 2px}.month-date{font-size:11px}.month-event{font-size:9px;line-height:15px;padding:0 2px;gap:3px}.month-event__time{display:none}}
+
+.month-event.month-event--study{display:flex}
+
+/* Calendar is rendered inside the shared application shell. */
+.calendar-main--embedded{flex:1;width:100%;min-height:0;overflow:hidden}
+.rail__btn--active{color:var(--fg)}
+
+/* Add Calendar menu */
+.calendar-add-wrap{position:relative;display:flex;align-items:center}
+.calendar-add-menu{position:absolute;z-index:10;top:calc(100% + 8px);right:0;width:230px;padding:10px;background:#111;border:1px solid #303030;border-radius:6px;box-shadow:0 12px 32px #000b;display:flex;flex-direction:column;gap:4px}
+.calendar-add-menu>strong{font-size:11px;font-weight:600;color:#888;padding:5px 7px 8px}
+.calendar-add-menu>button{width:100%;display:flex;align-items:center;gap:9px;padding:8px 7px;border-radius:4px;color:#ddd;text-align:left}
+.calendar-add-menu>button:hover{background:#202020}
+.calendar-add-menu>button>b{width:9px;height:9px;border-radius:50%;flex:none}
+.calendar-add-menu>button>span{font-size:12px}
+.calendar-add-menu>button>small{margin-left:auto;font-size:10px;color:#777}
+
+/* Match the reference breadcrumb geometry: history controls stay left,
+   while month navigation is grouped on the right as ‹ Today ›. */
+.calendar-main--embedded{padding:0 18px 74px}
+.calendar-crumb{gap:0}
+.calendar-crumb__history{display:flex;align-items:center;gap:10px;flex:none;margin-left:-5px;margin-right:24px}
+.calendar-crumb__history>button{width:28px;height:36px;color:#858585}
+.calendar-crumb__history svg{width:19px;height:19px}
+.calendar-crumb>svg:nth-of-type(1){margin-left:29px;margin-right:26px}
+.calendar-crumb>svg:nth-of-type(2){margin-left:24px;margin-right:20px}
+.calendar-crumb__spacer{flex:1}
+.calendar-crumb__month-controls{display:flex;align-items:center;gap:12px;flex:none;margin-right:-4px}
+.calendar-crumb .calendar-month-step{width:20px;height:36px;color:#858585;padding:0}
+.calendar-crumb .calendar-month-step svg{width:16px;height:16px}
+.calendar-crumb .calendar-crumb__today{width:auto;min-width:44px;height:36px;padding:0 2px;color:#ddd}
+
+
+/* Tasks are point markers; Events occupy a colored calendar block.
+   Category controls color independently of item type. */
+.month-event--event{padding:0 6px;border-radius:4px;color:#080812}
+.month-event--event.month-event--study{background:#bdbfff;color:#080812}
+.month-event--event.month-event--work{background:#f4c27a;color:#080812}
+.month-event--event.month-event--game{background:#82aaff;color:#080812}
+.month-event--task{background:transparent!important;color:#eee;border-radius:0;padding:0 1px}
+.month-event--task .event-dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.month-event--task .event-dot--study{background:#b9baff}
+.month-event--task .event-dot--work{background:#f4c27a}
+.month-event--task .event-dot--game{background:#82aaff}
+.month-event--task .month-event__time{font-variant-numeric:tabular-nums}
+
+
+/* Task completion: keep the category dot at rest and reveal a circular
+   checkbox on hover or keyboard focus. Completed titles become subdued. */
+.month-event--task{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  min-height:20px;
+  padding:0 1px;
+  background:transparent!important;
+  color:#eee;
+  border-radius:0;
+  outline:0!important;
+  filter:none!important;
+}
+.month-event--task:hover{outline:0!important;filter:none!important}
+.task-checkbox{
+  width:15px;
+  height:15px;
+  min-width:15px;
+  flex:0 0 15px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  border:1px solid transparent;
+  border-radius:50%;
+  color:#c7c7c7;
+  padding:0;
+  opacity:1;
+}
+.task-checkbox__dot{
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  display:block;
+}
+.task-checkbox__dot--study{background:#b9baff}
+.task-checkbox__dot--work{background:#f4c27a}
+.task-checkbox__dot--game{background:#82aaff}
+.task-checkbox:hover,
+.task-checkbox:focus-visible,
+.task-checkbox[aria-pressed="true"]{
+  border-color:currentColor;
+}
+.task-checkbox:focus-visible{outline:1px solid #aaa;outline-offset:2px}
+.task-checkbox[aria-pressed="true"]{background:#262626}
+.month-event__edit{
+  all:unset;
+  box-sizing:border-box;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  flex:1;
+  min-width:0;
+  overflow:hidden;
+  color:inherit;
+  font:inherit;
+  line-height:20px;
+  white-space:nowrap;
+  text-align:left;
+  cursor:pointer;
+}
+.month-event__edit .month-event__title{
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.month-event--task.is-completed .month-event__title{
+  color:#858585;
+  text-decoration:line-through;
+  text-decoration-thickness:1px;
+}
+.month-event--task.is-completed .month-event__time{color:#777}
+
+.task-checkbox:hover .task-checkbox__dot,
+.task-checkbox:focus-visible .task-checkbox__dot{opacity:0}
+
+
+/* Subtle cell feedback and per-cell event creation context menu. */
+.month-cell{
+  transition:background-color 120ms ease;
+}
+.month-cell:hover{background:#151515}
+.month-cell--today:hover{background:#181818}
+.calendar-cell-context-menu{
+  position:fixed;
+  z-index:40;
+  width:176px;
+  padding:6px;
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  background:#151515;
+  border:1px solid #343434;
+  border-radius:7px;
+  box-shadow:0 12px 32px #000b;
+  color:#e8e8e8;
+}
+.calendar-cell-context-menu__label{
+  padding:5px 8px 6px;
+  color:#858585;
+  font-size:10px;
+  font-variant-numeric:tabular-nums;
+}
+.calendar-cell-context-menu>button{
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+  gap:9px;
+  width:100%;
+  min-height:32px;
+  padding:0 8px;
+  border-radius:4px;
+  color:#e5e5e5;
+  font-size:12px;
+  text-align:left;
+  cursor:pointer;
+}
+.calendar-cell-context-menu>button svg{color:#999}
+.calendar-cell-context-menu>button:hover,
+.calendar-cell-context-menu>button:focus-visible{
+  background:#262626;
+  outline:none;
+}
+@media(prefers-reduced-motion:reduce){
+  .month-cell{transition:none}
+}
+
+
+/* Days outside the selected month sit on a subtly darker surface. */
+.month-cell--outside{background:#090909}
+.month-cell--outside:hover{background:#151515}
+
+
+/* Month layout is grouped by week so an event can span several day cells. */
+.month-grid{
+  display:flex;
+  flex-direction:column;
+  grid-template-columns:none;
+  grid-template-rows:none;
+}
+.month-weekdays{
+  display:grid;
+  grid-template-columns:repeat(7,minmax(0,1fr));
+  height:38px;
+  min-height:38px;
+  flex:none;
+}
+.month-week{
+  position:relative;
+  display:grid;
+  grid-template-columns:repeat(7,minmax(0,1fr));
+  grid-template-rows:minmax(0,1fr);
+  flex:1 1 0;
+  min-height:0;
+  border-bottom:1px solid #242424;
+}
+.month-cell{
+  height:100%;
+  border-bottom:0;
+}
+.month-span-event{
+  position:absolute;
+  z-index:5;
+  height:20px;
+  min-width:0;
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+  gap:6px;
+  padding:0 6px;
+  overflow:hidden;
+  border:0;
+  border-radius:4px;
+  font-size:12px;
+  line-height:20px;
+  text-align:left;
+  white-space:nowrap;
+  cursor:pointer;
+}
+.month-span-event--study{background:#bdbfff;color:#080812}
+.month-span-event--work{background:#f4c27a;color:#080812}
+.month-span-event--game{background:#82aaff;color:#080812}
+.month-span-event .month-event__time{flex:none}
+.month-span-event .month-event__title{
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.month-span-event:hover{
+  filter:brightness(1.1);
+  outline:1px solid #ffffff55;
+}
+.month-span-event.continues-before{
+  border-top-left-radius:0;
+  border-bottom-left-radius:0;
+}
+.month-span-event.continues-after{
+  border-top-right-radius:0;
+  border-bottom-right-radius:0;
+}
+@media(max-width:700px){
+  .month-span-event{height:17px;font-size:9px;line-height:15px;padding:0 3px;gap:3px}
+}
+
+
+/* Reminder marker matches the Task checkbox footprint exactly. */
+.calendar-reminder-clock{
+  display:inline-block;
+  width:15px;
+  height:15px;
+  min-width:15px;
+  flex:0 0 15px;
+  color:currentColor;
+  opacity:.78;
+}
