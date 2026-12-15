@@ -95,7 +95,7 @@ function loadEvents(): CalendarItem[] {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return seedEvents;
 
-    return parsed.flatMap((value): CalendarItem[] => {
+    const loadedItems = parsed.flatMap((value): CalendarItem[] => {
       if (!value || typeof value !== "object") return [];
       const item = value as Record<string, unknown>;
       // Older records have no item kind, so preserve them as Events.
@@ -122,6 +122,35 @@ function loadEvents(): CalendarItem[] {
         completed: typeof item.completed === "boolean" ? item.completed : false,
       }];
     });
+
+    // Convert the previous sample's three one-day Studio entries into one
+    // inclusive multi-day event, without changing unrelated saved entries.
+    const hasLegacyStudioStart = loadedItems.some(item =>
+      item.kind === "event" && item.allDay && item.category === "study" &&
+      item.date === "2026-03-07" && item.title === "Studio"
+    );
+    const migratedItems = loadedItems
+      .filter(item => !(
+        hasLegacyStudioStart &&
+        item.kind === "event" &&
+        item.allDay &&
+        item.category === "study" &&
+        item.title === "Studio · cont." &&
+        (item.date === "2026-03-08" || item.date === "2026-03-09")
+      ))
+      .map(item => {
+        if (item.kind === "event" && item.allDay && item.category === "study" &&
+            item.date === "2026-03-07" && item.title === "Studio") {
+          return { ...item, endDate: "2026-03-09" };
+        }
+        if (item.kind === "event" && item.allDay && item.category === "study" &&
+            item.date === "2026-03-19" && item.title === "Studio") {
+          return { ...item, endDate: "2026-03-21" };
+        }
+        return item;
+      });
+
+    return migratedItems;
   } catch {
     return seedEvents;
   }
@@ -445,6 +474,17 @@ export function CalendarView() {
                       top: `calc(34px + ${segment.lane} * 23px)`,
                     }}
                     onClick={() => openEditEvent(segment.event)}
+                    onContextMenu={(event: ReactMouseEvent<HTMLButtonElement>) => {
+                      event.preventDefault();
+                      const bounds = event.currentTarget.getBoundingClientRect();
+                      const offset = Math.max(0, Math.min(segment.span - 1, Math.floor(((event.clientX - bounds.left) / bounds.width) * segment.span)));
+                      const targetDate = week[segment.column + offset]?.key ?? segment.event.date;
+                      setCellContextMenu({
+                        x: Math.max(8, Math.min(event.clientX, window.innerWidth - 184)),
+                        y: Math.max(8, Math.min(event.clientY, window.innerHeight - 80)),
+                        date: targetDate,
+                      });
+                    }}
                     title={segment.event.title}
                     aria-label={`${segment.event.title}, ${segment.event.date} to ${segment.event.endDate}`}
                   >
