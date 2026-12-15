@@ -314,7 +314,7 @@ export function CalendarView() {
                 event.preventDefault();
                 setCellContextMenu({
                   x: Math.max(8, Math.min(event.clientX, window.innerWidth - 184)),
-                  y: Math.max(8, Math.min(event.clientY, window.innerHeight - 58)),
+                  y: Math.max(8, Math.min(event.clientY, window.innerHeight - 80)),
                   date: cell.key,
                 });
               }}
