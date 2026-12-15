@@ -211,3 +211,75 @@
 /* Days outside the selected month sit on a subtly darker surface. */
 .month-cell--outside{background:#090909}
 .month-cell--outside:hover{background:#151515}
+
+
+/* Month layout is grouped by week so an event can span several day cells. */
+.month-grid{
+  display:flex;
+  flex-direction:column;
+  grid-template-columns:none;
+  grid-template-rows:none;
+}
+.month-weekdays{
+  display:grid;
+  grid-template-columns:repeat(7,minmax(0,1fr));
+  height:38px;
+  min-height:38px;
+  flex:none;
+}
+.month-week{
+  position:relative;
+  display:grid;
+  grid-template-columns:repeat(7,minmax(0,1fr));
+  grid-template-rows:minmax(0,1fr);
+  flex:1 1 0;
+  min-height:0;
+  border-bottom:1px solid #242424;
+}
+.month-cell{
+  height:100%;
+  border-bottom:0;
+}
+.month-span-event{
+  position:absolute;
+  z-index:5;
+  height:20px;
+  min-width:0;
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+  gap:6px;
+  padding:0 6px;
+  overflow:hidden;
+  border:0;
+  border-radius:4px;
+  font-size:12px;
+  line-height:20px;
+  text-align:left;
+  white-space:nowrap;
+  cursor:pointer;
+}
+.month-span-event--study{background:#bdbfff;color:#080812}
+.month-span-event--work{background:#f4c27a;color:#080812}
+.month-span-event--game{background:#82aaff;color:#080812}
+.month-span-event .month-event__time{flex:none}
+.month-span-event .month-event__title{
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.month-span-event:hover{
+  filter:brightness(1.1);
+  outline:1px solid #ffffff55;
+}
+.month-span-event.continues-before{
+  border-top-left-radius:0;
+  border-bottom-left-radius:0;
+}
+.month-span-event.continues-after{
+  border-top-right-radius:0;
+  border-bottom-right-radius:0;
+}
+@media(max-width:700px){
+  .month-span-event{height:17px;font-size:9px;line-height:15px;padding:0 3px;gap:3px}
+}
