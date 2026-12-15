@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, MouseEvent as ReactMouseEvent } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, Clock, Plus, Trash2, X } from "lucide-react";
 
 type Category = "study" | "work" | "game";
 type ItemKind = "task" | "event";
@@ -14,9 +14,10 @@ type CalendarItem = {
   allDay: boolean;
   kind: ItemKind;
   completed: boolean;
+  reminderAt: string | null;
 };
 
-type EventDraft = Omit<CalendarItem, "id">;
+type EventDraft = Omit<CalendarItem, "id" | "reminderAt"> & { reminderAt: string };
 type CalendarCell = { date: Date; outside: boolean; key: string };
 type CellContextMenu = { x: number; y: number; date: string };
 
@@ -87,6 +88,7 @@ const seedEvents: CalendarItem[] = [
   allDay: allDay as boolean,
   kind: "event" as const,
   completed: false,
+  reminderAt: null,
 }));
 
 function loadEvents(): CalendarItem[] {
@@ -125,6 +127,7 @@ function loadEvents(): CalendarItem[] {
         allDay: item.allDay,
         kind,
         completed: typeof item.completed === "boolean" ? item.completed : false,
+        reminderAt: typeof item.reminderAt === "string" && !Number.isNaN(Date.parse(item.reminderAt)) ? item.reminderAt : null,
       }];
     });
 
@@ -162,6 +165,20 @@ function loadEvents(): CalendarItem[] {
   } catch {
     return seedEvents;
   }
+}
+
+function toLocalDateTimeValue(value: string | null): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function toReminderIso(value: string): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 function dayDifference(from: string, to: string): number {
@@ -241,6 +258,7 @@ export function CalendarView() {
     allDay: false,
     kind: "event",
     completed: false,
+    reminderAt: "",
   });
 
   useEffect(() => {
@@ -286,13 +304,13 @@ export function CalendarView() {
 
   const openNewEvent = (date = new Date(year, monthIndex, 1)) => {
     setEditingId(null);
-    setDraft({ date: dateKey(date), endDate: dateKey(date), time: "09:00", title: "", category: defaultCategory, allDay: false, kind: "event", completed: false });
+    setDraft({ date: dateKey(date), endDate: dateKey(date), time: "09:00", title: "", category: defaultCategory, allDay: false, kind: "event", completed: false, reminderAt: "" });
     setEditorOpen(true);
   };
 
   const openEditEvent = (event: CalendarItem) => {
     setEditingId(event.id);
-    setDraft({ date: event.date, endDate: event.endDate, time: event.time, title: event.title, category: event.category, allDay: event.allDay, kind: event.kind, completed: event.completed });
+    setDraft({ date: event.date, endDate: event.endDate, time: event.time, title: event.title, category: event.category, allDay: event.allDay, kind: event.kind, completed: event.completed, reminderAt: toLocalDateTimeValue(event.reminderAt) });
     setEditorOpen(true);
   };
 
@@ -301,10 +319,11 @@ export function CalendarView() {
     const title = draft.title.trim();
     const endDate = draft.kind === "event" ? draft.endDate : draft.date;
     if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(draft.date) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < draft.date) return;
+    const reminderAt = toReminderIso(draft.reminderAt);
     if (editingId) {
-      setEvents(all => all.map(event => event.id === editingId ? { ...draft, endDate, title, id: editingId, time: draft.allDay ? "" : draft.time } : event));
+      setEvents(all => all.map(event => event.id === editingId ? { ...draft, reminderAt, endDate, title, id: editingId, time: draft.allDay ? "" : draft.time } : event));
     } else {
-      setEvents(all => [...all, { ...draft, endDate, title, id: createId(), time: draft.allDay ? "" : draft.time }]);
+      setEvents(all => [...all, { ...draft, reminderAt, endDate, title, id: createId(), time: draft.allDay ? "" : draft.time }]);
     }
     setMonth(new Date(Number(draft.date.slice(0, 4)), Number(draft.date.slice(5, 7)) - 1, 1));
     setEditorOpen(false);
@@ -453,6 +472,7 @@ export function CalendarView() {
                               >
                                 <span className="month-event__time">{event.allDay ? "All day" : event.time}</span>
                                 <span className="month-event__title">{event.title}</span>
+                                {event.reminderAt && <Clock className="calendar-reminder-clock" size={15} aria-label="Reminder set" title="Reminder set" />}
                               </button>
                             </div>
                           ) : (
@@ -464,6 +484,7 @@ export function CalendarView() {
                             >
                               <span className="month-event__time">{event.allDay ? "All day" : event.time}</span>
                               <span className="month-event__title">{event.title}</span>
+                              {event.reminderAt && <Clock className="calendar-reminder-clock" size={15} aria-label="Reminder set" title="Reminder set" />}
                             </button>
                           )
                         ))}
@@ -498,6 +519,7 @@ export function CalendarView() {
                   >
                     {!segment.continuesBefore && <span className="month-event__time">{segment.event.allDay ? "All day" : segment.event.time}</span>}
                     <span className="month-event__title">{segment.continuesBefore ? "· " : ""}{segment.event.title}</span>
+                    {segment.event.reminderAt && <Clock className="calendar-reminder-clock" size={15} aria-label="Reminder set" title="Reminder set" />}
                   </button>
                 ))}
               </div>
@@ -535,6 +557,7 @@ export function CalendarView() {
         <div className="calendar-editor-row"><label className="calendar-field"><span>Date</span><input type="date" required value={draft.date} onChange={event => setDraft(current => ({ ...current, date: event.target.value, endDate: current.kind === "event" && current.endDate < event.target.value ? event.target.value : current.endDate }))}/></label>
           <label className="calendar-field"><span>Time</span><input type="time" disabled={draft.allDay} value={draft.time} onChange={event => setDraft(current => ({ ...current, time: event.target.value }))}/></label></div>
         {draft.kind === "event" && <label className="calendar-field"><span>End date</span><input type="date" required min={draft.date} value={draft.endDate} onChange={event => setDraft(current => ({ ...current, endDate: event.target.value }))}/></label>}
+        <label className="calendar-field"><span>Reminder</span><input type="datetime-local" value={draft.reminderAt} onChange={event => setDraft(current => ({ ...current, reminderAt: event.target.value }))}/></label>
         <label className="calendar-field"><span>Calendar</span><select value={draft.category} onChange={event => setDraft(current => ({ ...current, category: event.target.value as Category }))}><option value="study">Study</option><option value="work">Work</option><option value="game">Game</option></select></label>
         <label className="calendar-all-day"><input type="checkbox" checked={draft.allDay} onChange={event => setDraft(current => ({ ...current, allDay: event.target.checked }))}/> All day</label>
         <div className="calendar-editor-actions">{editingId && <button type="button" className="calendar-delete" onClick={deleteEvent}><Trash2/> Delete</button>}<span/><button type="button" className="calendar-cancel" onClick={() => setEditorOpen(false)}>Cancel</button><button type="submit" className="calendar-save">Save event</button></div>
