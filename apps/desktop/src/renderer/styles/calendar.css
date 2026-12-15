@@ -283,3 +283,15 @@
 @media(max-width:700px){
   .month-span-event{height:17px;font-size:9px;line-height:15px;padding:0 3px;gap:3px}
 }
+
+
+/* Reminder marker matches the Task checkbox footprint exactly. */
+.calendar-reminder-clock{
+  display:inline-block;
+  width:15px;
+  height:15px;
+  min-width:15px;
+  flex:0 0 15px;
+  color:currentColor;
+  opacity:.78;
+}
