@@ -206,3 +206,8 @@
 @media(prefers-reduced-motion:reduce){
   .month-cell{transition:none}
 }
+
+
+/* Days outside the selected month sit on a subtly darker surface. */
+.month-cell--outside{background:#090909}
+.month-cell--outside:hover{background:#151515}
