@@ -21,6 +21,7 @@ describe("CalendarService", () => {
     expect(isUuidV7(created.id)).toBe(true);
     expect(created.workspaceId).toBe(core.workspaceId);
     expect(core.calendar.listEvents()).toEqual([created]);
+    expect(created.kind).toBe("event");
     expect(storage.readEvents(0).map((event) => event.type)).toEqual(["calendar.event_created"]);
 
     const unchanged = core.calendar.updateEvent(created.id, input);
@@ -57,6 +58,15 @@ describe("CalendarService", () => {
     expect(storage.readEvents(0).map((event) => event.type)).toEqual([
       "calendar.event_created", "calendar.event_updated", "calendar.event_deleted",
     ]);
+  });
+
+  it("creates and updates Frame time blocks as a distinct calendar item kind", () => {
+    const { core, storage } = openReplica();
+    const created = core.calendar.createEvent({ ...input, kind: "frame" });
+    expect(created).toMatchObject({ kind: "frame", title: input.title });
+    const updated = core.calendar.updateEvent(created.id, { ...input, kind: "frame", title: "Deep work" });
+    expect(updated.event).toMatchObject({ kind: "frame", title: "Deep work" });
+    expect(storage.readEvents(0).filter((event) => event.type === "calendar.event_created" || event.type === "calendar.event_updated").every((event) => event.schemaVersion === 3)).toBe(true);
   });
 
   it("validates date ranges, titles, categories and missing events", () => {

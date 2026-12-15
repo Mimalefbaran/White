@@ -104,6 +104,22 @@ try {
     const startX = laneBox.x + laneBox.width / 2;
     const visibleYForHour = (hour, offset = 2) => scrollBox.y + hour * 72 - 9 * 72 + offset;
 
+    // Create a hatched Frame block from the calendar header action.
+    await win.getByRole("button", { name: "Add Frame" }).click();
+    await win.locator(".calendar-event-form").waitFor();
+    assert.equal(await win.locator(".calendar-event-form select[name='kind']").inputValue(), "frame");
+    await win.locator(".calendar-event-form input").nth(0).fill("Deep work frame");
+    await win.locator(".calendar-event-form input[type=date]").fill(date);
+    await win.locator(".calendar-event-form input[type=time]").nth(0).fill("09:00");
+    await win.locator(".calendar-event-form input[type=time]").nth(1).fill("11:00");
+    await win.locator(".calendar-form-actions button[type='submit']").click();
+    const frame = win.locator(".calendar-day-lane").nth(2).locator(".calendar-event--frame").filter({ hasText: "Deep work frame" }).first();
+    await frame.waitFor();
+    assert.ok(await frame.locator(".calendar-event__label").innerText().then((text) => text.includes("Frame") && text.includes("Deep work frame")));
+    await frame.click();
+    assert.ok((await win.locator(".calendar-event-detail").innerText()).includes("Frame"));
+    await win.getByRole("button", { name: "Close event details" }).click();
+
     // Double-click an empty slot to open a one-hour event draft at that time.
     await win.mouse.dblclick(startX, visibleYForHour(10));
     await win.locator(".calendar-event-form").waitFor();
@@ -251,6 +267,8 @@ try {
     assert.equal(await win.locator(".note-body hr").count(), 1);
 
     await win.locator(".tab").nth(1).click();
+    const savedFrame = win.locator(".calendar-event--frame").filter({ hasText: "Deep work frame" }).first();
+    await savedFrame.waitFor();
     const persisted = win.locator(".calendar-event").filter({ hasText: "Persisted calendar event" }).first();
     await persisted.waitFor();
     await persisted.click();

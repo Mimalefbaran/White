@@ -41,12 +41,20 @@ describe("event parsing", () => {
       payload: { event: legacyCalendarEvent },
     }));
     expect(parsed).toMatchObject({
-      schemaVersion: 2,
+      schemaVersion: 3,
       payload: { event: {
-        repeat: "none", alert: "none", tags: [], flagged: false,
+        kind: "event", repeat: "none", alert: "none", tags: [], flagged: false,
         priority: "none", location: "", reminderAt: null,
       } },
     });
+  });
+
+  it("upcasts v2 calendar data with the default Event kind", () => {
+    const parsed = parseEvent(created({
+      type: "calendar.event_created", schemaVersion: 2,
+      payload: { event: { ...legacyCalendarEvent, repeat: "none", alert: "none", tags: [], flagged: false, priority: "none", location: "", reminderAt: null } },
+    }));
+    expect(parsed).toMatchObject({ schemaVersion: 3, payload: { event: { kind: "event" } } });
   });
 
   it("rejects malformed v2 calendar metadata", () => {

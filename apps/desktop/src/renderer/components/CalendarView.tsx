@@ -20,9 +20,11 @@ import {
 import type { CalendarEventDto, CalendarEventInputDto } from "../../shared/ipc";
 
 type EventCategory = CalendarEventInputDto["category"];
+type CalendarItemKind = NonNullable<CalendarEventInputDto["kind"]>;
 type ViewMode = "week" | "month";
 type DragMode = "create" | "move" | "resize";
 type EventDraft = {
+  kind: CalendarItemKind;
   title: string;
   date: string;
   endDate: string;
@@ -150,8 +152,9 @@ function eventEndMinutes(event: CalendarEventDto): number {
   const date = new Date(event.endsAt);
   return date.getHours() * 60 + date.getMinutes();
 }
-function makeDraft(date: Date, category: EventCategory = "study"): EventDraft {
+function makeDraft(date: Date, category: EventCategory = "study", kind: CalendarItemKind = "event"): EventDraft {
   return {
+    kind,
     title: "",
     date: dateInputValue(date),
     endDate: dateInputValue(date),
@@ -173,6 +176,7 @@ function draftFromEvent(event: CalendarEventDto): EventDraft {
   const start = new Date(event.startsAt);
   const end = new Date(event.endsAt);
   return {
+    kind: event.kind ?? "event",
     title: event.title,
     date: dateInputValue(start),
     endDate: event.allDay ? addDaysKey(dateInputValue(end), -1) : dateInputValue(end),
@@ -202,6 +206,7 @@ function toEventInput(draft: EventDraft): CalendarEventInputDto {
     if (end.getTime() <= start.getTime()) end = addDays(end, 1);
   }
   return {
+    kind: draft.kind,
     title: draft.title.trim(),
     startsAt: start.toISOString(),
     endsAt: end.toISOString(),
@@ -426,9 +431,9 @@ export function CalendarView() {
   );
   const allDayRows = Math.max(1, ...allDayPlacements.map((item) => item.row + 1));
 
-  const openCreate = (date = new Date()) => {
+  const openCreate = (date = new Date(), kind: CalendarItemKind = "event") => {
     setEditingId(null);
-    setDraft(makeDraft(date, defaultCategory));
+    setDraft(makeDraft(date, defaultCategory, kind));
     setSelectedEvent(null);
     setError(null);
   };
@@ -527,6 +532,7 @@ export function CalendarView() {
             category: source.category,
             description: source.description,
             allDay: false,
+            kind: source.kind,
             repeat: source.repeat,
             alert: source.alert,
             tags: source.tags,
@@ -539,6 +545,7 @@ export function CalendarView() {
         updateEventList(result.event);
       } else {
         const created = await window.kos.createCalendarEvent({
+          kind: "event",
           title: "New event",
           startsAt: dateAtMinutes(preview.date, preview.start),
           endsAt: dateAtMinutes(preview.date, preview.end),
@@ -713,6 +720,9 @@ export function CalendarView() {
               </div>
             )}
           </div>
+          <button type="button" className="calendar-add calendar-add--frame" onClick={() => openCreate(new Date(), "frame")}>
+            <Plus size={15} /> Add Frame
+          </button>
         </div>
       </header>
 
@@ -786,7 +796,7 @@ export function CalendarView() {
                           type="button"
                           key={`${event.id}:${day.key}`}
                           tabIndex={0}
-                          className={`calendar-event calendar-event--${event.category}`}
+                          className={`calendar-event calendar-event--${event.category}${event.kind === "frame" ? " calendar-event--frame" : ""}`}
                           style={{
                             top: item.start * PX_PER_MINUTE + 4,
                             height,
@@ -799,8 +809,11 @@ export function CalendarView() {
                           aria-label={`${event.title}, ${formatEventTime(event)}`}
                         >
                           <span className="calendar-event__grip" />
-                          <strong>{event.title}</strong>
-                          <small>{formatEventTime(event)}</small>
+                          {event.kind === "frame" ? (
+                            <span className="calendar-event__label"><small>Frame</small><strong>{event.title}</strong></span>
+                          ) : (
+                            <><strong>{event.title}</strong><small>{formatEventTime(event)}</small></>
+                          )}
                           {canDrag && <span className="calendar-event__resize" onPointerDown={(pointer) => beginDrag(pointer, "resize", event)} />}
                         </button>
                       );
@@ -865,12 +878,12 @@ export function CalendarView() {
                         <button
                           type="button"
                           key={`${event.id}:${item.column}:${item.row}`}
-                          className={`calendar-month-event calendar-month-event--${event.category} ${item.timed ? (active ? "calendar-month-event--pill" : "calendar-month-event--dot") : "calendar-month-event--pill"}`}
+                          className={`calendar-month-event calendar-month-event--${event.category} ${event.kind === "frame" ? "calendar-month-event--frame" : ""} ${item.timed ? (active ? "calendar-month-event--pill" : "calendar-month-event--dot") : "calendar-month-event--pill"}`}
                           style={{ gridColumn: `${item.column + 1} / span ${item.span}`, gridRow: item.row + 2 }}
                           {...renderEventAction(event)}
                         >
                           {item.timed && !active && <i className={`calendar-dot calendar-dot--${event.category}`} />}
-                          {item.timed && <small>{timeInputValue(new Date(dateAtMinutes(dates[item.column]!, start)))}</small>}
+                          {item.timed && <small>{event.kind === "frame" ? "Frame" : timeInputValue(new Date(dateAtMinutes(dates[item.column]!, start)))}</small>}
                           {!item.timed && <small>All day</small>}
                           <span>{item.continues ? `· ${event.title}` : event.title}</span>
                         </button>
@@ -890,6 +903,7 @@ export function CalendarView() {
           <div className="calendar-event-detail" role="dialog" aria-modal="true" aria-label={selectedEvent.title} onClick={(event) => event.stopPropagation()}>
             <button type="button" className="calendar-detail-close" aria-label="Close event details" onClick={() => setSelectedEvent(null)}><X size={17} /></button>
             <span className={`calendar-detail-dot calendar-detail-dot--${selectedEvent.category}`} />
+            <span className={`calendar-detail-type calendar-detail-type--${selectedEvent.kind}`}>{titleCase(selectedEvent.kind)}</span>
             <h2>{selectedEvent.title}</h2><p>{selectedEvent.description || selectedEvent.category[0]!.toUpperCase() + selectedEvent.category.slice(1)}</p>
             <span className="calendar-detail-time">{new Intl.DateTimeFormat("en-US", { dateStyle: "full" }).format(new Date(selectedEvent.startsAt))}</span>
             <span className="calendar-detail-time">{formatEventTime(selectedEvent)}</span>
@@ -912,14 +926,17 @@ export function CalendarView() {
 
       {draft && (
         <div className="calendar-detail-backdrop" onClick={() => !saving && setDraft(null)}>
-          <form className="calendar-event-form" role="dialog" aria-modal="true" aria-label={editingId ? "Edit event" : "Add event"} onSubmit={(event) => void handleSave(event)} onClick={(event) => event.stopPropagation()}>
+          <form className="calendar-event-form" role="dialog" aria-modal="true" aria-label={editingId ? `Edit ${draft.kind}` : `Add ${draft.kind}`} onSubmit={(event) => void handleSave(event)} onClick={(event) => event.stopPropagation()}>
             <div className="calendar-form-heading">
-              <h2>{editingId ? "Edit event" : "New event"}</h2>
+              <h2>{editingId ? `Edit ${draft.kind}` : `New ${draft.kind}`}</h2>
               <button type="button" className="calendar-detail-close" aria-label="Close event form" onClick={() => setDraft(null)}><X size={17} /></button>
             </div>
-            <label>Title<input autoFocus required maxLength={200} value={draft.title} onChange={(event) => changeDraft("title", event.target.value)} placeholder="Event title" /></label>
+            <label>Title<input autoFocus required maxLength={200} value={draft.title} onChange={(event) => changeDraft("title", event.target.value)} placeholder={draft.kind === "frame" ? "Frame title" : "Event title"} /></label>
+            <label>Type<select name="kind" value={draft.kind} onChange={(event) => { const kind = event.target.value as CalendarItemKind; changeDraft("kind", kind); if (kind === "frame") changeDraft("allDay", false); }}>
+              <option value="event">Event</option><option value="frame">Frame</option>
+            </select></label>
             <label>Date<input type="date" required value={draft.date} onChange={(event) => changeDraft("date", event.target.value)} /></label>
-            <label className="calendar-all-day-toggle"><input type="checkbox" checked={draft.allDay} onChange={(event) => changeDraft("allDay", event.target.checked)} /> All-day event</label>
+            {draft.kind === "event" && <label className="calendar-all-day-toggle"><input type="checkbox" checked={draft.allDay} onChange={(event) => changeDraft("allDay", event.target.checked)} /> All-day event</label>}
             {draft.allDay ? (
               <label>Last day<input type="date" required min={draft.date} value={draft.endDate} onChange={(event) => changeDraft("endDate", event.target.value)} /></label>
             ) : (
@@ -952,7 +969,7 @@ export function CalendarView() {
             {error && <div className="calendar-error" role="alert">{error}</div>}
             <div className="calendar-form-actions">
               <button type="button" onClick={() => setDraft(null)} disabled={saving}>Cancel</button>
-              <button type="submit" disabled={saving}>{saving ? "Saving…" : editingId ? "Save changes" : "Create event"}</button>
+              <button type="submit" disabled={saving}>{saving ? "Saving…" : editingId ? "Save changes" : `Create ${draft.kind}`}</button>
             </div>
           </form>
         </div>

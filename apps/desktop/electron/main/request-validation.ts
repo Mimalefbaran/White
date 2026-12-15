@@ -2,6 +2,7 @@ import {
   isPMNode,
   isUuidV7,
   type CalendarAlert,
+  type CalendarItemKind,
   type CalendarPriority,
   type CalendarRepeat,
 } from "@kos/domain";
@@ -21,6 +22,7 @@ function parseCalendarInput(raw: unknown): CalendarEventInputDto {
   if (raw === null || typeof raw !== "object") throw new Error("Invalid calendar event");
   const value = raw as Record<string, unknown>;
   const categories = ["study", "work", "game"];
+  const kinds: readonly CalendarItemKind[] = ["event", "frame"];
   const repeats: readonly CalendarRepeat[] = ["none", "daily", "weekly", "monthly", "yearly"];
   const alerts: readonly CalendarAlert[] = ["none", "at-time", "5m", "15m", "30m", "1h", "1d"];
   const priorities: readonly CalendarPriority[] = ["none", "low", "medium", "high"];
@@ -34,6 +36,8 @@ function parseCalendarInput(raw: unknown): CalendarEventInputDto {
     throw new Error("Invalid calendar event description");
   }
   if (!categories.includes(value["category"] as string)) throw new Error("Invalid calendar event category");
+  const kind = value["kind"] ?? "event";
+  if (!kinds.includes(kind as CalendarItemKind)) throw new Error("Invalid calendar item kind");
   if (typeof value["allDay"] !== "boolean") throw new Error("Invalid all-day value");
 
   const repeat = value["repeat"] ?? "none";
@@ -62,6 +66,7 @@ function parseCalendarInput(raw: unknown): CalendarEventInputDto {
   }
 
   return {
+    kind: kind as CalendarItemKind,
     title: value["title"],
     startsAt: value["startsAt"],
     endsAt: value["endsAt"],

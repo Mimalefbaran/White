@@ -1,4 +1,4 @@
-import type { CalendarAlert, CalendarEventCategory, CalendarPriority, CalendarRepeat, PMNode } from "@kos/domain";
+import type { CalendarAlert, CalendarEventCategory, CalendarItemKind, CalendarPriority, CalendarRepeat, PMNode } from "@kos/domain";
 
 /** IPC contract between the renderer (untrusted) and the core process. */
 export const IPC = {
@@ -27,6 +27,7 @@ export interface SaveNoteResponse {
 }
 
 export interface CalendarEventInputDto {
+  kind?: CalendarItemKind;
   title: string;
   startsAt: string;
   endsAt: string;
@@ -42,6 +43,7 @@ export interface CalendarEventInputDto {
   reminderAt?: string | null;
 }
 export interface CalendarEventDto extends CalendarEventInputDto {
+  kind: CalendarItemKind;
   repeat: CalendarRepeat;
   alert: CalendarAlert;
   tags: string[];

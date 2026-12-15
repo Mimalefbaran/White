@@ -24,7 +24,7 @@ describe("IPC payload validation", () => {
 
   it("normalizes omitted calendar metadata from older renderer requests", () => {
     expect(parseCreateCalendarEventRequest(calendarEvent)).toMatchObject({
-      repeat: "none", alert: "none", tags: [], flagged: false,
+      kind: "event", repeat: "none", alert: "none", tags: [], flagged: false,
       priority: "none", location: "", reminderAt: null,
     });
   });
@@ -32,6 +32,7 @@ describe("IPC payload validation", () => {
   it("accepts well-formed calendar requests", () => {
     const normalized = {
       ...calendarEvent,
+      kind: "event",
       repeat: "none",
       alert: "none",
       tags: [],
@@ -41,6 +42,7 @@ describe("IPC payload validation", () => {
       reminderAt: null,
     };
     expect(parseCreateCalendarEventRequest(calendarEvent)).toEqual(normalized);
+    expect(parseCreateCalendarEventRequest({ ...calendarEvent, kind: "frame" })).toMatchObject({ kind: "frame" });
     expect(parseUpdateCalendarEventRequest({ id: ID, event: calendarEvent })).toEqual({ id: ID, event: normalized });
     expect(parseDeleteCalendarEventRequest(ID)).toBe(ID);
   });
@@ -53,6 +55,7 @@ describe("IPC payload validation", () => {
     expect(() => parseSaveRequest({ id: ID, title: "T", doc: { type: "paragraph" } })).toThrow(/document/);
     expect(() => parseCreateCalendarEventRequest({ ...calendarEvent, title: "" })).toThrow(/title/);
     expect(() => parseCreateCalendarEventRequest({ ...calendarEvent, category: "unknown" })).toThrow(/category/);
+    expect(() => parseCreateCalendarEventRequest({ ...calendarEvent, kind: "unknown" })).toThrow(/kind/);
     expect(() => parseCreateCalendarEventRequest({ ...calendarEvent, description: "x".repeat(4001) })).toThrow(/description/);
     expect(() => parseCreateCalendarEventRequest({ ...calendarEvent, repeat: "hourly" })).toThrow(/repeat/);
     expect(() => parseCreateCalendarEventRequest({ ...calendarEvent, tags: ["x".repeat(41)] })).toThrow(/tags/);

@@ -3,6 +3,7 @@ import {
   fold,
   type CalendarAlert,
   type CalendarEventCategory,
+  type CalendarItemKind,
   type CalendarPriority,
   type CalendarRepeat,
   type DomainEvent,
@@ -10,6 +11,7 @@ import {
 import type { ServiceContext } from "./context.js";
 
 export interface CalendarEventInput {
+  kind?: CalendarItemKind;
   title: string;
   startsAt: string;
   endsAt: string;
@@ -27,6 +29,7 @@ export interface CalendarEventInput {
 
 export interface CalendarEventView {
   id: string;
+  kind: CalendarItemKind;
   workspaceId: string;
   title: string;
   startsAt: string;
@@ -96,6 +99,7 @@ export class CalendarService {
     const data = this.normalise(input, id);
     const previous = {
       title: current.title,
+      kind: current.kind,
       startsAt: current.startsAt,
       endsAt: current.endsAt,
       category: current.category,
@@ -136,6 +140,8 @@ export class CalendarService {
       throw new Error("Calendar event end must be after its start");
     }
     if (!CATEGORIES.includes(input.category)) throw new Error("Invalid calendar event category");
+    const kind = input.kind ?? "event";
+    if (kind !== "event" && kind !== "frame") throw new Error("Invalid calendar item kind");
     const description = input.description ?? "";
     if (typeof description !== "string" || description.length > MAX_DESCRIPTION_LENGTH) {
       throw new Error("Invalid calendar event description");
@@ -173,6 +179,7 @@ export class CalendarService {
 
     return {
       id,
+      kind,
       title: input.title.trim(),
       startsAt: new Date(start).toISOString(),
       endsAt: new Date(end).toISOString(),
@@ -198,7 +205,7 @@ export class CalendarService {
       deviceId: this.ctx.deviceId,
       hlc: this.ctx.hlc.tick(),
       actor: ACTOR_USER,
-      schemaVersion: e.type === "calendar.event_deleted" ? 1 : 2,
+      schemaVersion: e.type === "calendar.event_deleted" ? 1 : 3,
       ...e,
     } as DomainEvent;
     this.ctx.storage.commit([event]);
