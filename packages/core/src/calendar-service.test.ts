@@ -44,6 +44,7 @@ describe("CalendarService", () => {
     expect(updated.changed).toBe(true);
     expect(updated.event).toMatchObject({
       title: "Updated review",
+      borderStyle: "dashed",
       repeat: "weekly",
       alert: "15m",
       tags: ["planning", "release"],
