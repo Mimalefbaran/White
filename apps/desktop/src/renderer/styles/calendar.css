@@ -65,3 +65,17 @@
 .calendar-crumb .calendar-month-step{width:20px;height:36px;color:#858585;padding:0}
 .calendar-crumb .calendar-month-step svg{width:16px;height:16px}
 .calendar-crumb .calendar-crumb__today{width:auto;min-width:44px;height:36px;padding:0 2px;color:#ddd}
+
+
+/* Tasks are point markers; Events occupy a colored calendar block.
+   Category controls color independently of item type. */
+.month-event--event{padding:0 6px;border-radius:4px;color:#080812}
+.month-event--event.month-event--study{background:#bdbfff;color:#080812}
+.month-event--event.month-event--work{background:#f4c27a;color:#080812}
+.month-event--event.month-event--game{background:#82aaff;color:#080812}
+.month-event--task{background:transparent!important;color:#eee;border-radius:0;padding:0 1px}
+.month-event--task .event-dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.month-event--task .event-dot--study{background:#b9baff}
+.month-event--task .event-dot--work{background:#f4c27a}
+.month-event--task .event-dot--game{background:#82aaff}
+.month-event--task .month-event__time{font-variant-numeric:tabular-nums}
