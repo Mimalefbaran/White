@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { ChevronLeft, ChevronRight, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Plus, Trash2, X } from "lucide-react";
 
 type Category = "study" | "work" | "game";
 type CalendarEvent = {
@@ -184,7 +184,46 @@ export function CalendarView() {
   const eventCount = events.filter(event => event.date.startsWith(`${year}-${String(monthIndex + 1).padStart(2, "0")}-`)).length;
 
   return <div className="calendar-main calendar-main--embedded">
-        <div className="calendar-crumb"><button aria-label="Previous month" onClick={() => setMonth(new Date(year, monthIndex - 1, 1))}><ChevronLeft/></button><button aria-label="Next month" onClick={() => setMonth(new Date(year, monthIndex + 1, 1))}><ChevronRight/></button><span>Calendar</span><ChevronRight/><span>Work</span><ChevronRight/><span>Month View</span><div className="calendar-crumb__spacer"/><button onClick={() => setMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>Today</button><div className="calendar-crumb__month-controls"><button aria-label="Previous calendar month" onClick={() => setMonth(new Date(year, monthIndex - 1, 1))}><ChevronLeft/></button><button aria-label="Next calendar month" onClick={() => setMonth(new Date(year, monthIndex + 1, 1))}><ChevronRight/></button></div></div>
+        <div className="calendar-crumb">
+          <div className="calendar-crumb__history">
+            <button type="button" aria-label="Back"><ArrowLeft /></button>
+            <button type="button" aria-label="Forward"><ArrowRight /></button>
+          </div>
+          <span>Calendar</span>
+          <ChevronRight />
+          <span>Work</span>
+          <ChevronRight />
+          <span>Month View</span>
+          <div className="calendar-crumb__spacer" />
+          <div className="calendar-crumb__month-controls">
+            <button
+              type="button"
+              className="calendar-month-step"
+              aria-label="Previous month"
+              onClick={() => setMonth(new Date(year, monthIndex - 1, 1))}
+            >
+              <ChevronLeft />
+            </button>
+            <button
+              type="button"
+              className="calendar-crumb__today"
+              onClick={() => {
+                const today = new Date();
+                setMonth(new Date(today.getFullYear(), today.getMonth(), 1));
+              }}
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              className="calendar-month-step"
+              aria-label="Next month"
+              onClick={() => setMonth(new Date(year, monthIndex + 1, 1))}
+            >
+              <ChevronRight />
+            </button>
+          </div>
+        </div>
         <div className="calendar-heading">
           <h1>{monthLabel(month)}</h1>
           <div className="calendar-meta"><span>{eventCount} event{eventCount === 1 ? "" : "s"}</span><i/><span>4 Tasks</span><i/>
