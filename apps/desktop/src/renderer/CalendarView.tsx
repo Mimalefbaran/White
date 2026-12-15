@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { ChevronLeft, ChevronRight, MoreVertical, Plus, Search, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Search, Trash2, X } from "lucide-react";
 
 type Category = "study" | "work" | "game";
 type CalendarEvent = {
@@ -106,6 +106,8 @@ export function CalendarView() {
   const [month, setMonth] = useState(() => new Date(2026, 2, 1));
   const [events, setEvents] = useState<CalendarEvent[]>(loadEvents);
   const [activeCategories, setActiveCategories] = useState<Category[]>(["study", "work", "game"]);
+  const [defaultCategory, setDefaultCategory] = useState<Category>("study");
+  const [showCalendarMenu, setShowCalendarMenu] = useState(false);
   const [search, setSearch] = useState("");
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -113,7 +115,7 @@ export function CalendarView() {
     date: dateKey(new Date(2026, 2, 1)),
     time: "09:00",
     title: "",
-    category: "work",
+    category: "study",
     allDay: false,
   });
 
@@ -140,7 +142,7 @@ export function CalendarView() {
 
   const openNewEvent = (date = new Date(year, monthIndex, 1)) => {
     setEditingId(null);
-    setDraft({ date: dateKey(date), time: "09:00", title: "", category: "work", allDay: false });
+    setDraft({ date: dateKey(date), time: "09:00", title: "", category: defaultCategory, allDay: false });
     setEditorOpen(true);
   };
 
@@ -175,15 +177,31 @@ export function CalendarView() {
       : [...current, category]);
   };
 
+  const chooseCalendar = (category: Category) => {
+    setDefaultCategory(category);
+    setActiveCategories(current => current.includes(category) ? current : [...current, category]);
+    setShowCalendarMenu(false);
+  };
+
   const eventCount = events.filter(event => event.date.startsWith(`${year}-${String(monthIndex + 1).padStart(2, "0")}-`)).length;
 
   return <div className="calendar-main calendar-main--embedded">
-        <div className="calendar-crumb"><button aria-label="Previous month" onClick={() => setMonth(new Date(year, monthIndex - 1, 1))}><ChevronLeft/></button><button aria-label="Next month" onClick={() => setMonth(new Date(year, monthIndex + 1, 1))}><ChevronRight/></button><span>Calendar</span><ChevronRight/><span>Work</span><ChevronRight/><span>Month View</span><div className="calendar-crumb__spacer"/><button onClick={() => setMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>Today</button><button aria-label="More"><MoreVertical/></button></div>
+        <div className="calendar-crumb"><button aria-label="Previous month" onClick={() => setMonth(new Date(year, monthIndex - 1, 1))}><ChevronLeft/></button><button aria-label="Next month" onClick={() => setMonth(new Date(year, monthIndex + 1, 1))}><ChevronRight/></button><span>Calendar</span><ChevronRight/><span>Work</span><ChevronRight/><span>Month View</span><div className="calendar-crumb__spacer"/><button onClick={() => setMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>Today</button></div>
         <div className="calendar-heading">
-          <div className="calendar-heading__row"><h1>{monthLabel(month)}</h1><div className="calendar-month-nav"><button aria-label="Previous month" onClick={() => setMonth(new Date(year, monthIndex - 1, 1))}><ChevronLeft/></button><button onClick={() => setMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>Today</button><button aria-label="Next month" onClick={() => setMonth(new Date(year, monthIndex + 1, 1))}><ChevronRight/></button></div></div>
+          <h1>{monthLabel(month)}</h1>
           <div className="calendar-meta"><span>{eventCount} event{eventCount === 1 ? "" : "s"}</span><i/><span>4 Tasks</span><i/>
             {(Object.keys(categoryLabels) as Category[]).map(category => <button key={category} className={"calendar-legend" + (activeCategories.includes(category) ? "" : " is-muted")} onClick={() => toggleCategory(category)} aria-pressed={activeCategories.includes(category)}><b className={category}/>{categoryLabels[category]}</button>)}
-            <button className="calendar-add" onClick={() => openNewEvent()}><Plus/> Add event</button>
+            <div className="calendar-add-wrap">
+              <button className="calendar-add" aria-expanded={showCalendarMenu} onClick={() => setShowCalendarMenu(value => !value)}><Plus/> Add Calendar</button>
+              {showCalendarMenu && <div className="calendar-add-menu" role="menu" aria-label="Choose a calendar">
+                <strong>Choose a calendar</strong>
+                {(Object.keys(categoryLabels) as Category[]).map(category => (
+                  <button type="button" role="menuitem" key={category} onClick={() => chooseCalendar(category)}>
+                    <b className={category}/><span>{categoryLabels[category]}</span><small>{defaultCategory === category ? "Default" : "Use for new events"}</small>
+                  </button>
+                ))}
+              </div>}
+            </div>
           </div>
         </div>
         <div className="calendar-toolbar"><label className="calendar-search"><Search/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search events…" aria-label="Search events"/>{search && <button aria-label="Clear search" onClick={() => setSearch("")}><X/></button>}</label><button className="calendar-create" onClick={() => openNewEvent()}><Plus/> New event</button></div>
