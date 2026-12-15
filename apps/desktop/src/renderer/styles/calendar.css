@@ -51,6 +51,17 @@
 .calendar-add-menu>button>span{font-size:12px}
 .calendar-add-menu>button>small{margin-left:auto;font-size:10px;color:#777}
 
-
-
-.calendar-crumb__month-controls{display:flex;align-items:center;gap:2px}
+/* Match the reference breadcrumb geometry: history controls stay left,
+   while month navigation is grouped on the right as ‹ Today ›. */
+.calendar-main--embedded{padding:0 18px 26px}
+.calendar-crumb{gap:0}
+.calendar-crumb__history{display:flex;align-items:center;gap:10px;flex:none;margin-left:-5px;margin-right:19px}
+.calendar-crumb__history>button{width:28px;height:36px;color:#858585}
+.calendar-crumb__history svg{width:19px;height:19px}
+.calendar-crumb>svg:nth-of-type(1){margin-left:29px;margin-right:26px}
+.calendar-crumb>svg:nth-of-type(2){margin-left:24px;margin-right:20px}
+.calendar-crumb__spacer{flex:1}
+.calendar-crumb__month-controls{display:flex;align-items:center;gap:12px;flex:none;margin-right:-4px}
+.calendar-crumb .calendar-month-step{width:20px;height:36px;color:#858585;padding:0}
+.calendar-crumb .calendar-month-step svg{width:16px;height:16px}
+.calendar-crumb .calendar-crumb__today{width:auto;min-width:44px;height:36px;padding:0 2px;color:#ddd}
