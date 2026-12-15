@@ -11,6 +11,7 @@ export const ITEM_KINDS: readonly ItemKind[] = ["note", "file", "clip"];
 
 export type CalendarEventCategory = "study" | "work" | "game";
 export type CalendarItemKind = "event" | "frame";
+export type CalendarBorderStyle = "solid" | "dashed";
 export type CalendarRepeat = "none" | "daily" | "weekly" | "monthly" | "yearly";
 export type CalendarAlert = "none" | "at-time" | "5m" | "15m" | "30m" | "1h" | "1d";
 export type CalendarPriority = "none" | "low" | "medium" | "high";
@@ -18,6 +19,7 @@ export type CalendarPriority = "none" | "low" | "medium" | "high";
 export interface CalendarEventData {
   id: string;
   kind: CalendarItemKind;
+  borderStyle: CalendarBorderStyle;
   title: string;
   startsAt: string;
   endsAt: string;
@@ -83,8 +85,8 @@ export type DomainEventType = DomainEvent["type"];
 export const CURRENT_EVENT_SCHEMA: Readonly<Record<DomainEventType, number>> = {
   "item.created": 1,
   "item.version_added": 1,
-  "calendar.event_created": 3,
-  "calendar.event_updated": 3,
+  "calendar.event_created": 4,
+  "calendar.event_updated": 4,
   "calendar.event_deleted": 1,
 };
 
@@ -141,6 +143,15 @@ function upcastCalendarEventV3(payload: unknown): unknown {
   return { ...envelope, event: { ...event, kind: event["kind"] ?? "event" } };
 }
 
+function upcastCalendarEventV4(payload: unknown): unknown {
+  if (payload === null || typeof payload !== "object" || Array.isArray(payload)) return payload;
+  const envelope = payload as Record<string, unknown>;
+  const rawEvent = envelope["event"];
+  if (rawEvent === null || typeof rawEvent !== "object" || Array.isArray(rawEvent)) return payload;
+  const event = rawEvent as Record<string, unknown>;
+  return { ...envelope, event: { ...event, borderStyle: event["borderStyle"] ?? "solid" } };
+}
+
 export const DEFAULT_UPCASTERS: UpcasterRegistry = {
   current: CURRENT_EVENT_SCHEMA,
   upcasters: {
@@ -148,6 +159,8 @@ export const DEFAULT_UPCASTERS: UpcasterRegistry = {
     "calendar.event_updated@1": upcastCalendarEventV2,
     "calendar.event_created@2": upcastCalendarEventV3,
     "calendar.event_updated@2": upcastCalendarEventV3,
+    "calendar.event_created@3": upcastCalendarEventV4,
+    "calendar.event_updated@3": upcastCalendarEventV4,
   },
 };
 
@@ -185,6 +198,7 @@ function isVersionPayload(v: unknown): v is VersionPayload {
 }
 
 const CALENDAR_CATEGORIES: readonly CalendarEventCategory[] = ["study", "work", "game"];
+const CALENDAR_BORDER_STYLES: readonly CalendarBorderStyle[] = ["solid", "dashed"];
 const CALENDAR_REPEATS: readonly CalendarRepeat[] = ["none", "daily", "weekly", "monthly", "yearly"];
 const CALENDAR_ALERTS: readonly CalendarAlert[] = ["none", "at-time", "5m", "15m", "30m", "1h", "1d"];
 const CALENDAR_PRIORITIES: readonly CalendarPriority[] = ["none", "low", "medium", "high"];
@@ -202,6 +216,7 @@ function isCalendarEventData(value: unknown): value is CalendarEventData {
   return (
     isUuidV7(value["id"]) &&
     (value["kind"] === "event" || value["kind"] === "frame") &&
+    CALENDAR_BORDER_STYLES.includes(value["borderStyle"] as CalendarBorderStyle) &&
     typeof value["title"] === "string" &&
     value["title"].trim().length > 0 &&
     value["title"].length <= 200 &&

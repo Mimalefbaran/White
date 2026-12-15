@@ -209,6 +209,13 @@
 }
 .calendar-event__grip--bottom { top: auto; bottom: 2px; }
 
+.calendar-event--border-dashed:not(.calendar-event--preview) {
+  border: 1px dashed var(--event-accent);
+  border-left-width: 2px;
+  background: color-mix(in srgb, var(--event-bg) 24%, transparent);
+}
+.calendar-event--frame.calendar-event--border-dashed { border-style: dashed; }
+
 /* Month view */
 .calendar-month-view { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid #222; border-bottom: 0; }
 .calendar-month-head { display: grid; flex: none; grid-template-columns: repeat(7, minmax(0, 1fr)); height: 33px; border-bottom: 2px solid #101010; }
@@ -257,6 +264,12 @@
 .calendar-month-event--pill.calendar-month-event--work { --event-bg: #ffd4ca; }
 .calendar-month-event--pill.calendar-event--game,
 .calendar-month-event--pill.calendar-month-event--game { --event-bg: #c9fad4; }
+
+.calendar-month-event--border-dashed {
+  border: 1px dashed var(--event-accent);
+  background: color-mix(in srgb, var(--event-bg) 20%, transparent);
+}
+.calendar-month-event--frame.calendar-month-event--border-dashed { border-style: dashed; }
 
 /* Loading and details */
 .calendar-loading { padding: 10px; color: #777; font-size: 11px; }

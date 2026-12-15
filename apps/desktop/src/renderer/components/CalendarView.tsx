@@ -21,10 +21,12 @@ import type { CalendarEventDto, CalendarEventInputDto } from "../../shared/ipc";
 
 type EventCategory = CalendarEventInputDto["category"];
 type CalendarItemKind = NonNullable<CalendarEventInputDto["kind"]>;
+type CalendarBorderStyle = NonNullable<CalendarEventInputDto["borderStyle"]>;
 type ViewMode = "week" | "month";
 type DragMode = "create" | "move" | "resize";
 type EventDraft = {
   kind: CalendarItemKind;
+  borderStyle: CalendarBorderStyle;
   title: string;
   date: string;
   endDate: string;
@@ -155,6 +157,7 @@ function eventEndMinutes(event: CalendarEventDto): number {
 function makeDraft(date: Date, category: EventCategory = "study", kind: CalendarItemKind = "event"): EventDraft {
   return {
     kind,
+    borderStyle: "solid",
     title: "",
     date: dateInputValue(date),
     endDate: dateInputValue(date),
@@ -177,6 +180,7 @@ function draftFromEvent(event: CalendarEventDto): EventDraft {
   const end = new Date(event.endsAt);
   return {
     kind: event.kind ?? "event",
+    borderStyle: event.borderStyle ?? "solid",
     title: event.title,
     date: dateInputValue(start),
     endDate: event.allDay ? addDaysKey(dateInputValue(end), -1) : dateInputValue(end),
@@ -207,6 +211,7 @@ function toEventInput(draft: EventDraft): CalendarEventInputDto {
   }
   return {
     kind: draft.kind,
+    borderStyle: draft.borderStyle,
     title: draft.title.trim(),
     startsAt: start.toISOString(),
     endsAt: end.toISOString(),
@@ -533,6 +538,7 @@ export function CalendarView() {
             description: source.description,
             allDay: false,
             kind: source.kind,
+            borderStyle: source.borderStyle,
             repeat: source.repeat,
             alert: source.alert,
             tags: source.tags,
@@ -746,7 +752,7 @@ export function CalendarView() {
               <button
                 type="button"
                 key={item.event.id}
-                className={`calendar-event calendar-event--${item.event.category} calendar-event--all-day`}
+                className={`calendar-event calendar-event--${item.event.category} calendar-event--border-${item.event.borderStyle ?? "solid"} calendar-event--all-day`}
                 style={{ gridColumn: `${item.column + 1} / span ${item.span}`, gridRow: item.row + 1 }}
                 {...renderEventAction(item.event)}
                 aria-label={`${item.event.title}, all day`}
@@ -797,7 +803,7 @@ export function CalendarView() {
                           type="button"
                           key={`${event.id}:${day.key}`}
                           tabIndex={0}
-                          className={`calendar-event calendar-event--${event.category}${event.kind === "frame" ? " calendar-event--frame" : ""}`}
+                          className={`calendar-event calendar-event--${event.category} calendar-event--border-${event.borderStyle ?? "solid"}${event.kind === "frame" ? " calendar-event--frame" : ""}`}
                           style={{
                             top: item.start * PX_PER_MINUTE + 4,
                             height,
@@ -879,7 +885,7 @@ export function CalendarView() {
                         <button
                           type="button"
                           key={`${event.id}:${item.column}:${item.row}`}
-                          className={`calendar-month-event calendar-month-event--${event.category} ${event.kind === "frame" ? "calendar-month-event--frame" : ""} ${item.timed ? (active ? "calendar-month-event--pill" : "calendar-month-event--dot") : "calendar-month-event--pill"}`}
+                          className={`calendar-month-event calendar-month-event--${event.category} calendar-month-event--border-${event.borderStyle ?? "solid"} ${event.kind === "frame" ? "calendar-month-event--frame" : ""} ${item.timed ? (active ? "calendar-month-event--pill" : "calendar-month-event--dot") : "calendar-month-event--pill"}`}
                           style={{ gridColumn: `${item.column + 1} / span ${item.span}`, gridRow: item.row + 2 }}
                           {...renderEventAction(event)}
                         >
@@ -935,6 +941,9 @@ export function CalendarView() {
             <label>Title<input autoFocus required maxLength={200} value={draft.title} onChange={(event) => changeDraft("title", event.target.value)} placeholder={draft.kind === "frame" ? "Frame title" : "Event title"} /></label>
             <label>Type<select name="kind" value={draft.kind} onChange={(event) => { const kind = event.target.value as CalendarItemKind; changeDraft("kind", kind); if (kind === "frame") changeDraft("allDay", false); }}>
               <option value="event">Event</option><option value="frame">Frame</option>
+            </select></label>
+            <label>Border<select name="borderStyle" value={draft.borderStyle} onChange={(event) => changeDraft("borderStyle", event.target.value as CalendarBorderStyle)}>
+              <option value="solid">Solid</option><option value="dashed">Dashed</option>
             </select></label>
             <label>Date<input type="date" required value={draft.date} onChange={(event) => changeDraft("date", event.target.value)} /></label>
             {draft.kind === "event" && <label className="calendar-all-day-toggle"><input type="checkbox" checked={draft.allDay} onChange={(event) => changeDraft("allDay", event.target.checked)} /> All-day event</label>}

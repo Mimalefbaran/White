@@ -1,4 +1,4 @@
-import type { CalendarAlert, CalendarEventCategory, CalendarItemKind, CalendarPriority, CalendarRepeat, PMNode } from "@kos/domain";
+import type { CalendarAlert, CalendarBorderStyle, CalendarEventCategory, CalendarItemKind, CalendarPriority, CalendarRepeat, PMNode } from "@kos/domain";
 
 /** IPC contract between the renderer (untrusted) and the core process. */
 export const IPC = {
@@ -28,6 +28,7 @@ export interface SaveNoteResponse {
 
 export interface CalendarEventInputDto {
   kind?: CalendarItemKind;
+  borderStyle?: CalendarBorderStyle;
   title: string;
   startsAt: string;
   endsAt: string;
