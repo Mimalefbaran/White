@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, Plus, Trash2, X } from "lucide-react";
 
 type Category = "study" | "work" | "game";
 type ItemKind = "task" | "event";
@@ -12,6 +12,7 @@ type CalendarItem = {
   category: Category;
   allDay: boolean;
   kind: ItemKind;
+  completed: boolean;
 };
 
 type EventDraft = Omit<CalendarItem, "id">;
@@ -83,6 +84,7 @@ const seedEvents: CalendarItem[] = [
   category: category as Category,
   allDay: allDay as boolean,
   kind: "event" as const,
+  completed: false,
 }));
 
 function loadEvents(): CalendarItem[] {
@@ -115,6 +117,7 @@ function loadEvents(): CalendarItem[] {
         category: item.category as Category,
         allDay: item.allDay,
         kind,
+        completed: typeof item.completed === "boolean" ? item.completed : false,
       }];
     });
   } catch {
@@ -139,6 +142,7 @@ export function CalendarView() {
     category: "study",
     allDay: false,
     kind: "event",
+    completed: false,
   });
 
   useEffect(() => {
@@ -163,13 +167,13 @@ export function CalendarView() {
 
   const openNewEvent = (date = new Date(year, monthIndex, 1)) => {
     setEditingId(null);
-    setDraft({ date: dateKey(date), time: "09:00", title: "", category: defaultCategory, allDay: false, kind: "event" });
+    setDraft({ date: dateKey(date), time: "09:00", title: "", category: defaultCategory, allDay: false, kind: "event", completed: false });
     setEditorOpen(true);
   };
 
   const openEditEvent = (event: CalendarItem) => {
     setEditingId(event.id);
-    setDraft({ date: event.date, time: event.time, title: event.title, category: event.category, allDay: event.allDay, kind: event.kind });
+    setDraft({ date: event.date, time: event.time, title: event.title, category: event.category, allDay: event.allDay, kind: event.kind, completed: event.completed });
     setEditorOpen(true);
   };
 
@@ -190,6 +194,14 @@ export function CalendarView() {
     if (!editingId) return;
     setEvents(all => all.filter(event => event.id !== editingId));
     setEditorOpen(false);
+  };
+
+  const toggleTaskCompletion = (taskId: string) => {
+    setEvents(current => current.map(item =>
+      item.id === taskId && item.kind === "task"
+        ? { ...item, completed: !item.completed }
+        : item
+    ));
   };
 
   const toggleCategory = (category: Category) => {
@@ -274,16 +286,42 @@ export function CalendarView() {
             return <div className={"month-cell" + (cell.outside ? " month-cell--outside" : "") + (isToday ? " month-cell--today" : "")} key={cell.key} onDoubleClick={() => openNewEvent(cell.date)}>
               <button className="month-date" onClick={() => openNewEvent(cell.date)} aria-label={`Add event on ${cell.key}`}>{cell.date.getDate()}</button>
                             <div className="month-events">{dayEvents.map(event => (
-                <button
-                  className={"month-event month-event--" + event.kind + " month-event--" + event.category}
-                  key={event.id}
-                  onClick={() => openEditEvent(event)}
-                  title={event.title}
-                >
-                  {event.kind === "task" && <span className={"event-dot event-dot--" + event.category} /> }
-                  <span className="month-event__time">{event.allDay ? "All day" : event.time}</span>
-                  <span className="month-event__title">{event.title}</span>
-                </button>
+                event.kind === "task" ? (
+                  <div
+                    className={"month-event month-event--task month-event--" + event.category + (event.completed ? " is-completed" : "")}
+                    key={event.id}
+                  >
+                    <button
+                      type="button"
+                      className="task-checkbox"
+                      aria-label={event.completed ? `Mark ${event.title} as not done` : `Mark ${event.title} as done`}
+                      aria-pressed={event.completed}
+                      title={event.completed ? "Mark as not done" : "Mark as done"}
+                      onClick={() => toggleTaskCompletion(event.id)}
+                    >
+                      {event.completed ? <Check size={10} strokeWidth={2.5} /> : <span className={"task-checkbox__dot task-checkbox__dot--" + event.category} />}
+                    </button>
+                    <button
+                      type="button"
+                      className="month-event__edit"
+                      onClick={() => openEditEvent(event)}
+                      title={event.title}
+                    >
+                      <span className="month-event__time">{event.allDay ? "All day" : event.time}</span>
+                      <span className="month-event__title">{event.title}</span>
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    className={"month-event month-event--event month-event--" + event.category}
+                    key={event.id}
+                    onClick={() => openEditEvent(event)}
+                    title={event.title}
+                  >
+                    <span className="month-event__time">{event.allDay ? "All day" : event.time}</span>
+                    <span className="month-event__title">{event.title}</span>
+                  </button>
+                )
               ))}</div>
             </div>;
           })}
