@@ -119,7 +119,7 @@
 .task-checkbox__dot--study{background:#b9baff}
 .task-checkbox__dot--work{background:#f4c27a}
 .task-checkbox__dot--game{background:#82aaff}
-.month-event--task:hover .task-checkbox,
+.task-checkbox:hover,
 .task-checkbox:focus-visible,
 .task-checkbox[aria-pressed="true"]{
   border-color:currentColor;
