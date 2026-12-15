@@ -92,7 +92,10 @@ const seedEvents: CalendarItem[] = [
 function loadEvents(): CalendarItem[] {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return seedEvents;
+    if (!raw) {
+      window.localStorage.setItem(STUDIO_SAMPLE_MIGRATION_KEY, "1");
+      return seedEvents;
+    }
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return seedEvents;
     const shouldMigrateStudioSamples = window.localStorage.getItem(STUDIO_SAMPLE_MIGRATION_KEY) !== "1";
