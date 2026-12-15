@@ -100,7 +100,7 @@ function loadEvents(): CalendarEvent[] {
   }
 }
 
-const monthLabel = (date: Date) => date.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+const monthLabel = (date: Date) => `${date.toLocaleDateString("en-US", { month: "long" })}, ${date.getFullYear()}`;
 
 export function CalendarView() {
   const [month, setMonth] = useState(() => new Date(2026, 2, 1));
