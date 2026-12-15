@@ -152,3 +152,6 @@
   text-decoration-thickness:1px;
 }
 .month-event--task.is-completed .month-event__time{color:#777}
+
+.task-checkbox:hover .task-checkbox__dot,
+.task-checkbox:focus-visible .task-checkbox__dot{opacity:0}
