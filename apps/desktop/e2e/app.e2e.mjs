@@ -94,10 +94,26 @@ try {
     await newTabButton.click();
     await newTabButton.click();
     await newTabButton.click();
-    await win.waitForSelector('.tab[data-tab-id="new-tab-4"]');
+    await newTabButton.click();
+    await newTabButton.click();
+    await newTabButton.click();
+    await newTabButton.click();
+    await win.waitForSelector('.tab[data-tab-id="new-tab-8"]');
+    await win.waitForFunction(() => document.querySelector(".tabs")?.scrollLeft > 0);
+    assert.equal(await win.locator(".tabs").evaluate((element) => element.scrollLeft > 0), true);
+    assert.equal(await newTabButton.isVisible(), true);
     assert.deepEqual(
       await win.$$eval(".tab .tab__label", (els) => els.map((e) => e.textContent)),
-      ["Untitled", "New tab", "New tab 2", "New tab 3"],
+      [
+        "Untitled",
+        "New tab",
+        "New tab 2",
+        "New tab 3",
+        "New tab 4",
+        "New tab 5",
+        "New tab 6",
+        "New tab 7",
+      ],
     );
 
     await win.locator('.tab[data-tab-id="new-tab-2"]').click();
@@ -105,9 +121,11 @@ try {
       await win.locator('.tab[data-tab-id="new-tab-2"]').getAttribute("aria-selected"),
       "true",
     );
-    await win.locator('.tab[data-tab-id="new-tab-3"] .tab__close').click();
+    for (let id = 3; id <= 7; id += 1) {
+      await win.locator('.tab[data-tab-id="new-tab-' + id + '"] .tab__close').click();
+    }
     await win.locator('.tab[data-tab-id="new-tab-2"] .tab__close').click();
-    assert.equal(await win.locator('.tab[data-tab-id="new-tab-4"]').count(), 1);
+    assert.equal(await win.locator('.tab[data-tab-id="new-tab-8"]').count(), 1);
 
     await win.locator('.tab[data-tab-id="note"] .tab__close').click();
     await win.waitForSelector(".new-tab-page");
@@ -116,8 +134,8 @@ try {
       ["New tab"],
     );
 
-    await win.locator('.tab[data-tab-id="new-tab-4"] .tab__close').click();
-    await win.waitForSelector('.tab[data-tab-id="new-tab-5"]');
+    await win.locator('.tab[data-tab-id="new-tab-8"] .tab__close').click();
+    await win.waitForSelector('.tab[data-tab-id="new-tab-9"]');
     await win.locator('.new-tab__section[data-section="files"] .new-tab__toggle').click();
     await win.click(".new-tab__recent-file");
     await win.waitForSelector(".note-body");
