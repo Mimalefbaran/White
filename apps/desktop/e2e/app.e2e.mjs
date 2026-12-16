@@ -78,20 +78,37 @@ try {
     await win.click(".new-tab__recent-file");
     await win.waitForSelector(".note-body");
 
-    await win.click(".tabs__new");
-    await win.waitForSelector(".new-tab-page");
+    const newTabButton = win.locator(".tabs__new");
+    assert.equal(await newTabButton.getAttribute("title"), "New tab");
+    assert.equal(await newTabButton.getAttribute("data-tooltip"), "New tab");
+
+    await newTabButton.click();
+    await newTabButton.click();
+    await newTabButton.click();
+    await win.waitForSelector('.tab[data-tab-id="new-tab-4"]');
     assert.deepEqual(
       await win.$$eval(".tab .tab__label", (els) => els.map((e) => e.textContent)),
-      ["Untitled", "New tab"],
+      ["Untitled", "New tab", "New tab 2", "New tab 3"],
     );
 
-    await win.click('.tab[data-tab-id="note"] .tab__close');
+    await win.locator('.tab[data-tab-id="new-tab-2"]').click();
+    assert.equal(
+      await win.locator('.tab[data-tab-id="new-tab-2"]').getAttribute("aria-selected"),
+      "true",
+    );
+    await win.locator('.tab[data-tab-id="new-tab-3"] .tab__close').click();
+    await win.locator('.tab[data-tab-id="new-tab-2"] .tab__close').click();
+    assert.equal(await win.locator('.tab[data-tab-id="new-tab-4"]').count(), 1);
+
+    await win.locator('.tab[data-tab-id="note"] .tab__close').click();
     await win.waitForSelector(".new-tab-page");
     assert.deepEqual(
       await win.$$eval(".tab .tab__label", (els) => els.map((e) => e.textContent)),
       ["New tab"],
     );
 
+    await win.locator('.tab[data-tab-id="new-tab-4"] .tab__close').click();
+    await win.waitForSelector('.tab[data-tab-id="new-tab-5"]');
     await win.locator('.new-tab__section[data-section="files"] .new-tab__toggle').click();
     await win.click(".new-tab__recent-file");
     await win.waitForSelector(".note-body");
