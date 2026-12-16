@@ -44,7 +44,7 @@ const onePixelPng = Buffer.from(
 );
 
 const addBanner = async (win, layout, name) => {
-  await win.click('button[aria-label="Add Banner"]');
+  await win.locator(".note-banner-picker button.note-action").click();
   await win.click('button[data-banner-layout="' + layout + '"]');
   await win.locator(".note-banner-file").setInputFiles({
     name,
@@ -74,6 +74,8 @@ try {
     await addBanner(win, "horizontal", "horizontal.png");
     assert.equal(await win.locator(".note-banner").count(), 1);
     assert.equal(await win.locator(".note-banner").getAttribute("data-banner-layout"), "horizontal");
+    assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Change Banner");
+    assert.equal(await win.locator(".note-banner img").evaluate((img) => getComputedStyle(img).objectFit), "cover");
   });
 
   await step("window content is 1280x800", async () => {
@@ -134,6 +136,7 @@ try {
     assert.ok(body.includes("EDIT-1") && body.includes("EDIT-2"));
     assert.equal(await win.locator(".note-body hr").count(), 1);
     assert.equal(await win.locator(".note-banner--horizontal").count(), 1);
+    assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Change Banner");
   });
 
   await step("changing to a vertical banner replaces the previous banner", async () => {
@@ -153,6 +156,7 @@ try {
     assert.equal(await win.locator(".note-banner").count(), 1);
     assert.equal(await win.locator(".note-banner--vertical").count(), 1);
     assert.equal(await win.locator(".note-banner--horizontal").count(), 0);
+    assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Change Banner");
   });
 
   await step("removing a banner is persisted", async () => {
@@ -166,6 +170,7 @@ try {
   await win.waitForSelector(".note-body", { timeout: 30_000 });
   await step("a removed banner stays removed after restart", async () => {
     assert.equal(await win.locator(".note-banner").count(), 0);
+    assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Add Banner");
   });
 
   await app.close();

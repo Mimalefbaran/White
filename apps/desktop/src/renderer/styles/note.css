@@ -26,6 +26,8 @@
   display: block;
   width: 100%;
   height: 100%;
+  /* Default Fill mode: occupy the full banner frame while preserving the
+     source aspect ratio; any overflow is cropped from the centre. */
   object-fit: cover;
   object-position: center;
   user-select: none;

@@ -51,6 +51,7 @@ export function App() {
                 folderNoteLabel={DESIGN_FIXTURE.folderNoteLabel}
                 tagLabel={DESIGN_FIXTURE.tagLabel}
                 onBannerSelect={setBanner}
+                hasBanner={Boolean(banner)}
               />
               <NoteEditor key={note.id} initialDoc={note.doc} onChange={setDoc} />
             </div>

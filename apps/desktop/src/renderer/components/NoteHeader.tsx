@@ -9,6 +9,7 @@ interface NoteHeaderProps {
   folderNoteLabel: string;
   tagLabel: string;
   onBannerSelect: (banner: NoteBanner) => void;
+  hasBanner: boolean;
 }
 
 const MAX_ORIGINAL_IMAGE_BYTES = 20 * 1024 * 1024;
@@ -64,7 +65,8 @@ async function prepareBanner(file: File, layout: NoteBannerLayout): Promise<Note
 }
 
 /** Icon/banner actions, title, properties and the "New Property" row. */
-export function NoteHeader({ title, onTitleChange, folderNoteLabel, tagLabel, onBannerSelect }: NoteHeaderProps) {
+export function NoteHeader({ title, onTitleChange, folderNoteLabel, tagLabel, onBannerSelect, hasBanner }: NoteHeaderProps) {
+  const bannerActionLabel = hasBanner ? "Change Banner" : "Add Banner";
   const fileInput = useRef<HTMLInputElement>(null);
   const pendingLayout = useRef<NoteBannerLayout>("horizontal");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -99,13 +101,13 @@ export function NoteHeader({ title, onTitleChange, folderNoteLabel, tagLabel, on
           <button
             type="button"
             className="note-action"
-            aria-label="Add Banner"
+            aria-label={bannerActionLabel}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
           >
             <Glyph icon={ImagePlus} size={12} stroke={1} />
-            <span>Add Banner</span>
+            <span>{bannerActionLabel}</span>
           </button>
           {menuOpen && (
             <div className="note-banner-menu" role="menu" aria-label="Banner orientation">
