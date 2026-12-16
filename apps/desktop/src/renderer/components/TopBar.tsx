@@ -24,6 +24,12 @@ interface TopBarLeadingProps {
   noteLabel: string;
 }
 
+interface TabStripProps extends TopBarLeadingProps {
+  otherTabs: readonly { kind: string; label: string }[];
+  tabListOpen: boolean;
+  onToggleTabList: () => void;
+}
+
 /** Sidebar toggle (left rail column). */
 export function SidebarToggle() {
   return (
@@ -34,7 +40,7 @@ export function SidebarToggle() {
 }
 
 /** Search, tabs, new tab and the tab list. */
-export function TabStrip({ noteLabel, otherTabs }: TopBarLeadingProps & { otherTabs: readonly { kind: string; label: string }[] }) {
+export function TabStrip({ noteLabel, otherTabs, tabListOpen, onToggleTabList }: TabStripProps) {
   return (
     <div className="topbar__strip">
       <button type="button" className="icon-btn topbar__search" aria-label="Search">
@@ -49,7 +55,14 @@ export function TabStrip({ noteLabel, otherTabs }: TopBarLeadingProps & { otherT
           <Glyph icon={Plus} />
         </button>
       </div>
-      <button type="button" className="icon-btn topbar__tablist" aria-label="Tab list">
+      <button
+        type="button"
+        className="icon-btn topbar__tablist"
+        aria-label="Tab list"
+        title="Tab list"
+        aria-pressed={tabListOpen}
+        onClick={onToggleTabList}
+      >
         <Glyph icon={GalleryVerticalEnd} />
       </button>
     </div>

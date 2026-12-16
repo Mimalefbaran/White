@@ -53,6 +53,29 @@ try {
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
   });
 
+  await step("Tab List button opens the overview and note preview returns to the editor", async () => {
+    await win.click(".topbar__tablist");
+    await win.waitForSelector(".tabs-list");
+    assert.equal(await win.locator(".topbar__tablist").getAttribute("aria-pressed"), "true");
+    assert.deepEqual(
+      await win.$$eval(".tabs-list__section-title", (els) => els.map((el) => el.textContent)),
+      ["Untitled", "Calendar", "Canvas"],
+    );
+    assert.match(
+      await win.textContent('.tabs-list__section[data-tab-section="note"] .tabs-list__section-meta'),
+      /57 words \| 346 characters \| 1 image/,
+    );
+    assert.equal(await win.locator(".tabs-list__preview-cover").count(), 1);
+    await win.locator('.tabs-list__section[data-tab-section="calendar"] .tabs-list__toggle').click();
+    assert.equal(
+      await win.locator('.tabs-list__section[data-tab-section="calendar"] .tabs-list__toggle').getAttribute("aria-expanded"),
+      "true",
+    );
+    await win.locator(".tabs-list__preview").click();
+    await win.waitForSelector(".note-body");
+    assert.equal(await win.locator(".topbar__tablist").getAttribute("aria-pressed"), "false");
+  });
+
   await step("window content is 1280x800", async () => {
     assert.deepEqual(await win.evaluate(() => [innerWidth, innerHeight]), [1280, 800]);
   });
