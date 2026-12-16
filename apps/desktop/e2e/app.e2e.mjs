@@ -51,6 +51,33 @@ try {
     assert.equal(await win.locator(".tab-group").count(), 2);
     assert.equal(await win.locator(".tab-group--collapsed .tab-group__compact").count(), 1);
     assert.equal(await win.locator('[data-group-id="group-work"] .tab-group__tabs .tab').count(), 2);
+
+    const groupedIndicatorColors = await win.evaluate(() => {
+      const group = document.querySelector('[data-group-id="group-work"]');
+      const activeTab = group?.querySelector('[data-tab-id="note"]');
+      const inactiveTab = group?.querySelector('[data-tab-id="calendar"]');
+      const groupTitle = group?.querySelector(".tab-group__title");
+      if (!activeTab || !inactiveTab || !groupTitle) {
+        throw new Error("Initial grouped tabs are missing");
+      }
+      return {
+        group: getComputedStyle(groupTitle).backgroundColor,
+        activeIndicator: getComputedStyle(activeTab, "::before").backgroundColor,
+        inactiveIndicator: getComputedStyle(inactiveTab, "::before").backgroundColor,
+        activeBackground: getComputedStyle(activeTab).backgroundColor,
+        inactiveBackground: getComputedStyle(inactiveTab).backgroundColor,
+      };
+    });
+    assert.equal(groupedIndicatorColors.activeIndicator, groupedIndicatorColors.group);
+    assert.equal(groupedIndicatorColors.inactiveIndicator, groupedIndicatorColors.group);
+    const brightness = (color) =>
+      (color.match(/\\d+/g) ?? []).slice(0, 3).reduce((sum, channel) => sum + Number(channel), 0);
+    assert.ok(
+      brightness(groupedIndicatorColors.activeBackground) >
+        brightness(groupedIndicatorColors.inactiveBackground),
+      "The active grouped tab should have a subtly lighter background",
+    );
+
     assert.equal(await win.locator('.tabs > [data-tab-id="canvas"]').count(), 1);
     assert.deepEqual(
       await win.$eval(".tabs > .tab, .tabs > .tab-group", (items) =>
