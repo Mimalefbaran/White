@@ -57,10 +57,10 @@ try {
     await win.click('.tab[data-tab-id="note"] .tab__close');
     await win.waitForSelector(".new-tab-page");
     assert.deepEqual(
-      await win.$eval(".tab .tab__label", (els) => els.map((e) => e.textContent)),
+      await win.$$eval(".tab .tab__label", (els) => els.map((e) => e.textContent)),
       ["New tab"],
     );
-    const sectionTitles = await win.$eval(".new-tab__title", (els) =>
+    const sectionTitles = await win.$$eval(".new-tab__title", (els) =>
       els.map((el) => el.textContent),
     );
     assert.deepEqual(sectionTitles, [
@@ -81,14 +81,14 @@ try {
     await win.click(".tabs__new");
     await win.waitForSelector(".new-tab-page");
     assert.deepEqual(
-      await win.$eval(".tab .tab__label", (els) => els.map((e) => e.textContent)),
+      await win.$$eval(".tab .tab__label", (els) => els.map((e) => e.textContent)),
       ["Untitled", "New tab"],
     );
 
     await win.click('.tab[data-tab-id="note"] .tab__close');
     await win.waitForSelector(".new-tab-page");
     assert.deepEqual(
-      await win.$eval(".tab .tab__label", (els) => els.map((e) => e.textContent)),
+      await win.$$eval(".tab .tab__label", (els) => els.map((e) => e.textContent)),
       ["New tab"],
     );
 

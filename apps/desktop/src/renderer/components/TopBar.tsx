@@ -13,8 +13,6 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { Glyph } from "./Glyph";
 
-type WorkspaceTab = "note" | "new-tab";
-
 interface TabProps {
   id: string;
   icon: LucideIcon;
@@ -61,26 +59,21 @@ interface TabStripProps {
   noteLabel: string;
   otherTabs: readonly { kind: string; label: string }[];
   showNoteTab: boolean;
-  showNewTab: boolean;
-  activeTab: WorkspaceTab;
-  onSelectNote: () => void;
-  onSelectNewTab: () => void;
-  onCloseNote: () => void;
-  onCloseNewTab: () => void;
+  newTabs: readonly { id: string; label: string }[];
+  activeTab: string;
+  onSelectTab: (id: string) => void;
+  onCloseTab: (id: string) => void;
   onNewTab: () => void;
 }
 
-/** Search, open tabs, new tab and the tab list. */
 export function TabStrip({
   noteLabel,
   otherTabs,
   showNoteTab,
-  showNewTab,
+  newTabs,
   activeTab,
-  onSelectNote,
-  onSelectNewTab,
-  onCloseNote,
-  onCloseNewTab,
+  onSelectTab,
+  onCloseTab,
   onNewTab,
 }: TabStripProps) {
   return (
@@ -95,21 +88,22 @@ export function TabStrip({
             icon={File}
             label={noteLabel}
             active={activeTab === "note"}
-            onSelect={onSelectNote}
-            onClose={onCloseNote}
+            onSelect={() => onSelectTab("note")}
+            onClose={() => onCloseTab("note")}
           />
         )}
-        {showNewTab && (
+        {newTabs.map((tab) => (
           <Tab
-            id="new-tab"
+            key={tab.id}
+            id={tab.id}
             icon={FilePlus2}
-            label="New tab"
-            active={activeTab === "new-tab"}
-            onSelect={onSelectNewTab}
-            onClose={onCloseNewTab}
+            label={tab.label}
+            active={activeTab === tab.id}
+            onSelect={() => onSelectTab(tab.id)}
+            onClose={() => onCloseTab(tab.id)}
           />
-        )}
-        {showNoteTab && !showNewTab &&
+        ))}
+        {showNoteTab && newTabs.length === 0 &&
           otherTabs.map((tab) => (
             <Tab
               key={tab.kind}
@@ -122,6 +116,8 @@ export function TabStrip({
           type="button"
           className="icon-btn tabs__new"
           aria-label="New tab"
+          title="New tab"
+          data-tooltip="New tab"
           onClick={onNewTab}
         >
           <Glyph icon={Plus} />
@@ -134,7 +130,6 @@ export function TabStrip({
   );
 }
 
-/** Sidebar toggle (left rail column). */
 export function SidebarToggle() {
   return (
     <button type="button" className="icon-btn topbar__cell topbar__sidebar--left" aria-label="Toggle left sidebar">
@@ -143,7 +138,6 @@ export function SidebarToggle() {
   );
 }
 
-/** Right sidebar toggle (right rail column). */
 export function RightSidebarToggle() {
   return (
     <button type="button" className="icon-btn topbar__cell topbar__sidebar--right" aria-label="Toggle right sidebar">
