@@ -89,12 +89,13 @@ export function TabStrip({
     const activeLeft = active.offsetLeft;
     const activeRight = activeLeft + active.offsetWidth;
     const visibleLeft = tabs.scrollLeft;
-    const visibleRight = visibleLeft + tabs.clientWidth;
+    // Reserve the sticky New Tab action at the right edge of the scroller.
+    const visibleRight = visibleLeft + tabs.clientWidth - 46;
 
     if (activeLeft < visibleLeft) {
       tabs.scrollTo({ left: activeLeft, behavior: "smooth" });
     } else if (activeRight > visibleRight) {
-      tabs.scrollTo({ left: activeRight - tabs.clientWidth, behavior: "smooth" });
+      tabs.scrollTo({ left: activeRight - (tabs.clientWidth - 46), behavior: "smooth" });
     }
   }, [activeTab, newTabs.length]);
 
@@ -134,17 +135,19 @@ export function TabStrip({
               label={tab.label}
             />
           ))}
+        <div className="tabs__new-slot">
+          <button
+            type="button"
+            className="icon-btn tabs__new"
+            aria-label="New tab"
+            title="New tab"
+            data-tooltip="New tab"
+            onClick={onNewTab}
+          >
+            <Glyph icon={Plus} />
+          </button>
+        </div>
       </div>
-      <button
-        type="button"
-        className="icon-btn tabs__new"
-        aria-label="New tab"
-        title="New tab"
-        data-tooltip="New tab"
-        onClick={onNewTab}
-      >
-        <Glyph icon={Plus} />
-      </button>
       <button type="button" className="icon-btn topbar__tablist" aria-label="Tab list">
         <Glyph icon={GalleryVerticalEnd} />
       </button>

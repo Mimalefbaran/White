@@ -123,31 +123,4 @@
   background-color: #292929;
 }
 
-.tabs__new::after {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 8px);
-  left: 50%;
-  padding: 6px 9px;
-  border: 1px solid #303030;
-  border-radius: 5px;
-  background: #171717;
-  color: #eeeeee;
-  content: attr(data-tooltip);
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 14px;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transform: translate(-50%, -3px);
-  transition: opacity 120ms ease, transform 120ms ease, visibility 120ms ease;
-}
-
-.tabs__new:hover::after,
-.tabs__new:focus-visible::after {
-  opacity: 1;
-  visibility: visible;
-  transform: translate(-50%, 0);
-}
+/* The native title tooltip is not clipped by the horizontally scrolling tab strip. */

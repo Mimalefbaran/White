@@ -113,6 +113,19 @@
   flex: none;
 }
 
+.tabs__new-slot {
+  position: sticky;
+  right: 0;
+  z-index: 4;
+  display: flex;
+  flex: 0 0 46px;
+  width: 46px;
+  height: var(--topbar-h);
+  margin-left: auto;
+  background: var(--bg);
+  box-shadow: -8px 0 12px rgba(0, 0, 0, 0.45);
+}
+
 .tabs__new {
   flex: none;
   width: 46px;

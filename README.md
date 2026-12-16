@@ -37,7 +37,7 @@ On a fresh install the app opens on the note shown in the design.
 
 | Area | What exists |
 |---|---|
-| **UI** | The designed note screen plus the New Tab page: four collapsible recent sections, multi-tab session handling, a hover tooltip on the new-tab action, and a horizontally scrollable tab strip. |
+| **UI** | The screen in `Note.png`: top bar (sidebar toggle, search, three tabs, new-tab, tab list, right-sidebar toggle), left and right rails, breadcrumb, Add Icon / Add Banner, title, property chips, New Property, rich-text body with a horizontal rule. |
 | **Editing** | Editable title and body (paragraphs, **bold** with Ctrl/Cmd+B or `**x**`, `---` rule, undo/redo). The tab label and breadcrumb follow the title. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
 | **Persistence** | `core.db` (SQLite, WAL, `synchronous=FULL`): append-only `events`, `items`, `item_versions`, forward-only migrations with a pre-migration snapshot. |
@@ -86,9 +86,6 @@ borders) and the result was compared with it pixel by pixel.
 Not reproduced on purpose: the thin white bar at the very bottom of the
 screenshot is the tablet OS **home indicator**, not part of the app. It is a
 one-line addition if you do want it drawn.
-
-
-The New Tab view is shown when its tab is active or when the last open tab is closed. New Tab instances have unique IDs and are session-only; the `+` action can create multiple tabs, and the tab strip scrolls to keep the active tab visible. The Recent files section currently reopens the seeded note. Recent searches, Recent tabs, and Recent events display empty states until their history sources are implemented.
 
 ## What is not built yet
 

@@ -87,8 +87,12 @@ try {
       "rgb(27, 27, 27)",
     );
     assert.equal(
-      await newTabButton.evaluate((element) => getComputedStyle(element, "::after").opacity),
-      "1",
+      await newTabButton.evaluate((element) => element.parentElement?.classList.contains("tabs__new-slot")),
+      true,
+    );
+    assert.equal(
+      await newTabButton.evaluate((element) => element.parentElement?.parentElement?.classList.contains("tabs")),
+      true,
     );
 
     await newTabButton.click();
