@@ -75,11 +75,15 @@
 .note--banner-vertical {
   display: grid;
   grid-template-columns: 280px 417px;
-  justify-content: space-between;
+  column-gap: clamp(24px, 5vw, 64px);
+  justify-content: start;
   align-items: start;
-  width: 100%;
-  max-width: none;
-  padding: 18px clamp(24px, 21vw, 320px) 120px 0;
+  /* Keep the vertical banner and note column as one content-sized layout.
+     A full-width article would distribute the columns across the whole page. */
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: 0;
+  padding: 18px 0 120px;
 }
 
 .note--banner-vertical .note-banner {

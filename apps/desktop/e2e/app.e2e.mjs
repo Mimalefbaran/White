@@ -152,11 +152,29 @@ try {
   win = await app.firstWindow();
   await win.waitForSelector(".note-body", { timeout: 30_000 });
 
-  await step("vertical banner layout survives an app restart", async () => {
+  await step("vertical banner layout stays content-sized and aligned after an app restart", async () => {
     assert.equal(await win.locator(".note-banner").count(), 1);
     assert.equal(await win.locator(".note-banner--vertical").count(), 1);
     assert.equal(await win.locator(".note-banner--horizontal").count(), 0);
     assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Change Banner");
+
+    const geometry = await win.evaluate(() => {
+      const note = document.querySelector(".note--banner-vertical");
+      const banner = note?.querySelector(".note-banner");
+      const content = note?.querySelector(".note-content");
+      if (!note || !banner || !content) return null;
+      const noteRect = note.getBoundingClientRect();
+      const bannerRect = banner.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      return {
+        noteWidth: noteRect.width,
+        viewportWidth: window.innerWidth,
+        contentGap: contentRect.left - bannerRect.right,
+      };
+    });
+    assert.ok(geometry, "vertical banner geometry should be measurable");
+    assert.ok(geometry.noteWidth < geometry.viewportWidth, "vertical layout should not stretch to the full viewport width");
+    assert.ok(geometry.contentGap >= 24 && geometry.contentGap <= 64, "note text should keep a controlled gap after the banner");
   });
 
   await step("removing a banner is persisted", async () => {
