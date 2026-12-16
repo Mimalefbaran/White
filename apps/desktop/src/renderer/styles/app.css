@@ -103,9 +103,9 @@
   background: var(--group-color);
 }
 
-/* Keep the active tab subtly brighter while retaining its group's hue. */
-.tab--grouped.tab--active {
-  background: color-mix(in srgb, var(--group-color) 12%, var(--tab-bg));
+/* The active grouped tab changes only the top indicator, not its background. */
+.tab--grouped.tab--active::before {
+  background: color-mix(in srgb, var(--group-color) 78%, white);
 }
 
 .tab__label {
@@ -151,7 +151,7 @@
   width: 54px;
   height: var(--topbar-h);
   color: #fff;
-  background: var(--group-collapse-color);
+  background: var(--group-color);
   border-right: 1px solid rgba(0, 0, 0, 0.14);
   cursor: pointer;
 }
