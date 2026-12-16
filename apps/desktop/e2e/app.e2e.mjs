@@ -71,7 +71,7 @@ try {
     assert.equal(groupedIndicatorColors.activeIndicator, groupedIndicatorColors.group);
     assert.equal(groupedIndicatorColors.inactiveIndicator, groupedIndicatorColors.group);
     const brightness = (color) =>
-      (color.match(/\\d+/g) ?? []).slice(0, 3).reduce((sum, channel) => sum + Number(channel), 0);
+      (color.match(/[0-9]+/g) ?? []).slice(0, 3).reduce((sum, channel) => sum + Number(channel), 0);
     assert.ok(
       brightness(groupedIndicatorColors.activeBackground) >
         brightness(groupedIndicatorColors.inactiveBackground),
