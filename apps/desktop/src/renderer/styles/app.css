@@ -86,12 +86,26 @@
   background: var(--bg);
 }
 
-.tab--active::before {
+/* Every grouped tab carries the group's colour along its top edge. */
+.tab--active::before,
+.tab--grouped::before {
   content: "";
   position: absolute;
   inset: 0 0 auto 0;
   height: 1px;
+}
+
+.tab--active::before {
   background: var(--fg);
+}
+
+.tab--grouped::before {
+  background: var(--group-color);
+}
+
+/* Keep the active tab subtly brighter while retaining its group's hue. */
+.tab--grouped.tab--active {
+  background: color-mix(in srgb, var(--group-color) 12%, var(--tab-bg));
 }
 
 .tab__label {
