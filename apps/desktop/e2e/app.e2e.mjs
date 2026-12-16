@@ -53,6 +53,94 @@ try {
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
   });
 
+  await step("closing the last note tab opens New Tab and Recent files reopens the note", async () => {
+    await win.click('.tab[data-tab-id="note"] .tab__close');
+    await win.waitForSelector(".new-tab-page");
+    assert.deepEqual(
+      await win.$$eval(".tab .tab__label", (els) => els.map((e) => e.textContent)),
+      ["New tab"],
+    );
+    const sectionTitles = await win.$$eval(".new-tab__title", (els) =>
+      els.map((el) => el.textContent),
+    );
+    assert.deepEqual(sectionTitles, [
+      "Recent files",
+      "Recent searches",
+      "Recent tabs",
+      "Recent events",
+    ]);
+
+    await win.locator('.new-tab__section[data-section="files"] .new-tab__toggle').click();
+    assert.equal(
+      await win.locator('.new-tab__section[data-section="files"] .new-tab__toggle').getAttribute("aria-expanded"),
+      "true",
+    );
+    await win.click(".new-tab__recent-file");
+    await win.waitForSelector(".note-body");
+
+    const newTabButton = win.locator(".tabs__new");
+    assert.equal(await newTabButton.getAttribute("title"), "New tab");
+    assert.equal(await newTabButton.getAttribute("data-tooltip"), "New tab");
+    await newTabButton.hover();
+    assert.equal(
+      await newTabButton.evaluate((element) => getComputedStyle(element).backgroundColor),
+      "rgb(27, 27, 27)",
+    );
+    assert.equal(
+      await newTabButton.evaluate((element) => getComputedStyle(element, "::after").opacity),
+      "1",
+    );
+
+    await newTabButton.click();
+    await newTabButton.click();
+    await newTabButton.click();
+    await newTabButton.click();
+    await newTabButton.click();
+    await newTabButton.click();
+    await newTabButton.click();
+    await win.waitForSelector('.tab[data-tab-id="new-tab-8"]');
+    await win.waitForFunction(() => document.querySelector(".tabs")?.scrollLeft > 0);
+    assert.equal(await win.locator(".tabs").evaluate((element) => element.scrollLeft > 0), true);
+    assert.equal(await newTabButton.isVisible(), true);
+    assert.deepEqual(
+      await win.$$eval(".tab .tab__label", (els) => els.map((e) => e.textContent)),
+      [
+        "Untitled",
+        "New tab",
+        "New tab 2",
+        "New tab 3",
+        "New tab 4",
+        "New tab 5",
+        "New tab 6",
+        "New tab 7",
+      ],
+    );
+
+    await win.locator('.tab[data-tab-id="new-tab-2"]').click();
+    assert.equal(
+      await win.locator('.tab[data-tab-id="new-tab-2"]').getAttribute("aria-selected"),
+      "true",
+    );
+    for (let id = 3; id <= 7; id += 1) {
+      await win.locator('.tab[data-tab-id="new-tab-' + id + '"] .tab__close').click();
+    }
+    await win.locator('.tab[data-tab-id="new-tab-2"] .tab__close').click();
+    assert.equal(await win.locator('.tab[data-tab-id="new-tab-8"]').count(), 1);
+
+    await win.locator('.tab[data-tab-id="note"] .tab__close').click();
+    await win.waitForSelector(".new-tab-page");
+    assert.deepEqual(
+      await win.$$eval(".tab .tab__label", (els) => els.map((e) => e.textContent)),
+      ["New tab"],
+    );
+
+    await win.locator('.tab[data-tab-id="new-tab-8"] .tab__close').click();
+    await win.waitForSelector('.tab[data-tab-id="new-tab-9"]');
+    await win.locator('.new-tab__section[data-section="files"] .new-tab__toggle').click();
+    await win.click(".new-tab__recent-file");
+    await win.waitForSelector(".note-body");
+  });
+
   await step("window content is 1280x800", async () => {
     assert.deepEqual(await win.evaluate(() => [innerWidth, innerHeight]), [1280, 800]);
   });

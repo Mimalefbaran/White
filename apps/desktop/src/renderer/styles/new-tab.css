@@ -1,0 +1,153 @@
+/* ---------- New Tab page ---------- */
+.new-tab-page {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 24px;
+}
+
+.new-tab__sections {
+  width: 398px;
+  max-width: 100%;
+  /* Centre against the full window, including the top bar. */
+  transform: translateY(calc(var(--topbar-h) / -2));
+}
+
+.new-tab__section {
+  border-bottom: 1px solid var(--line);
+}
+
+.new-tab__toggle {
+  display: flex;
+  width: 100%;
+  min-height: 72px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.new-tab__copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.new-tab__title {
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.new-tab__description {
+  color: var(--fg-muted);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 16px;
+}
+
+.new-tab__toggle > svg {
+  color: var(--fg-muted);
+  transition: transform 140ms ease;
+}
+
+.new-tab__toggle--expanded > svg {
+  transform: rotate(180deg);
+}
+
+.new-tab__content {
+  padding: 0 0 16px;
+}
+
+.new-tab__content[hidden] {
+  display: none;
+}
+
+.new-tab__empty {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.new-tab__recent-file {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 0;
+  color: var(--fg-muted);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.new-tab__recent-file:hover {
+  color: var(--fg);
+}
+
+@media (max-width: 520px) {
+  .new-tab-page {
+    padding: 20px;
+  }
+
+  .new-tab__sections {
+    transform: translateY(calc(var(--topbar-h) / -3));
+  }
+
+  .new-tab__toggle {
+    min-height: 68px;
+  }
+}
+
+/* The + button gets a hover/focus affordance and a compact tooltip. */
+.tabs__new {
+  position: relative;
+  color: var(--fg-muted);
+  border-radius: 6px;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+.tabs__new:hover,
+.tabs__new:focus-visible {
+  color: var(--fg);
+  background-color: #1b1b1b;
+}
+
+.tabs__new:active {
+  background-color: #292929;
+}
+
+.tabs__new::after {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  left: 50%;
+  padding: 6px 9px;
+  border: 1px solid #303030;
+  border-radius: 5px;
+  background: #171717;
+  color: #eeeeee;
+  content: attr(data-tooltip);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -3px);
+  transition: opacity 120ms ease, transform 120ms ease, visibility 120ms ease;
+}
+
+.tabs__new:hover::after,
+.tabs__new:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
