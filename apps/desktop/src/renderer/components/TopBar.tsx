@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import {
   Calendar,
   File,
@@ -76,12 +77,33 @@ export function TabStrip({
   onCloseTab,
   onNewTab,
 }: TabStripProps) {
+  const tabsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const tabs = tabsRef.current;
+    const active = tabs?.querySelector<HTMLElement>(
+      '[data-tab-id="' + activeTab + '"]',
+    );
+    if (!tabs || !active) return;
+
+    const activeLeft = active.offsetLeft;
+    const activeRight = activeLeft + active.offsetWidth;
+    const visibleLeft = tabs.scrollLeft;
+    const visibleRight = visibleLeft + tabs.clientWidth;
+
+    if (activeLeft < visibleLeft) {
+      tabs.scrollTo({ left: activeLeft, behavior: "smooth" });
+    } else if (activeRight > visibleRight) {
+      tabs.scrollTo({ left: activeRight - tabs.clientWidth, behavior: "smooth" });
+    }
+  }, [activeTab, newTabs.length]);
+
   return (
     <div className="topbar__strip">
       <button type="button" className="icon-btn topbar__search" aria-label="Search">
         <Glyph icon={Search} />
       </button>
-      <div className="tabs" role="tablist">
+      <div className="tabs" role="tablist" ref={tabsRef}>
         {showNoteTab && (
           <Tab
             id="note"
@@ -112,17 +134,17 @@ export function TabStrip({
               label={tab.label}
             />
           ))}
-        <button
-          type="button"
-          className="icon-btn tabs__new"
-          aria-label="New tab"
-          title="New tab"
-          data-tooltip="New tab"
-          onClick={onNewTab}
-        >
-          <Glyph icon={Plus} />
-        </button>
       </div>
+      <button
+        type="button"
+        className="icon-btn tabs__new"
+        aria-label="New tab"
+        title="New tab"
+        data-tooltip="New tab"
+        onClick={onNewTab}
+      >
+        <Glyph icon={Plus} />
+      </button>
       <button type="button" className="icon-btn topbar__tablist" aria-label="Tab list">
         <Glyph icon={GalleryVerticalEnd} />
       </button>
