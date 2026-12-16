@@ -81,6 +81,15 @@ try {
     const newTabButton = win.locator(".tabs__new");
     assert.equal(await newTabButton.getAttribute("title"), "New tab");
     assert.equal(await newTabButton.getAttribute("data-tooltip"), "New tab");
+    await newTabButton.hover();
+    assert.equal(
+      await newTabButton.evaluate((element) => getComputedStyle(element).backgroundColor),
+      "rgb(27, 27, 27)",
+    );
+    assert.equal(
+      await newTabButton.evaluate((element) => getComputedStyle(element, "::after").opacity),
+      "1",
+    );
 
     await newTabButton.click();
     await newTabButton.click();
