@@ -607,7 +607,7 @@
 
 /* Customize is a true live preview: the temporary full-page layout is rendered
    by App while the single editable frame sits over the banner position. */
-body.banner-customizing .main > .note-banner { visibility: hidden; }
+body.banner-customizing .main .note-banner { visibility: hidden; }
 .banner-reposition-frame--horizontal {
   inset: calc(var(--topbar-h) + 47px) calc(var(--rail-right-w) + 1px) auto calc(var(--rail-left-w) + 1px);
   height: var(--note-banner-horizontal-height);
