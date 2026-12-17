@@ -43,6 +43,31 @@ const onePixelPng = Buffer.from(
   "base64",
 );
 
+const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
+  let crc = value;
+  for (let bit = 0; bit < 8; bit += 1) crc = (crc & 1) ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
+  return crc >>> 0;
+});
+
+const crc32 = (buffer) => {
+  let crc = 0xffffffff;
+  for (const byte of buffer) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+};
+
+const makePngLargerThan20MiB = () => {
+  const text = Buffer.concat([Buffer.from("Banner fixture\\0"), Buffer.alloc(20 * 1024 * 1024, 65)]);
+  const type = Buffer.from("tEXt");
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(text.length);
+  const checksum = Buffer.alloc(4);
+  checksum.writeUInt32BE(crc32(Buffer.concat([type, text])));
+  const textChunk = Buffer.concat([length, type, text, checksum]);
+
+  // PNG signature (8 bytes) + IHDR chunk (25 bytes), then a valid ancillary chunk.
+  return Buffer.concat([onePixelPng.subarray(0, 33), textChunk, onePixelPng.subarray(33)]);
+};
+
 const openBannerMenu = async (win) => {
   await win.locator(".note-banner-picker button.note-action").click();
 };
@@ -95,6 +120,28 @@ try {
     assert.equal(await win.locator('button[data-banner-action="change"]').textContent(), "Change Banner");
     assert.equal(await win.locator('button[data-banner-action="reposition"]').textContent(), "Reposition Banner");
     await openBannerMenu(win); // close the menu without opening the native file chooser
+  });
+
+  await step("source images larger than 20 MiB are compressed instead of rejected", async () => {
+    await openBannerMenu(win);
+    await win.click('button[data-banner-action="change"]');
+    const largeImage = makePngLargerThan20MiB();
+    assert.ok(largeImage.byteLength > 20 * 1024 * 1024);
+
+    await win.locator(".note-banner-file").setInputFiles({
+      name: "large-source.png",
+      mimeType: "image/png",
+      buffer: largeImage,
+    });
+
+    await win.waitForFunction(() => {
+      const image = document.querySelector(".note-banner--horizontal img");
+      return image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0;
+    }, null, { timeout: 20_000 });
+    assert.equal(await win.locator(".note-banner-error").count(), 0);
+
+    const storedSourceLength = await win.locator(".note-banner--horizontal img").getAttribute("src").then((src) => src?.length ?? 0);
+    assert.ok(storedSourceLength > 0 && storedSourceLength <= 3_800_000);
   });
 
   await step("Reposition Banner supports drag, zoom and precision controls", async () => {

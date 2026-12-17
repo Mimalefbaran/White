@@ -14,52 +14,70 @@ interface NoteHeaderProps {
   onBannerReposition: (banner: NoteBanner) => void;
 }
 
-const MAX_ORIGINAL_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_PROCESSED_IMAGE_LENGTH = 3_800_000;
+const WEBP_QUALITY_STEPS = [0.84, 0.76, 0.68] as const;
+const MAX_ENCODE_ATTEMPTS = 15;
 const SUPPORTED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"]);
 
 async function prepareBanner(file: File, layout: NoteBannerLayout): Promise<NoteBanner> {
   if (!SUPPORTED_IMAGE_TYPES.has(file.type)) {
     throw new Error("Choose a PNG, JPEG, WebP, GIF or AVIF image.");
   }
-  if (file.size > MAX_ORIGINAL_IMAGE_BYTES) {
-    throw new Error("The selected image is larger than 20 MB.");
+
+  // Do not reject large source files up front. Decode them and let the local
+  // WebP pipeline reduce dimensions and quality to the persisted-size limit.
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new Error("This image could not be decoded. Try exporting it as PNG, JPEG or WebP.");
   }
 
-  const bitmap = await createImageBitmap(file);
   try {
     let scale = Math.min(1, 2048 / bitmap.width, 1600 / bitmap.height);
     const canvas = document.createElement("canvas");
 
-    for (let attempt = 0; attempt < 7; attempt += 1) {
+    for (let attempt = 0; attempt < MAX_ENCODE_ATTEMPTS; attempt += 1) {
+      // Try several quality levels at each size before reducing dimensions.
+      // This preserves detail for ordinary images while still handling very
+      // large or high-detail originals without a source-file-size threshold.
+      if (attempt > 0 && attempt % WEBP_QUALITY_STEPS.length === 0) {
+        scale *= 0.82;
+      }
+
       canvas.width = Math.max(1, Math.round(bitmap.width * scale));
       canvas.height = Math.max(1, Math.round(bitmap.height * scale));
       const context = canvas.getContext("2d");
       if (!context) throw new Error("Could not prepare the banner image.");
+      context.clearRect(0, 0, canvas.width, canvas.height);
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
 
+      const quality = WEBP_QUALITY_STEPS[attempt % WEBP_QUALITY_STEPS.length] ?? 0.68;
       const blob = await new Promise<Blob>((resolve, reject) => {
         canvas.toBlob(
           (result) => result ? resolve(result) : reject(new Error("Could not encode the banner image.")),
           "image/webp",
-          0.82,
+          quality,
         );
       });
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onerror = () => reject(new Error("Could not read the prepared image."));
-        reader.onload = () => typeof reader.result === "string"
-          ? resolve(reader.result)
-          : reject(new Error("Could not read the prepared image."));
-        reader.readAsDataURL(blob);
-      });
 
-      if (dataUrl.length <= MAX_PROCESSED_IMAGE_LENGTH) {
-        return { layout, src: dataUrl, alt: file.name.slice(0, 255) };
+      if (blob.size > 0) {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error("Could not read the prepared image."));
+          reader.onload = () => typeof reader.result === "string"
+            ? resolve(reader.result)
+            : reject(new Error("Could not read the prepared image."));
+          reader.readAsDataURL(blob);
+        });
+
+        if (dataUrl.length <= MAX_PROCESSED_IMAGE_LENGTH) {
+          return { layout, src: dataUrl, alt: file.name.slice(0, 255) };
+        }
       }
-      scale *= 0.75;
     }
-    throw new Error("The image could not be reduced to the supported banner size.");
+
+    throw new Error("The image could not be compressed enough for a banner. Try a smaller or less detailed image.");
   } finally {
     bitmap.close();
   }
