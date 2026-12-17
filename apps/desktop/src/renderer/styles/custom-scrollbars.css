@@ -1,0 +1,106 @@
+/*
+ * Custom scrollbar system
+ * Native scrolling remains intact; only the browser's scrollbar chrome is
+ * restyled. This keeps wheel, trackpad, keyboard, selection and touch behavior.
+ */
+
+:root {
+  --scrollbar-size: 8px;
+  --scrollbar-size-hover: 11px;
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: #383838;
+  --scrollbar-thumb-hover: #626262;
+  --scrollbar-thumb-active: #858585;
+  --scrollbar-thumb-radius: 999px;
+}
+
+/* Firefox */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+/* Chromium / Electron */
+*::-webkit-scrollbar {
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+*::-webkit-scrollbar-thumb {
+  min-height: 28px;
+  border: 2px solid transparent;
+  border-radius: var(--scrollbar-thumb-radius);
+  background: var(--scrollbar-thumb);
+  background-clip: padding-box;
+  transition: background-color 140ms ease, border-width 140ms ease;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  border-width: 1px;
+  background: var(--scrollbar-thumb-hover);
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background: var(--scrollbar-thumb-active);
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* The note canvas is the primary scrolling surface in the current layout. */
+.page {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.page::-webkit-scrollbar {
+  width: var(--scrollbar-size);
+}
+
+.page::-webkit-scrollbar-track {
+  margin-block: 4px;
+}
+
+.page::-webkit-scrollbar-thumb {
+  border-width: 2px;
+}
+
+/* Keep nested editor widgets and future scrollable panels visually consistent. */
+[ data-scrollbar="custom" ] {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+[ data-scrollbar="custom" ]::-webkit-scrollbar {
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  *::-webkit-scrollbar-thumb {
+    background-color: transparent;
+  }
+
+  *:hover::-webkit-scrollbar-thumb,
+  *:focus-within::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+  }
+
+  *:hover::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *::-webkit-scrollbar-thumb {
+    transition: none;
+  }
+}
