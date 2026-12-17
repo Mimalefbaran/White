@@ -144,15 +144,16 @@ try {
     assert.ok(storedSourceLength > 0 && storedSourceLength <= 3_800_000);
   });
 
-  await step("Reposition Banner supports drag, zoom and precision controls", async () => {
+  await step("Reposition Banner edits directly on the banner frame", async () => {
     await openBannerMenu(win);
     await win.click('button[data-banner-action="reposition"]');
-    await win.waitForSelector('[role="dialog"][aria-labelledby="banner-reposition-title"]');
-    assert.equal(await win.locator(".banner-reposition-frame--horizontal").count(), 1);
+    await win.waitForSelector('.banner-reposition-frame--horizontal[role="dialog"]');
 
-    const zoom = win.locator('input[aria-label="Banner zoom"]');
-    await zoom.focus();
-    for (let index = 0; index < 10; index += 1) await zoom.press("ArrowRight");
+    assert.equal(await win.locator(".banner-reposition-dialog").count(), 0);
+    assert.equal(await win.locator(".banner-reposition-control").count(), 0);
+    assert.equal(await win.locator(".banner-reposition-tools button").count(), 4);
+    assert.equal(await win.locator(".banner-reposition-tools").evaluate((tools) =>
+      getComputedStyle(tools).position), "absolute");
 
     const frame = win.locator(".banner-reposition-frame");
     const bounds = await frame.boundingBox();
@@ -162,7 +163,10 @@ try {
     await win.mouse.move(bounds.x + bounds.width / 2 + 42, bounds.y + bounds.height / 2 + 26);
     await win.mouse.up();
 
-    assert.equal(await win.locator('input[aria-label="Banner zoom"]').inputValue(), "1.5");
+    await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await win.mouse.wheel(0, -500);
+    await win.waitForFunction(() => document.querySelector(".banner-reposition-frame img")?.style.transform === "scale(1.5)", null, { timeout: 5_000 });
+
     await win.click('button[data-action="apply-banner-position"]');
     await win.waitForTimeout(1200);
 
@@ -286,6 +290,24 @@ try {
     assert.ok(geometry.bannerHeight >= 500, "vertical banner should span the available main pane height");
     assert.ok(geometry.contentGap >= 24, "note text should be separated from the fixed banner");
     assert.equal(geometry.breadcrumbLeft, 233, "vertical breadcrumb should start after the banner");
+  });
+
+  await step("vertical reposition tools are attached to the fixed image frame", async () => {
+    await openBannerMenu(win);
+    await win.click('button[data-banner-action="reposition"]');
+    const frame = win.locator(".banner-reposition-frame--vertical");
+    await frame.waitFor();
+    assert.equal(await win.locator(".banner-reposition-dialog").count(), 0);
+    assert.equal(await win.locator(".banner-reposition-control").count(), 0);
+    const frameStyle = await frame.evaluate((element) => ({
+      position: getComputedStyle(element).position,
+      width: element.getBoundingClientRect().width,
+    }));
+    assert.equal(frameStyle.position, "fixed");
+    assert.equal(frameStyle.width, 233);
+    assert.equal(await frame.locator(".banner-reposition-tools button").count(), 4);
+    await frame.press("Escape");
+    assert.equal(await win.locator(".banner-reposition-frame").count(), 0);
   });
 
   await step("removing a banner is persisted", async () => {

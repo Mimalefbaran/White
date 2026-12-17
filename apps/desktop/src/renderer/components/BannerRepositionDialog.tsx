@@ -1,6 +1,6 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type WheelEvent } from "react";
 import { createPortal } from "react-dom";
-import { Maximize2, Minus, Plus, RotateCcw, Target, X } from "lucide-react";
+import { Maximize2, RotateCcw, Target, X } from "lucide-react";
 import type { NoteBanner, NoteBannerCrop } from "@kos/domain";
 import { NOTE_BANNER_MAX_ZOOM, NOTE_BANNER_MIN_ZOOM } from "@kos/domain";
 import { Glyph } from "./Glyph";
@@ -23,8 +23,9 @@ const DEFAULT_CROP: NoteBannerCrop = { x: 50, y: 50, zoom: 1 };
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /**
- * A frame-based crop editor. Drag to pan the image, use the precision controls
- * for focal position and zoom, and preview the exact saved banner treatment.
+ * Reposition directly on the banner frame: drag to pan, scroll to zoom,
+ * and use the small floating frame tools. No separate editor window or
+ * position-control panel is required.
  */
 export function BannerRepositionDialog({ banner, onCancel, onSave }: BannerRepositionDialogProps) {
   const [crop, setCrop] = useState<NoteBannerCrop>(banner.crop ?? DEFAULT_CROP);
@@ -33,12 +34,16 @@ export function BannerRepositionDialog({ banner, onCancel, onSave }: BannerRepos
   const frameRef = useRef<HTMLDivElement>(null);
   const dragOrigin = useRef<DragOrigin | null>(null);
 
+  useEffect(() => {
+    frameRef.current?.focus();
+  }, []);
+
   const updateCrop = (next: Partial<NoteBannerCrop>) => {
     setCrop((current) => ({ ...current, ...next }));
   };
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || (event.target as HTMLElement).closest("button")) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     dragOrigin.current = {
       pointerId: event.pointerId,
@@ -74,168 +79,116 @@ export function BannerRepositionDialog({ banner, onCancel, onSave }: BannerRepos
 
   const handleFrameKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const movement = event.shiftKey ? 5 : 1;
-    if (event.key === "ArrowLeft") updateCrop({ x: clamp(crop.x - movement, 0, 100) });
-    else if (event.key === "ArrowRight") updateCrop({ x: clamp(crop.x + movement, 0, 100) });
-    else if (event.key === "ArrowUp") updateCrop({ y: clamp(crop.y - movement, 0, 100) });
-    else if (event.key === "ArrowDown") updateCrop({ y: clamp(crop.y + movement, 0, 100) });
-    else return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onCancel();
+    } else if (event.key === "ArrowLeft") {
+      updateCrop({ x: clamp(crop.x - movement, 0, 100) });
+    } else if (event.key === "ArrowRight") {
+      updateCrop({ x: clamp(crop.x + movement, 0, 100) });
+    } else if (event.key === "ArrowUp") {
+      updateCrop({ y: clamp(crop.y - movement, 0, 100) });
+    } else if (event.key === "ArrowDown") {
+      updateCrop({ y: clamp(crop.y + movement, 0, 100) });
+    } else if (event.key === "+" || event.key === "=") {
+      updateCrop({ zoom: Math.round(clamp(crop.zoom + 0.1, NOTE_BANNER_MIN_ZOOM, NOTE_BANNER_MAX_ZOOM) * 100) / 100 });
+    } else if (event.key === "-") {
+      updateCrop({ zoom: Math.round(clamp(crop.zoom - 0.1, NOTE_BANNER_MIN_ZOOM, NOTE_BANNER_MAX_ZOOM) * 100) / 100 });
+    } else {
+      return;
+    }
     event.preventDefault();
   };
 
-  const adjustZoom = (delta: number) => {
-    updateCrop({ zoom: Math.round(clamp(crop.zoom + delta, NOTE_BANNER_MIN_ZOOM, NOTE_BANNER_MAX_ZOOM) * 100) / 100 });
+  const handleWheel = (event: WheelEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const steps = clamp(Math.round(Math.abs(event.deltaY) / 100), 1, 5);
+    const delta = (event.deltaY < 0 ? 1 : -1) * 0.1 * steps;
+    updateCrop({
+      zoom: Math.round(clamp(crop.zoom + delta, NOTE_BANNER_MIN_ZOOM, NOTE_BANNER_MAX_ZOOM) * 100) / 100,
+    });
   };
 
   const handleSave = () => onSave({ ...banner, crop });
 
-  return createPortal(
+  const frame = (
     <div
-      className="banner-reposition-backdrop"
-      role="presentation"
-      onPointerDown={(event) => {
-        if (event.target === event.currentTarget) onCancel();
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") onCancel();
-      }}
+      className={"banner-reposition-frame banner-reposition-frame--" + banner.layout + (dragging ? " is-dragging" : "")}
+      ref={frameRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={"Reposition " + banner.layout + " banner"}
+      aria-describedby="banner-reposition-hint"
+      tabIndex={0}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      onKeyDown={handleFrameKeyDown}
+      onWheel={handleWheel}
     >
-      <section
-        className="banner-reposition-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="banner-reposition-title"
-        aria-describedby="banner-reposition-help"
+      <img
+        src={banner.src}
+        alt={banner.alt}
+        draggable={false}
+        style={{
+          objectPosition: crop.x + "% " + crop.y + "%",
+          transform: "scale(" + crop.zoom + ")",
+          transformOrigin: "center center",
+        }}
+      />
+      {showGuides && (
+        <div className="banner-reposition-guides" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+          <span />
+          <span className="banner-reposition-guides__center" />
+        </div>
+      )}
+
+      <span className="banner-reposition-frame-label">FRAME · {banner.layout.toUpperCase()}</span>
+      <span id="banner-reposition-hint" className="banner-reposition-hint">
+        Drag to reposition · Scroll or use + / − to zoom
+      </span>
+
+      <div className="banner-reposition-tools" aria-label="Banner frame tools">
+        <button
+          type="button"
+          className={showGuides ? "is-active" : ""}
+          aria-label="Toggle guides"
+          aria-pressed={showGuides}
+          title="Guides"
+          onClick={() => setShowGuides((value) => !value)}
+        >
+          <Glyph icon={Maximize2} size={14} />
+        </button>
+        <button type="button" aria-label="Center image" title="Center" onClick={() => updateCrop({ x: 50, y: 50 })}>
+          <Glyph icon={Target} size={14} />
+        </button>
+        <button type="button" aria-label="Reset image position" title="Reset" onClick={() => setCrop(DEFAULT_CROP)}>
+          <Glyph icon={RotateCcw} size={14} />
+        </button>
+        <button type="button" aria-label="Close reposition editor" title="Cancel" onClick={onCancel}>
+          <Glyph icon={X} size={15} />
+        </button>
+      </div>
+
+      <button
+        type="button"
+        className="banner-reposition-apply"
+        data-action="apply-banner-position"
+        onClick={handleSave}
       >
-        <header className="banner-reposition-header">
-          <div className="banner-reposition-heading">
-            <span className="banner-reposition-eyebrow">FRAME EDITOR</span>
-            <h2 id="banner-reposition-title">Reposition Banner</h2>
-            <p id="banner-reposition-help">Drag the image inside the frame or use the controls for precise positioning.</p>
-          </div>
-          <button type="button" className="banner-reposition-close" aria-label="Close reposition editor" onClick={onCancel}>
-            <Glyph icon={X} size={18} stroke={1.6} />
-          </button>
-        </header>
+        Apply
+      </button>
+      <span className="banner-reposition-zoom" aria-live="polite">{Math.round(crop.zoom * 100)}%</span>
+    </div>
+  );
 
-        <div className={"banner-reposition-workspace banner-reposition-workspace--" + banner.layout}>
-          <div className={"banner-reposition-frame banner-reposition-frame--" + banner.layout + (dragging ? " is-dragging" : "")}
-            ref={frameRef}
-            role="group"
-            aria-label="Banner frame preview. Drag to reposition. Use arrow keys for one-percent adjustments and Shift plus arrow for five-percent adjustments."
-            tabIndex={0}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={endDrag}
-            onPointerCancel={endDrag}
-            onKeyDown={handleFrameKeyDown}
-          >
-            <img
-              src={banner.src}
-              alt={banner.alt}
-              draggable={false}
-              style={{
-                objectPosition: crop.x + "% " + crop.y + "%",
-                transform: "scale(" + crop.zoom + ")",
-                transformOrigin: "center center",
-              }}
-            />
-            {showGuides && (
-              <div className="banner-reposition-guides" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-                <span />
-                <span className="banner-reposition-guides__center" />
-              </div>
-            )}
-            <span className="banner-reposition-frame-label">FRAME · {banner.layout.toUpperCase()}</span>
-          </div>
-        </div>
-
-        <div className="banner-reposition-controls">
-          <div className="banner-reposition-control">
-            <div className="banner-reposition-control__top">
-              <label htmlFor="banner-zoom">Zoom</label>
-              <output htmlFor="banner-zoom">{Math.round(crop.zoom * 100)}%</output>
-            </div>
-            <div className="banner-reposition-slider-row">
-              <button type="button" aria-label="Zoom out" onClick={() => adjustZoom(-0.1)} disabled={crop.zoom <= NOTE_BANNER_MIN_ZOOM}>
-                <Glyph icon={Minus} size={14} />
-              </button>
-              <input
-                id="banner-zoom"
-                aria-label="Banner zoom"
-                type="range"
-                min={NOTE_BANNER_MIN_ZOOM}
-                max={NOTE_BANNER_MAX_ZOOM}
-                step={0.05}
-                value={crop.zoom}
-                onChange={(event) => updateCrop({ zoom: Number(event.target.value) })}
-              />
-              <button type="button" aria-label="Zoom in" onClick={() => adjustZoom(0.1)} disabled={crop.zoom >= NOTE_BANNER_MAX_ZOOM}>
-                <Glyph icon={Plus} size={14} />
-              </button>
-            </div>
-          </div>
-
-          <div className="banner-reposition-control">
-            <div className="banner-reposition-control__top">
-              <label htmlFor="banner-position-x">Position X</label>
-              <output htmlFor="banner-position-x">{Math.round(crop.x)}%</output>
-            </div>
-            <input
-              id="banner-position-x"
-              aria-label="Banner position X"
-              type="range"
-              min="0"
-              max="100"
-              step="1"
-              value={crop.x}
-              onChange={(event) => updateCrop({ x: Number(event.target.value) })}
-            />
-          </div>
-
-          <div className="banner-reposition-control">
-            <div className="banner-reposition-control__top">
-              <label htmlFor="banner-position-y">Position Y</label>
-              <output htmlFor="banner-position-y">{Math.round(crop.y)}%</output>
-            </div>
-            <input
-              id="banner-position-y"
-              aria-label="Banner position Y"
-              type="range"
-              min="0"
-              max="100"
-              step="1"
-              value={crop.y}
-              onChange={(event) => updateCrop({ y: Number(event.target.value) })}
-            />
-          </div>
-
-          <div className="banner-reposition-tools">
-            <button type="button" className={showGuides ? "is-active" : ""} aria-pressed={showGuides} onClick={() => setShowGuides((value) => !value)}>
-              <Glyph icon={Maximize2} size={13} />
-              <span>Guides</span>
-            </button>
-            <button type="button" onClick={() => setCrop((current) => ({ ...current, x: 50, y: 50 }))}>
-              <Glyph icon={Target} size={13} />
-              <span>Center</span>
-            </button>
-            <button type="button" onClick={() => setCrop(DEFAULT_CROP)}>
-              <Glyph icon={RotateCcw} size={13} />
-              <span>Reset</span>
-            </button>
-          </div>
-        </div>
-
-        <footer className="banner-reposition-footer">
-          <span>Changes are saved with this note.</span>
-          <div>
-            <button type="button" className="banner-reposition-cancel" onClick={onCancel}>Cancel</button>
-            <button type="button" className="banner-reposition-apply" data-action="apply-banner-position" onClick={handleSave}>Apply</button>
-          </div>
-        </footer>
-      </section>
+  return createPortal(
+    <div className="banner-reposition-overlay">
+      {frame}
     </div>,
     document.body,
   );
