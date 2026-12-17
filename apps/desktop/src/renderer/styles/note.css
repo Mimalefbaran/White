@@ -1,3 +1,5 @@
+/* The main pane is the non-scrolling frame. Its page child owns scrolling,
+   allowing either banner orientation to remain fixed while note content moves. */
 /* ---------- Note page ---------- */
 .page {
   flex: 1;
@@ -293,5 +295,121 @@
     width: 417px;
     max-width: 100%;
     margin: 0 auto;
+  }
+}
+
+
+/* ---------- Fixed banner layouts ---------- */
+:root {
+  --note-banner-horizontal-height: 250px;
+  --note-banner-vertical-width: 233px;
+}
+
+.main {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.note-banner--fixed {
+  position: absolute;
+  z-index: 0;
+  margin: 0;
+  border: 0;
+  pointer-events: auto;
+}
+
+.note-banner--fixed > img {
+  object-fit: cover;
+  object-position: center;
+}
+
+/* Horizontal: full-width fixed banner, with the breadcrumb overlaid on it. */
+.main--banner-horizontal .note-banner--horizontal {
+  position: fixed;
+  inset: calc(var(--topbar-h) + 1px) calc(var(--rail-right-w) + 1px) auto calc(var(--rail-left-w) + 1px);
+  height: var(--note-banner-horizontal-height);
+}
+
+.main--banner-horizontal .breadcrumb {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 auto;
+  height: 46px;
+  padding-left: 16px;
+  color: var(--fg);
+}
+
+.main--banner-horizontal .page {
+  position: relative;
+  z-index: 1;
+  padding-top: var(--note-banner-horizontal-height);
+}
+
+.main--banner-horizontal .note--banner-horizontal {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 20px 24px 120px;
+}
+
+/* Vertical: fixed left-side banner; breadcrumb and scrollable note column
+   both start at the banner's right edge. */
+.main--banner-vertical .note-banner--vertical {
+  position: fixed;
+  inset: calc(var(--topbar-h) + 1px) auto 0 calc(var(--rail-left-w) + 1px);
+  width: var(--note-banner-vertical-width);
+  height: auto;
+}
+
+.main--banner-vertical .breadcrumb {
+  margin-inline-start: var(--note-banner-vertical-width);
+  padding-left: 16px;
+}
+
+.main--banner-vertical .page {
+  margin-inline-start: var(--note-banner-vertical-width);
+}
+
+/* The fixed banner is now a sibling of the page, so the note contains only
+   its text column rather than an in-flow two-column banner grid. */
+.note--banner-vertical {
+  display: block;
+  grid-template-columns: none;
+  column-gap: 0;
+  justify-content: initial;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 90px 0 120px;
+}
+
+.note--banner-vertical .note-content {
+  grid-column: auto;
+  grid-row: auto;
+  width: 417px;
+  max-width: 100%;
+  margin: 0 auto;
+  padding-left: 20px;
+}
+
+@media (max-width: 900px) {
+  :root {
+    --note-banner-vertical-width: clamp(160px, 22vw, 200px);
+  }
+
+  .main--banner-vertical .note--banner-vertical .note-content {
+    width: min(417px, 100%);
+    padding-inline: 16px 0;
+  }
+}
+
+@media (max-width: 560px) {
+  :root {
+    --note-banner-vertical-width: 120px;
+  }
+
+  .main--banner-vertical .note--banner-vertical .note-content {
+    padding-left: 12px;
   }
 }

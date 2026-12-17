@@ -75,6 +75,26 @@ try {
     assert.equal(await win.locator(".note-banner").count(), 1);
     assert.equal(await win.locator(".note-banner").getAttribute("data-banner-layout"), "horizontal");
     assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Change Banner");
+    const layout = await win.evaluate(() => {
+      const main = document.querySelector(".main--banner-horizontal");
+      const banner = main?.querySelector(".note-banner--horizontal");
+      const breadcrumb = main?.querySelector(".breadcrumb");
+      if (!main || !banner || !breadcrumb) return null;
+      const mainRect = main.getBoundingClientRect();
+      const bannerRect = banner.getBoundingClientRect();
+      const breadcrumbRect = breadcrumb.getBoundingClientRect();
+      return {
+        position: getComputedStyle(banner).position,
+        bannerTop: bannerRect.top - mainRect.top,
+        bannerHeight: bannerRect.height,
+        breadcrumbTop: breadcrumbRect.top - mainRect.top,
+      };
+    });
+    assert.ok(layout);
+    assert.equal(layout.position, "fixed");
+    assert.equal(layout.bannerTop, 0);
+    assert.equal(layout.bannerHeight, 250);
+    assert.equal(layout.breadcrumbTop, 0);
     assert.equal(await win.locator(".note-banner img").evaluate((img) => getComputedStyle(img).objectFit), "cover");
   });
 
@@ -152,29 +172,38 @@ try {
   win = await app.firstWindow();
   await win.waitForSelector(".note-body", { timeout: 30_000 });
 
-  await step("vertical banner layout stays content-sized and aligned after an app restart", async () => {
+  await step("vertical banner stays fixed and aligns the breadcrumb and note column", async () => {
     assert.equal(await win.locator(".note-banner").count(), 1);
     assert.equal(await win.locator(".note-banner--vertical").count(), 1);
     assert.equal(await win.locator(".note-banner--horizontal").count(), 0);
     assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Change Banner");
 
     const geometry = await win.evaluate(() => {
-      const note = document.querySelector(".note--banner-vertical");
-      const banner = note?.querySelector(".note-banner");
-      const content = note?.querySelector(".note-content");
-      if (!note || !banner || !content) return null;
-      const noteRect = note.getBoundingClientRect();
+      const main = document.querySelector(".main--banner-vertical");
+      const banner = main?.querySelector(".note-banner--vertical");
+      const content = main?.querySelector(".note--banner-vertical .note-content");
+      const breadcrumb = main?.querySelector(".breadcrumb");
+      if (!main || !banner || !content || !breadcrumb) return null;
+      const mainRect = main.getBoundingClientRect();
       const bannerRect = banner.getBoundingClientRect();
       const contentRect = content.getBoundingClientRect();
+      const breadcrumbRect = breadcrumb.getBoundingClientRect();
       return {
-        noteWidth: noteRect.width,
-        viewportWidth: window.innerWidth,
+        bannerPosition: getComputedStyle(banner).position,
+        bannerLeft: bannerRect.left - mainRect.left,
+        bannerWidth: bannerRect.width,
+        bannerHeight: bannerRect.height,
         contentGap: contentRect.left - bannerRect.right,
+        breadcrumbLeft: breadcrumbRect.left - mainRect.left,
       };
     });
     assert.ok(geometry, "vertical banner geometry should be measurable");
-    assert.ok(geometry.noteWidth < geometry.viewportWidth, "vertical layout should not stretch to the full viewport width");
-    assert.ok(geometry.contentGap >= 24 && geometry.contentGap <= 64, "note text should keep a controlled gap after the banner");
+    assert.equal(geometry.bannerPosition, "fixed");
+    assert.equal(geometry.bannerLeft, 0);
+    assert.equal(geometry.bannerWidth, 233);
+    assert.ok(geometry.bannerHeight >= 500, "vertical banner should span the available main pane height");
+    assert.ok(geometry.contentGap >= 24, "note text should be separated from the fixed banner");
+    assert.equal(geometry.breadcrumbLeft, 233, "vertical breadcrumb should start after the banner");
   });
 
   await step("removing a banner is persisted", async () => {

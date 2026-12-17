@@ -13,6 +13,7 @@ export function App() {
   if (!note) return null;
 
   const label = title.trim() === "" ? UNTITLED : title;
+  const mainBannerClass = banner ? " main--banner-" + banner.layout : "";
   const noteBannerClass = banner ? " note--banner-" + banner.layout : "";
 
   return (
@@ -26,24 +27,24 @@ export function App() {
       <div className="line line--h" />
 
       <LeftRail />
-      <main className="main">
+      <main className={"main" + mainBannerClass}>
+        {banner && (
+          <div className={"note-banner note-banner--fixed note-banner--" + banner.layout} data-banner-layout={banner.layout}>
+            <img src={banner.src} alt={banner.alt} draggable={false} />
+            <button
+              type="button"
+              className="note-banner__remove"
+              aria-label="Remove banner"
+              title="Remove banner"
+              onClick={() => setBanner(null)}
+            >
+              <Glyph icon={X} size={16} stroke={1.5} />
+            </button>
+          </div>
+        )}
         <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
         <div className="page">
           <article className={"note" + noteBannerClass}>
-            {banner && (
-              <div className={"note-banner note-banner--" + banner.layout} data-banner-layout={banner.layout}>
-                <img src={banner.src} alt={banner.alt} draggable={false} />
-                <button
-                  type="button"
-                  className="note-banner__remove"
-                  aria-label="Remove banner"
-                  title="Remove banner"
-                  onClick={() => setBanner(null)}
-                >
-                  <Glyph icon={X} size={16} stroke={1.5} />
-                </button>
-              </div>
-            )}
             <div className="note-content">
               <NoteHeader
                 title={title}
