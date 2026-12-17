@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type WheelEvent } from "react";
 import { createPortal } from "react-dom";
-import { Maximize2, RotateCcw, Target, X } from "lucide-react";
+import { Maximize2, PanelLeft, PanelRight, RectangleHorizontal, RectangleVertical, RotateCcw, Target, X } from "lucide-react";
 import type { NoteBanner, NoteBannerCrop } from "@kos/domain";
 import { NOTE_BANNER_MAX_ZOOM, NOTE_BANNER_MIN_ZOOM } from "@kos/domain";
 import { Glyph } from "./Glyph";
@@ -32,6 +32,8 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
  */
 export function BannerRepositionDialog({ banner, onCancel, onSave }: BannerRepositionDialogProps) {
   const [crop, setCrop] = useState<NoteBannerCrop>(banner.crop ?? DEFAULT_CROP);
+  const [layout, setLayout] = useState<NoteBanner["layout"]>(banner.layout);
+  const [side, setSide] = useState<NonNullable<NoteBanner["side"]>>(banner.side ?? "left");
   const [showGuides, setShowGuides] = useState(true);
   const [dragging, setDragging] = useState(false);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -128,15 +130,17 @@ export function BannerRepositionDialog({ banner, onCancel, onSave }: BannerRepos
     });
   };
 
-  const handleSave = () => onSave({ ...banner, crop });
+  const handleSave = () => onSave({ ...banner, layout, side, crop });
 
   const frame = (
     <div
-      className={"banner-reposition-frame banner-reposition-frame--" + banner.layout + (dragging ? " is-dragging" : "")}
+      className={"banner-reposition-frame banner-reposition-frame--" + layout + (layout === "vertical" ? " banner-reposition-frame--" + side : "") + (dragging ? " is-dragging" : "")}
+      data-banner-layout={layout}
+      data-banner-side={side}
       ref={frameRef}
       role="dialog"
       aria-modal="true"
-      aria-label={"Reposition " + banner.layout + " banner"}
+      aria-label={"Reposition " + layout + " banner"}
       aria-describedby="banner-reposition-hint"
       tabIndex={0}
       onPointerDown={handlePointerDown}
@@ -146,7 +150,7 @@ export function BannerRepositionDialog({ banner, onCancel, onSave }: BannerRepos
       onKeyDown={handleFrameKeyDown}
       onWheel={handleWheel}
     >
-      <BannerFrameImage banner={{ ...banner, crop }} />
+      <BannerFrameImage banner={{ ...banner, layout, side, crop }} />
       {showGuides && (
         <div className="banner-reposition-guides" aria-hidden="true">
           <span />
@@ -157,12 +161,32 @@ export function BannerRepositionDialog({ banner, onCancel, onSave }: BannerRepos
         </div>
       )}
 
-      <span className="banner-reposition-frame-label">FRAME · {banner.layout.toUpperCase()}</span>
+      <span className="banner-reposition-frame-label">FRAME · {layout.toUpperCase()}</span>
       <span id="banner-reposition-hint" className="banner-reposition-hint">
         Drag to reposition · Scroll or use + / − to zoom
       </span>
 
       <div className="banner-reposition-tools" aria-label="Banner frame tools">
+        <button
+          type="button"
+          data-action="toggle-banner-layout"
+          aria-label={"Switch to " + (layout === "horizontal" ? "vertical" : "horizontal") + " banner layout"}
+          title={"Switch to " + (layout === "horizontal" ? "vertical" : "horizontal")}
+          onClick={() => setLayout((current) => current === "horizontal" ? "vertical" : "horizontal")}
+        >
+          <Glyph icon={layout === "horizontal" ? RectangleVertical : RectangleHorizontal} size={14} />
+        </button>
+        {layout === "vertical" && (
+          <button
+            type="button"
+            data-action="toggle-banner-side"
+            aria-label={"Move vertical banner to the " + (side === "left" ? "right" : "left")}
+            title={"Move to " + (side === "left" ? "right" : "left")}
+            onClick={() => setSide((current) => current === "left" ? "right" : "left")}
+          >
+            <Glyph icon={side === "left" ? PanelRight : PanelLeft} size={14} />
+          </button>
+        )}
         <button
           type="button"
           className={showGuides ? "is-active" : ""}

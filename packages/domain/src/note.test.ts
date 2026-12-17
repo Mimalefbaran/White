@@ -21,6 +21,12 @@ const repositionedBanner: NoteBanner = {
   crop: { x: 37, y: 62, zoom: 1.75 },
 };
 
+const verticalRightBanner: NoteBanner = {
+  ...banner,
+  layout: "vertical",
+  side: "right",
+};
+
 describe("canonical json", () => {
   it("is independent of key order and drops undefined", () => {
     expect(canonicalJson({ b: 1, a: { d: 2, c: undefined, e: [3, { z: 1, y: 2 }] } })).toBe(
@@ -92,6 +98,21 @@ describe("note body", () => {
     })).toBe(false);
   });
 
+  it("round-trips the vertical banner side while treating older banners as left-aligned", () => {
+    const legacy = hashNoteBody({ schema: 1, title: "T", doc, banner });
+    expect(parseNoteBody(legacy.bodyRef).banner?.side).toBeUndefined();
+
+    const right = hashNoteBody({ schema: 1, title: "T", doc, banner: verticalRightBanner });
+    expect(parseNoteBody(right.bodyRef).banner).toEqual(verticalRightBanner);
+    expect(isNoteBody({ schema: 1, title: "T", doc, banner: verticalRightBanner })).toBe(true);
+    expect(isNoteBody({
+      schema: 1,
+      title: "T",
+      doc,
+      banner: { ...verticalRightBanner, side: "center" },
+    })).toBe(false);
+  });
+
   it("round-trips precise banner crop controls and rejects out-of-range values", () => {
     const result = hashNoteBody({ schema: 1, title: "T", doc, banner: repositionedBanner });
     expect(parseNoteBody(result.bodyRef).banner?.crop).toEqual({ x: 37, y: 62, zoom: 1.75 });
@@ -131,10 +152,12 @@ describe("note body", () => {
     })).toBe(false);
   });
 
-  it("hashes banner layout and crop settings as part of the note version", () => {
+  it("hashes banner layout, side and crop settings as part of the note version", () => {
     const centered = hashNoteBody({ schema: 1, title: "T", doc, banner });
     const repositioned = hashNoteBody({ schema: 1, title: "T", doc, banner: repositionedBanner });
+    const right = hashNoteBody({ schema: 1, title: "T", doc, banner: verticalRightBanner });
     expect(repositioned.contentHash).not.toBe(centered.contentHash);
+    expect(right.contentHash).not.toBe(centered.contentHash);
   });
 
   it("round-trips and validates", () => {

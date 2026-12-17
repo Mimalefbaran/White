@@ -20,6 +20,7 @@ export interface PMNode {
 }
 
 export type NoteBannerLayout = "horizontal" | "vertical";
+export type NoteBannerSide = "left" | "right";
 
 export interface NoteBannerCrop {
   /** Horizontal focal position inside the frame, from 0 (left) to 100 (right). */
@@ -32,6 +33,8 @@ export interface NoteBannerCrop {
 
 export interface NoteBanner {
   layout: NoteBannerLayout;
+  /** Vertical banner placement; omitted values remain on the left for older notes. */
+  side?: NoteBannerSide;
   /** A locally rasterised data URL; remote URLs and SVG payloads are refused. */
   src: string;
   alt: string;
@@ -99,6 +102,7 @@ export function isNoteBanner(value: unknown): value is NoteBanner {
   const banner = value as Record<string, unknown>;
   return (
     (banner["layout"] === "horizontal" || banner["layout"] === "vertical") &&
+    (banner["side"] === undefined || banner["side"] === "left" || banner["side"] === "right") &&
     typeof banner["src"] === "string" &&
     banner["src"].length <= MAX_NOTE_BANNER_DATA_URL_LENGTH &&
     BANNER_DATA_URL.test(banner["src"]) &&

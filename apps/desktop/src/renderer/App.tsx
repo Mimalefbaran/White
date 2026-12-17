@@ -14,8 +14,22 @@ export function App() {
   if (!note) return null;
 
   const label = title.trim() === "" ? UNTITLED : title;
-  const mainBannerClass = banner ? " main--banner-" + banner.layout : "";
+  const mainBannerClass = banner
+    ? " main--banner-" + banner.layout + (banner.layout === "vertical" && banner.side === "right" ? " main--banner-right" : "")
+    : "";
   const noteBannerClass = banner ? " note--banner-" + banner.layout : "";
+
+  const removeBannerButton = (
+    <button
+      type="button"
+      className="note-banner__remove"
+      aria-label="Remove banner"
+      title="Remove banner"
+      onClick={() => setBanner(null)}
+    >
+      <Glyph icon={X} size={16} stroke={1.5} />
+    </button>
+  );
 
   return (
     <div className="app">
@@ -29,22 +43,24 @@ export function App() {
 
       <LeftRail />
       <main className={"main" + mainBannerClass}>
-        {banner && (
-          <div className={"note-banner note-banner--fixed note-banner--" + banner.layout} data-banner-layout={banner.layout}>
+        {banner?.layout === "vertical" && (
+          <div
+            className={"note-banner note-banner--fixed note-banner--vertical" + (banner.side === "right" ? " note-banner--right" : "")}
+            data-banner-layout={banner.layout}
+            data-banner-side={banner.side ?? "left"}
+          >
             <BannerFrameImage banner={banner} />
-            <button
-              type="button"
-              className="note-banner__remove"
-              aria-label="Remove banner"
-              title="Remove banner"
-              onClick={() => setBanner(null)}
-            >
-              <Glyph icon={X} size={16} stroke={1.5} />
-            </button>
+            {removeBannerButton}
           </div>
         )}
         <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
         <div className="page">
+          {banner?.layout === "horizontal" && (
+            <div className="note-banner note-banner--horizontal" data-banner-layout={banner.layout}>
+              <BannerFrameImage banner={banner} />
+              {removeBannerButton}
+            </div>
+          )}
           <article className={"note" + noteBannerClass}>
             <div className="note-content">
               <NoteHeader

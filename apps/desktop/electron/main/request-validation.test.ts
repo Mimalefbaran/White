@@ -12,6 +12,8 @@ describe("IPC payload validation", () => {
 
   it("accepts a valid optional banner", () => {
     expect(parseSaveRequest({ id: ID, title: "T", doc, banner })).toEqual({ id: ID, title: "T", doc, banner });
+    const rightVertical = { ...banner, layout: "vertical", side: "right" };
+    expect(parseSaveRequest({ id: ID, title: "T", doc, banner: rightVertical })).toEqual({ id: ID, title: "T", doc, banner: rightVertical });
   });
 
   it("rejects anything else", () => {
@@ -22,6 +24,7 @@ describe("IPC payload validation", () => {
     expect(() => parseSaveRequest({ id: ID, title: "T", doc: { type: "paragraph" } })).toThrow(/document/);
     expect(() => parseSaveRequest({ id: ID, title: "T", doc: { type: "doc", content: "x" } })).toThrow(/document/);
     expect(() => parseSaveRequest({ id: ID, title: "T", doc, banner: { ...banner, layout: "diagonal" } })).toThrow(/banner/);
+    expect(() => parseSaveRequest({ id: ID, title: "T", doc, banner: { ...banner, side: "center" } })).toThrow(/banner/);
     expect(() => parseSaveRequest({ id: ID, title: "T", doc, banner: { ...banner, src: "file:///tmp/banner.png" } })).toThrow(/banner/);
     expect(() => parseSaveRequest({ id: ID, title: "T", doc, banner: { ...banner, crop: { x: 120, y: 50, zoom: 1 } } })).toThrow(/banner/);
     expect(() => parseSaveRequest({ id: ID, title: "T", doc, banner: { ...banner, crop: { x: 50, y: 50, zoom: 4 } } })).toThrow(/banner/);
