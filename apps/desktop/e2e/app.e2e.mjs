@@ -87,7 +87,7 @@ try {
     await openBannerMenu(win);
     assert.equal(await win.locator('button[data-banner-action="change"]').textContent(), "Change Banner");
     assert.equal(await win.locator('button[data-banner-action="reposition"]').textContent(), "Reposition Banner");
-    await win.click('button[data-banner-action="change"]');
+    await openBannerMenu(win); // close the menu without opening the native file chooser
   });
 
   await step("Reposition Banner supports drag, zoom and precision controls", async () => {

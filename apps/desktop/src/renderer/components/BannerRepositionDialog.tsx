@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
 import { Maximize2, Minus, Plus, RotateCcw, Target, X } from "lucide-react";
 import type { NoteBanner, NoteBannerCrop } from "@kos/domain";
 import { NOTE_BANNER_MAX_ZOOM, NOTE_BANNER_MIN_ZOOM } from "@kos/domain";
@@ -87,7 +88,7 @@ export function BannerRepositionDialog({ banner, onCancel, onSave }: BannerRepos
 
   const handleSave = () => onSave({ ...banner, crop });
 
-  return (
+  return createPortal(
     <div
       className="banner-reposition-backdrop"
       role="presentation"
@@ -235,6 +236,7 @@ export function BannerRepositionDialog({ banner, onCancel, onSave }: BannerRepos
           </div>
         </footer>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
