@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
-import type { CSSProperties } from "react";
 import { Breadcrumb } from "./components/Breadcrumb";
+import { BannerFrameImage } from "./components/BannerFrameImage";
 import { Glyph } from "./components/Glyph";
 import { NoteEditor } from "./components/NoteEditor";
 import { NoteHeader } from "./components/NoteHeader";
@@ -16,13 +16,6 @@ export function App() {
   const label = title.trim() === "" ? UNTITLED : title;
   const mainBannerClass = banner ? " main--banner-" + banner.layout : "";
   const noteBannerClass = banner ? " note--banner-" + banner.layout : "";
-  const bannerImageStyle: CSSProperties | undefined = banner
-    ? {
-        objectPosition: (banner.crop?.x ?? 50) + "% " + (banner.crop?.y ?? 50) + "%",
-        transform: "scale(" + (banner.crop?.zoom ?? 1) + ")",
-        transformOrigin: "center center",
-      }
-    : undefined;
 
   return (
     <div className="app">
@@ -38,7 +31,7 @@ export function App() {
       <main className={"main" + mainBannerClass}>
         {banner && (
           <div className={"note-banner note-banner--fixed note-banner--" + banner.layout} data-banner-layout={banner.layout}>
-            <img src={banner.src} alt={banner.alt} draggable={false} style={bannerImageStyle} />
+            <BannerFrameImage banner={banner} />
             <button
               type="button"
               className="note-banner__remove"

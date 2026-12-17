@@ -581,3 +581,20 @@
     height: 26px;
   }
 }
+
+
+/* Shared full-resolution image layer. Its rendered size follows the source
+   aspect ratio; X/Y translation can therefore pan in both axes after zoom. */
+.note-banner > .banner-frame-image,
+.banner-reposition-frame > .banner-frame-image {
+  position: absolute;
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
+  will-change: left, top, width, height, transform;
+}

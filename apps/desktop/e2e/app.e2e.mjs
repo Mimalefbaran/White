@@ -158,24 +158,47 @@ try {
     const frame = win.locator(".banner-reposition-frame");
     const bounds = await frame.boundingBox();
     assert.ok(bounds);
+
+    // Zoom first: the frame then has safe pan range in both axes.
+    await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await win.mouse.wheel(0, -500);
+    await win.waitForFunction(
+      () => document.querySelector(".banner-reposition-frame img")?.style.transform.includes("scale(1.5)") ?? false,
+      null,
+      { timeout: 5_000 },
+    );
+
     await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
     await win.mouse.down();
     await win.mouse.move(bounds.x + bounds.width / 2 + 42, bounds.y + bounds.height / 2 + 26);
     await win.mouse.up();
 
-    await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-    await win.mouse.wheel(0, -500);
-    await win.waitForFunction(() => document.querySelector(".banner-reposition-frame img")?.style.transform === "scale(1.5)", null, { timeout: 5_000 });
+    const previewPan = await frame.locator("img").evaluate((img) => {
+      const frameRect = img.parentElement.getBoundingClientRect();
+      const imageRect = img.getBoundingClientRect();
+      return {
+        x: imageRect.left + imageRect.width / 2 - (frameRect.left + frameRect.width / 2),
+        y: imageRect.top + imageRect.height / 2 - (frameRect.top + frameRect.height / 2),
+      };
+    });
+    assert.ok(previewPan.x > 30, "dragging right should move the image on the horizontal axis");
+    assert.ok(previewPan.y > 15, "dragging down should move the image on the vertical axis");
 
     await win.click('button[data-action="apply-banner-position"]');
     await win.waitForTimeout(1200);
 
-    const savedStyle = await win.locator(".note-banner--horizontal img").evaluate((img) => ({
-      objectPosition: img.style.objectPosition,
-      transform: img.style.transform,
-    }));
-    assert.notEqual(savedStyle.objectPosition, "50% 50%");
-    assert.equal(savedStyle.transform, "scale(1.5)");
+    const savedPan = await win.locator(".note-banner--horizontal img").evaluate((img) => {
+      const frameRect = img.parentElement.getBoundingClientRect();
+      const imageRect = img.getBoundingClientRect();
+      return {
+        x: imageRect.left + imageRect.width / 2 - (frameRect.left + frameRect.width / 2),
+        y: imageRect.top + imageRect.height / 2 - (frameRect.top + frameRect.height / 2),
+        transform: img.style.transform,
+      };
+    });
+    assert.ok(savedPan.x > 30, "saved image should retain horizontal repositioning");
+    assert.ok(savedPan.y > 15, "saved image should retain vertical repositioning");
+    assert.equal(savedPan.transform, "translate(-50%, -50%) scale(1.5)");
   });
 
   await step("window content is 1280x800", async () => {
@@ -237,12 +260,18 @@ try {
     assert.equal(await win.locator(".note-body hr").count(), 1);
     assert.equal(await win.locator(".note-banner--horizontal").count(), 1);
     assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Customize Banner");
-    const savedStyle = await win.locator(".note-banner--horizontal img").evaluate((img) => ({
-      objectPosition: img.style.objectPosition,
-      transform: img.style.transform,
-    }));
-    assert.notEqual(savedStyle.objectPosition, "50% 50%");
-    assert.equal(savedStyle.transform, "scale(1.5)");
+    const savedPan = await win.locator(".note-banner--horizontal img").evaluate((img) => {
+      const frameRect = img.parentElement.getBoundingClientRect();
+      const imageRect = img.getBoundingClientRect();
+      return {
+        x: imageRect.left + imageRect.width / 2 - (frameRect.left + frameRect.width / 2),
+        y: imageRect.top + imageRect.height / 2 - (frameRect.top + frameRect.height / 2),
+        transform: img.style.transform,
+      };
+    });
+    assert.ok(savedPan.x > 30, "horizontal pan should survive app restart");
+    assert.ok(savedPan.y > 15, "vertical pan should survive app restart");
+    assert.equal(savedPan.transform, "translate(-50%, -50%) scale(1.5)");
   });
 
   await step("switching to a vertical banner uses the selected frame orientation", async () => {

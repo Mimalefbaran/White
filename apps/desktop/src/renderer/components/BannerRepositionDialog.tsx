@@ -4,6 +4,7 @@ import { Maximize2, RotateCcw, Target, X } from "lucide-react";
 import type { NoteBanner, NoteBannerCrop } from "@kos/domain";
 import { NOTE_BANNER_MAX_ZOOM, NOTE_BANNER_MIN_ZOOM } from "@kos/domain";
 import { Glyph } from "./Glyph";
+import { BannerFrameImage, getBannerFrameMetrics } from "./BannerFrameImage";
 
 interface BannerRepositionDialogProps {
   banner: NoteBanner;
@@ -17,6 +18,8 @@ interface DragOrigin {
   clientY: number;
   cropX: number;
   cropY: number;
+  panX: number;
+  panY: number;
 }
 
 const DEFAULT_CROP: NoteBannerCrop = { x: 50, y: 50, zoom: 1 };
@@ -45,12 +48,21 @@ export function BannerRepositionDialog({ banner, onCancel, onSave }: BannerRepos
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || (event.target as HTMLElement).closest("button")) return;
     event.currentTarget.setPointerCapture(event.pointerId);
+    const frame = frameRef.current;
+    const image = frame?.querySelector("img");
+    const rect = frame?.getBoundingClientRect();
+    const metrics = frame && image && rect
+      ? getBannerFrameMetrics(rect.width, rect.height, image.naturalWidth, image.naturalHeight, crop.zoom)
+      : { panX: 0, panY: 0 };
+
     dragOrigin.current = {
       pointerId: event.pointerId,
       clientX: event.clientX,
       clientY: event.clientY,
       cropX: crop.x,
       cropY: crop.y,
+      panX: metrics.panX,
+      panY: metrics.panY,
     };
     setDragging(true);
   };
@@ -59,12 +71,19 @@ export function BannerRepositionDialog({ banner, onCancel, onSave }: BannerRepos
     const origin = dragOrigin.current;
     const frame = frameRef.current;
     if (!origin || !frame || origin.pointerId !== event.pointerId) return;
-    const rect = frame.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
+    const deltaX = event.clientX - origin.clientX;
+    const deltaY = event.clientY - origin.clientY;
 
+    // Convert physical pointer movement to the full available pan range for
+    // each axis. A zero range means the image cannot move in that axis without
+    // exposing an empty strip; zooming increases that axis' available range.
     updateCrop({
-      x: clamp(origin.cropX - ((event.clientX - origin.clientX) / rect.width) * 100, 0, 100),
-      y: clamp(origin.cropY - ((event.clientY - origin.clientY) / rect.height) * 100, 0, 100),
+      x: origin.panX > 0
+        ? clamp(origin.cropX - (deltaX * 50) / origin.panX, 0, 100)
+        : origin.cropX,
+      y: origin.panY > 0
+        ? clamp(origin.cropY - (deltaY * 50) / origin.panY, 0, 100)
+        : origin.cropY,
     });
   };
 
@@ -127,16 +146,7 @@ export function BannerRepositionDialog({ banner, onCancel, onSave }: BannerRepos
       onKeyDown={handleFrameKeyDown}
       onWheel={handleWheel}
     >
-      <img
-        src={banner.src}
-        alt={banner.alt}
-        draggable={false}
-        style={{
-          objectPosition: crop.x + "% " + crop.y + "%",
-          transform: "scale(" + crop.zoom + ")",
-          transformOrigin: "center center",
-        }}
-      />
+      <BannerFrameImage banner={{ ...banner, crop }} />
       {showGuides && (
         <div className="banner-reposition-guides" aria-hidden="true">
           <span />
