@@ -122,6 +122,23 @@ try {
     await openBannerMenu(win); // close the menu without opening the native file chooser
   });
 
+  await step("horizontal banner scrolls in the page and its close button remains clickable", async () => {
+    const geometry = await win.locator(".note-banner--horizontal").evaluate((banner) => {
+      const bannerRect = banner.getBoundingClientRect();
+      const breadcrumbRect = document.querySelector(".breadcrumb").getBoundingClientRect();
+      return {
+        position: getComputedStyle(banner).position,
+        top: bannerRect.top,
+        breadcrumbBottom: breadcrumbRect.bottom,
+      };
+    });
+    assert.equal(geometry.position, "relative");
+    assert.ok(geometry.top >= geometry.breadcrumbBottom, "horizontal banner should start below the breadcrumb");
+    await win.click('button[aria-label="Remove banner"]');
+    await win.waitForSelector(".note-banner", { state: "detached" });
+    await addBanner(win, "horizontal", "horizontal-restored.png");
+  });
+
   await step("source images larger than 20 MiB are compressed instead of rejected", async () => {
     await openBannerMenu(win);
     await win.click('button[data-banner-action="change"]');
@@ -144,6 +161,35 @@ try {
     assert.ok(storedSourceLength > 0 && storedSourceLength <= 3_800_000);
   });
 
+  await step("reposition tools switch orientation and the vertical banner side", async () => {
+    await openBannerMenu(win);
+    await win.click('button[data-banner-action="reposition"]');
+    const frame = win.locator(".banner-reposition-frame");
+    await frame.waitFor();
+    assert.equal(await frame.getAttribute("data-banner-layout"), "horizontal");
+    assert.equal(await win.locator('.banner-reposition-tools [data-action="toggle-banner-layout"]').count(), 1);
+    assert.equal(await win.locator('.banner-reposition-tools [data-action="toggle-banner-side"]').count(), 0);
+
+    await win.click('.banner-reposition-tools [data-action="toggle-banner-layout"]');
+    await win.waitForFunction(() => document.querySelector(".banner-reposition-frame")?.getAttribute("data-banner-layout") === "vertical");
+    assert.equal(await win.locator('.banner-reposition-tools [data-action="toggle-banner-side"]').count(), 1);
+
+    await win.click('.banner-reposition-tools [data-action="toggle-banner-side"]');
+    assert.equal(await frame.getAttribute("data-banner-side"), "right");
+    const rightFrame = await frame.boundingBox();
+    assert.ok(rightFrame && rightFrame.x > (await win.evaluate(() => innerWidth)) / 2, "right-side vertical frame should align to the right");
+
+    await win.click('.banner-reposition-tools [data-action="toggle-banner-side"]');
+    assert.equal(await frame.getAttribute("data-banner-side"), "left");
+    const leftFrame = await frame.boundingBox();
+    assert.ok(leftFrame && leftFrame.x < (await win.evaluate(() => innerWidth)) / 2, "left-side vertical frame should align to the left");
+
+    await win.click('.banner-reposition-tools [data-action="toggle-banner-layout"]');
+    await win.waitForFunction(() => document.querySelector(".banner-reposition-frame")?.getAttribute("data-banner-layout") === "horizontal");
+    await frame.press("Escape");
+    assert.equal(await win.locator(".banner-reposition-frame").count(), 0);
+  });
+
   await step("Reposition Banner edits directly on the banner frame", async () => {
     await openBannerMenu(win);
     await win.click('button[data-banner-action="reposition"]');
@@ -151,7 +197,7 @@ try {
 
     assert.equal(await win.locator(".banner-reposition-dialog").count(), 0);
     assert.equal(await win.locator(".banner-reposition-control").count(), 0);
-    assert.equal(await win.locator(".banner-reposition-tools button").count(), 4);
+    assert.equal(await win.locator(".banner-reposition-tools button").count(), 5);
     assert.equal(await win.locator(".banner-reposition-tools").evaluate((tools) =>
       getComputedStyle(tools).position), "absolute");
 
@@ -255,7 +301,7 @@ try {
 
   await step("title, body and repositioned horizontal banner survive an app restart", async () => {
     await win.waitForFunction(
-      () => (document.querySelector(".note-banner--horizontal img") as HTMLImageElement | null)?.naturalWidth > 0,
+      () => document.querySelector(".note-banner--horizontal img")?.naturalWidth > 0,
       null,
       { timeout: 10_000 },
     );
@@ -279,11 +325,18 @@ try {
     assert.equal(savedPan.transform, "translate(-50%, -50%) scale(1.5)");
   });
 
-  await step("switching to a vertical banner uses the selected frame orientation", async () => {
-    await addBanner(win, "vertical", "vertical.png");
-    assert.equal(await win.locator(".note-banner").count(), 1);
+  await step("switching to a vertical banner and moving it right is saved", async () => {
+    await openBannerMenu(win);
+    await win.click('button[data-banner-action="reposition"]');
+    await win.locator(".banner-reposition-frame").waitFor();
+    await win.click('.banner-reposition-tools [data-action="toggle-banner-layout"]');
+    await win.waitForFunction(() => document.querySelector(".banner-reposition-frame")?.getAttribute("data-banner-layout") === "vertical");
+    await win.click('.banner-reposition-tools [data-action="toggle-banner-side"]');
+    assert.equal(await win.locator(".banner-reposition-frame").getAttribute("data-banner-side"), "right");
+    await win.click('button[data-action="apply-banner-position"]');
+    await win.waitForSelector(".note-banner--vertical");
+    assert.equal(await win.locator(".note-banner--vertical").getAttribute("data-banner-side"), "right");
     assert.equal(await win.locator(".note-banner--horizontal").count(), 0);
-    assert.equal(await win.locator(".note-banner--vertical").count(), 1);
     await win.waitForTimeout(1200);
     await app.close();
   });
@@ -310,20 +363,22 @@ try {
       const breadcrumbRect = breadcrumb.getBoundingClientRect();
       return {
         bannerPosition: getComputedStyle(banner).position,
-        bannerLeft: bannerRect.left - mainRect.left,
+        bannerSide: banner.getAttribute("data-banner-side"),
+        bannerRightGap: mainRect.right - bannerRect.right,
         bannerWidth: bannerRect.width,
         bannerHeight: bannerRect.height,
-        contentGap: contentRect.left - bannerRect.right,
-        breadcrumbLeft: breadcrumbRect.left - mainRect.left,
+        contentGap: bannerRect.left - contentRect.right,
+        breadcrumbRightGap: mainRect.right - breadcrumbRect.right,
       };
     });
     assert.ok(geometry, "vertical banner geometry should be measurable");
     assert.equal(geometry.bannerPosition, "fixed");
-    assert.equal(geometry.bannerLeft, 0);
+    assert.equal(geometry.bannerSide, "right");
+    assert.equal(geometry.bannerRightGap, 0);
     assert.equal(geometry.bannerWidth, 233);
     assert.ok(geometry.bannerHeight >= 500, "vertical banner should span the available main pane height");
     assert.ok(geometry.contentGap >= 24, "note text should be separated from the fixed banner");
-    assert.equal(geometry.breadcrumbLeft, 233, "vertical breadcrumb should start after the banner");
+    assert.equal(geometry.breadcrumbRightGap, 233, "vertical breadcrumb should end before the right-side banner");
   });
 
   await step("vertical reposition tools are attached to the fixed image frame", async () => {
@@ -339,7 +394,10 @@ try {
     }));
     assert.equal(frameStyle.position, "fixed");
     assert.equal(frameStyle.width, 233);
-    assert.equal(await frame.locator(".banner-reposition-tools button").count(), 4);
+    const frameBounds = await frame.boundingBox();
+    assert.ok(frameBounds && frameBounds.x > (await win.evaluate(() => innerWidth)) / 2);
+    assert.equal(await frame.locator(".banner-reposition-tools button").count(), 6);
+    assert.equal(await frame.locator('[data-action="toggle-banner-side"]').count(), 1);
     await frame.press("Escape");
     assert.equal(await win.locator(".banner-reposition-frame").count(), 0);
   });
