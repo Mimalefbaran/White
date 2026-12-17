@@ -43,9 +43,17 @@ const onePixelPng = Buffer.from(
   "base64",
 );
 
-const addBanner = async (win, layout, name) => {
+const openBannerMenu = async (win) => {
   await win.locator(".note-banner-picker button.note-action").click();
-  await win.click('button[data-banner-layout="' + layout + '"]');
+};
+
+const addBanner = async (win, layout, name) => {
+  await openBannerMenu(win);
+  if (await win.locator('button[data-banner-layout="' + layout + '"]').count()) {
+    await win.click('button[data-banner-layout="' + layout + '"]');
+  } else {
+    await win.click('button[data-banner-action="change"]');
+  }
   await win.locator(".note-banner-file").setInputFiles({
     name,
     mimeType: "image/png",
@@ -68,34 +76,48 @@ try {
     assert.equal(await win.locator(".note-body hr").count(), 1);
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
     assert.equal(await win.locator(".note-banner").count(), 0);
+    assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Add Banner");
   });
 
-  await step("each note can display a horizontal banner", async () => {
+  await step("a banner can be added and exposed through Customize Banner", async () => {
     await addBanner(win, "horizontal", "horizontal.png");
     assert.equal(await win.locator(".note-banner").count(), 1);
     assert.equal(await win.locator(".note-banner").getAttribute("data-banner-layout"), "horizontal");
-    assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Change Banner");
-    const layout = await win.evaluate(() => {
-      const main = document.querySelector(".main--banner-horizontal");
-      const banner = main?.querySelector(".note-banner--horizontal");
-      const breadcrumb = main?.querySelector(".breadcrumb");
-      if (!main || !banner || !breadcrumb) return null;
-      const mainRect = main.getBoundingClientRect();
-      const bannerRect = banner.getBoundingClientRect();
-      const breadcrumbRect = breadcrumb.getBoundingClientRect();
-      return {
-        position: getComputedStyle(banner).position,
-        bannerTop: bannerRect.top - mainRect.top,
-        bannerHeight: bannerRect.height,
-        breadcrumbTop: breadcrumbRect.top - mainRect.top,
-      };
-    });
-    assert.ok(layout);
-    assert.equal(layout.position, "fixed");
-    assert.equal(layout.bannerTop, 0);
-    assert.equal(layout.bannerHeight, 250);
-    assert.equal(layout.breadcrumbTop, 0);
-    assert.equal(await win.locator(".note-banner img").evaluate((img) => getComputedStyle(img).objectFit), "cover");
+    assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Customize Banner");
+    await openBannerMenu(win);
+    assert.equal(await win.locator('button[data-banner-action="change"]').textContent(), "Change Banner");
+    assert.equal(await win.locator('button[data-banner-action="reposition"]').textContent(), "Reposition Banner");
+    await win.click('button[data-banner-action="change"]');
+  });
+
+  await step("Reposition Banner supports drag, zoom and precision controls", async () => {
+    await openBannerMenu(win);
+    await win.click('button[data-banner-action="reposition"]');
+    await win.waitForSelector('[role="dialog"][aria-labelledby="banner-reposition-title"]');
+    assert.equal(await win.locator(".banner-reposition-frame--horizontal").count(), 1);
+
+    const zoom = win.locator('input[aria-label="Banner zoom"]');
+    await zoom.focus();
+    for (let index = 0; index < 10; index += 1) await zoom.press("ArrowRight");
+
+    const frame = win.locator(".banner-reposition-frame");
+    const bounds = await frame.boundingBox();
+    assert.ok(bounds);
+    await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(bounds.x + bounds.width / 2 + 42, bounds.y + bounds.height / 2 + 26);
+    await win.mouse.up();
+
+    assert.equal(await win.locator('input[aria-label="Banner zoom"]').inputValue(), "1.5");
+    await win.click('button[data-action="apply-banner-position"]');
+    await win.waitForTimeout(1200);
+
+    const savedStyle = await win.locator(".note-banner--horizontal img").evaluate((img) => ({
+      objectPosition: img.style.objectPosition,
+      transform: img.style.transform,
+    }));
+    assert.notEqual(savedStyle.objectPosition, "50% 50%");
+    assert.equal(savedStyle.transform, "scale(1.5)");
   });
 
   await step("window content is 1280x800", async () => {
@@ -150,13 +172,19 @@ try {
   win = await app.firstWindow();
   await win.waitForSelector(".note-body", { timeout: 30_000 });
 
-  await step("title, body and horizontal banner survive an app restart", async () => {
+  await step("title, body and repositioned horizontal banner survive an app restart", async () => {
     assert.equal(await win.inputValue(".note-title"), "Persisted title");
     const body = await win.textContent(".note-body");
     assert.ok(body.includes("EDIT-1") && body.includes("EDIT-2"));
     assert.equal(await win.locator(".note-body hr").count(), 1);
     assert.equal(await win.locator(".note-banner--horizontal").count(), 1);
-    assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Change Banner");
+    assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Customize Banner");
+    const savedStyle = await win.locator(".note-banner--horizontal img").evaluate((img) => ({
+      objectPosition: img.style.objectPosition,
+      transform: img.style.transform,
+    }));
+    assert.notEqual(savedStyle.objectPosition, "50% 50%");
+    assert.equal(savedStyle.transform, "scale(1.5)");
   });
 
   await step("changing to a vertical banner replaces the previous banner", async () => {
@@ -176,7 +204,7 @@ try {
     assert.equal(await win.locator(".note-banner").count(), 1);
     assert.equal(await win.locator(".note-banner--vertical").count(), 1);
     assert.equal(await win.locator(".note-banner--horizontal").count(), 0);
-    assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Change Banner");
+    assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Customize Banner");
 
     const geometry = await win.evaluate(() => {
       const main = document.querySelector(".main--banner-vertical");

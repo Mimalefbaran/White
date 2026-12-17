@@ -16,6 +16,11 @@ const banner: NoteBanner = {
   alt: "banner.webp",
 };
 
+const repositionedBanner: NoteBanner = {
+  ...banner,
+  crop: { x: 37, y: 62, zoom: 1.75 },
+};
+
 describe("canonical json", () => {
   it("is independent of key order and drops undefined", () => {
     expect(canonicalJson({ b: 1, a: { d: 2, c: undefined, e: [3, { z: 1, y: 2 }] } })).toBe(
@@ -87,6 +92,24 @@ describe("note body", () => {
     })).toBe(false);
   });
 
+  it("round-trips precise banner crop controls and rejects out-of-range values", () => {
+    const result = hashNoteBody({ schema: 1, title: "T", doc, banner: repositionedBanner });
+    expect(parseNoteBody(result.bodyRef).banner?.crop).toEqual({ x: 37, y: 62, zoom: 1.75 });
+    expect(isNoteBody({ schema: 1, title: "T", doc, banner: repositionedBanner })).toBe(true);
+    expect(isNoteBody({
+      schema: 1,
+      title: "T",
+      doc,
+      banner: { ...banner, crop: { x: 101, y: 50, zoom: 1 } },
+    })).toBe(false);
+    expect(isNoteBody({
+      schema: 1,
+      title: "T",
+      doc,
+      banner: { ...banner, crop: { x: 50, y: 50, zoom: 3.1 } },
+    })).toBe(false);
+  });
+
   it("rejects malformed or oversized banner image data", () => {
     expect(isNoteBody({
       schema: 1,
@@ -108,10 +131,10 @@ describe("note body", () => {
     })).toBe(false);
   });
 
-  it("hashes banner layout and image as part of the note version", () => {
-    const horizontal = hashNoteBody({ schema: 1, title: "T", doc, banner });
-    const vertical = hashNoteBody({ schema: 1, title: "T", doc, banner: { ...banner, layout: "vertical" } });
-    expect(vertical.contentHash).not.toBe(horizontal.contentHash);
+  it("hashes banner layout and crop settings as part of the note version", () => {
+    const centered = hashNoteBody({ schema: 1, title: "T", doc, banner });
+    const repositioned = hashNoteBody({ schema: 1, title: "T", doc, banner: repositionedBanner });
+    expect(repositioned.contentHash).not.toBe(centered.contentHash);
   });
 
   it("round-trips and validates", () => {

@@ -2,21 +2,22 @@ import { useRef, useState, type ChangeEvent } from "react";
 import type { NoteBanner, NoteBannerLayout } from "@kos/domain";
 import { ChevronDown, FolderClosed, ImagePlus, Plus, Smile, Tag } from "lucide-react";
 import { Glyph } from "./Glyph";
+import { BannerRepositionDialog } from "./BannerRepositionDialog";
 
 interface NoteHeaderProps {
   title: string;
   onTitleChange: (title: string) => void;
   folderNoteLabel: string;
   tagLabel: string;
+  banner: NoteBanner | null;
   onBannerSelect: (banner: NoteBanner) => void;
-  hasBanner: boolean;
+  onBannerReposition: (banner: NoteBanner) => void;
 }
 
 const MAX_ORIGINAL_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_PROCESSED_IMAGE_LENGTH = 3_800_000;
 const SUPPORTED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"]);
 
-/** Decode and rasterise user-selected images before they enter the note body. */
 async function prepareBanner(file: File, layout: NoteBannerLayout): Promise<NoteBanner> {
   if (!SUPPORTED_IMAGE_TYPES.has(file.type)) {
     throw new Error("Choose a PNG, JPEG, WebP, GIF or AVIF image.");
@@ -64,12 +65,21 @@ async function prepareBanner(file: File, layout: NoteBannerLayout): Promise<Note
   }
 }
 
-/** Icon/banner actions, title, properties and the "New Property" row. */
-export function NoteHeader({ title, onTitleChange, folderNoteLabel, tagLabel, onBannerSelect, hasBanner }: NoteHeaderProps) {
-  const bannerActionLabel = hasBanner ? "Change Banner" : "Add Banner";
+/** Note title, properties and banner actions. */
+export function NoteHeader({
+  title,
+  onTitleChange,
+  folderNoteLabel,
+  tagLabel,
+  banner,
+  onBannerSelect,
+  onBannerReposition,
+}: NoteHeaderProps) {
+  const bannerActionLabel = banner ? "Customize Banner" : "Add Banner";
   const fileInput = useRef<HTMLInputElement>(null);
   const pendingLayout = useRef<NoteBannerLayout>("horizontal");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [repositionOpen, setRepositionOpen] = useState(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
 
   const chooseLayout = (layout: NoteBannerLayout) => {
@@ -77,6 +87,16 @@ export function NoteHeader({ title, onTitleChange, folderNoteLabel, tagLabel, on
     setMenuOpen(false);
     setBannerError(null);
     fileInput.current?.click();
+  };
+
+  const changeBanner = () => {
+    if (!banner) return;
+    chooseLayout(banner.layout);
+  };
+
+  const openReposition = () => {
+    setMenuOpen(false);
+    setRepositionOpen(true);
   };
 
   const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -110,13 +130,26 @@ export function NoteHeader({ title, onTitleChange, folderNoteLabel, tagLabel, on
             <span>{bannerActionLabel}</span>
           </button>
           {menuOpen && (
-            <div className="note-banner-menu" role="menu" aria-label="Banner orientation">
-              <button type="button" role="menuitem" data-banner-layout="horizontal" onClick={() => chooseLayout("horizontal")}>
-                Horizontal Banner
-              </button>
-              <button type="button" role="menuitem" data-banner-layout="vertical" onClick={() => chooseLayout("vertical")}>
-                Vertical Banner
-              </button>
+            <div className="note-banner-menu" role="menu" aria-label="Customize banner">
+              {banner ? (
+                <>
+                  <button type="button" role="menuitem" data-banner-action="change" onClick={changeBanner}>
+                    Change Banner
+                  </button>
+                  <button type="button" role="menuitem" data-banner-action="reposition" onClick={openReposition}>
+                    Reposition Banner
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" role="menuitem" data-banner-layout="horizontal" onClick={() => chooseLayout("horizontal")}>
+                    Horizontal Banner
+                  </button>
+                  <button type="button" role="menuitem" data-banner-layout="vertical" onClick={() => chooseLayout("vertical")}>
+                    Vertical Banner
+                  </button>
+                </>
+              )}
             </div>
           )}
           <input
@@ -159,6 +192,17 @@ export function NoteHeader({ title, onTitleChange, folderNoteLabel, tagLabel, on
         <Glyph icon={Plus} size={10} stroke={1} />
         <span>New Property</span>
       </button>
+
+      {repositionOpen && banner && (
+        <BannerRepositionDialog
+          banner={banner}
+          onCancel={() => setRepositionOpen(false)}
+          onSave={(updated) => {
+            onBannerReposition(updated);
+            setRepositionOpen(false);
+          }}
+        />
+      )}
     </header>
   );
 }

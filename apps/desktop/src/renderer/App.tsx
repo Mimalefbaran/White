@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import type { CSSProperties } from "react";
 import { Breadcrumb } from "./components/Breadcrumb";
 import { Glyph } from "./components/Glyph";
 import { NoteEditor } from "./components/NoteEditor";
@@ -15,6 +16,13 @@ export function App() {
   const label = title.trim() === "" ? UNTITLED : title;
   const mainBannerClass = banner ? " main--banner-" + banner.layout : "";
   const noteBannerClass = banner ? " note--banner-" + banner.layout : "";
+  const bannerImageStyle: CSSProperties | undefined = banner
+    ? {
+        objectPosition: (banner.crop?.x ?? 50) + "% " + (banner.crop?.y ?? 50) + "%",
+        transform: "scale(" + (banner.crop?.zoom ?? 1) + ")",
+        transformOrigin: "center center",
+      }
+    : undefined;
 
   return (
     <div className="app">
@@ -30,7 +38,7 @@ export function App() {
       <main className={"main" + mainBannerClass}>
         {banner && (
           <div className={"note-banner note-banner--fixed note-banner--" + banner.layout} data-banner-layout={banner.layout}>
-            <img src={banner.src} alt={banner.alt} draggable={false} />
+            <img src={banner.src} alt={banner.alt} draggable={false} style={bannerImageStyle} />
             <button
               type="button"
               className="note-banner__remove"
@@ -51,8 +59,9 @@ export function App() {
                 onTitleChange={setTitle}
                 folderNoteLabel={DESIGN_FIXTURE.folderNoteLabel}
                 tagLabel={DESIGN_FIXTURE.tagLabel}
+                banner={banner}
                 onBannerSelect={setBanner}
-                hasBanner={Boolean(banner)}
+                onBannerReposition={setBanner}
               />
               <NoteEditor key={note.id} initialDoc={note.doc} onChange={setDoc} />
             </div>

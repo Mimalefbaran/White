@@ -21,11 +21,22 @@ export interface PMNode {
 
 export type NoteBannerLayout = "horizontal" | "vertical";
 
+export interface NoteBannerCrop {
+  /** Horizontal focal position inside the frame, from 0 (left) to 100 (right). */
+  x: number;
+  /** Vertical focal position inside the frame, from 0 (top) to 100 (bottom). */
+  y: number;
+  /** Additional zoom above the default Fill crop. */
+  zoom: number;
+}
+
 export interface NoteBanner {
   layout: NoteBannerLayout;
   /** A locally rasterised data URL; remote URLs and SVG payloads are refused. */
   src: string;
   alt: string;
+  /** Optional crop controls; absent means the default centred Fill view. */
+  crop?: NoteBannerCrop;
 }
 
 export interface NoteBody {
@@ -40,6 +51,8 @@ export interface NoteBody {
 
 export const NOTE_BODY_SCHEMA = 1 as const;
 export const MAX_NOTE_BANNER_DATA_URL_LENGTH = 3_800_000;
+export const NOTE_BANNER_MIN_ZOOM = 1;
+export const NOTE_BANNER_MAX_ZOOM = 3;
 
 /** Inline nodes never carry block ids. */
 const INLINE_NODE_TYPES = new Set(["text", "hardBreak"]);
@@ -61,6 +74,25 @@ export function isPMNode(value: unknown): value is PMNode {
   return true;
 }
 
+export function isNoteBannerCrop(value: unknown): value is NoteBannerCrop {
+  if (value === null || typeof value !== "object") return false;
+  const crop = value as Record<string, unknown>;
+  return (
+    typeof crop["x"] === "number" &&
+    Number.isFinite(crop["x"]) &&
+    crop["x"] >= 0 &&
+    crop["x"] <= 100 &&
+    typeof crop["y"] === "number" &&
+    Number.isFinite(crop["y"]) &&
+    crop["y"] >= 0 &&
+    crop["y"] <= 100 &&
+    typeof crop["zoom"] === "number" &&
+    Number.isFinite(crop["zoom"]) &&
+    crop["zoom"] >= NOTE_BANNER_MIN_ZOOM &&
+    crop["zoom"] <= NOTE_BANNER_MAX_ZOOM
+  );
+}
+
 /** Banner data is deliberately restricted to safe, locally rasterised images. */
 export function isNoteBanner(value: unknown): value is NoteBanner {
   if (value === null || typeof value !== "object") return false;
@@ -71,7 +103,8 @@ export function isNoteBanner(value: unknown): value is NoteBanner {
     banner["src"].length <= MAX_NOTE_BANNER_DATA_URL_LENGTH &&
     BANNER_DATA_URL.test(banner["src"]) &&
     typeof banner["alt"] === "string" &&
-    banner["alt"].length <= 255
+    banner["alt"].length <= 255 &&
+    (banner["crop"] === undefined || isNoteBannerCrop(banner["crop"]))
   );
 }
 
