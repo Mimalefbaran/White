@@ -254,6 +254,11 @@ try {
   await win.waitForSelector(".note-body", { timeout: 30_000 });
 
   await step("title, body and repositioned horizontal banner survive an app restart", async () => {
+    await win.waitForFunction(
+      () => (document.querySelector(".note-banner--horizontal img") as HTMLImageElement | null)?.naturalWidth > 0,
+      null,
+      { timeout: 10_000 },
+    );
     assert.equal(await win.inputValue(".note-title"), "Persisted title");
     const body = await win.textContent(".note-body");
     assert.ok(body.includes("EDIT-1") && body.includes("EDIT-2"));
@@ -337,6 +342,42 @@ try {
     assert.equal(await frame.locator(".banner-reposition-tools button").count(), 4);
     await frame.press("Escape");
     assert.equal(await win.locator(".banner-reposition-frame").count(), 0);
+  });
+
+  await step("vertical banner can be repositioned on both axes", async () => {
+    await openBannerMenu(win);
+    await win.click('button[data-banner-action="reposition"]');
+    const frame = win.locator(".banner-reposition-frame--vertical");
+    await frame.waitFor();
+    const bounds = await frame.boundingBox();
+    assert.ok(bounds);
+
+    await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await win.mouse.wheel(0, -500);
+    await win.waitForFunction(
+      () => document.querySelector(".banner-reposition-frame img")?.style.transform.includes("scale(1.5)") ?? false,
+      null,
+      { timeout: 5_000 },
+    );
+
+    await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(bounds.x + bounds.width / 2 + 24, bounds.y + bounds.height / 2 + 32);
+    await win.mouse.up();
+
+    const pan = await frame.locator("img").evaluate((img) => {
+      const frameRect = img.parentElement.getBoundingClientRect();
+      const imageRect = img.getBoundingClientRect();
+      return {
+        x: imageRect.left + imageRect.width / 2 - (frameRect.left + frameRect.width / 2),
+        y: imageRect.top + imageRect.height / 2 - (frameRect.top + frameRect.height / 2),
+      };
+    });
+    assert.ok(pan.x > 15, "vertical frame should pan horizontally");
+    assert.ok(pan.y > 20, "vertical frame should pan vertically");
+
+    await win.click('button[data-action="apply-banner-position"]');
+    await win.waitForTimeout(1000);
   });
 
   await step("removing a banner is persisted", async () => {
