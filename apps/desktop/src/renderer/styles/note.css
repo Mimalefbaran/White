@@ -487,8 +487,9 @@
 }
 
 .banner-reposition-frame--vertical {
-  width: min(230px, 100%);
-  height: min(58vh, 520px);
+  /* Keep the editor frame close to the fixed vertical banner's real ratio. */
+  width: min(180px, 100%);
+  height: min(68vh, 600px);
 }
 
 .banner-reposition-frame > img {
