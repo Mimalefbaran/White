@@ -64,7 +64,7 @@ describe("CaptureService", () => {
     const n = core.capture.createNote({ title: "T", doc: doc("a"), banner });
     expect(n.banner).toEqual(banner);
 
-    const vertical = { ...banner, layout: "vertical" as const };
+    const vertical = { ...banner, layout: "vertical" as const, side: "right" as const };
     const replaced = core.capture.saveNote(n.id, { title: "T", doc: n.doc, banner: vertical });
     expect(replaced.changed).toBe(true);
     expect(replaced.note.banner).toEqual(vertical);

@@ -21,6 +21,12 @@ const repositionedBanner: NoteBanner = {
   crop: { x: 37, y: 62, zoom: 1.75 },
 };
 
+const verticalLeftBanner: NoteBanner = {
+  ...banner,
+  layout: "vertical",
+  side: "left",
+};
+
 const verticalRightBanner: NoteBanner = {
   ...banner,
   layout: "vertical",
@@ -155,9 +161,10 @@ describe("note body", () => {
   it("hashes banner layout, side and crop settings as part of the note version", () => {
     const centered = hashNoteBody({ schema: 1, title: "T", doc, banner });
     const repositioned = hashNoteBody({ schema: 1, title: "T", doc, banner: repositionedBanner });
-    const right = hashNoteBody({ schema: 1, title: "T", doc, banner: verticalRightBanner });
+    const verticalLeft = hashNoteBody({ schema: 1, title: "T", doc, banner: verticalLeftBanner });
+    const verticalRight = hashNoteBody({ schema: 1, title: "T", doc, banner: verticalRightBanner });
     expect(repositioned.contentHash).not.toBe(centered.contentHash);
-    expect(right.contentHash).not.toBe(centered.contentHash);
+    expect(verticalRight.contentHash).not.toBe(verticalLeft.contentHash);
   });
 
   it("round-trips and validates", () => {
