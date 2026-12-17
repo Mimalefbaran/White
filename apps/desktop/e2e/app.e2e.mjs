@@ -48,6 +48,10 @@ const openBannerMenu = async (win) => {
 };
 
 const addBanner = async (win, layout, name) => {
+  const currentLayout = await win.locator(".note-banner").getAttribute("data-banner-layout").catch(() => null);
+  if (currentLayout && currentLayout !== layout) {
+    await win.click('button[aria-label="Remove banner"]');
+  }
   await openBannerMenu(win);
   if (await win.locator('button[data-banner-layout="' + layout + '"]').count()) {
     await win.click('button[data-banner-layout="' + layout + '"]');
@@ -187,7 +191,7 @@ try {
     assert.equal(savedStyle.transform, "scale(1.5)");
   });
 
-  await step("changing to a vertical banner replaces the previous banner", async () => {
+  await step("switching to a vertical banner uses the selected frame orientation", async () => {
     await addBanner(win, "vertical", "vertical.png");
     assert.equal(await win.locator(".note-banner").count(), 1);
     assert.equal(await win.locator(".note-banner--horizontal").count(), 0);

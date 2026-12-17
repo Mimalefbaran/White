@@ -23,5 +23,7 @@ describe("IPC payload validation", () => {
     expect(() => parseSaveRequest({ id: ID, title: "T", doc: { type: "doc", content: "x" } })).toThrow(/document/);
     expect(() => parseSaveRequest({ id: ID, title: "T", doc, banner: { ...banner, layout: "diagonal" } })).toThrow(/banner/);
     expect(() => parseSaveRequest({ id: ID, title: "T", doc, banner: { ...banner, src: "file:///tmp/banner.png" } })).toThrow(/banner/);
+    expect(() => parseSaveRequest({ id: ID, title: "T", doc, banner: { ...banner, crop: { x: 120, y: 50, zoom: 1 } } })).toThrow(/banner/);
+    expect(() => parseSaveRequest({ id: ID, title: "T", doc, banner: { ...banner, crop: { x: 50, y: 50, zoom: 4 } } })).toThrow(/banner/);
   });
 });
