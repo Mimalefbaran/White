@@ -48,7 +48,10 @@ const openBannerMenu = async (win) => {
 };
 
 const addBanner = async (win, layout, name) => {
-  const currentLayout = await win.locator(".note-banner").getAttribute("data-banner-layout").catch(() => null);
+  const existingBanner = win.locator(".note-banner");
+  const currentLayout = (await existingBanner.count()) > 0
+    ? await existingBanner.getAttribute("data-banner-layout")
+    : null;
   if (currentLayout && currentLayout !== layout) {
     await win.click('button[aria-label="Remove banner"]');
   }
