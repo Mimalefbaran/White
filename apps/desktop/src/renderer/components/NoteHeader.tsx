@@ -19,7 +19,7 @@ const WEBP_QUALITY_STEPS = [0.84, 0.76, 0.68] as const;
 const MAX_ENCODE_ATTEMPTS = 15;
 const SUPPORTED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"]);
 
-async function prepareBanner(file: File, layout: NoteBannerLayout): Promise<NoteBanner> {
+async function prepareBanner(file: File, layout: NoteBannerLayout, side: NonNullable<NoteBanner["side"]>): Promise<NoteBanner> {
   if (!SUPPORTED_IMAGE_TYPES.has(file.type)) {
     throw new Error("Choose a PNG, JPEG, WebP, GIF or AVIF image.");
   }
@@ -72,7 +72,7 @@ async function prepareBanner(file: File, layout: NoteBannerLayout): Promise<Note
         });
 
         if (dataUrl.length <= MAX_PROCESSED_IMAGE_LENGTH) {
-          return { layout, src: dataUrl, alt: file.name.slice(0, 255) };
+          return { layout, side, src: dataUrl, alt: file.name.slice(0, 255) };
         }
       }
     }
@@ -96,12 +96,14 @@ export function NoteHeader({
   const bannerActionLabel = banner ? "Customize Banner" : "Add Banner";
   const fileInput = useRef<HTMLInputElement>(null);
   const pendingLayout = useRef<NoteBannerLayout>("horizontal");
+  const pendingSide = useRef<NonNullable<NoteBanner["side"]>>("left");
   const [menuOpen, setMenuOpen] = useState(false);
   const [repositionOpen, setRepositionOpen] = useState(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
 
-  const chooseLayout = (layout: NoteBannerLayout) => {
+  const chooseLayout = (layout: NoteBannerLayout, side: NonNullable<NoteBanner["side"]> = "left") => {
     pendingLayout.current = layout;
+    pendingSide.current = side;
     setMenuOpen(false);
     setBannerError(null);
     fileInput.current?.click();
@@ -109,7 +111,7 @@ export function NoteHeader({
 
   const changeBanner = () => {
     if (!banner) return;
-    chooseLayout(banner.layout);
+    chooseLayout(banner.layout, banner.side ?? "left");
   };
 
   const openReposition = () => {
@@ -121,7 +123,7 @@ export function NoteHeader({
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
     if (!file) return;
-    void prepareBanner(file, pendingLayout.current)
+    void prepareBanner(file, pendingLayout.current, pendingSide.current)
       .then(onBannerSelect)
       .catch((error: unknown) => {
         setBannerError(error instanceof Error ? error.message : "Could not prepare the banner image.");
