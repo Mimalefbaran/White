@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { X } from "lucide-react";
 import { Breadcrumb } from "./components/Breadcrumb";
 import { BannerFrameImage } from "./components/BannerFrameImage";
@@ -11,13 +12,16 @@ import { useNote } from "./useNote";
 
 export function App() {
   const { note, title, banner, setTitle, setDoc, setBanner } = useNote();
+  const [bannerPreview, setBannerPreview] = useState<typeof banner>(null);
   if (!note) return null;
 
+  const displayedBanner = bannerPreview ?? banner;
+
   const label = title.trim() === "" ? UNTITLED : title;
-  const mainBannerClass = banner
-    ? " main--banner-" + banner.layout + (banner.layout === "vertical" && banner.side === "right" ? " main--banner-right" : "")
+  const mainBannerClass = displayedBanner
+    ? " main--banner-" + displayedBanner.layout + (displayedBanner.layout === "vertical" && displayedBanner.side === "right" ? " main--banner-right" : "")
     : "";
-  const noteBannerClass = banner ? " note--banner-" + banner.layout : "";
+  const noteBannerClass = displayedBanner ? " note--banner-" + displayedBanner.layout : "";
 
   const removeBannerButton = (
     <button
@@ -43,21 +47,21 @@ export function App() {
 
       <LeftRail />
       <main className={"main" + mainBannerClass}>
-        {banner?.layout === "vertical" && (
+        {displayedBanner?.layout === "vertical" && (
           <div
-            className={"note-banner note-banner--fixed note-banner--vertical" + (banner.side === "right" ? " note-banner--right" : "")}
-            data-banner-layout={banner.layout}
-            data-banner-side={banner.side ?? "left"}
+            className={"note-banner note-banner--fixed note-banner--vertical" + (displayedBanner.side === "right" ? " note-banner--right" : "")}
+            data-banner-layout={displayedBanner.layout}
+            data-banner-side={displayedBanner.side ?? "left"}
           >
-            <BannerFrameImage banner={banner} />
+            <BannerFrameImage banner={displayedBanner} />
             {removeBannerButton}
           </div>
         )}
         <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
         <div className="page">
-          {banner?.layout === "horizontal" && (
-            <div className="note-banner note-banner--horizontal" data-banner-layout={banner.layout}>
-              <BannerFrameImage banner={banner} />
+          {displayedBanner?.layout === "horizontal" && (
+            <div className="note-banner note-banner--horizontal" data-banner-layout={displayedBanner.layout}>
+              <BannerFrameImage banner={displayedBanner} />
               {removeBannerButton}
             </div>
           )}
@@ -71,6 +75,7 @@ export function App() {
                 banner={banner}
                 onBannerSelect={setBanner}
                 onBannerReposition={setBanner}
+                onBannerPreview={setBannerPreview}
               />
               <NoteEditor key={note.id} initialDoc={note.doc} onChange={setDoc} />
             </div>

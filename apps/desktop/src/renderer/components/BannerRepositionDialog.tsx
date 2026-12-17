@@ -9,6 +9,7 @@ import { BannerFrameImage, getBannerFrameMetrics } from "./BannerFrameImage";
 interface BannerRepositionDialogProps {
   banner: NoteBanner;
   onCancel: () => void;
+  onPreview: (banner: NoteBanner) => void;
   onSave: (banner: NoteBanner) => void;
 }
 
@@ -30,7 +31,7 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
  * and use the small floating frame tools. No separate editor window or
  * position-control panel is required.
  */
-export function BannerRepositionDialog({ banner, onCancel, onSave }: BannerRepositionDialogProps) {
+export function BannerRepositionDialog({ banner, onCancel, onPreview, onSave }: BannerRepositionDialogProps) {
   const [crop, setCrop] = useState<NoteBannerCrop>(banner.crop ?? DEFAULT_CROP);
   const [layout, setLayout] = useState<NoteBanner["layout"]>(banner.layout);
   const [side, setSide] = useState<NonNullable<NoteBanner["side"]>>(banner.side ?? "left");
@@ -41,7 +42,13 @@ export function BannerRepositionDialog({ banner, onCancel, onSave }: BannerRepos
 
   useEffect(() => {
     frameRef.current?.focus();
+    document.body.classList.add("banner-customizing");
+    return () => document.body.classList.remove("banner-customizing");
   }, []);
+
+  useEffect(() => {
+    onPreview({ ...banner, layout, side, crop });
+  }, [banner, layout, side, crop, onPreview]);
 
   const updateCrop = (next: Partial<NoteBannerCrop>) => {
     setCrop((current) => ({ ...current, ...next }));

@@ -12,6 +12,7 @@ interface NoteHeaderProps {
   banner: NoteBanner | null;
   onBannerSelect: (banner: NoteBanner) => void;
   onBannerReposition: (banner: NoteBanner) => void;
+  onBannerPreview: (banner: NoteBanner | null) => void;
 }
 
 const MAX_PROCESSED_IMAGE_LENGTH = 3_800_000;
@@ -92,6 +93,7 @@ export function NoteHeader({
   banner,
   onBannerSelect,
   onBannerReposition,
+  onBannerPreview,
 }: NoteHeaderProps) {
   const bannerActionLabel = banner ? "Customize Banner" : "Add Banner";
   const fileInput = useRef<HTMLInputElement>(null);
@@ -216,9 +218,11 @@ export function NoteHeader({
       {repositionOpen && banner && (
         <BannerRepositionDialog
           banner={banner}
-          onCancel={() => setRepositionOpen(false)}
+          onPreview={onBannerPreview}
+          onCancel={() => { onBannerPreview(null); setRepositionOpen(false); }}
           onSave={(updated) => {
             onBannerReposition(updated);
+            onBannerPreview(null);
             setRepositionOpen(false);
           }}
         />

@@ -294,9 +294,9 @@
 .main--banner-horizontal .note-banner--horizontal {
   position: relative;
   flex: none;
-  width: min(1008px, calc(100% - 48px));
+  width: 100%;
   height: var(--note-banner-horizontal-height);
-  margin: 20px auto 48px;
+  margin: 0;
   border: 0;
 }
 
@@ -602,4 +602,13 @@
   pointer-events: none;
   user-select: none;
   will-change: left, top, width, height, transform;
+}
+
+
+/* Customize is a true live preview: the temporary full-page layout is rendered
+   by App while the single editable frame sits over the banner position. */
+body.banner-customizing .main > .note-banner { visibility: hidden; }
+.banner-reposition-frame--horizontal {
+  inset: calc(var(--topbar-h) + 47px) calc(var(--rail-right-w) + 1px) auto calc(var(--rail-left-w) + 1px);
+  height: var(--note-banner-horizontal-height);
 }
