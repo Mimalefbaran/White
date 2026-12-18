@@ -2,7 +2,10 @@ import { useState } from "react";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import {
+  AlignCenter,
+  AlignJustify,
   AlignLeft,
+  AlignRight,
   ArrowLeft,
   ArrowRight,
   Bold,
@@ -305,7 +308,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
           ).textAlign as string | undefined) ?? "left"
         : "left",
     }),
-  });
+  }) ?? EMPTY_TOOLBAR_STATE;
   const hasList = state.activeList !== null;
   const alignment = state.alignment;
 
@@ -421,7 +424,12 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
           />
           <ToolButton
             label={"Text alignment: " + alignment}
-            icon={<AlignLeft size={19} />}
+            icon={
+              alignment === "center" ? <AlignCenter size={19} /> :
+              alignment === "right" ? <AlignRight size={19} /> :
+              alignment === "justify" ? <AlignJustify size={19} /> :
+              <AlignLeft size={19} />
+            }
             active={alignment !== "left"}
             disabled={!editor}
             onClick={() => editor && cycleTextAlignment(editor)}
