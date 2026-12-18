@@ -98,7 +98,7 @@ try {
     await win.waitForFunction(() => document.querySelector(".pdf-page-total")?.textContent?.trim() === "of 2");
     await win.waitForFunction(() => document.querySelector(".pdf-page-canvas")?.getAttribute("data-rendered-page") === "1");
     const dropPreview = await win.locator(".pdf-page-canvas").evaluate((canvas) => {
-      const element = canvas as HTMLCanvasElement;
+      const element = canvas;
       const context = element.getContext("2d");
       if (!context) return { width: 0, height: 0, darkPixels: 0 };
       const pixels = context.getImageData(0, 0, element.width, element.height).data;

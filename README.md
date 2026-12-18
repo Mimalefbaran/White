@@ -49,24 +49,24 @@ From the Notes workspace, use the **+** button in the tab strip to open the dark
 PDF reading view. The reader includes page navigation, zoom, document search
 for the built-in sample, optional outline/details panels, a right-side tool rail,
 and back navigation to Notes. Use **More options → Open PDF…** to select a local
-PDF; it is displayed in the embedded Chromium PDF viewer. Print and Save a copy…
-actions are available from the same menu; Save a copy opens the native Save dialog
-and ensures the saved file has a `.pdf` extension.
+PDF; pages are parsed and drawn locally with PDF.js onto an HTML canvas.
+Print and Save a copy… actions are available from the same menu; Save a copy
+opens the native Save dialog and ensures the saved file has a `.pdf` extension.
 
 The first page shown before opening a file is a static reference-style sample
 based on the supplied screenshot, not the original PDF. Local PDF files can be
-opened from the menu or dropped onto the reader. The reader reads page-tree
-metadata when available and uses Chromium's built-in PDF renderer for the page
-content. Files larger than 250 MiB are rejected before being loaded. For PDFs
-with compressed page trees, the page total is shown as unknown rather than
-guessed. Page navigation is still available.
+opened from the menu or dropped onto the reader. Dropping a PDF onto the Notes
+`.main` area opens the reading view and renders a preview of its first page.
+The PDF.js library and its worker are bundled with the app, so rendering does
+not require a network connection. Files larger than 250 MiB are rejected before
+being loaded; the reader uses PDF.js's parsed page count for navigation.
 
 Highlight and area tools create page-positioned overlays. Comment and text tools
 place editable labels; click an existing label to remove it. These annotations
 are currently kept in memory for the reader session and are not written into the
-PDF or persisted across restarts. Search works on the built-in reference sample;
-text extraction/search inside uploaded PDFs is not yet available because the
-embedded Chromium viewer does not expose its text layer to the renderer.
+PDF or persisted across restarts. Search currently works on the built-in reference sample. Search within
+uploaded PDFs is not yet available; page rendering and navigation are handled
+locally by PDF.js.
 
 ## How it follows the architecture
 
