@@ -92,10 +92,8 @@ function PdfPageCanvas({ pdfDocument, pageNumber, scale, quality, blur, adapt }:
 
         const context = canvas.getContext("2d", { alpha: false });
         if (!context) throw new Error("Canvas rendering is not available.");
-        const textContent = await documentPage.getTextContent();
-        if (cancelled) return;
         textTask = new TextLayer({
-          textContentSource: textContent,
+          textContentSource: documentPage.streamTextContent(),
           container: textLayerDiv,
           viewport,
         });
@@ -107,9 +105,14 @@ function PdfPageCanvas({ pdfDocument, pageNumber, scale, quality, blur, adapt }:
           background: "#ffffff",
         });
         await Promise.all([canvasTask.promise, textTask.render()]);
-        if (!cancelled) setRendered(true);
+        if (!cancelled) {
+          textLayerDiv.dataset.rendered = "true";
+          textLayerDiv.dataset.error = "";
+          setRendered(true);
+        }
       } catch (error) {
         if (!cancelled && !(error instanceof Error && error.name === "RenderingCancelledException")) {
+          textLayerDiv.dataset.error = error instanceof Error ? error.message : String(error);
           setRendered(false);
         }
       }
@@ -119,6 +122,7 @@ function PdfPageCanvas({ pdfDocument, pageNumber, scale, quality, blur, adapt }:
       cancelled = true;
       canvasTask?.cancel();
       textTask?.cancel();
+      textLayerDiv.removeAttribute("data-rendered");
       textLayerDiv.replaceChildren();
     };
   }, [pdfDocument, pageNumber, scale, quality]);

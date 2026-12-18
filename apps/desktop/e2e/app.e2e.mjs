@@ -179,11 +179,20 @@ try {
     await win.waitForFunction(() => document.querySelector(".pdf-page-canvas")?.getAttribute("data-rendered-page") === "2");
 
     await step("PDF text can be selected and a contextual action menu opens on right click", async () => {
+      await win.waitForFunction(() => document.querySelector(".pdf-text-layer")?.getAttribute("data-rendered") === "true");
       await win.locator(".pdf-text-layer").evaluate((layer) => {
-        const span = layer.querySelector("span");
-        if (!span) throw new Error("PDF.js text layer did not render selectable spans");
+        const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+        let textNode = walker.nextNode();
+        while (textNode && !textNode.textContent?.trim()) textNode = walker.nextNode();
+        if (!textNode) {
+          const details = {
+            html: layer.innerHTML.slice(0, 320),
+            error: layer.getAttribute("data-error"),
+          };
+          throw new Error(`PDF.js text layer did not render selectable text: ${JSON.stringify(details)}`);
+        }
         const range = document.createRange();
-        range.selectNodeContents(span);
+        range.selectNodeContents(textNode);
         const selection = window.getSelection();
         selection?.removeAllRanges();
         selection?.addRange(range);
