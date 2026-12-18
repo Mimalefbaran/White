@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
   ArrowLeft, ArrowRight, ArrowLeftRight, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight,
-  CalendarDays, CircleHelp, Columns2, Download, Eye, FileText, Grid2X2, Highlighter, List, Maximize,
-  MessageCircle, Moon, MoreVertical, PanelLeft, PanelRight, Pointer,
-  Printer, Rows2, Ruler, Search, Settings, Settings2, Square, SquarePen, Type, Upload, Volume2, ZoomIn, ZoomOut,
+  CalendarDays, CircleHelp, Clock3, Columns2, Copy, Download, Eye, FileText, Grid2X2, Highlighter, Image, Link2, List, Maximize,
+  MessageCircle, Moon, MoreVertical, PanelLeft, PanelRight, Pointer, Printer, Quote, Rows2, Ruler,
+  Search, Settings, Settings2, Square, SquarePen, StickyNote, Strikethrough, Timer, Type, Underline, Upload, Volume2, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { Glyph } from "./components/Glyph";
-import { GlobalWorkerOptions, getDocument, type PDFDocumentProxy } from "pdfjs-dist";
+import { GlobalWorkerOptions, getDocument, TextLayer, type PDFDocumentProxy } from "pdfjs-dist";
+import "pdfjs-dist/web/pdf_viewer.css";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import "./styles/pdf.css";
 
@@ -28,12 +29,13 @@ const toolItems: { id: PdfTool; label: string; icon: typeof Pointer }[] = [
 type PdfAnnotation = {
   id: string;
   page: number;
-  kind: "highlight" | "area" | "comment" | "text";
+  kind: "highlight" | "area" | "underline" | "strike" | "comment" | "text" | "link";
   left: number;
   top: number;
   width: number;
   height: number;
   content: string;
+  targetPage?: number;
 };
 
 type AnnotationDraft = Omit<PdfAnnotation, "id">;
@@ -42,6 +44,14 @@ type ScrollMode = "vertical" | "horizontal";
 type PageLayout = "single" | "two";
 type ReaderPanel = "document" | "toc" | "thumbnails";
 type PdfOutlineEntry = { title: string; dest: unknown; items?: PdfOutlineEntry[] };
+type SelectionRect = { left: number; top: number; width: number; height: number };
+type PdfContextMenuState = {
+  x: number;
+  y: number;
+  page: number;
+  text: string;
+  rects: SelectionRect[];
+};
 
 function PdfPageCanvas({ pdfDocument, pageNumber, scale, quality, blur, adapt }: {
   pdfDocument: PDFDocumentProxy;
@@ -52,14 +62,19 @@ function PdfPageCanvas({ pdfDocument, pageNumber, scale, quality, blur, adapt }:
   adapt: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const textLayerRef = useRef<HTMLDivElement>(null);
   const [rendered, setRendered] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const textLayerDiv = textLayerRef.current;
+    if (!canvas || !textLayerDiv) return;
     let cancelled = false;
-    let task: { promise: Promise<void>; cancel: () => void } | null = null;
+    let canvasTask: { promise: Promise<void>; cancel: () => void } | null = null;
+    let textTask: { render: () => Promise<void>; cancel: () => void } | null = null;
     setRendered(false);
+    textLayerDiv.replaceChildren();
+
     const draw = async () => {
       try {
         const documentPage = await pdfDocument.getPage(pageNumber);
@@ -71,28 +86,51 @@ function PdfPageCanvas({ pdfDocument, pageNumber, scale, quality, blur, adapt }:
         canvas.height = Math.ceil(viewport.height * outputScale);
         canvas.style.width = `${viewport.width}px`;
         canvas.style.height = `${viewport.height}px`;
+        textLayerDiv.style.width = `${viewport.width}px`;
+        textLayerDiv.style.height = `${viewport.height}px`;
+        textLayerDiv.style.setProperty("--total-scale-factor", String(viewport.scale));
+
         const context = canvas.getContext("2d", { alpha: false });
         if (!context) throw new Error("Canvas rendering is not available.");
-        task = documentPage.render({
+        const textContent = await documentPage.getTextContent();
+        if (cancelled) return;
+        textTask = new TextLayer({
+          textContentSource: textContent,
+          container: textLayerDiv,
+          viewport,
+        });
+        canvasTask = documentPage.render({
           canvas,
           canvasContext: context,
           viewport,
           transform: outputScale === 1 ? undefined : [outputScale, 0, 0, outputScale, 0, 0],
           background: "#ffffff",
         });
-        await task.promise;
+        await Promise.all([canvasTask.promise, textTask.render()]);
         if (!cancelled) setRendered(true);
-      } catch {
-        if (!cancelled) setRendered(false);
+      } catch (error) {
+        if (!cancelled && !(error instanceof Error && error.name === "RenderingCancelledException")) {
+          setRendered(false);
+        }
       }
     };
     void draw();
-    return () => { cancelled = true; task?.cancel(); };
+    return () => {
+      cancelled = true;
+      canvasTask?.cancel();
+      textTask?.cancel();
+      textLayerDiv.replaceChildren();
+    };
   }, [pdfDocument, pageNumber, scale, quality]);
 
   const filter = [blur ? "blur(1.5px)" : "", adapt ? "invert(.9) hue-rotate(180deg) contrast(.92)" : ""].filter(Boolean).join(" ");
-  return <canvas ref={canvasRef} className="pdf-page-canvas" data-rendered-page={rendered ? String(pageNumber) : undefined}
-    aria-label={`PDF page ${pageNumber}`} style={filter ? { filter } : undefined} />;
+  return (
+    <div className="pdf-rendered-page">
+      <canvas ref={canvasRef} className="pdf-page-canvas" data-rendered-page={rendered ? String(pageNumber) : undefined}
+        aria-label={`PDF page ${pageNumber}`} style={filter ? { filter } : undefined} />
+      <div ref={textLayerRef} className="textLayer pdf-text-layer" aria-label={`Selectable text on page ${pageNumber}`} />
+    </div>
+  );
 }
 
 function PdfThumbnail({ pdfDocument, pageNumber, active, onSelect }: {
@@ -194,6 +232,11 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   const [loadedFile, setLoadedFile] = useState<File | null>(null);
   const [isSavingFile, setIsSavingFile] = useState(false);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<PdfContextMenuState | null>(null);
+  const [linkDraft, setLinkDraft] = useState<PdfContextMenuState | null>(null);
+  const [linkTargetPage, setLinkTargetPage] = useState("1");
+  const [visualPreview, setVisualPreview] = useState<{ image: string | null; text: string } | null>(null);
+  const [timerSeconds, setTimerSeconds] = useState<number | null>(null);
   const [annotations, setAnnotations] = useState<PdfAnnotation[]>([]);
   const [annotationDraft, setAnnotationDraft] = useState<AnnotationDraft | null>(null);
   const [annotationText, setAnnotationText] = useState("");
@@ -202,6 +245,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   const pdfLoadingTaskRef = useRef<ReturnType<typeof getDocument> | null>(null);
   const pdfLoadRequestRef = useRef(0);
   const workspaceRef = useRef<HTMLDivElement>(null);
+  const appRef = useRef<HTMLDivElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchText, setSearchText] = useState("");
   const [searchResult, setSearchResult] = useState<"idle" | "found" | "missing" | "unsupported">("idle");
@@ -242,11 +286,28 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
       if (event.key === "ArrowRight" && !searchOpen) setPage((value) => Math.min(pdfDocument?.numPages ?? demoPageCount, value + step));
       if (event.key === "+" || event.key === "=") { setZoomMode("manual"); setZoom((value) => ZOOM_LEVELS.find((level) => level > value) ?? 200); }
       if (event.key === "-") { setZoomMode("manual"); setZoom((value) => [...ZOOM_LEVELS].reverse().find((level) => level < value) ?? 50); }
-      if (event.key === "Escape") { setSearchOpen(false); setMoreOpen(false); }
+      if (event.key === "Escape") {
+        setSearchOpen(false);
+        setMoreOpen(false);
+        setContextMenu(null);
+        setLinkDraft(null);
+        setVisualPreview(null);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [searchOpen, pdfDocument, pageLayout]);
+
+  useEffect(() => {
+    if (timerSeconds === null) return;
+    if (timerSeconds <= 0) {
+      setTimerSeconds(null);
+      setSaveStatus("Your 5-minute reading timer is complete.");
+      return;
+    }
+    const timerId = window.setTimeout(() => setTimerSeconds((value) => value === null ? null : value - 1), 1000);
+    return () => window.clearTimeout(timerId);
+  }, [timerSeconds]);
 
   const availableWidth = Math.max(280, workspaceSize.width - 88);
   const availableHeight = Math.max(360, workspaceSize.height - 92);
@@ -405,21 +466,38 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
       window.speechSynthesis.speak(utterance);
     } catch { setFileError("This page could not be read aloud."); }
   };
-  const searchDocument = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!searchText.trim()) {
+  const findTextInDocument = async (query: string) => {
+    const normalizedQuery = query.trim().toLocaleLowerCase();
+    if (!normalizedQuery) {
       setSearchResult("idle");
       return;
     }
-    if (pdfDocument) {
-      setSearchResult("unsupported");
+    if (!pdfDocument) {
+      const isFound = document.querySelector(".pdf-paper")?.textContent?.toLocaleLowerCase().includes(normalizedQuery) ?? false;
+      setSearchResult(isFound ? "found" : "missing");
       return;
     }
-    const browserFind = (window as Window & { find?: (query: string) => boolean }).find;
-    const isFound = browserFind
-      ? browserFind.call(window, searchText)
-      : (document.querySelector(".pdf-paper")?.textContent?.toLocaleLowerCase().includes(searchText.toLocaleLowerCase()) ?? false);
-    setSearchResult(isFound ? "found" : "missing");
+    setSearchResult("idle");
+    try {
+      for (let pageNumber = 1; pageNumber <= pdfDocument.numPages; pageNumber += 1) {
+        const documentPage = await pdfDocument.getPage(pageNumber);
+        const textContent = await documentPage.getTextContent();
+        const pageText = textContent.items.map((item) => ("str" in item ? item.str : "")).join(" ").toLocaleLowerCase();
+        if (pageText.includes(normalizedQuery)) {
+          goToPage(pageNumber);
+          setSearchResult("found");
+          return;
+        }
+      }
+      setSearchResult("missing");
+    } catch {
+      setSearchResult("missing");
+    }
+  };
+
+  const searchDocument = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void findTextInDocument(searchText);
   };
 
   const positionFromEvent = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -485,9 +563,178 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
     setAnnotationText("");
   };
 
+  const handlePageContextMenu = (event: ReactMouseEvent<HTMLDivElement>, targetPage: number) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const frame = event.currentTarget;
+    const frameBounds = frame.getBoundingClientRect();
+    const selection = window.getSelection();
+    const selectedText = selection?.toString().trim() ?? "";
+    const selectionRects: SelectionRect[] = [];
+    if (selectedText && selection && selection.rangeCount > 0) {
+      const range = selection.getRangeAt(0);
+      if (frame.contains(range.commonAncestorContainer)) {
+        for (const rect of Array.from(range.getClientRects())) {
+          if (rect.width < 1 || rect.height < 1) continue;
+          selectionRects.push({
+            left: Math.max(0, Math.min(100, ((rect.left - frameBounds.left) / frameBounds.width) * 100)),
+            top: Math.max(0, Math.min(100, ((rect.top - frameBounds.top) / frameBounds.height) * 100)),
+            width: Math.max(0.4, Math.min(100, (rect.width / frameBounds.width) * 100)),
+            height: Math.max(0.4, Math.min(100, (rect.height / frameBounds.height) * 100)),
+          });
+        }
+      }
+    }
+
+    const app = appRef.current;
+    const appBounds = app?.getBoundingClientRect();
+    const scaleX = app && appBounds?.width ? appBounds.width / app.offsetWidth : 1;
+    const scaleY = app && appBounds?.height ? appBounds.height / app.offsetHeight : 1;
+    const localX = appBounds ? (event.clientX - appBounds.left) / scaleX : event.clientX;
+    const localY = appBounds ? (event.clientY - appBounds.top) / scaleY : event.clientY;
+    setMoreOpen(false);
+    setSettingsOpen(false);
+    setVisualPreview(null);
+    setContextMenu({
+      x: Math.max(10, Math.min(localX, (app?.offsetWidth ?? 1280) - 310)),
+      y: Math.max(66, Math.min(localY, (app?.offsetHeight ?? 800) - 500)),
+      page: targetPage,
+      text: selectedText,
+      rects: selectionRects,
+    });
+  };
+
+  const closeContextMenu = () => setContextMenu(null);
+
+  const copySelectedText = async () => {
+    if (!contextMenu?.text) return;
+    try {
+      await navigator.clipboard.writeText(contextMenu.text);
+      setSaveStatus("Selected text copied to clipboard.");
+    } catch {
+      setFileError("Clipboard access is unavailable in this window.");
+    }
+    closeContextMenu();
+  };
+
+  const searchSelectedText = () => {
+    if (!contextMenu?.text) return;
+    const query = contextMenu.text;
+    setSearchText(query);
+    setSearchOpen(true);
+    setContextMenu(null);
+    void findTextInDocument(query);
+  };
+
+  const addSelectionMark = (kind: "highlight" | "underline" | "strike") => {
+    if (!contextMenu?.text || contextMenu.rects.length === 0) return;
+    const marks: PdfAnnotation[] = contextMenu.rects.map((rect) => ({
+      id: crypto.randomUUID(),
+      page: contextMenu.page,
+      kind,
+      ...rect,
+      content: contextMenu.text,
+    }));
+    setAnnotations((current) => [...current, ...marks]);
+    window.getSelection()?.removeAllRanges();
+    closeContextMenu();
+  };
+
+  const addStickyNoteFromSelection = () => {
+    const rect = contextMenu?.rects[0];
+    setAnnotationDraft({
+      page: contextMenu?.page ?? page,
+      kind: "comment",
+      left: rect?.left ?? 12,
+      top: rect?.top ?? 12,
+      width: 0,
+      height: 0,
+      content: "",
+    });
+    setAnnotationText("");
+    setTool("pointer");
+    closeContextMenu();
+  };
+
+  const beginLinkToPage = () => {
+    if (!contextMenu?.text || contextMenu.rects.length === 0) return;
+    setLinkTargetPage(String(Math.min(pageCount, contextMenu.page + 1)));
+    setLinkDraft(contextMenu);
+    setContextMenu(null);
+  };
+
+  const savePageLink = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!linkDraft) return;
+    const targetPage = Math.max(1, Math.min(pageCount, Number(linkTargetPage) || 1));
+    const rect = linkDraft.rects[0];
+    if (rect) {
+      setAnnotations((current) => [...current, {
+        id: crypto.randomUUID(),
+        page: linkDraft.page,
+        kind: "link",
+        ...rect,
+        content: linkDraft.text.slice(0, 90),
+        targetPage,
+      }]);
+    }
+    setLinkDraft(null);
+    window.getSelection()?.removeAllRanges();
+  };
+
+  const magnifySelection = () => {
+    if (contextMenu) goToPage(contextMenu.page);
+    setZoomMode("manual");
+    setZoom(150);
+    setSaveStatus("Page magnified to 150%.");
+    closeContextMenu();
+  };
+
+  const createMarkdownExcerpt = async () => {
+    if (!contextMenu?.text) return;
+    const excerpt = contextMenu.text.split(/\\r?\\n/).map((line) => `> ${line}`).join("\\n");
+    try {
+      await navigator.clipboard.writeText(excerpt);
+      setSaveStatus("Markdown excerpt copied.");
+    } catch {
+      setFileError("Clipboard access is unavailable in this window.");
+    }
+    closeContextMenu();
+  };
+
+  const previewSelectedArea = () => {
+    if (!contextMenu) return;
+    let imageData: string | null = null;
+    const frame = document.querySelector<HTMLElement>(`.pdf-page-frame[data-page-number="${contextMenu.page}"]`);
+    const canvas = frame?.querySelector<HTMLCanvasElement>(".pdf-page-canvas");
+    const rect = contextMenu.rects[0];
+    if (frame && canvas && rect) {
+      const canvasScaleX = canvas.width / frame.clientWidth;
+      const canvasScaleY = canvas.height / frame.clientHeight;
+      const left = Math.max(0, Math.floor((rect.left / 100) * frame.clientWidth * canvasScaleX));
+      const top = Math.max(0, Math.floor((rect.top / 100) * frame.clientHeight * canvasScaleY));
+      const width = Math.max(1, Math.min(canvas.width - left, Math.ceil((rect.width / 100) * frame.clientWidth * canvasScaleX)));
+      const height = Math.max(1, Math.min(canvas.height - top, Math.ceil((rect.height / 100) * frame.clientHeight * canvasScaleY)));
+      const crop = document.createElement("canvas");
+      crop.width = width;
+      crop.height = height;
+      const context = crop.getContext("2d");
+      if (context) {
+        context.drawImage(canvas, left, top, width, height, 0, 0, width, height);
+        imageData = crop.toDataURL("image/png");
+      }
+    }
+    setVisualPreview({ image: imageData, text: contextMenu.text });
+    closeContextMenu();
+  };
+
   return (
     <div
+      ref={appRef}
       className="pdf-app"
+      onPointerDownCapture={(event) => {
+        if (!(event.target instanceof Element) || !event.target.closest(".pdf-context-menu")) setContextMenu(null);
+      }}
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         event.preventDefault();
@@ -599,7 +846,12 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
         )}
         <div className="pdf-page-stage">
           <div className={scrollMode === "vertical" ? "pdf-pages-strip is-vertical" : "pdf-pages-strip is-horizontal"} style={{ rowGap: verticalGap, columnGap: horizontalGap }}>
-            <div className="pdf-page-frame" style={pdfDocument ? undefined : { width: 586 * scale, height: 766 * scale }}>
+            <div
+              className="pdf-page-frame"
+              data-page-number={page}
+              style={pdfDocument ? undefined : { width: 586 * scale, height: 766 * scale }}
+              onContextMenu={(event) => handlePageContextMenu(event, page)}
+            >
               {pdfDocument ? (
                 <PdfPageCanvas pdfDocument={pdfDocument} pageNumber={page} scale={scale} quality={renderQuality} blur={blurFilter} adapt={adaptToTheme} />
               ) : (
@@ -609,10 +861,23 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
                 aria-label="PDF annotations" onPointerDown={startAnnotation} onPointerMove={moveAnnotation}
                 onPointerUp={finishAnnotation} onPointerCancel={() => { pointerOrigin.current = null; setAnnotationDraft(null); }}>
                 {annotations.filter((item) => item.page === page).map((item) => (
-                  item.kind === "highlight" || item.kind === "area" ? (
-                    <div key={item.id} className={item.kind === "highlight" ? "pdf-annotation-highlight" : "pdf-annotation-area"}
+                  item.kind === "highlight" || item.kind === "area" || item.kind === "underline" || item.kind === "strike" ? (
+                    <div key={item.id}
+                      className={
+                        item.kind === "highlight" ? "pdf-annotation-highlight"
+                          : item.kind === "area" ? "pdf-annotation-area"
+                            : item.kind === "underline" ? "pdf-annotation-underline"
+                              : "pdf-annotation-strike"
+                      }
                       style={{ left: item.left + "%", top: item.top + "%", width: item.width + "%", height: item.height + "%" }}
-                      title={item.kind === "highlight" ? "Highlight" : "Area"} />
+                      title={item.kind} />
+                  ) : item.kind === "link" ? (
+                    <button key={item.id} type="button" className="pdf-annotation-link"
+                      style={{ left: item.left + "%", top: item.top + "%", width: item.width + "%", minHeight: Math.max(22, item.height) + "%" }}
+                      title={`Go to page ${item.targetPage}`}
+                      onClick={() => goToPage(item.targetPage ?? 1)}>
+                      <Glyph icon={Link2} size={12} /> {item.content || `Page ${item.targetPage}`}
+                    </button>
                   ) : (
                     <button key={item.id} type="button" className={item.kind === "comment" ? "pdf-annotation-note" : "pdf-annotation-text"}
                       style={{ left: item.left + "%", top: item.top + "%" }} title="Click to remove annotation"
@@ -641,7 +906,12 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
               </div>
             </div>
             {pageLayout === "two" && page < pageCount && (
-              <div className="pdf-page-frame" style={pdfDocument ? undefined : { width: 586 * scale, height: 766 * scale }}>
+              <div
+                className="pdf-page-frame"
+                data-page-number={page + 1}
+                style={pdfDocument ? undefined : { width: 586 * scale, height: 766 * scale }}
+                onContextMenu={(event) => handlePageContextMenu(event, page + 1)}
+              >
                 {pdfDocument
                   ? <PdfPageCanvas pdfDocument={pdfDocument} pageNumber={page + 1} scale={scale} quality={renderQuality} blur={blurFilter} adapt={adaptToTheme} />
                   : <div className="pdf-paper" style={{ transform: "scale(" + scale + ")" }}><ArticlePage page={page + 1} /></div>}
@@ -691,6 +961,12 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
         </button>
         {moreOpen && (
           <div className="pdf-more-menu pdf-more-menu--rail" role="menu" aria-label="PDF view settings">
+            <div className="pdf-menu-group pdf-menu-actions">
+              <button onClick={() => { fileInput.current?.click(); setMoreOpen(false); }}><Glyph icon={Upload} size={20} /> Open PDF…</button>
+              <button onClick={() => { window.print(); setMoreOpen(false); }}><Glyph icon={Printer} size={20} /> Print</button>
+              {loadedFile && <button disabled={isSavingFile} onClick={() => { void savePdfCopy(); setMoreOpen(false); }}><Glyph icon={Download} size={20} /> {isSavingFile ? "Saving…" : "Save a copy…"}</button>}
+            </div>
+            <div className="pdf-menu-divider" />
             <div className="pdf-menu-group">
               <button className={zoomMode === "fit-page" ? "is-selected" : ""} aria-pressed={zoomMode === "fit-page"} onClick={() => { setZoomMode("fit-page"); setMoreOpen(false); }}><Glyph icon={Maximize} size={21} /> Fit page</button>
               <button className={zoomMode === "fit-width" ? "is-selected" : ""} aria-pressed={zoomMode === "fit-width"} onClick={() => { setZoomMode("fit-width"); setMoreOpen(false); }}><Glyph icon={ArrowLeftRight} size={21} /> Fit width</button>
@@ -727,11 +1003,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
               <button className={settingsOpen ? "is-selected" : ""} aria-pressed={settingsOpen} onClick={() => { setSettingsOpen((value) => !value); setMoreOpen(false); }}><Glyph icon={Settings} size={21} /> Settings</button>
             </div>
             <div className="pdf-menu-divider" />
-            <div className="pdf-menu-group pdf-menu-actions">
-              <button onClick={() => { fileInput.current?.click(); setMoreOpen(false); }}><Glyph icon={Upload} size={20} /> Open PDF…</button>
-              <button onClick={() => { window.print(); setMoreOpen(false); }}><Glyph icon={Printer} size={20} /> Print</button>
-              {loadedFile && <button disabled={isSavingFile} onClick={() => { void savePdfCopy(); setMoreOpen(false); }}><Glyph icon={Download} size={20} /> {isSavingFile ? "Saving…" : "Save a copy…"}</button>}
-            </div>
+
           </div>
         )}
         <div className="pdf-tools-top-gap" />
@@ -753,6 +1025,73 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
         <div className="pdf-tools-bottom-gap" />
         <button className="pdf-tool-button" aria-label="Edit document" title="Edit document"><Glyph icon={SquarePen} size={21} /></button>
       </nav>
+
+      {contextMenu && (
+        <div
+          className="pdf-context-menu"
+          role="menu"
+          aria-label="Selected text actions"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onPointerDown={(event) => event.stopPropagation()}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          <div className="pdf-context-selection">
+            {contextMenu.text ? contextMenu.text.slice(0, 92) : "Page actions"}
+          </div>
+          <div className="pdf-context-group">
+            <button disabled={!contextMenu.text} onClick={() => void copySelectedText()}><Glyph icon={Copy} size={18} /> Copy selected text</button>
+            <button disabled={!contextMenu.text} onClick={searchSelectedText}><Glyph icon={Search} size={18} /> Search in this PDF</button>
+          </div>
+          <div className="pdf-context-divider" />
+          <div className="pdf-context-group">
+            <button disabled={!contextMenu.text || contextMenu.rects.length === 0} onClick={() => addSelectionMark("highlight")}><Glyph icon={Highlighter} size={18} /> Highlight selection</button>
+            <button disabled={!contextMenu.text || contextMenu.rects.length === 0} onClick={() => addSelectionMark("underline")}><Glyph icon={Underline} size={18} /> Underline selection</button>
+            <button disabled={!contextMenu.text || contextMenu.rects.length === 0} onClick={() => addSelectionMark("strike")}><Glyph icon={Strikethrough} size={18} /> Strike through selection</button>
+          </div>
+          <div className="pdf-context-divider" />
+          <div className="pdf-context-group">
+            <button disabled={!contextMenu.text || contextMenu.rects.length === 0} onClick={beginLinkToPage}><Glyph icon={Link2} size={18} /> Link to another PDF page</button>
+            <button disabled={!contextMenu.text} onClick={() => void createMarkdownExcerpt()}><Glyph icon={Quote} size={18} /> Create Markdown excerpt</button>
+            <button onClick={addStickyNoteFromSelection}><Glyph icon={StickyNote} size={18} /> Add sticky note</button>
+          </div>
+          <div className="pdf-context-divider" />
+          <div className="pdf-context-group">
+            <button onClick={magnifySelection}><Glyph icon={ZoomIn} size={18} /> Magnify page</button>
+            <button onClick={() => { setTimerSeconds(300); setContextMenu(null); setSaveStatus("5-minute reading timer started."); }}><Glyph icon={Timer} size={18} /> Start 5-minute timer</button>
+            <button disabled={!contextMenu.text} onClick={previewSelectedArea}><Glyph icon={Image} size={18} /> Preview selected area</button>
+          </div>
+        </div>
+      )}
+
+      {linkDraft && (
+        <form className="pdf-link-dialog" onSubmit={savePageLink}>
+          <div className="pdf-panel-heading">Create an internal PDF link</div>
+          <p>Link “{linkDraft.text.slice(0, 72)}” to a page in this document.</p>
+          <label>Target page
+            <input type="number" min={1} max={pageCount} value={linkTargetPage} onChange={(event) => setLinkTargetPage(event.target.value)} />
+          </label>
+          <div className="pdf-link-actions">
+            <button type="button" onClick={() => setLinkDraft(null)}>Cancel</button>
+            <button type="submit">Add link</button>
+          </div>
+        </form>
+      )}
+
+      {visualPreview && (
+        <aside className="pdf-visual-preview">
+          <div className="pdf-panel-heading">Selection preview <button aria-label="Close preview" onClick={() => setVisualPreview(null)}>×</button></div>
+          {visualPreview.image ? <img src={visualPreview.image} alt="Selected PDF area" /> : null}
+          <p>{visualPreview.text}</p>
+        </aside>
+      )}
+
+      {timerSeconds !== null && (
+        <div className="pdf-timer-status" role="status">
+          <Glyph icon={Clock3} size={15} />
+          Reading timer {String(Math.floor(timerSeconds / 60)).padStart(2, "0")}:{String(timerSeconds % 60).padStart(2, "0")}
+          <button onClick={() => setTimerSeconds(null)}>Stop</button>
+        </div>
+      )}
 
       {isLoadingFile && <div className="pdf-file-status" role="status">Opening PDF…</div>}
       {isSavingFile && <div className="pdf-file-status" role="status">Saving PDF…</div>}

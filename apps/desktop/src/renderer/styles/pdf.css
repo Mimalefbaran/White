@@ -503,22 +503,24 @@
 /* Full-height settings panel matching the supplied PDF reader reference. */
 .pdf-more-menu {
   top: 0;
-  right: 0;
+  left: 0;
+  right: auto;
   width: 274px;
   height: 100%;
   max-height: 100%;
   padding: 16px 22px 24px;
   overflow-y: auto;
   border: 0;
-  border-left: 1px solid #292929;
+  border-right: 1px solid #292929;
   border-radius: 0;
   background: #0c0c0c;
-  box-shadow: -12px 0 30px #0006;
+  box-shadow: 12px 0 30px #0006;
   scrollbar-color: #444 #101010;
 }
 .pdf-more-menu--rail {
   top: 0;
-  right: 56px;
+  left: 56px;
+  right: auto;
   width: 274px;
   z-index: 20;
 }
@@ -619,8 +621,160 @@
 .pdf-setting-reset { width: 100%; margin-top: 8px; padding: 10px; border-radius: 5px; background: #242424; color: #eee; font: inherit; cursor: pointer; }
 
 @media (max-width: 760px) {
-  .pdf-more-menu--rail { right: 44px; width: min(274px, calc(100vw - 88px)); padding: 12px 14px 20px; }
+  .pdf-more-menu--rail { left: 44px; right: auto; width: min(274px, calc(100vw - 88px)); padding: 12px 14px 20px; }
   .pdf-more-menu button { min-height: 44px; gap: 12px; font-size: 15px; }
   .pdf-menu-divider { margin: 7px 0; }
   .pdf-settings-panel { right: 50px; width: min(260px, calc(100vw - 100px)); }
+}
+
+
+/* Selectable PDF text layer sits precisely over the locally rendered canvas. */
+.pdf-rendered-page { position: relative; display: block; flex: none; }
+.pdf-rendered-page .pdf-page-canvas { display: block; position: relative; z-index: 0; }
+.pdf-text-layer {
+  position: absolute !important;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  line-height: 1;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+  opacity: 1;
+}
+.pdf-text-layer ::selection { background: rgb(70 130 255 / 38%); }
+
+/* Context actions: dark compact popup similar to the supplied reference. */
+.pdf-context-menu {
+  position: absolute;
+  z-index: 90;
+  width: 286px;
+  max-height: min(560px, calc(100% - 128px));
+  overflow-y: auto;
+  padding: 9px 10px 12px;
+  border: 1px solid #303030;
+  border-radius: 8px;
+  background: #0b0b0b;
+  color: #eee;
+  box-shadow: 0 16px 42px #000b;
+  scrollbar-color: #484848 #111;
+}
+.pdf-context-selection {
+  padding: 9px 10px 11px;
+  overflow: hidden;
+  color: #888;
+  font-size: 11px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pdf-context-group { display: flex; flex-direction: column; }
+.pdf-context-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border-radius: 5px;
+  color: #e6e6e6;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.pdf-context-menu button svg { flex: 0 0 18px; color: #8d8d8d; }
+.pdf-context-menu button:hover:not(:disabled) { background: #242424; color: #fff; }
+.pdf-context-menu button:disabled { opacity: .35; cursor: default; }
+.pdf-context-divider { height: 1px; margin: 6px 6px; background: #292929; }
+
+.pdf-link-dialog {
+  position: absolute;
+  z-index: 95;
+  top: 50%;
+  left: 50%;
+  width: min(360px, calc(100% - 40px));
+  padding: 18px;
+  border: 1px solid #3c3c3c;
+  border-radius: 9px;
+  background: #111;
+  color: #eee;
+  box-shadow: 0 16px 44px #000b;
+  transform: translate(-50%, -50%);
+}
+.pdf-link-dialog p { margin: 0 8px 16px; color: #aaa; font-size: 12px; }
+.pdf-link-dialog label { display: flex; flex-direction: column; gap: 7px; color: #aaa; font-size: 12px; }
+.pdf-link-dialog input { height: 36px; padding: 0 9px; border: 1px solid #3c3c3c; border-radius: 5px; background: #080808; color: #eee; font: inherit; }
+.pdf-link-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.pdf-link-actions button { padding: 8px 13px; border-radius: 5px; background: #292929; color: #eee; font: inherit; cursor: pointer; }
+.pdf-link-actions button[type="submit"] { background: #e5e5e5; color: #111; }
+
+.pdf-annotation-underline, .pdf-annotation-strike {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  background: transparent;
+}
+.pdf-annotation-underline { border-bottom: 2px solid #69a8ff; }
+.pdf-annotation-strike { border-top: 2px solid #e57b70; }
+.pdf-annotation-link {
+  position: absolute;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 46px;
+  padding: 2px 6px;
+  border: 1px solid #4a8fdb;
+  border-radius: 4px;
+  background: #152942;
+  color: #d7eaff;
+  text-align: left;
+  font: 10px/1.3 Arial, sans-serif;
+  cursor: pointer;
+}
+.pdf-annotation-link:hover { background: #23456d; }
+
+.pdf-visual-preview {
+  position: absolute;
+  z-index: 55;
+  right: 68px;
+  bottom: 18px;
+  width: 260px;
+  max-height: 300px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid #393939;
+  border-radius: 8px;
+  background: #111;
+  color: #ddd;
+  box-shadow: 0 12px 32px #0009;
+}
+.pdf-visual-preview .pdf-panel-heading { margin: 0 0 10px; }
+.pdf-visual-preview .pdf-panel-heading button { color: #888; font-size: 20px; }
+.pdf-visual-preview img { display: block; max-width: 100%; max-height: 170px; margin: 0 auto 8px; background: #fff; }
+.pdf-visual-preview p { margin: 8px 0 0; color: #aaa; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+.pdf-timer-status {
+  position: absolute;
+  z-index: 60;
+  right: 70px;
+  bottom: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid #3b3b3b;
+  border-radius: 7px;
+  background: #161616;
+  color: #ddd;
+  box-shadow: 0 5px 20px #0008;
+  font-size: 12px;
+}
+.pdf-timer-status button { color: #aaa; font-size: 11px; cursor: pointer; }
+@media (max-width: 760px) {
+  .pdf-context-menu { width: min(286px, calc(100vw - 64px)); }
+  .pdf-context-menu button { min-height: 36px; font-size: 13px; }
+  .pdf-visual-preview { right: 50px; width: min(260px, calc(100vw - 70px)); }
+  .pdf-timer-status { right: 50px; }
 }

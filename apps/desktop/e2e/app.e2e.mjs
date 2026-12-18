@@ -125,14 +125,17 @@ try {
     const menu = win.locator(".pdf-more-menu--rail");
     await menu.waitFor();
     const menuLabels = await menu.locator("button").allTextContents();
+    assert.match(menuLabels[0], /Open PDF/);
+    assert.match(menuLabels[1], /Print/);
     for (const label of [
       "Fit page", "Fit width", "Fit height", "Vertical scroll", "Horizontal scroll",
       "Single page", "Two pages", "Vertical gap", "Horizontal gap", "Blur filter",
       "Read aloud", "Adapt to theme", "Table of contents", "Thumbnails", "Settings",
-      "Open PDF…", "Print",
     ]) {
       assert.ok(menuLabels.some((item) => item.includes(label)), `missing menu item: ${label}`);
     }
+    const menuBounds = await menu.boundingBox();
+    assert.ok(menuBounds && menuBounds.x < 1000, "More menu should open from the left side of the reading area");
 
     await menu.getByRole("button", { name: "Fit width" }).click();
     assert.equal(await win.locator(".pdf-zoom-select select").inputValue(), "fit-width");
@@ -174,6 +177,37 @@ try {
     await win.click('button[aria-label="Next page"]');
     assert.equal(await win.inputValue(".pdf-page-input"), "2");
     await win.waitForFunction(() => document.querySelector(".pdf-page-canvas")?.getAttribute("data-rendered-page") === "2");
+
+    await step("PDF text can be selected and a contextual action menu opens on right click", async () => {
+      await win.locator(".pdf-text-layer").evaluate((layer) => {
+        const span = layer.querySelector("span");
+        if (!span) throw new Error("PDF.js text layer did not render selectable spans");
+        const range = document.createRange();
+        range.selectNodeContents(span);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        const frame = layer.closest(".pdf-page-frame");
+        if (!frame) throw new Error("PDF page frame is missing");
+        const bounds = frame.getBoundingClientRect();
+        frame.dispatchEvent(new MouseEvent("contextmenu", {
+          bubbles: true, cancelable: true, clientX: bounds.left + 100, clientY: bounds.top + 100,
+        }));
+      });
+      const contextMenu = win.locator(".pdf-context-menu");
+      await contextMenu.waitFor({ timeout: 5000 });
+      const contextLabels = await contextMenu.locator("button").allTextContents();
+      for (const label of [
+        "Copy selected text", "Search in this PDF", "Highlight selection",
+        "Underline selection", "Strike through selection", "Link to another PDF page",
+        "Create Markdown excerpt", "Add sticky note", "Magnify page",
+        "Start 5-minute timer", "Preview selected area",
+      ]) {
+        assert.ok(contextLabels.some((item) => item.includes(label)), `missing context action: ${label}`);
+      }
+      await contextMenu.getByRole("button", { name: "Highlight selection" }).click();
+      assert.equal(await win.locator(".pdf-annotation-highlight").count(), 1);
+    });
 
     await win.click('button[aria-label="Highlight"]');
     const overlay = win.locator(".pdf-annotation-overlay");
