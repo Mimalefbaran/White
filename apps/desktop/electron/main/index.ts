@@ -6,6 +6,8 @@ import { createCore, type Core } from "@kos/core";
 import { IPC } from "../../src/shared/ipc";
 import { fileAuditSink, installEgressGateway } from "./egress-gateway";
 import { registerNoteIpc } from "./note-ipc";
+import { registerOcrIpc } from "./ocr-ipc";
+import { createBundledOcrService, type OcrService } from "./ocr-service";
 import { registerPdfIpc } from "./pdf-ipc";
 import { registerTranslationIpc } from "./translation-ipc";
 
@@ -26,6 +28,7 @@ const devServerUrl = process.env["ELECTRON_RENDERER_URL"];
 let mainWindow: BrowserWindow | undefined;
 let storage: SqliteStorage | undefined;
 let core: Core | undefined;
+let ocr: OcrService | undefined;
 
 function openWorkspace(): Core {
   const dir = join(app.getPath("userData"), "workspace");
@@ -116,6 +119,9 @@ void app.whenReady().then(() => {
   registerNoteIpc(core, () => mainWindow?.webContents);
   registerPdfIpc(() => mainWindow?.webContents);
   registerTranslationIpc(() => mainWindow?.webContents, (url, init) => net.fetch(url, init));
+  // OCR is local and offline: bundled language data, no network, no CSP changes.
+  ocr = createBundledOcrService(join(app.getPath("userData"), "ocr-data"));
+  registerOcrIpc(() => mainWindow?.webContents, ocr);
   createWindow();
 
   app.on("activate", () => {
@@ -128,5 +134,6 @@ app.on("window-all-closed", () => {
 });
 
 app.on("will-quit", () => {
+  void ocr?.dispose();
   storage?.close();
 });

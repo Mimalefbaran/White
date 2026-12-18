@@ -2,8 +2,13 @@ packages:
   - "packages/*"
   - "apps/*"
 
-# Native / binary packages that are allowed to run install scripts.
-onlyBuiltDependencies:
-  - electron
-  - better-sqlite3-multiple-ciphers
-  - esbuild
+# Install scripts: true = reviewed and allowed to run, false = reviewed and
+# deliberately NOT run.
+allowBuilds:
+  # Native / binary packages that need their install scripts.
+  electron: true
+  better-sqlite3-multiple-ciphers: true
+  esbuild: true
+  # tesseract.js only uses its postinstall (opencollective-postinstall) to print
+  # a donation banner; OCR needs no build step.
+  tesseract.js: false
