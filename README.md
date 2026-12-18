@@ -19,16 +19,17 @@ pnpm dev            # development (hot reload)
 pnpm build && pnpm start   # production build, run locally
 pnpm typecheck      # all packages
 pnpm test           # unit + contract + architecture-boundary tests
-pnpm build && pnpm test:e2e   # the real app end to end (8 checks)
+pnpm build && pnpm test:e2e   # the real app end to end (12 checks)
 ```
 
 The Electron binary is downloaded automatically during `pnpm install` by the
 desktop package's `postinstall` script. This is a setup-time download; the
 application itself does not make network requests.
 
-Tests: 74 unit/contract/boundary tests (domain 29, adapters 21, core 17, desktop 7)
-plus 8 end-to-end checks on the real app: designed first screen, tab-group interactions,
-sandbox, no network, edit, autosave, flush on close, restart persistence.
+Tests: 82 unit/contract/boundary tests (domain 29, adapters 21, core 23, desktop 9)
+plus 12 end-to-end checks on the real app: designed first screen, slash commands,
+full-screen and local note search, tab groups, sandbox, no network, editing, autosave,
+flush on close, and restart persistence.
 
 Data lives in the OS user-data folder under `workspace/core.db`
 (set `KOS_USER_DATA=<dir>` to use another folder, e.g. a throw-away one).
@@ -40,6 +41,9 @@ On a fresh install the app opens on the note shown in the design.
 |---|---|
 | **UI** | The screen in `Note.png`: top bar (sidebar toggle, search, tabs, new-tab, tab list, right-sidebar toggle), left and right rails, breadcrumb, Add Icon / Add Banner, title, property chips, New Property, rich-text body with a horizontal rule. |
 | **Tab groups** | All tabs start independent; no groups are created for a fresh session. Dropping one independent tab on the middle 52% of another creates a group; the first/last 24% reorder before/after. Dropping on a group header moves a tab into it, while dropping a grouped tab into unused strip space or outside tab/group targets ungroups it. Groups can be collapsed, resized, renamed, recoloured, and ungrouped. |
+| **Search** | The top-bar search opens a local results pane with All results / Pages / Canvases filters. It searches current note titles and rich-text bodies, ranks title matches higher, highlights terms, and opens a selected note. |
+| **Commands** | Type `/` in the note body to open a searchable command palette. Available commands are Search notes, Toggle bold, Undo, Redo, and Insert divider. Typing ordinary text changes the leading Command icon to Scan; clicking Scan or pressing Enter opens full-screen search using that query. |
+| **Full-screen search** | Search can cover the app window, with a large search field, the same result filters, live local results, and a return-to-note control. |
 
 | **Editing** | Editable title and body (paragraphs, **bold** with Ctrl/Cmd+B or `**x**`, `---` rule, undo/redo). The tab label and breadcrumb follow the title. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
@@ -66,7 +70,7 @@ Repository layout:
 ```
 packages/domain            pure TypeScript: ids, HLC, events, note format, fold
 packages/ports             interfaces (Storage, Clock, Id, Policy) + storage contract suite
-packages/core              application services (CaptureService, ReplicationService)
+packages/core              application services (CaptureService, SearchService, ReplicationService)
 packages/adapters-desktop  SQLite storage, clock, ids, egress policy
 apps/desktop               Electron main/preload (shell + IPC) and the React renderer
 docs/design                the reference screenshot
@@ -93,11 +97,13 @@ one-line addition if you do want it drawn.
 ## What is not built yet
 
 Rendered as designed but **inert** (no behaviour is defined for them yet):
-sidebar toggles, search, tab switching / closing / new tab, tab list, back and
+sidebar toggles, tab switching / closing / new tab, tab list, back and
 forward, Add Icon, Add Banner, the property chips and toggle, New Property, the
 more-options and new-note buttons, and the three bottom-left rail buttons.
 The Calendar and Canvas tabs have no content designed, so switching to them
 does not change the note editor content.
+
+Search currently scans the latest locally stored note versions through the core SearchService; note content is not sent over the network. The current domain model stores notes only, so the Pages filter contains notes and the Canvases filter remains empty. A persistent SQLite FTS index, Canvas records, folders, and path metadata are not implemented yet.
 
 Also deliberately absent, because the architecture schedules them with features
 that need a design first:
@@ -120,6 +126,9 @@ that need a design first:
 * **Window:** native OS frame; the design is the client area (1280 × 800).
 * **Core runs in the Electron main process** behind the ports, so it can move to its own
   process later without touching the domain.
+* **Search** runs in the core process against the latest local note versions. It ranks title matches above body matches, requires all query terms, returns a short excerpt, and sorts empty-query results by most recently updated. The first implementation scans notes in memory; a persistent FTS index is deferred. Persian normalization accounts for Arabic/Persian character variants and diacritics. Canvas search stays empty until Canvas records are designed.
+* **Slash commands** only expose actions that already exist in the editor; they call the same editor commands as the keyboard shortcuts rather than adding unsupported page or canvas actions.
+* **Motion** uses short panel, palette and result transitions and respects `prefers-reduced-motion`.
 * **Versions:** Electron 45 (current stable; the report names 44 as of Aug 2026).
   `lucide-react` is pinned to 1.82.0, because the newest release was under the
   supply-chain minimum age.

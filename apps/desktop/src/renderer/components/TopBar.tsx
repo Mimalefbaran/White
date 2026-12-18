@@ -61,6 +61,8 @@ interface TabProps extends TabItem {
 interface TabStripProps {
   noteLabel: string;
   otherTabs: readonly { kind: string; label: string }[];
+  searchOpen: boolean;
+  onOpenSearch: () => void;
 }
 
 const GROUP_PALETTES = [
@@ -135,6 +137,33 @@ function Tab({
   );
 }
 
+interface SearchFieldProps {
+  query: string;
+  onQueryChange: (query: string) => void;
+}
+
+/** Search input shown in the top bar while the results pane is open. */
+export function SearchField({ query, onQueryChange }: SearchFieldProps) {
+  return (
+    <label className="topbar__search-field">
+      <Glyph icon={Search} size={19} />
+      <input
+        className="topbar__search-input"
+        type="text"
+        maxLength={200}
+        placeholder="Search"
+        aria-label="Search"
+        value={query}
+        onChange={(event) => onQueryChange(event.target.value)}
+        autoComplete="off"
+        spellCheck={false}
+        autoFocus
+      />
+      <span className="topbar__search-shortcut" aria-hidden="true">⌘</span>
+    </label>
+  );
+}
+
 /** Sidebar toggle (left rail column). */
 export function SidebarToggle() {
   return (
@@ -149,7 +178,7 @@ export function SidebarToggle() {
  * Group membership remains presentation state; note data and persistence are
  * deliberately kept in their existing application layers.
  */
-export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
+export function TabStrip({ noteLabel, otherTabs, searchOpen, onOpenSearch }: TabStripProps) {
   const [groups, setGroups] = useState<TabGroup[]>([]);
   const [tabs, setTabs] = useState<TabItem[]>([
     { id: "note", kind: "note", label: noteLabel, groupId: null },
@@ -592,9 +621,11 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
 
   return (
     <div className="topbar__strip">
-      <button type="button" className="icon-btn topbar__search" aria-label="Search">
-        <Glyph icon={Search} />
-      </button>
+      {!searchOpen && (
+        <button type="button" className="icon-btn topbar__search" aria-label="Search" onClick={onOpenSearch}>
+          <Glyph icon={Search} />
+        </button>
+      )}
 
       <div
         className={[

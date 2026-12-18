@@ -65,6 +65,77 @@ try {
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
   });
 
+  await step("slash command palette switches to full-screen text search with Scan", async () => {
+    await win.locator(".note-body").click();
+    await win.locator(".note-body").press("/");
+    await win.waitForSelector(".command-palette");
+    assert.equal(await win.locator(".command-palette__item").count(), 5);
+    assert.equal(await win.locator('.command-palette__mode[aria-label="Command mode"]').count(), 1);
+
+    await win.fill(".command-palette__input", "printing typesetting");
+    assert.equal(await win.locator(".command-palette__item").count(), 0);
+    assert.equal(await win.locator('.command-palette__mode[aria-label="Search all notes"]').count(), 1);
+    await win.click(".command-palette__mode--search");
+    await win.waitForSelector(".search-fullscreen");
+    assert.equal(await win.inputValue(".search-fullscreen__input"), "printing typesetting");
+    await win.locator(".search-fullscreen .search-result").first().waitFor();
+    assert.equal(await win.locator(".search-fullscreen .search-result").count(), 1);
+    await win.locator(".search-fullscreen__input").press("Escape");
+    await win.waitForSelector(".search-fullscreen", { state: "detached" });
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
+  await step("slash command palette runs available commands", async () => {
+    await win.locator(".note-body").click();
+    await win.locator(".note-body").press("/");
+    await win.waitForSelector(".command-palette");
+    await win.fill(".command-palette__input", "search notes");
+    assert.equal(await win.locator(".command-palette__item").count(), 1);
+    await win.click('[data-command="search"]');
+    await win.waitForSelector(".search-panel");
+    assert.equal(await win.locator(".topbar__search-input").getAttribute("type"), "text");
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
+  await step("search input has no native blue clear control", async () => {
+    await win.click(".topbar__search");
+    assert.equal(await win.locator('.topbar__search-input[type="search"]').count(), 0);
+    assert.equal(await win.locator('.topbar__search-input[type="text"]').count(), 1);
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
+  await step("search reads real note titles and body text and filters Pages / Canvases", async () => {
+    await win.click(".topbar__search");
+    await win.locator(".search-result").first().waitFor();
+    assert.equal(await win.locator(".search-result").count(), 1);
+    assert.equal(await win.locator(".search-result__title").first().textContent(), "Untitled");
+
+    await win.fill(".topbar__search-input", "printing typesetting");
+    await win.waitForFunction(() => {
+      const excerpt = document.querySelector(".search-result__section")?.textContent?.toLowerCase() ?? "";
+      return excerpt.includes("printing") && excerpt.includes("typesetting");
+    });
+
+    await win.fill(".topbar__search-input", "not-in-this-note");
+    await win.waitForSelector(".search-panel__empty");
+    assert.match(await win.textContent(".search-panel__empty"), /No results/);
+
+    await win.fill(".topbar__search-input", "");
+    await win.click('.search-filter[data-filter="pages"]');
+    await win.locator(".search-result").first().waitFor();
+    assert.equal(await win.locator(".search-result").count(), 1);
+
+    await win.click('.search-filter[data-filter="canvases"]');
+    assert.equal(await win.locator(".search-result").count(), 0);
+    assert.match(await win.textContent(".search-panel__empty"), /No canvases/);
+
+    await win.click('.search-filter[data-filter="pages"]');
+    await win.locator(".search-result").first().click();
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
   await step("tab groups can be created, styled, resized, reordered and ungrouped", async () => {
     const noteTab = win.locator('[data-tab-id="note"]');
     const calendarTab = win.locator('[data-tab-id="calendar"]');
@@ -234,7 +305,7 @@ try {
       process: typeof process,
       require: typeof require,
     }));
-    assert.deepEqual(info.keys, ["flushDone", "onFlushRequest", "openNote", "saveNote"]);
+    assert.deepEqual(info.keys, ["flushDone", "onFlushRequest", "openNote", "saveNote", "searchNotes"]);
     assert.equal(info.process, "undefined");
     assert.equal(info.require, "undefined");
   });

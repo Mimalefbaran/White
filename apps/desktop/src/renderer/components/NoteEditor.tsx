@@ -14,6 +14,8 @@ const newBlockId = createUuidV7Generator({
   randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
 });
 
+type EditorCommand = "bold" | "undo" | "redo" | "divider";
+
 interface NoteEditorProps {
   initialDoc: PMNode;
   onChange: (doc: PMNode) => void;
@@ -46,6 +48,30 @@ export function NoteEditor({ initialDoc, onChange }: NoteEditorProps) {
     },
     onUpdate: ({ editor: ed }) => onChange(ed.getJSON() as PMNode),
   });
+
+  useEffect(() => {
+    if (!editor) return;
+    const runCommand = (event: Event) => {
+      const command = (event as CustomEvent<EditorCommand>).detail;
+      const chain = editor.chain().focus();
+      switch (command) {
+        case "bold":
+          chain.toggleBold().run();
+          break;
+        case "undo":
+          chain.undo().run();
+          break;
+        case "redo":
+          chain.redo().run();
+          break;
+        case "divider":
+          chain.setHorizontalRule().run();
+          break;
+      }
+    };
+    window.addEventListener("kos:editor-command", runCommand);
+    return () => window.removeEventListener("kos:editor-command", runCommand);
+  }, [editor]);
 
   useEffect(() => () => editor?.destroy(), [editor]);
 

@@ -9,13 +9,13 @@ export interface NoteState {
   title: string;
   setTitle: (title: string) => void;
   setDoc: (doc: PMNode) => void;
+  openNote: (id: string) => Promise<void>;
 }
 
 /**
  * Loads the open note and saves edits through the bridge.
  * Saves are debounced; a pending edit is flushed when the window asks for it
- * (closing) or loses visibility. Identical content never creates a version
- * (the core de-duplicates by content hash).
+ * (closing) or loses visibility. Switching notes flushes the current edit first.
  */
 export function useNote(): NoteState {
   const [note, setNote] = useState<NoteDto | null>(null);
@@ -57,7 +57,7 @@ export function useNote(): NoteState {
         .saveNote({ id, title: data.title, doc: data.doc })
         .then(() => undefined)
         .catch((err: unknown) => {
-          dirty.current = true; // keep the edit, retry on the next change or flush
+          dirty.current = true;
           console.error("Could not save the note", err);
         }),
     );
@@ -87,6 +87,18 @@ export function useNote(): NoteState {
     [schedule],
   );
 
+  const openNoteById = useCallback(async (id: string): Promise<void> => {
+    await flush();
+    if (dirty.current) throw new Error("The current note could not be saved; switching was cancelled");
+
+    const next = await window.kos.openNote(id);
+    noteId.current = next.id;
+    latest.current = { title: next.title, doc: next.doc };
+    dirty.current = false;
+    setTitleState(next.title);
+    setNote(next);
+  }, [flush]);
+
   useEffect(() => {
     const off = window.kos.onFlushRequest(() => {
       void flush().finally(() => window.kos.flushDone());
@@ -101,5 +113,5 @@ export function useNote(): NoteState {
     };
   }, [flush]);
 
-  return { note, title, setTitle, setDoc };
+  return { note, title, setTitle, setDoc, openNote: openNoteById };
 }
