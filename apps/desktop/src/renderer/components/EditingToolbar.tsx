@@ -36,6 +36,26 @@ interface EditingToolbarProps {
   editor: Editor | null;
 }
 
+const EMPTY_TOOLBAR_STATE = {
+  heading1: false,
+  bold: false,
+  italic: false,
+  underline: false,
+  strike: false,
+  highlight: false,
+  comment: false,
+  blockquote: false,
+  bulletList: false,
+  orderedList: false,
+  taskList: false,
+  link: false,
+  code: false,
+  canUndo: false,
+  canRedo: false,
+  activeList: null as ListName | null,
+  alignment: "left",
+};
+
 interface ToolButtonProps {
   label: string;
   icon: ReactNode;
