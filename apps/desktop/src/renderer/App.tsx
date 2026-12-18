@@ -1,4 +1,6 @@
-import { Breadcrumb } from "./components/Breadcrumb";
+import { useState } from "react";
+import type { Editor } from "@tiptap/core";
+import { EditingToolbar } from "./components/EditingToolbar";
 import { NoteEditor } from "./components/NoteEditor";
 import { NoteHeader } from "./components/NoteHeader";
 import { LeftRail, RightRail } from "./components/Rails";
@@ -8,6 +10,7 @@ import { useNote } from "./useNote";
 
 export function App() {
   const { note, title, setTitle, setDoc } = useNote();
+  const [editor, setEditor] = useState<Editor | null>(null);
   if (!note) return null;
 
   const label = title.trim() === "" ? UNTITLED : title;
@@ -24,7 +27,7 @@ export function App() {
 
       <LeftRail />
       <main className="main">
-        <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
+        <EditingToolbar editor={editor} />
         <div className="page">
           <article className="note">
             <NoteHeader
@@ -33,7 +36,12 @@ export function App() {
               folderNoteLabel={DESIGN_FIXTURE.folderNoteLabel}
               tagLabel={DESIGN_FIXTURE.tagLabel}
             />
-            <NoteEditor key={note.id} initialDoc={note.doc} onChange={setDoc} />
+            <NoteEditor
+              key={note.id}
+              initialDoc={note.doc}
+              onChange={setDoc}
+              onEditorReady={setEditor}
+            />
           </article>
         </div>
       </main>
