@@ -284,8 +284,19 @@ try {
     await win.waitForFunction((width) => document.querySelector(".pdf-page-frame")?.getBoundingClientRect().width > width, widthBeforeZoom);
     assert.equal(await win.locator(".pdf-zoom-select select").inputValue(), "90");
 
+    await step("annotation manager lists saved marks and navigates to their pages", async () => {
+      await win.click('button[aria-label="More document actions"]');
+      await win.locator(".pdf-more-menu--rail").getByRole("button", { name: /Annotations \(5\)/ }).click();
+      const panel = win.locator(".pdf-outline-panel");
+      await panel.waitFor({ timeout: 5000 });
+      assert.equal(await panel.locator(".pdf-annotation-list-item").count(), 5);
+      const firstAnnotation = panel.locator(".pdf-annotation-list-jump").first();
+      await firstAnnotation.click();
+      assert.equal(await panel.count(), 0);
+    });
+
     await win.click('button[aria-label="Toggle document information"]');
-    assert.equal(await win.locator(".pdf-properties-panel").textContent().then((text) => text.includes("5 in this session")), true);
+    assert.equal(await win.locator(".pdf-properties-panel").textContent().then((text) => text.includes("5 saved locally")), true);
 
     const savedPdfPath = join(dataDir, "saved-pdf-copy");
     await app.evaluate(({ dialog }, filePath) => {
