@@ -11,6 +11,7 @@ import { GlobalWorkerOptions, getDocument, TextLayer, type PDFDocumentProxy } fr
 import "pdfjs-dist/web/pdf_viewer.css";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import "./styles/pdf.css";
+import { createPdfAnnotationStorageKey, readPdfAnnotations, writePdfAnnotations } from "./pdfAnnotations";
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -280,6 +281,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   const [visualPreview, setVisualPreview] = useState<{ image: string | null; text: string } | null>(null);
   const [timerSeconds, setTimerSeconds] = useState<number | null>(null);
   const [annotations, setAnnotations] = useState<PdfAnnotation[]>([]);
+  const [annotationStorageKey, setAnnotationStorageKey] = useState<string | null>(null);
   const [annotationDraft, setAnnotationDraft] = useState<AnnotationDraft | null>(null);
   const [annotationText, setAnnotationText] = useState("");
   const pointerOrigin = useRef<{ x: number; y: number } | null>(null);
@@ -376,6 +378,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
 
     setIsLoadingFile(true);
     setFileError(null);
+    setAnnotationStorageKey(null);
     try {
       const buffer = await file.arrayBuffer();
       if (requestId !== pdfLoadRequestRef.current) return;
@@ -404,7 +407,10 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
       setLoadedFile(file);
       setSaveStatus(null);
       setPage(1);
-      setAnnotations([]);
+      const storageKey = await createPdfAnnotationStorageKey(buffer);
+      if (requestId !== pdfLoadRequestRef.current) return;
+      setAnnotations(readPdfAnnotations(window.localStorage, storageKey));
+      setAnnotationStorageKey(storageKey);
       setAnnotationDraft(null);
     } catch (error) {
       if (requestId === pdfLoadRequestRef.current) {
@@ -417,6 +423,11 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
       }
     }
   };
+
+  useEffect(() => {
+    if (!annotationStorageKey) return;
+    writePdfAnnotations(window.localStorage, annotationStorageKey, annotations);
+  }, [annotations, annotationStorageKey]);
 
   useEffect(() => {
     if (!initialFile || initialFileRef.current === initialFile) return;
