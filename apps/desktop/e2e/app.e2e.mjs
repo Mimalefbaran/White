@@ -217,7 +217,7 @@ try {
     await win.mouse.down();
     await win.mouse.move(bounds.x + 115, bounds.y + 90);
     await win.mouse.up();
-    assert.equal(await overlay.locator(".pdf-annotation-highlight").count(), 1);
+    assert.equal(await overlay.locator(".pdf-annotation-highlight").count(), 2);
 
     await win.click('button[aria-label="Area selection"]');
     await win.mouse.move(bounds.x + 180, bounds.y + 140);

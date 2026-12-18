@@ -518,10 +518,13 @@
   scrollbar-color: #444 #101010;
 }
 .pdf-more-menu--rail {
-  top: 0;
+  position: fixed;
+  top: 54px;
   left: 56px;
   right: auto;
   width: 274px;
+  height: calc(100% - 54px);
+  max-height: calc(100% - 54px);
   z-index: 20;
 }
 .pdf-more-menu button, .pdf-more-menu a {
@@ -621,7 +624,7 @@
 .pdf-setting-reset { width: 100%; margin-top: 8px; padding: 10px; border-radius: 5px; background: #242424; color: #eee; font: inherit; cursor: pointer; }
 
 @media (max-width: 760px) {
-  .pdf-more-menu--rail { left: 44px; right: auto; width: min(274px, calc(100vw - 88px)); padding: 12px 14px 20px; }
+  .pdf-more-menu--rail { top: 48px; left: 44px; right: auto; width: min(274px, calc(100vw - 88px)); height: calc(100% - 48px); max-height: calc(100% - 48px); padding: 12px 14px 20px; }
   .pdf-more-menu button { min-height: 44px; gap: 12px; font-size: 15px; }
   .pdf-menu-divider { margin: 7px 0; }
   .pdf-settings-panel { right: 50px; width: min(260px, calc(100vw - 100px)); }
