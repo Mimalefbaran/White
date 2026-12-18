@@ -355,7 +355,7 @@
 
 .breadcrumb {
   position: sticky;
-  top: 0;
+  top: 46px;
   z-index: 1;
   display: flex;
   flex: none;
@@ -392,4 +392,15 @@
 
 .breadcrumb__sep+.breadcrumb__crumb {
   margin-left: 9.5px;
+}
+@media (max-width: 900px) {
+  .editing-toolbar__tools {
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .editing-toolbar__tools::-webkit-scrollbar {
+    display: none;
+  }
 }
