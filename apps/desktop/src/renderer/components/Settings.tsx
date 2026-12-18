@@ -4,7 +4,7 @@ import {
   UserCircle, CreditCard, LockKeyhole, Bell, Mail, Contrast, Workflow,
   Code2, ChevronDown, ExternalLink, MoreVertical, CheckCircle2, Upload,
   Trash2, BriefcaseBusiness, FolderKanban, Globe2, FileText,
-  Users
+  Users, X
 } from "lucide-react";
 
 const sections = [
@@ -37,13 +37,13 @@ function Field({ label, hint, children, action = "Edit" }: {
   </div>;
 }
 
-export function Settings() {
+export function Settings({ onClose }: { onClose: () => void }) {
   const [section, setSection] = useState("Profile");
   const [tab, setTab] = useState("Details");
   const [published, setPublished] = useState(false);
   return <div className="settings-shell">
     <aside className="settings-sidebar">
-      <div className="settings-side-title">Settings <button aria-label="Collapse sidebar"><MoreVertical size={15}/></button></div>
+      <div className="settings-side-title">Settings <button aria-label="Close settings" onClick={onClose}><X size={15}/></button></div>
       <nav className="settings-nav">
         {sections.map(({label, icon: Icon, external}) => <button key={label}
           className={section === label ? "settings-nav-item active" : "settings-nav-item"}
