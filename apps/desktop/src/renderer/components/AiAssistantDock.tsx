@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUp, ChevronDown, FileText, Sparkles, X } from "lucide-react";
+import { ArrowUp, FileText, Sparkles, X } from "lucide-react";
 import type { AssistantHistoryMessage } from "../../shared/ipc";
 
 interface AiAssistantDockProps {
@@ -113,7 +113,19 @@ export function AiAssistantDock({ noteId, noteTitle }: AiAssistantDockProps) {
   };
 
   return (
-    <div ref={dockRef} className={isOpen ? "ai-assist ai-assist--open" : "ai-assist"}>
+    <div
+      ref={dockRef}
+      className={isOpen ? "ai-assist ai-assist--open" : "ai-assist"}
+      onMouseEnter={() => setIsOpen(true)}
+      onMouseLeave={() => setIsOpen(false)}
+      onFocus={() => setIsOpen(true)}
+      onBlur={(event) => {
+        const nextTarget = event.relatedTarget;
+        if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
+          setIsOpen(false);
+        }
+      }}
+    >
       {isOpen && (
         <section className="ai-assist__panel" aria-label="AI Assist">
           <header className="ai-assist__header">
