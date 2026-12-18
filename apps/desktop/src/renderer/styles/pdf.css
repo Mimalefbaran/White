@@ -498,3 +498,129 @@
   background: #291614;
   color: #ffb9ae;
 }
+
+
+/* Full-height settings panel matching the supplied PDF reader reference. */
+.pdf-more-menu {
+  top: 0;
+  right: 0;
+  width: 274px;
+  height: 100%;
+  max-height: 100%;
+  padding: 16px 22px 24px;
+  overflow-y: auto;
+  border: 0;
+  border-left: 1px solid #292929;
+  border-radius: 0;
+  background: #0c0c0c;
+  box-shadow: -12px 0 30px #0006;
+  scrollbar-color: #444 #101010;
+}
+.pdf-more-menu--rail {
+  top: 0;
+  right: 56px;
+  width: 274px;
+  z-index: 20;
+}
+.pdf-more-menu button, .pdf-more-menu a {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 50px;
+  padding: 9px 7px;
+  border-radius: 0;
+  color: #e8e8e8;
+  background: transparent;
+  text-decoration: none;
+  text-align: left;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1.25;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pdf-more-menu button svg { flex: 0 0 22px; color: #858585; }
+.pdf-more-menu button:hover, .pdf-more-menu a:hover { background: #1c1c1c; }
+.pdf-more-menu button.is-selected { color: #fff; background: #171717; }
+.pdf-more-menu button.is-selected svg { color: #d7d7d7; }
+.pdf-menu-group { display: flex; flex-direction: column; }
+.pdf-menu-divider { height: 1px; min-height: 1px; margin: 10px 0; background: #242424; }
+.pdf-menu-value { margin-left: auto; color: #828282; font-size: 12px; }
+.pdf-menu-actions button { min-height: 44px; font-size: 15px; }
+
+.pdf-workspace.is-vertical-scroll { overflow-x: hidden; overflow-y: auto; }
+.pdf-workspace.is-horizontal-scroll { overflow-x: auto; overflow-y: hidden; }
+.pdf-pages-strip {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: min-content;
+}
+.pdf-pages-strip.is-vertical { flex-direction: column; }
+.pdf-pages-strip.is-horizontal { flex-direction: row; }
+.pdf-pages-strip .pdf-page-frame { flex: 0 0 auto; }
+.pdf-page-canvas { display: block; position: relative; z-index: 0; background: #fff; }
+
+.pdf-panel-heading { display: flex; align-items: center; justify-content: space-between; }
+.pdf-panel-close { color: #888; font-size: 22px; cursor: pointer; }
+.pdf-panel-empty { margin: 12px 8px; color: #777; font-size: 12px; line-height: 1.5; }
+.pdf-thumbnails-panel { overflow-y: auto; }
+.pdf-thumbnail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 4px; }
+.pdf-thumbnail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: #aaa;
+  background: transparent;
+  cursor: pointer;
+}
+.pdf-thumbnail:hover { background: #202020; }
+.pdf-thumbnail.is-active { border-color: #777; background: #242424; color: #fff; }
+.pdf-thumbnail canvas { display: block; width: 68px !important; height: auto !important; max-height: 94px; object-fit: contain; background: #fff; box-shadow: 0 2px 6px #0007; }
+.pdf-thumbnail span { font-size: 11px; }
+.pdf-thumbnail--sample::before {
+  content: "";
+  display: block;
+  width: 68px;
+  height: 88px;
+  background: linear-gradient(#fff 0 0) 10px 12px / 48px 2px no-repeat, repeating-linear-gradient(to bottom, #bdbdbd 0 1px, transparent 1px 5px) 10px 22px / 48px 58px no-repeat, #f8f8f8;
+  box-shadow: 0 2px 6px #0007;
+}
+.pdf-settings-panel {
+  position: absolute;
+  top: 126px;
+  right: 64px;
+  z-index: 7;
+  width: 260px;
+  padding: 18px;
+  border: 1px solid #353535;
+  border-radius: 8px;
+  background: #111;
+  color: #eee;
+  box-shadow: 0 12px 30px #0009;
+}
+.pdf-setting-row { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; color: #aaa; font-size: 12px; }
+.pdf-setting-row select, .pdf-setting-row button {
+  min-height: 34px;
+  padding: 0 9px;
+  border: 1px solid #3c3c3c;
+  border-radius: 5px;
+  background: #191919;
+  color: #eee;
+  text-align: left;
+  font: inherit;
+}
+.pdf-setting-reset { width: 100%; margin-top: 8px; padding: 10px; border-radius: 5px; background: #242424; color: #eee; font: inherit; cursor: pointer; }
+
+@media (max-width: 760px) {
+  .pdf-more-menu--rail { right: 44px; width: min(274px, calc(100vw - 88px)); padding: 12px 14px 20px; }
+  .pdf-more-menu button { min-height: 44px; gap: 12px; font-size: 15px; }
+  .pdf-menu-divider { margin: 7px 0; }
+  .pdf-settings-panel { right: 50px; width: min(260px, calc(100vw - 100px)); }
+}

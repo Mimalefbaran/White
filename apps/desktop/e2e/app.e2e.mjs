@@ -118,6 +118,48 @@ try {
     await win.waitForSelector(".note-body", { timeout: 10_000 });
   });
 
+  await step("reference-style more menu exposes reader settings and file actions", async () => {
+    await win.click(".tabs__new");
+    await win.waitForSelector(".pdf-app", { timeout: 10_000 });
+    await win.click('button[aria-label="More document actions"]');
+    const menu = win.locator(".pdf-more-menu--rail");
+    await menu.waitFor();
+    const menuLabels = await menu.locator("button").allTextContents();
+    for (const label of [
+      "Fit page", "Fit width", "Fit height", "Vertical scroll", "Horizontal scroll",
+      "Single page", "Two pages", "Vertical gap", "Horizontal gap", "Blur filter",
+      "Read aloud", "Adapt to theme", "Table of contents", "Thumbnails", "Settings",
+      "Open PDF…", "Print",
+    ]) {
+      assert.ok(menuLabels.some((item) => item.includes(label)), `missing menu item: ${label}`);
+    }
+
+    await menu.getByRole("button", { name: "Fit width" }).click();
+    assert.equal(await win.locator(".pdf-zoom-select select").inputValue(), "fit-width");
+    await win.click('button[aria-label="More document actions"]');
+    await win.locator(".pdf-more-menu--rail").getByRole("button", { name: "Two pages" }).click();
+    assert.equal(await win.locator(".pdf-pages-strip .pdf-page-frame").count(), 2);
+
+    await win.click('button[aria-label="More document actions"]');
+    await win.locator(".pdf-more-menu--rail").getByRole("button", { name: "Horizontal scroll" }).click();
+    assert.ok((await win.locator(".pdf-pages-strip").getAttribute("class"))?.includes("is-horizontal"));
+
+    await win.click('button[aria-label="More document actions"]');
+    await win.locator(".pdf-more-menu--rail").getByRole("button", { name: "Table of contents" }).click();
+    assert.equal(await win.locator(".pdf-outline-panel").count(), 1);
+
+    await win.click('button[aria-label="More document actions"]');
+    await win.locator(".pdf-more-menu--rail").getByRole("button", { name: "Thumbnails" }).click();
+    assert.equal(await win.locator(".pdf-thumbnail-grid .pdf-thumbnail").count(), 25);
+
+    await win.click('button[aria-label="More document actions"]');
+    await win.locator(".pdf-more-menu--rail").getByRole("button", { name: "Settings" }).click();
+    assert.equal(await win.locator(".pdf-settings-panel").count(), 1);
+
+    await win.click('button[aria-label="Back to notes"]');
+    await win.waitForSelector(".note-body", { timeout: 10_000 });
+  });
+
   await step("open a real PDF, navigate pages, and add reader annotations", async () => {
     await win.click(".tabs__new");
     await win.waitForSelector(".pdf-app", { timeout: 10_000 });
