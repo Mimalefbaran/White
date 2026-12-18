@@ -1,0 +1,129 @@
+/*
+ * Minimal square scrollbar for the Electron / Chromium renderer.
+ * Native scrolling remains intact; only the browser scrollbar chrome is styled.
+ *
+ * Important: do not set scrollbar-color / scrollbar-width globally in Chromium.
+ * A non-auto scrollbar-color can take precedence over ::-webkit-scrollbar rules,
+ * making the custom thumb geometry appear unchanged.
+ */
+
+:root {
+  --scrollbar-size: 8px;
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: #383838;
+  --scrollbar-thumb-hover: #626262;
+  --scrollbar-thumb-active: #858585;
+}
+
+/* Firefox-only fallback. Keep these properties away from Chromium. */
+@-moz-document url-prefix() {
+  html,
+  body,
+  #root,
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+}
+
+/* Chromium / Electron: use WebKit scrollbar pseudo-elements exclusively. */
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+#root::-webkit-scrollbar,
+*::-webkit-scrollbar {
+  width: var(--scrollbar-size) !important;
+  height: var(--scrollbar-size) !important;
+  background: var(--scrollbar-track) !important;
+}
+
+html::-webkit-scrollbar-track,
+body::-webkit-scrollbar-track,
+#root::-webkit-scrollbar-track,
+*::-webkit-scrollbar-track {
+  background: var(--scrollbar-track) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+
+html::-webkit-scrollbar-thumb,
+body::-webkit-scrollbar-thumb,
+#root::-webkit-scrollbar-thumb,
+*::-webkit-scrollbar-thumb {
+  min-height: 28px !important;
+  min-width: 28px !important;
+  border: 0 !important;
+  outline: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: var(--scrollbar-thumb) !important;
+  background-clip: border-box !important;
+}
+
+html::-webkit-scrollbar-thumb:hover,
+body::-webkit-scrollbar-thumb:hover,
+#root::-webkit-scrollbar-thumb:hover,
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover) !important;
+}
+
+html::-webkit-scrollbar-thumb:active,
+body::-webkit-scrollbar-thumb:active,
+#root::-webkit-scrollbar-thumb:active,
+*::-webkit-scrollbar-thumb:active {
+  background: var(--scrollbar-thumb-active) !important;
+}
+
+/* Remove native arrow / stepper buttons. */
+html::-webkit-scrollbar-button,
+body::-webkit-scrollbar-button,
+#root::-webkit-scrollbar-button,
+*::-webkit-scrollbar-button,
+*::-webkit-scrollbar-button:single-button,
+*::-webkit-scrollbar-button:vertical:decrement,
+*::-webkit-scrollbar-button:vertical:increment,
+*::-webkit-scrollbar-button:horizontal:decrement,
+*::-webkit-scrollbar-button:horizontal:increment {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+}
+
+html::-webkit-scrollbar-corner,
+body::-webkit-scrollbar-corner,
+#root::-webkit-scrollbar-corner,
+*::-webkit-scrollbar-corner {
+  background: transparent !important;
+}
+
+/* Primary note scrolling surface */
+.page {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+.page::-webkit-scrollbar {
+  width: var(--scrollbar-size) !important;
+  height: var(--scrollbar-size) !important;
+}
+
+.page::-webkit-scrollbar-track {
+  margin: 0 !important;
+}
+
+/* Opt-in styling for future nested scroll containers */
+[data-scrollbar="custom"]::-webkit-scrollbar {
+  width: var(--scrollbar-size) !important;
+  height: var(--scrollbar-size) !important;
+}
+
+[data-scrollbar="custom"]::-webkit-scrollbar-thumb {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}

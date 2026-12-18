@@ -1,8 +1,8 @@
 /* ---------- Note page ---------- */
 .page {
-  flex: 1;
+  flex: 0 0 auto;
   min-height: 0;
-  overflow-y: auto;
+  overflow: visible;
   user-select: text;
 }
 
