@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type WheelEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type WheelEvent } from "react";
 import { createPortal } from "react-dom";
 import { Maximize2, PanelLeft, PanelRight, RectangleHorizontal, RectangleVertical, RotateCcw, Target, X } from "lucide-react";
 import type { NoteBanner, NoteBannerCrop } from "@kos/domain";
@@ -144,6 +144,10 @@ export function BannerRepositionDialog({ banner, onCancel, onPreview, onSave }: 
       className={"banner-reposition-frame banner-reposition-frame--" + layout + (layout === "vertical" ? " banner-reposition-frame--" + side : "") + (dragging ? " is-dragging" : "")}
       data-banner-layout={layout}
       data-banner-side={side}
+      style={{
+        "--note-banner-horizontal-height": (banner.height ?? 250) + "px",
+        "--note-banner-vertical-width": (banner.width ?? 233) + "px",
+      } as CSSProperties}
       ref={frameRef}
       role="dialog"
       aria-modal="true"
