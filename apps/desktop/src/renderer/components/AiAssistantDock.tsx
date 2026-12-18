@@ -232,17 +232,15 @@ export function AiAssistantDock({ noteId, noteTitle }: AiAssistantDockProps) {
       <button
         type="button"
         className="ai-assist__handle"
-        aria-label={isOpen ? "Close AI Assist" : "Open AI Assist"}
+        aria-label="Open AI Assist"
         aria-expanded={isOpen}
         onClick={() => {
-          setIsOpen((current) => !current);
-          if (!isOpen) window.requestAnimationFrame(() => promptRef.current?.focus());
+          setIsOpen(true);
+          window.requestAnimationFrame(() => promptRef.current?.focus());
         }}
       >
-        <span className="ai-assist__handle-indicator" />
-        <Sparkles size={14} aria-hidden="true" />
-        <span>AI Assist</span>
-        <ChevronDown size={13} aria-hidden="true" />
+        <span className="ai-assist__handle-line" aria-hidden="true" />
+        <span className="ai-assist__sr-only">Open AI Assist</span>
       </button>
     </div>
   );
