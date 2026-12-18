@@ -60,22 +60,41 @@ try {
       if (!activeTab || !inactiveTab || !groupTitle) {
         throw new Error("Initial grouped tabs are missing");
       }
+      const probe = document.createElement("span");
+      document.body.appendChild(probe);
+      probe.style.backgroundColor = "var(--bg)";
+      const expectedActiveBackground = getComputedStyle(probe).backgroundColor;
+      probe.style.backgroundColor = "var(--tab-bg)";
+      const expectedInactiveBackground = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+
       return {
         group: getComputedStyle(groupTitle).backgroundColor,
         activeIndicator: getComputedStyle(activeTab, "::before").backgroundColor,
         inactiveIndicator: getComputedStyle(inactiveTab, "::before").backgroundColor,
         activeBackground: getComputedStyle(activeTab).backgroundColor,
         inactiveBackground: getComputedStyle(inactiveTab).backgroundColor,
+        expectedActiveBackground,
+        expectedInactiveBackground,
       };
     });
-    assert.equal(groupedIndicatorColors.activeIndicator, groupedIndicatorColors.group);
     assert.equal(groupedIndicatorColors.inactiveIndicator, groupedIndicatorColors.group);
     const brightness = (color) =>
       (color.match(/[0-9]+/g) ?? []).slice(0, 3).reduce((sum, channel) => sum + Number(channel), 0);
     assert.ok(
-      brightness(groupedIndicatorColors.activeBackground) >
-        brightness(groupedIndicatorColors.inactiveBackground),
-      "The active grouped tab should have a subtly lighter background",
+      brightness(groupedIndicatorColors.activeIndicator) >
+        brightness(groupedIndicatorColors.group),
+      "The active grouped tab should have a subtly lighter one-pixel indicator",
+    );
+    assert.equal(
+      groupedIndicatorColors.activeBackground,
+      groupedIndicatorColors.expectedActiveBackground,
+      "The active grouped tab keeps the normal active-tab background",
+    );
+    assert.equal(
+      groupedIndicatorColors.inactiveBackground,
+      groupedIndicatorColors.expectedInactiveBackground,
+      "The inactive grouped tab keeps the normal tab background",
     );
 
     assert.equal(await win.locator('.tabs > [data-tab-id="canvas"]').count(), 1);
@@ -114,6 +133,14 @@ try {
     await win.getByRole("menuitem", { name: "Collapse group" }).click();
     assert.equal(await group.getAttribute("data-collapsed"), "true");
     assert.equal(await group.locator(".tab-group__compact").count(), 1);
+    const compactColor = await group.locator(".tab-group__compact").evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    );
+    assert.equal(
+      compactColor,
+      changedColor,
+      "A collapsed group must retain its selected group color",
+    );
     await group.locator(".tab-group__compact").click();
     assert.equal(await group.getAttribute("data-collapsed"), "false");
 

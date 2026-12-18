@@ -346,14 +346,22 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
 }
 
 .breadcrumb {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   flex: none;
   align-items: center;
   height: 46px;
   padding-inline: 8px;
+  background: var(--bg);
   color: var(--fg-muted);
   font-size: 14px;
   font-weight: 400;

@@ -22,8 +22,9 @@ pnpm test           # unit + contract + architecture-boundary tests
 pnpm build && pnpm test:e2e   # the real app end to end (8 checks)
 ```
 
-The first `pnpm dev` / `pnpm start` downloads the Electron binary (developer tooling only;
-the app itself never uses the network).
+The Electron binary is downloaded automatically during `pnpm install` by the
+desktop package's `postinstall` script. This is a setup-time download; the
+application itself does not make network requests.
 
 Tests: 74 unit/contract/boundary tests (domain 29, adapters 21, core 17, desktop 7)
 plus 8 end-to-end checks on the real app: designed first screen, tab-group interactions,
@@ -38,6 +39,7 @@ On a fresh install the app opens on the note shown in the design.
 | Area | What exists |
 |---|---|
 | **UI** | The screen in `Note.png`: top bar (sidebar toggle, search, grouped tabs, new-tab, tab list, right-sidebar toggle), left and right rails, breadcrumb, Add Icon / Add Banner, title, property chips, New Property, rich-text body with a horizontal rule. |
+| **Tab groups** | The compact orange marker and expanded purple group are independent. The note and Calendar tabs start in the expanded group; Canvas starts outside it. Dropping on a tab's middle 52% creates or joins a group; the first/last 24% reorder before/after. Dropping on a group header moves a tab into it, while dropping a grouped tab into unused strip space or outside tab/group targets ungroups it. Groups can be collapsed, resized, renamed, recoloured, and ungrouped. |
 | **Tab groups** | The compact orange marker and expanded purple group are independent. The note and Calendar tabs start in the expanded group; Canvas starts outside it. Dropping on a tab's middle 52% creates or joins a group; the first/last 24% reorder before/after. Dropping on a group header moves a tab into it, while dropping a grouped tab into unused strip space or outside tab/group targets ungroups it. Groups can be collapsed, resized, renamed, recoloured, and ungrouped. |
 | **Editing** | Editable title and body (paragraphs, **bold** with Ctrl/Cmd+B or `**x**`, `---` rule, undo/redo). The tab label and breadcrumb follow the title. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
