@@ -13,6 +13,7 @@ interface NoteHeaderProps {
   onBannerSelect: (banner: NoteBanner) => void;
   onBannerReposition: (banner: NoteBanner) => void;
   onBannerPreview: (banner: NoteBanner | null) => void;
+  onCustomizeModeChange: (enabled: boolean) => void;
 }
 
 const MAX_PROCESSED_IMAGE_LENGTH = 3_800_000;
@@ -94,6 +95,7 @@ export function NoteHeader({
   onBannerSelect,
   onBannerReposition,
   onBannerPreview,
+  onCustomizeModeChange,
 }: NoteHeaderProps) {
   const bannerActionLabel = banner ? "Customize Banner" : "Add Banner";
   const fileInput = useRef<HTMLInputElement>(null);
@@ -107,6 +109,7 @@ export function NoteHeader({
     pendingLayout.current = layout;
     pendingSide.current = side;
     setMenuOpen(false);
+    onCustomizeModeChange(false);
     setBannerError(null);
     fileInput.current?.click();
   };
@@ -118,6 +121,7 @@ export function NoteHeader({
 
   const openReposition = () => {
     setMenuOpen(false);
+    onCustomizeModeChange(false);
     setRepositionOpen(true);
   };
 
@@ -146,7 +150,11 @@ export function NoteHeader({
             aria-label={bannerActionLabel}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((open) => !open)}
+            onClick={() => {
+              const nextOpen = !menuOpen;
+              setMenuOpen(nextOpen);
+              onCustomizeModeChange(nextOpen);
+            }}
           >
             <Glyph icon={ImagePlus} size={12} stroke={1} />
             <span>{bannerActionLabel}</span>
