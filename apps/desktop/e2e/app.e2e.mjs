@@ -163,6 +163,22 @@ try {
 
     await win.locator('[data-tab-id="note"]').click({ button: "right" });
     assert.equal(await win.locator('[data-tab-id="note"]').getAttribute("draggable"), "false");
+    const contextMenuPosition = await win.locator(".tabs__context-menu").evaluate((menu) => {
+      const menuRect = menu.getBoundingClientRect();
+      const tabsRect = menu.parentElement.getBoundingClientRect();
+      return {
+        left: menuRect.left - tabsRect.left,
+        right: menuRect.right - tabsRect.left,
+        top: menuRect.top - tabsRect.top,
+        tabsWidth: tabsRect.width,
+      };
+    });
+    assert.ok(contextMenuPosition.left >= 0, "Tab context menu stays inside the tab strip");
+    assert.ok(
+      contextMenuPosition.right <= contextMenuPosition.tabsWidth,
+      "Tab context menu does not overflow the tab strip",
+    );
+    assert.equal(Math.round(contextMenuPosition.top), 46);
     await win.getByRole("menuitem", { name: "Remove from Research" }).click();
     assert.equal(await win.locator('[data-tab-id="note"]').getAttribute("draggable"), "true");
     assert.equal(await win.locator('.tabs > [data-tab-id="note"]').count(), 1);
