@@ -639,15 +639,15 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
 
 .note-banner__resize-handle--horizontal {
   right: 0;
-  bottom: -5px;
+  bottom: 0;
   left: 0;
-  height: 10px;
+  height: 12px;
   cursor: row-resize;
 }
 
 .note-banner__resize-handle--horizontal::after {
-  top: 4px;
   right: 0;
+  bottom: 0;
   left: 0;
   height: 2px;
 }
@@ -655,23 +655,30 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
 .note-banner__resize-handle--vertical {
   top: 0;
   bottom: 0;
-  width: 10px;
+  width: 12px;
   cursor: col-resize;
 }
 
 .note-banner__resize-handle--vertical.note-banner__resize-handle--left {
-  right: -5px;
+  right: 0;
 }
 
 .note-banner__resize-handle--vertical.note-banner__resize-handle--right {
-  left: -5px;
+  left: 0;
 }
 
 .note-banner__resize-handle--vertical::after {
   top: 0;
   bottom: 0;
-  left: 4px;
   width: 2px;
+}
+
+.note-banner__resize-handle--vertical.note-banner__resize-handle--left::after {
+  right: 0;
+}
+
+.note-banner__resize-handle--vertical.note-banner__resize-handle--right::after {
+  left: 0;
 }
 
 .note-banner__resize-handle:hover::after,
