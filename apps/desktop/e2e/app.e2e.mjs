@@ -545,6 +545,8 @@ try {
     assert.ok(body.includes("EDIT-1") && body.includes("EDIT-2"));
     assert.equal(await win.locator(".note-body hr").count(), 1);
     assert.equal(await win.locator(".note-banner--horizontal").count(), 1);
+    const restoredBannerHeight = await win.locator(".note-banner--horizontal").evaluate((element) => element.getBoundingClientRect().height);
+    assert.ok(restoredBannerHeight >= 290, "custom horizontal banner height should survive a restart");
     assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Customize Banner");
     const savedPan = await win.locator(".note-banner--horizontal img").evaluate((img) => {
       const frameRect = img.parentElement.getBoundingClientRect();
