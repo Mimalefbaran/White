@@ -22,8 +22,9 @@ pnpm test           # unit + contract + architecture-boundary tests
 pnpm build && pnpm test:e2e   # the real app end to end (7 checks)
 ```
 
-The first `pnpm dev` / `pnpm start` downloads the Electron binary (developer tooling only;
-the app itself never uses the network).
+The Electron binary is downloaded automatically during `pnpm install` by the
+desktop package's `postinstall` script. This is a setup-time download; the
+application itself does not make network requests.
 
 Tests: 74 unit/contract/boundary tests (domain 29, adapters 21, core 17, desktop 7)
 plus 7 end-to-end checks on the real app: designed first screen, sandbox, no network,
@@ -31,6 +32,7 @@ edit, autosave, flush on close, restart persistence.
 
 Data lives in the OS user-data folder under `workspace/core.db`
 (set `KOS_USER_DATA=<dir>` to use another folder, e.g. a throw-away one).
+
 On a fresh install the app opens on the note shown in the design.
 
 ## What works
@@ -89,7 +91,7 @@ one-line addition if you do want it drawn.
 
 ## What is not built yet
 
-Rendered as designed but **inert** (no behaviour is defined for them yet):
+Rendered as designed but **inert** (no behaviour is defined for them yet): 
 sidebar toggles, search, tab switching / closing / new tab, tab list, back and
 forward, Add Icon, Add Banner, the property chips and toggle, New Property, the
 more-options and new-note buttons, and the three bottom-left rail buttons.

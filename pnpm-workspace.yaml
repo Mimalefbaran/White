@@ -3,7 +3,7 @@ packages:
   - "apps/*"
 
 # Native / binary packages that are allowed to run install scripts.
-onlyBuiltDependencies:
-  - electron
-  - better-sqlite3-multiple-ciphers
-  - esbuild
+allowBuilds:
+  electron: true
+  better-sqlite3-multiple-ciphers: true
+  esbuild: true
