@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, session } from "electron";
+import { app, BrowserWindow, ipcMain, net, session } from "electron";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { AllowlistPolicy, SqliteStorage, createSystemIdPort, systemClock, type AllowRule } from "@kos/adapters-desktop";
@@ -7,6 +7,7 @@ import { IPC } from "../../src/shared/ipc";
 import { fileAuditSink, installEgressGateway } from "./egress-gateway";
 import { registerNoteIpc } from "./note-ipc";
 import { registerPdfIpc } from "./pdf-ipc";
+import { registerTranslationIpc } from "./translation-ipc";
 
 const APP_NAME = "AI Knowledge OS";
 const WINDOW_BACKGROUND = "#030303";
@@ -34,9 +35,16 @@ function openWorkspace(): Core {
 }
 
 function installNetworkLockdown(): void {
-  // Production: empty allowlist, i.e. deny everything that is not a local scheme.
-  // Development: the Vite dev server origin only.
-  const rules: AllowRule[] = devServerUrl ? [{ purpose: "renderer", origin: new URL(devServerUrl).origin }] : [];
+  // Default-deny egress. The dev renderer origin is allowed in development;
+  // production permits only the explicitly opt-in Google translation origin.
+  // The renderer CSP still prevents direct fetch; translation is exposed only
+  // through the validated main-process bridge.
+  const rules: AllowRule[] = [
+    ...(devServerUrl ? [{ purpose: "renderer" as const, origin: new URL(devServerUrl).origin }] : []),
+    // Translation is opt-in in the reader and only reachable through the
+    // validated main-process IPC handler; renderer CSP still blocks network fetch.
+    { purpose: "renderer", origin: "https://translate.googleapis.com" },
+  ];
   installEgressGateway(
     session.defaultSession,
     new AllowlistPolicy(rules),
@@ -107,6 +115,7 @@ void app.whenReady().then(() => {
   core = openWorkspace();
   registerNoteIpc(core, () => mainWindow?.webContents);
   registerPdfIpc(() => mainWindow?.webContents);
+  registerTranslationIpc(() => mainWindow?.webContents, (url, init) => net.fetch(url, init));
   createWindow();
 
   app.on("activate", () => {

@@ -781,3 +781,76 @@
   .pdf-visual-preview { right: 50px; width: min(260px, calc(100vw - 70px)); }
   .pdf-timer-status { right: 50px; }
 }
+
+
+/* The document actions / settings drawer belongs on the right-hand rail. */
+.pdf-more-menu {
+  left: auto;
+  right: 0;
+  border-right: 0;
+  border-left: 1px solid #292929;
+  box-shadow: -12px 0 30px #0006;
+}
+.pdf-more-menu--rail {
+  position: fixed;
+  top: 54px;
+  left: auto;
+  right: 56px;
+  height: calc(100% - 54px);
+  max-height: calc(100% - 54px);
+}
+@media (max-width: 760px) {
+  .pdf-more-menu--rail {
+    top: 48px;
+    left: auto;
+    right: 44px;
+    width: min(274px, calc(100vw - 88px));
+    height: calc(100% - 48px);
+    max-height: calc(100% - 48px);
+  }
+}
+
+/* Hover translation tooltip inspired by Mouse Tooltip Translator. */
+.pdf-translation-tooltip {
+  position: fixed;
+  z-index: 110;
+  width: min(350px, calc(100vw - 36px));
+  max-height: min(260px, calc(100vh - 90px));
+  overflow: auto;
+  padding: 11px 13px;
+  border: 1px solid #3b3b3b;
+  border-radius: 8px;
+  background: #111;
+  color: #eee;
+  box-shadow: 0 10px 32px #000a;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.pdf-translation-tooltip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 7px;
+  color: #999;
+  font-size: 11px;
+}
+.pdf-translation-tooltip-head span { display: flex; align-items: center; gap: 6px; }
+.pdf-translation-tooltip-head button { color: #888; font-size: 18px; cursor: pointer; }
+.pdf-translation-result { color: #f2f2f2; font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pdf-translation-source { margin-top: 8px; padding-top: 7px; border-top: 1px solid #2b2b2b; color: #aaa; font-size: 11px; }
+.pdf-translation-meta { margin-top: 4px; color: #777; font-size: 10px; text-align: right; }
+.pdf-translation-dictionary { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; color: #bbb; font-size: 11px; }
+.pdf-translation-dictionary span { color: #79a9e8; font-style: italic; }
+.pdf-translation-translit { margin-top: 5px; color: #999; font-size: 11px; font-style: italic; }
+.pdf-translation-loading { display: flex; align-items: center; gap: 8px; padding: 8px 0; color: #aaa; }
+.pdf-translation-loading svg { animation: pdf-translation-spin 1s linear infinite; }
+.pdf-translation-error { margin: 4px 0; color: #ffb8a9; font-size: 12px; }
+@keyframes pdf-translation-spin { to { transform: rotate(360deg); } }
+
+.pdf-translation-settings { padding: 10px 10px 4px; margin: 8px 0 14px; border: 1px solid #303030; border-radius: 7px; background: #0c0c0c; }
+.pdf-setting-toggle { display: flex; align-items: center; gap: 9px; color: #e4e4e4; font-size: 12px; cursor: pointer; }
+.pdf-setting-toggle input { width: 15px; height: 15px; accent-color: #8caee9; }
+.pdf-setting-note { margin: 8px 0 2px 24px; color: #777; font-size: 10px; line-height: 1.45; }
+.pdf-translation-settings .pdf-setting-row { margin: 12px 0 8px; }
+.pdf-translation-settings .pdf-setting-row select { width: 100%; }

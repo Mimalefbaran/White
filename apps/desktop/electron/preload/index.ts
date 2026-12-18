@@ -6,6 +6,7 @@ const bridge: KosBridge = {
   openNote: () => ipcRenderer.invoke(IPC.openNote),
   saveNote: (request) => ipcRenderer.invoke(IPC.saveNote, request),
   savePdf: (request) => ipcRenderer.invoke(IPC.savePdf, request),
+  translateText: (request) => ipcRenderer.invoke(IPC.translateText, request),
   onFlushRequest(handler) {
     const listener = () => handler();
     ipcRenderer.on(IPC.flushRequest, listener);

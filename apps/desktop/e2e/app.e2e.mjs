@@ -135,7 +135,7 @@ try {
       assert.ok(menuLabels.some((item) => item.includes(label)), `missing menu item: ${label}`);
     }
     const menuBounds = await menu.boundingBox();
-    assert.ok(menuBounds && menuBounds.x < 1000, "More menu should open from the left side of the reading area");
+    assert.ok(menuBounds && menuBounds.x > 850 && menuBounds.x + menuBounds.width < 1280, "More menu should open from the right side of the reading area");
 
     await menu.getByRole("button", { name: "Fit width" }).click();
     assert.equal(await win.locator(".pdf-zoom-select select").inputValue(), "fit-width");
@@ -158,6 +158,11 @@ try {
     await win.click('button[aria-label="More document actions"]');
     await win.locator(".pdf-more-menu--rail").getByRole("button", { name: "Settings" }).click();
     assert.equal(await win.locator(".pdf-settings-panel").count(), 1);
+    const liveTranslationToggle = win.getByRole("checkbox", { name: "Live translation on hover" });
+    assert.equal(await liveTranslationToggle.isChecked(), false, "hover translation is opt-in by default");
+    assert.equal(await win.locator(".pdf-translation-settings select").first().inputValue(), "fa");
+    await liveTranslationToggle.check();
+    assert.equal(await liveTranslationToggle.isChecked(), true);
 
     await win.click('button[aria-label="Back to notes"]');
     await win.waitForSelector(".note-body", { timeout: 10_000 });
@@ -216,6 +221,33 @@ try {
       }
       await contextMenu.getByRole("button", { name: "Highlight selection" }).click();
       assert.equal(await win.locator(".pdf-annotation-highlight").count(), 1);
+    });
+
+    await step("hover translation sends only the hovered word after opt-in", async () => {
+      await app.evaluate(({ net }) => {
+        net.fetch = async (url) => ({
+          ok: true,
+          status: 200,
+          json: async () => ({ src: "en", sentences: [{ trans: "سلام" }] }),
+        });
+      });
+      await win.click('button[aria-label="More document actions"]');
+      await win.locator(".pdf-more-menu--rail").getByRole("button", { name: "Settings" }).click();
+      const toggle = win.getByRole("checkbox", { name: "Live translation on hover" });
+      await toggle.check();
+      await win.click('button[aria-label="More document actions"]');
+      await win.locator(".pdf-more-menu--rail").getByRole("button", { name: "Settings" }).click();
+
+      const textSpan = win.locator(".pdf-text-layer span").first();
+      const textBounds = await textSpan.boundingBox();
+      assert.ok(textBounds && textBounds.width > 2);
+      await win.mouse.move(textBounds.x + Math.min(20, textBounds.width / 2), textBounds.y + textBounds.height / 2);
+      const tooltip = win.locator(".pdf-translation-tooltip");
+      await tooltip.waitFor({ timeout: 5000 });
+      await win.waitForFunction(() => document.querySelector(".pdf-translation-result")?.textContent?.trim() === "سلام");
+      assert.equal(await tooltip.locator(".pdf-translation-source").textContent().then((text) => text?.trim().length > 0), true);
+      await tooltip.getByRole("button", { name: "Close translation" }).click();
+      assert.equal(await win.locator(".pdf-translation-tooltip").count(), 0);
     });
 
     await win.click('button[aria-label="Highlight"]');
@@ -279,7 +311,7 @@ try {
       process: typeof process,
       require: typeof require,
     }));
-    assert.deepEqual(info.keys, ["flushDone", "onFlushRequest", "openNote", "saveNote", "savePdf"]);
+    assert.deepEqual(info.keys, ["flushDone", "onFlushRequest", "openNote", "saveNote", "savePdf", "translateText"]);
     assert.equal(info.process, "undefined");
     assert.equal(info.require, "undefined");
   });
@@ -287,7 +319,7 @@ try {
   await step("nothing can leave the device", async () => {
     const result = await win.evaluate(async () => {
       const out = {};
-      for (const url of ["https://example.com/", "http://127.0.0.1:9/"]) {
+      for (const url of ["https://example.com/", "https://translate.googleapis.com/translate_a/single", "http://127.0.0.1:9/"]) {
         try {
           await fetch(url, { mode: "no-cors" });
           out[url] = "reached";

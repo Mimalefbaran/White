@@ -144,3 +144,12 @@ that need a design first:
 * **Versions:** Electron 45 (current stable; the report names 44 as of Aug 2026).
   `lucide-react` is pinned to 1.82.0, because the newest release was under the
   supply-chain minimum age.
+
+
+### Live PDF translation
+
+The PDF reading view supports mouse-hover translation using the Google Translate GTX endpoint, following the hover-delay, word/sentence selection and in-memory caching approach of [Mouse Tooltip Translator](https://github.com/amanetoki7/mouse-tooltip-translator).
+
+Open **More actions → Settings** and enable **Live translation on hover**. The target language defaults to Persian; the hover unit (word or sentence) and delay are configurable. Hovering over selectable PDF text displays a small translation tooltip. Results are cached in memory for the current reader session.
+
+For privacy, live translation is **off by default**. When enabled, only the word or sentence under the pointer is sent to Google Translate. The renderer cannot make arbitrary network requests: translation is invoked through the trusted main-process IPC handler, which validates the text and language codes and calls the single allowlisted Google Translate origin. The translation response is not persisted to disk.

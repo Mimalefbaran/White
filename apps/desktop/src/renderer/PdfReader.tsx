@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import type { TranslateTextResponse } from "../shared/ipc";
 import {
   ArrowLeft, ArrowRight, ArrowLeftRight, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight,
   CalendarDays, CircleHelp, Clock3, Columns2, Copy, Download, Eye, FileText, Grid2X2, Highlighter, Image, Link2, List, Maximize,
   MessageCircle, Moon, MoreVertical, PanelLeft, PanelRight, Pointer, Printer, Quote, Rows2, Ruler,
-  Search, Settings, Settings2, Square, SquarePen, StickyNote, Strikethrough, Timer, Type, Underline, Upload, Volume2, ZoomIn, ZoomOut,
+  Search, Settings, Settings2, Square, SquarePen, StickyNote, Strikethrough, Timer, Type, Underline, Upload, Volume2, ZoomIn, ZoomOut, Languages, LoaderCircle,
 } from "lucide-react";
 import { Glyph } from "./components/Glyph";
 import { GlobalWorkerOptions, getDocument, TextLayer, type PDFDocumentProxy } from "pdfjs-dist";
@@ -52,6 +53,34 @@ type PdfContextMenuState = {
   text: string;
   rects: SelectionRect[];
 };
+type HoverTranslationState = {
+  key: string;
+  text: string;
+  page: number;
+  x: number;
+  y: number;
+  status: "loading" | "translated" | "error";
+  result?: TranslateTextResponse;
+  error?: string;
+};
+const TRANSLATION_LANGUAGES = [
+  { code: "fa", label: "Persian (فارسی)" },
+  { code: "en", label: "English" },
+  { code: "de", label: "German" },
+  { code: "ar", label: "Arabic" },
+  { code: "fr", label: "French" },
+  { code: "es", label: "Spanish" },
+  { code: "tr", label: "Turkish" },
+  { code: "ru", label: "Russian" },
+  { code: "ja", label: "Japanese" },
+  { code: "zh-CN", label: "Chinese (Simplified)" },
+  { code: "ko", label: "Korean" },
+  { code: "it", label: "Italian" },
+  { code: "pt", label: "Portuguese" },
+  { code: "hi", label: "Hindi" },
+  { code: "nl", label: "Dutch" },
+  { code: "uk", label: "Ukrainian" },
+];
 
 function PdfPageCanvas({ pdfDocument, pageNumber, scale, quality, blur, adapt }: {
   pdfDocument: PDFDocumentProxy;
@@ -227,6 +256,15 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   const [panelMode, setPanelMode] = useState<ReaderPanel>("document");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [renderQuality, setRenderQuality] = useState<"standard" | "high">("high");
+  const [liveTranslationEnabled, setLiveTranslationEnabled] = useState(false);
+  const [translationTarget, setTranslationTarget] = useState("fa");
+  const [translationHoverUnit, setTranslationHoverUnit] = useState<"word" | "sentence">("word");
+  const [translationDelayMs, setTranslationDelayMs] = useState(500);
+  const [hoverTranslation, setHoverTranslation] = useState<HoverTranslationState | null>(null);
+  const translationTimerRef = useRef<number | null>(null);
+  const translationRequestRef = useRef(0);
+  const translationHoverKeyRef = useRef("");
+  const translationCacheRef = useRef(new Map<string, TranslateTextResponse>());
   const [workspaceSize, setWorkspaceSize] = useState({ width: 1400, height: 800 });
   const [tool, setTool] = useState<PdfTool>("pointer");
   const [fileName, setFileName] = useState("PDF");
@@ -503,6 +541,124 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
     event.preventDefault();
     void findTextInDocument(searchText);
   };
+
+  const clearHoverTranslation = () => {
+    if (translationTimerRef.current !== null) {
+      window.clearTimeout(translationTimerRef.current);
+      translationTimerRef.current = null;
+    }
+    translationRequestRef.current += 1;
+    translationHoverKeyRef.current = "";
+    setHoverTranslation(null);
+  };
+
+  const extractHoverText = (x: number, y: number) => {
+    const documentWithCaret = document as Document & {
+      caretRangeFromPoint?: (x: number, y: number) => Range | null;
+    };
+    const caret = documentWithCaret.caretRangeFromPoint?.(x, y);
+    if (!caret || caret.startContainer.nodeType !== Node.TEXT_NODE) return null;
+    const node = caret.startContainer as Text;
+    const textElement = node.parentElement?.closest(".pdf-text-layer");
+    if (!textElement) return null;
+    const source = node.textContent ?? "";
+    if (!source) return null;
+
+    let start = caret.startOffset;
+    let end = caret.startOffset;
+    const wordCharacter = (value: string | undefined) => Boolean(value && /[\\p{L}\\p{N}'’_-]/u.test(value));
+    if (translationHoverUnit === "sentence") {
+      while (start > 0 && !/[.!?。！？\\n\\r]/.test(source[start - 1] ?? "")) start -= 1;
+      while (end < source.length && !/[.!?。！？\\n\\r]/.test(source[end] ?? "")) end += 1;
+    } else {
+      if (!wordCharacter(source[start]) && wordCharacter(source[start - 1])) start -= 1;
+      while (start > 0 && wordCharacter(source[start - 1])) start -= 1;
+      while (end < source.length && wordCharacter(source[end])) end += 1;
+    }
+    const text = source.slice(start, end).replace(/\\s+/g, " ").trim();
+    if (!text || text.length > 800) return null;
+
+    const range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, end);
+    const rect = range.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1 || x < rect.left - 4 || x > rect.right + 4 || y < rect.top - 4 || y > rect.bottom + 4) {
+      return null;
+    }
+    const pageFrame = textElement.closest(".pdf-page-frame");
+    const pageNumber = Number(pageFrame?.getAttribute("data-page-number") ?? page);
+    return { text, rect, page: Number.isFinite(pageNumber) && pageNumber > 0 ? pageNumber : page };
+  };
+
+  const handleTranslationMouseMove = (event: ReactMouseEvent<HTMLElement>) => {
+    if (event.target instanceof Element && event.target.closest(".pdf-translation-tooltip")) return;
+    if (!liveTranslationEnabled || !pdfDocument || tool !== "pointer" || contextMenu || linkDraft) {
+      clearHoverTranslation();
+      return;
+    }
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed && selection.toString().trim()) {
+      clearHoverTranslation();
+      return;
+    }
+    const hit = extractHoverText(event.clientX, event.clientY);
+    if (!hit) {
+      clearHoverTranslation();
+      return;
+    }
+
+    const key = `${hit.page}|${translationTarget}|${hit.text}`;
+    const x = Math.max(12, Math.min(hit.rect.left, window.innerWidth - 370));
+    const y = Math.max(58, Math.min(hit.rect.bottom + 9, window.innerHeight - 190));
+    if (translationHoverKeyRef.current === key) {
+      setHoverTranslation((current) => current && current.key === key ? { ...current, x, y } : current);
+      return;
+    }
+
+    if (translationTimerRef.current !== null) window.clearTimeout(translationTimerRef.current);
+    const requestId = ++translationRequestRef.current;
+    translationHoverKeyRef.current = key;
+    setHoverTranslation(null);
+    translationTimerRef.current = window.setTimeout(async () => {
+      translationTimerRef.current = null;
+      if (requestId !== translationRequestRef.current) return;
+      const cached = translationCacheRef.current.get(key);
+      if (cached) {
+        setHoverTranslation({ key, text: hit.text, page: hit.page, x, y, status: "translated", result: cached });
+        return;
+      }
+      setHoverTranslation({ key, text: hit.text, page: hit.page, x, y, status: "loading" });
+      try {
+        const result = await window.kos.translateText({
+          text: hit.text,
+          sourceLang: "auto",
+          targetLang: translationTarget,
+        });
+        if (requestId !== translationRequestRef.current) return;
+        translationCacheRef.current.set(key, result);
+        if (translationCacheRef.current.size > 250) {
+          const oldest = translationCacheRef.current.keys().next().value;
+          if (oldest) translationCacheRef.current.delete(oldest);
+        }
+        setHoverTranslation({ key, text: hit.text, page: hit.page, x, y, status: "translated", result });
+      } catch (error) {
+        if (requestId !== translationRequestRef.current) return;
+        setHoverTranslation({
+          key, text: hit.text, page: hit.page, x, y, status: "error",
+          error: error instanceof Error ? error.message : "Translation is unavailable.",
+        });
+      }
+    }, translationDelayMs);
+  };
+
+  useEffect(() => {
+    clearHoverTranslation();
+  }, [liveTranslationEnabled, translationTarget, translationHoverUnit, translationDelayMs]);
+
+  useEffect(() => () => {
+    if (translationTimerRef.current !== null) window.clearTimeout(translationTimerRef.current);
+    translationRequestRef.current += 1;
+  }, []);
 
   const positionFromEvent = (event: ReactPointerEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -839,7 +995,39 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
         </aside>
       )}
 
-      <main ref={workspaceRef} className={`pdf-workspace is-${scrollMode}-scroll`}>
+      <main
+        ref={workspaceRef}
+        className={`pdf-workspace is-${scrollMode}-scroll`}
+        onMouseMove={handleTranslationMouseMove}
+        onMouseLeave={clearHoverTranslation}
+      >
+        {hoverTranslation && (
+          <aside className="pdf-translation-tooltip" role="status" style={{ left: hoverTranslation.x, top: hoverTranslation.y }}>
+            <div className="pdf-translation-tooltip-head">
+              <span><Languages size={14} /> Google Translate</span>
+              <button type="button" aria-label="Close translation" onClick={clearHoverTranslation}>×</button>
+            </div>
+            {hoverTranslation.status === "loading" ? (
+              <div className="pdf-translation-loading"><LoaderCircle size={16} /> Translating…</div>
+            ) : hoverTranslation.status === "error" ? (
+              <p className="pdf-translation-error">{hoverTranslation.error}</p>
+            ) : (
+              <>
+                <div className="pdf-translation-result">{hoverTranslation.result?.translation}</div>
+                {hoverTranslation.result?.dictionary?.length ? (
+                  <div className="pdf-translation-dictionary">
+                    {hoverTranslation.result.dictionary.map((entry, index) => (
+                      <div key={index}><span>{entry.partOfSpeech}</span> {entry.terms.join(" · ")}</div>
+                    ))}
+                  </div>
+                ) : null}
+                {hoverTranslation.result?.transliteration ? <div className="pdf-translation-translit">{hoverTranslation.result.transliteration}</div> : null}
+                <div className="pdf-translation-source">{hoverTranslation.text}</div>
+                <div className="pdf-translation-meta">{hoverTranslation.result?.sourceLang ?? "auto"} → {hoverTranslation.result?.targetLang}</div>
+              </>
+            )}
+          </aside>
+        )}
         {searchOpen && (
           <form className="pdf-search-popover" onSubmit={searchDocument}>
             <Search size={16} />
@@ -926,6 +1114,34 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
         {settingsOpen && (
           <aside className="pdf-settings-panel">
             <div className="pdf-panel-heading">Reader settings</div>
+            <div className="pdf-translation-settings">
+              <label className="pdf-setting-toggle">
+                <input type="checkbox" checked={liveTranslationEnabled} onChange={(event) => {
+                  setLiveTranslationEnabled(event.target.checked);
+                  if (!event.target.checked) clearHoverTranslation();
+                }} />
+                <span>Live translation on hover</span>
+              </label>
+              <p className="pdf-setting-note">When enabled, the word or sentence under your pointer is sent to Google Translate after the hover delay. Translation is off by default.</p>
+              <label className="pdf-setting-row">
+                <span>Translate to</span>
+                <select value={translationTarget} onChange={(event) => setTranslationTarget(event.target.value)}>
+                  {TRANSLATION_LANGUAGES.map((language) => <option key={language.code} value={language.code}>{language.label}</option>)}
+                </select>
+              </label>
+              <label className="pdf-setting-row">
+                <span>Hover unit</span>
+                <select value={translationHoverUnit} onChange={(event) => setTranslationHoverUnit(event.target.value as "word" | "sentence")}>
+                  <option value="word">Word</option><option value="sentence">Sentence</option>
+                </select>
+              </label>
+              <label className="pdf-setting-row">
+                <span>Hover delay</span>
+                <select value={translationDelayMs} onChange={(event) => setTranslationDelayMs(Number(event.target.value))}>
+                  <option value={300}>300 ms</option><option value={500}>500 ms</option><option value={800}>800 ms</option><option value={1200}>1200 ms</option>
+                </select>
+              </label>
+            </div>
             <label className="pdf-setting-row">
               <span>Rendering quality</span>
               <select value={renderQuality} onChange={(event) => setRenderQuality(event.target.value as "standard" | "high")}>
@@ -1005,6 +1221,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
             <div className="pdf-menu-divider" />
             <div className="pdf-menu-group">
               <button className={settingsOpen ? "is-selected" : ""} aria-pressed={settingsOpen} onClick={() => { setSettingsOpen((value) => !value); setMoreOpen(false); }}><Glyph icon={Settings} size={21} /> Settings</button>
+              <button onClick={() => { setSettingsOpen(true); setMoreOpen(false); }}><Glyph icon={Languages} size={21} /> Live translation settings</button>
             </div>
             <div className="pdf-menu-divider" />
 
