@@ -159,6 +159,7 @@
 /* ----- header ----- */
 .note-header__actions {
   position: relative;
+  margin-top: 36px;
   display: flex;
   align-items: center;
   gap: 26.5px;
