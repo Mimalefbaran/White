@@ -1,6 +1,5 @@
 import { useState } from "react";
 import type { Editor } from "@tiptap/core";
-import { Breadcrumb } from "./components/Breadcrumb";
 import { EditingToolbar } from "./components/EditingToolbar";
 import { NoteEditor } from "./components/NoteEditor";
 import { NoteHeader } from "./components/NoteHeader";
@@ -29,7 +28,6 @@ export function App() {
       <LeftRail />
       <main className="main">
         <EditingToolbar editor={editor} />
-        <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
         <div className="page">
           <article className="note">
             <NoteHeader
