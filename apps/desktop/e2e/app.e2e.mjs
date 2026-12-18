@@ -183,7 +183,7 @@ try {
     assert.equal(await noteTab.getAttribute("draggable"), "true");
     assert.equal(await win.locator('.tabs > [data-tab-id="note"]').count(), 1);
 
-    // The first and last 24% reorder tabs; they do not create or join groups.
+    // The first and last 24% reorder before/after the target and use its group membership.
     await noteTab.dragTo(canvasTab, { targetPosition: { x: 202, y: 22 } });
     assert.deepEqual(
       await group.locator(".tab-group__tabs .tab").evaluateAll((items) =>
