@@ -1,9 +1,10 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import {
   UserCircle, CreditCard, LockKeyhole, Bell, Mail, Contrast, Workflow,
   Code2, ChevronDown, ExternalLink, MoreVertical, CheckCircle2, Upload,
-  Trash2, Pencil, BriefcaseBusiness, FolderKanban, Globe2, FileText,
-  Users, Link2, ShieldCheck
+  Trash2, BriefcaseBusiness, FolderKanban, Globe2, FileText,
+  Users
 } from "lucide-react";
 
 const sections = [
@@ -27,7 +28,7 @@ const tabs = [
 ];
 
 function Field({ label, hint, children, action = "Edit" }: {
-  label: string; hint?: string; children: React.ReactNode; action?: string;
+  label: string; hint?: string; children: ReactNode; action?: string;
 }) {
   return <div className="settings-field">
     <div className="field-label"><span>{label} <b>*</b></span>{hint && <small>{hint}</small>}</div>
