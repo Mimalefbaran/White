@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type DragEvent as ReactDragEvent } from "react";
 import { Breadcrumb } from "./components/Breadcrumb";
 import { NoteEditor } from "./components/NoteEditor";
 import { NoteHeader } from "./components/NoteHeader";
@@ -10,10 +10,39 @@ import { useNote } from "./useNote";
 
 export function App() {
   const [pdfOpen, setPdfOpen] = useState(false);
+  const [pendingPdfFile, setPendingPdfFile] = useState<File | null>(null);
   const { note, title, setTitle, setDoc } = useNote();
 
+  const handleMainDragOver = (event: ReactDragEvent<HTMLElement>) => {
+    if (!Array.from(event.dataTransfer.types).includes("Files")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  };
+
+  const handleMainDrop = (event: ReactDragEvent<HTMLElement>) => {
+    if (!event.dataTransfer.files.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    const pdfFile = Array.from(event.dataTransfer.files).find(
+      (file) => file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf"),
+    );
+    if (!pdfFile) return;
+
+    setPendingPdfFile(pdfFile);
+    setPdfOpen(true);
+  };
+
   if (pdfOpen) {
-    return <PdfReader onClose={() => setPdfOpen(false)} />;
+    return (
+      <PdfReader
+        initialFile={pendingPdfFile}
+        onClose={() => {
+          setPdfOpen(false);
+          setPendingPdfFile(null);
+        }}
+      />
+    );
   }
   if (!note) return null;
 
@@ -34,7 +63,7 @@ export function App() {
       <div className="line line--h" />
 
       <LeftRail />
-      <main className="main">
+      <main className="main" onDragOverCapture={handleMainDragOver} onDropCapture={handleMainDrop}>
         <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
         <div className="page">
           <article className="note">

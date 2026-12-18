@@ -85,6 +85,25 @@ try {
     await win.waitForSelector(".note-body", { timeout: 10_000 });
   });
 
+  await step("dropping a PDF on the note main activates the PDF reader", async () => {
+    const fileBytes = Array.from(createTwoPagePdf());
+    await win.locator(".main").evaluate((element, bytes) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([new Uint8Array(bytes)], "desktop-drop.pdf", { type: "application/pdf" }));
+      element.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+      element.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+    }, fileBytes);
+
+    await win.waitForSelector(".pdf-app", { timeout: 10_000 });
+    await win.waitForFunction(() => document.querySelector(".pdf-page-total")?.textContent?.trim() === "of 2");
+    assert.equal(
+      await win.locator(".pdf-breadcrumb").textContent().then((text) => text?.includes("desktop-drop.pdf")),
+      true,
+    );
+    await win.click('button[aria-label="Back to notes"]');
+    await win.waitForSelector(".note-body", { timeout: 10_000 });
+  });
+
   await step("open a real PDF, navigate pages, and add reader annotations", async () => {
     await win.click(".tabs__new");
     await win.waitForSelector(".pdf-app", { timeout: 10_000 });

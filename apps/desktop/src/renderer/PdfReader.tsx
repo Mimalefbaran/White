@@ -99,7 +99,7 @@ function ArticlePage({ page }: { page: number }) {
   );
 }
 
-export function PdfReader({ onClose }: { onClose?: () => void }) {
+export function PdfReader({ initialFile, onClose }: { initialFile?: File | null; onClose?: () => void }) {
   const [page, setPage] = useState(1);
   const [zoom, setZoom] = useState(83);
   const [tool, setTool] = useState<PdfTool>("pointer");
@@ -115,6 +115,7 @@ export function PdfReader({ onClose }: { onClose?: () => void }) {
   const [annotationDraft, setAnnotationDraft] = useState<AnnotationDraft | null>(null);
   const [annotationText, setAnnotationText] = useState("");
   const pointerOrigin = useRef<{ x: number; y: number } | null>(null);
+  const initialFileRef = useRef<File | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchText, setSearchText] = useState("");
   const [searchResult, setSearchResult] = useState<"idle" | "found" | "missing" | "unsupported">("idle");
@@ -184,6 +185,12 @@ export function PdfReader({ onClose }: { onClose?: () => void }) {
       if (fileInput.current) fileInput.current.value = "";
     }
   };
+
+  useEffect(() => {
+    if (!initialFile || initialFileRef.current === initialFile) return;
+    initialFileRef.current = initialFile;
+    void openFile(initialFile);
+  }, [initialFile]);
 
   const savePdfCopy = async () => {
     if (!loadedFile || isSavingFile) return;
