@@ -108,7 +108,9 @@ function toggleList(editor: Editor, listName: ListName) {
           const node = $from.node(depth);
           if (node.type.name !== activeList) continue;
           if (dispatch) {
-            dispatch(state.tr.setNodeMarkup($from.before(depth), targetType));
+            // Preserve the stable block id and any list-specific attributes
+            // when changing only the list container type.
+            dispatch(state.tr.setNodeMarkup($from.before(depth), targetType, node.attrs));
           }
           return true;
         }
