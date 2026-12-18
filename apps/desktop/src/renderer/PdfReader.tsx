@@ -555,8 +555,17 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   const extractHoverText = (x: number, y: number) => {
     const documentWithCaret = document as Document & {
       caretRangeFromPoint?: (x: number, y: number) => Range | null;
+      caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
     };
-    const caret = documentWithCaret.caretRangeFromPoint?.(x, y);
+    let caret = documentWithCaret.caretRangeFromPoint?.(x, y) ?? null;
+    if (!caret) {
+      const position = documentWithCaret.caretPositionFromPoint?.(x, y);
+      if (position) {
+        caret = document.createRange();
+        caret.setStart(position.offsetNode, position.offset);
+        caret.setEnd(position.offsetNode, position.offset);
+      }
+    }
     if (!caret || caret.startContainer.nodeType !== Node.TEXT_NODE) return null;
     const node = caret.startContainer as Text;
     const textElement = node.parentElement?.closest(".pdf-text-layer");
@@ -566,16 +575,16 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
 
     let start = caret.startOffset;
     let end = caret.startOffset;
-    const wordCharacter = (value: string | undefined) => Boolean(value && /[\\p{L}\\p{N}'’_-]/u.test(value));
+    const wordCharacter = (value: string | undefined) => Boolean(value && /[\p{L}\p{N}'’_-]/u.test(value));
     if (translationHoverUnit === "sentence") {
-      while (start > 0 && !/[.!?。！？\\n\\r]/.test(source[start - 1] ?? "")) start -= 1;
-      while (end < source.length && !/[.!?。！？\\n\\r]/.test(source[end] ?? "")) end += 1;
+      while (start > 0 && !/[.!?。！？\n\r]/.test(source[start - 1] ?? "")) start -= 1;
+      while (end < source.length && !/[.!?。！？\n\r]/.test(source[end] ?? "")) end += 1;
     } else {
       if (!wordCharacter(source[start]) && wordCharacter(source[start - 1])) start -= 1;
       while (start > 0 && wordCharacter(source[start - 1])) start -= 1;
       while (end < source.length && wordCharacter(source[end])) end += 1;
     }
-    const text = source.slice(start, end).replace(/\\s+/g, " ").trim();
+    const text = source.slice(start, end).replace(/\s+/g, " ").trim();
     if (!text || text.length > 800) return null;
 
     const range = document.createRange();
