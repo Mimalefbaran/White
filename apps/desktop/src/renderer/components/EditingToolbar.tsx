@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Editor } from "@tiptap/core";
+import { useEditorState } from "@tiptap/react";
 import {
   AlignLeft,
   ArrowLeft,
@@ -257,10 +258,34 @@ function clearFormatting(editor: Editor) {
 
 export function EditingToolbar({ editor }: EditingToolbarProps) {
   const [moreOpen, setMoreOpen] = useState(false);
-  const hasList = editor ? activeListName(editor) !== null : false;
-  const alignment = editor
-    ? (editor.getAttributes(editor.isActive("heading") ? "heading" : "paragraph").textAlign as string | undefined) ?? "left"
-    : "left";
+  const state = useEditorState({
+    editor,
+    selector: ({ editor: currentEditor }) => ({
+      heading1: Boolean(currentEditor?.isActive("heading", { level: 1 })),
+      bold: Boolean(currentEditor?.isActive("bold")),
+      italic: Boolean(currentEditor?.isActive("italic")),
+      underline: Boolean(currentEditor?.isActive("underline")),
+      strike: Boolean(currentEditor?.isActive("strike")),
+      highlight: Boolean(currentEditor?.isActive("highlight")),
+      comment: Boolean(currentEditor?.isActive("comment")),
+      blockquote: Boolean(currentEditor?.isActive("blockquote")),
+      bulletList: Boolean(currentEditor?.isActive("bulletList")),
+      orderedList: Boolean(currentEditor?.isActive("orderedList")),
+      taskList: Boolean(currentEditor?.isActive("taskList")),
+      link: Boolean(currentEditor?.isActive("link")),
+      code: Boolean(currentEditor?.isActive("code")),
+      canUndo: Boolean(currentEditor?.can().undo()),
+      canRedo: Boolean(currentEditor?.can().redo()),
+      activeList: currentEditor ? activeListName(currentEditor) : null,
+      alignment: currentEditor
+        ? (currentEditor.getAttributes(
+            currentEditor.isActive("heading") ? "heading" : "paragraph",
+          ).textAlign as string | undefined) ?? "left"
+        : "left",
+    }),
+  });
+  const hasList = state.activeList !== null;
+  const alignment = state.alignment;
 
   return (
     <div className="editing-toolbar" role="toolbar" aria-label="Note editing toolbar">
@@ -285,14 +310,14 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             label="Undo"
             shortcut="Ctrl/Cmd + Z"
             icon={<Undo2 size={19} />}
-            disabled={!editor || !editor.can().undo()}
+            disabled={!editor || !state.canUndo}
             onClick={() => editor?.chain().focus().undo().run()}
           />
           <ToolButton
             label="Redo"
             shortcut="Ctrl/Cmd + Shift + Z"
             icon={<Redo2 size={19} />}
-            disabled={!editor || !editor.can().redo()}
+            disabled={!editor || !state.canRedo}
             onClick={() => editor?.chain().focus().redo().run()}
           />
         </div>
@@ -303,7 +328,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
           <ToolButton
             label="Heading 1"
             icon={<Heading1 size={19} />}
-            active={Boolean(editor?.isActive("heading", { level: 1 }))}
+            active={state.heading1}
             disabled={!editor}
             onClick={() => {
               if (!editor) return;
@@ -319,7 +344,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             label="Bold"
             shortcut="Ctrl/Cmd + B"
             icon={<Bold size={19} />}
-            active={Boolean(editor?.isActive("bold"))}
+            active={state.bold}
             disabled={!editor}
             onClick={() => editor?.chain().focus().toggleBold().run()}
           />
@@ -327,7 +352,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             label="Italic"
             shortcut="Ctrl/Cmd + I"
             icon={<Italic size={19} />}
-            active={Boolean(editor?.isActive("italic"))}
+            active={state.italic}
             disabled={!editor}
             onClick={() => editor?.chain().focus().toggleMark("italic").run()}
           />
@@ -335,28 +360,28 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             label="Underline"
             shortcut="Ctrl/Cmd + U"
             icon={<UnderlineIcon size={19} />}
-            active={Boolean(editor?.isActive("underline"))}
+            active={state.underline}
             disabled={!editor}
             onClick={() => editor?.chain().focus().toggleMark("underline").run()}
           />
           <ToolButton
             label="Strikethrough"
             icon={<Strikethrough size={19} />}
-            active={Boolean(editor?.isActive("strike"))}
+            active={state.strike}
             disabled={!editor}
             onClick={() => editor?.chain().focus().toggleMark("strike").run()}
           />
           <ToolButton
             label="Highlight"
             icon={<Highlighter size={18} />}
-            active={Boolean(editor?.isActive("highlight"))}
+            active={state.highlight}
             disabled={!editor}
             onClick={() => editor?.chain().focus().toggleMark("highlight").run()}
           />
           <ToolButton
             label="Comment"
             icon={<MessageSquare size={18} />}
-            active={Boolean(editor?.isActive("comment"))}
+            active={state.comment}
             disabled={!editor}
             onClick={() => editor && addComment(editor)}
           />
@@ -368,7 +393,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
           <ToolButton
             label="Quote"
             icon={<Quote size={19} />}
-            active={Boolean(editor?.isActive("blockquote"))}
+            active={state.blockquote}
             disabled={!editor}
             onClick={() => editor?.chain().focus().toggleWrap("blockquote").run()}
           />
@@ -382,14 +407,14 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
           <ToolButton
             label="Bulleted list"
             icon={<List size={19} />}
-            active={Boolean(editor?.isActive("bulletList"))}
+            active={state.bulletList}
             disabled={!editor}
             onClick={() => editor && toggleList(editor, "bulletList")}
           />
           <ToolButton
             label="Numbered list"
             icon={<ListOrdered size={19} />}
-            active={Boolean(editor?.isActive("orderedList"))}
+            active={state.orderedList}
             disabled={!editor}
             onClick={() => editor && toggleList(editor, "orderedList")}
           />
@@ -408,7 +433,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
           <ToolButton
             label="Checklist"
             icon={<ListChecks size={19} />}
-            active={Boolean(editor?.isActive("taskList"))}
+            active={state.taskList}
             disabled={!editor}
             onClick={() => editor && toggleList(editor, "taskList")}
           />
@@ -420,14 +445,14 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
           <ToolButton
             label="Link"
             icon={<Link size={18} />}
-            active={Boolean(editor?.isActive("link"))}
+            active={state.link}
             disabled={!editor}
             onClick={() => editor && applyLink(editor)}
           />
           <ToolButton
             label="Inline code"
             icon={<Braces size={19} />}
-            active={Boolean(editor?.isActive("code"))}
+            active={state.code}
             disabled={!editor}
             onClick={() => editor?.chain().focus().toggleMark("code").run()}
           />
