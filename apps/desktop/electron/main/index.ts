@@ -5,6 +5,7 @@ import { AllowlistPolicy, SqliteStorage, createSystemIdPort, systemClock, type A
 import { createCore, type Core } from "@kos/core";
 import { IPC } from "../../src/shared/ipc";
 import { fileAuditSink, installEgressGateway } from "./egress-gateway";
+import { registerAssistantIpc } from "./assistant-ipc";
 import { registerNoteIpc } from "./note-ipc";
 
 const APP_NAME = "AI Knowledge OS";
@@ -105,6 +106,7 @@ void app.whenReady().then(() => {
   installNetworkLockdown();
   core = openWorkspace();
   registerNoteIpc(core, () => mainWindow?.webContents);
+  registerAssistantIpc(core, () => mainWindow?.webContents);
   createWindow();
 
   app.on("activate", () => {

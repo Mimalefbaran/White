@@ -1,3 +1,4 @@
+import { AiAssistantDock } from "./components/AiAssistantDock";
 import { Breadcrumb } from "./components/Breadcrumb";
 import { NoteEditor } from "./components/NoteEditor";
 import { NoteHeader } from "./components/NoteHeader";
@@ -38,6 +39,7 @@ export function App() {
         </div>
       </main>
       <RightRail />
+      <AiAssistantDock noteId={note.id} noteTitle={title} />
     </div>
   );
 }

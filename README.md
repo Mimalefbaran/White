@@ -22,8 +22,9 @@ pnpm test           # unit + contract + architecture-boundary tests
 pnpm build && pnpm test:e2e   # the real app end to end (7 checks)
 ```
 
-The first `pnpm dev` / `pnpm start` downloads the Electron binary (developer tooling only;
-the app itself never uses the network).
+The first `pnpm dev` / `pnpm start` downloads the Electron binary (developer tooling only).
+The renderer has no network access; when enabled, AI Assist connects only to a local
+llama.cpp server on IPv4 loopback.
 
 Tests: 74 unit/contract/boundary tests (domain 29, adapters 21, core 17, desktop 7)
 plus 7 end-to-end checks on the real app: designed first screen, sandbox, no network,
@@ -31,7 +32,25 @@ edit, autosave, flush on close, restart persistence.
 
 Data lives in the OS user-data folder under `workspace/core.db`
 (set `KOS_USER_DATA=<dir>` to use another folder, e.g. a throw-away one).
-On a fresh install the app opens on the note shown in the design.
+
+## AI Assist (local-only)
+
+A note-aware AI Assist dock is available at the bottom of the note. It can answer
+questions, summarize the current note, explain its content, and suggest writing
+improvements. Selected text is included only after the Electron main process
+verifies that it exists in the canonical note. The assistant uses a local
+llama.cpp `llama-server` over authenticated IPv4 loopback and does not expose
+a cloud provider, arbitrary endpoint, tools, browser, filesystem, or note-write
+capability. Prompts and answers are not persisted; the assistant only returns
+suggestions and never edits the note.
+
+Configure `KOS_LOCAL_AI_API_KEY` (required), `KOS_LOCAL_AI_PORT` (default
+`9931`), and `KOS_LOCAL_AI_MODEL` (default `local-model`) in the environment
+used to launch the app. Start llama-server bound to `127.0.0.1` with the same
+API key and model alias, then run `pnpm dev`. The assistant limits question,
+note, history and response sizes and fails closed when the provider is not
+configured or unavailable. See [AI Assist setup](docs/AI-ASSISTANT.md) for the
+server command and operating details.
 
 ## What works
 
@@ -41,7 +60,8 @@ On a fresh install the app opens on the note shown in the design.
 | **Editing** | Editable title and body (paragraphs, **bold** with Ctrl/Cmd+B or `**x**`, `---` rule, undo/redo). The tab label and breadcrumb follow the title. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
 | **Persistence** | `core.db` (SQLite, WAL, `synchronous=FULL`): append-only `events`, `items`, `item_versions`, forward-only migrations with a pre-migration snapshot. |
-| **Privacy posture** | Renderer is sandboxed (`contextIsolation`, no Node, typed bridge only), strict CSP (`connect-src 'none'`), egress gateway with a default-deny policy and a local audit log, all permissions refused, downloads and window creation blocked. The app makes no network request. |
+| **AI Assist** | Local note-aware chat dock, selected-text context, bounded conversation, three quick actions, authenticated loopback inference, and safe offline/error handling. |
+| **Privacy posture** | Renderer is sandboxed (`contextIsolation`, no Node, typed bridge only), strict CSP (`connect-src 'none'`), egress gateway with a default-deny policy and a local audit log, all permissions refused, downloads and window creation blocked. The app makes no renderer network request; AI inference runs from the main process to the configured IPv4 loopback server only. |
 
 ## How it follows the architecture
 
@@ -51,10 +71,10 @@ On a fresh install the app opens on the note shown in the design.
 | UUIDv7 ids and `workspace_id` on every record (Day-One #1) | `domain/ids.ts`, schema | `ids.test.ts`, `capture-service.test.ts` |
 | Source is append-only; edits are new versions; tombstones, never hard deletes (Day-One #2) | SQL triggers in `migrations.ts` | `sqlite-storage.test.ts` |
 | State is a fold of an event log with (device_id, HLC) (Day-One #5) | `domain/state.ts`, `hlc.ts` | contract suite "equals fold(events)", `state.test.ts`, `hlc.test.ts` |
-| Versioned payloads + upcasters; forward-only migrations with snapshot (Day-One #6) | `domain/events.ts`, `migrations.ts` | `events.test.ts`, migration tests |
+| Versioned payloads + upcasters; forward-only migrations with snapshot (Day-One #6) | `domain/events.ts`, `migrations.ts` | `events.test.ts` |
 | Two-device convergence substrate | `core/replication-service.ts` | `two-device.test.ts` |
 | Stable block ids in notes; canonical JSON + BLAKE3 content hash | `domain/note.ts` | `note.test.ts` |
-| Default-deny egress, audit-logged (Day-One #9) | `PolicyPort`, `AllowlistPolicy`, `egress-gateway.ts`, CSP | `system.test.ts`, `egress-gateway.test.ts`, E2E |
+| Default-deny egress, audit-logged (Day-One Contract #9) | `PolicyPort`, `AllowlistPolicy`, `egress-gateway.ts`, CSP | `system.test.ts`, `egress-gateway.test.ts`, E2E |
 | Contract tests every adapter must pass (§3.1) | `ports/contract/storage.contract.ts` | run by `SqliteStorage` |
 | Persian is first-class | blocks use `dir="auto"` | — (UI chrome is LTR until a Persian UI is designed) |
 
@@ -80,12 +100,7 @@ borders) and the result was compared with it pixel by pixel.
   (one device pixel); the 10 body lines wrap at exactly the same words.
 * Remaining pixel differences are anti-aliasing of text, which differs between
   the design tool and the browser engine.
-* Font: Inter (bundled locally, no network). Icons: Lucide, matched one by one
-  (the folder icon is the *closed* folder; arrows are 19 px; panel icons 18 px).
-
-Not reproduced on purpose: the thin white bar at the very bottom of the
-screenshot is the tablet OS **home indicator**, not part of the app. It is a
-one-line addition if you do want it drawn.
+* Font: Inter (bundled locally, no network). Icons: Lucide, matched one by one.
 
 ## What is not built yet
 
@@ -96,26 +111,19 @@ more-options and new-note buttons, and the three bottom-left rail buttons.
 The Calendar and Canvas tabs have no content designed, so switching to them
 is not implemented.
 
-Also deliberately absent, because the architecture schedules them with features
-that need a design first:
-
-* **Encryption at rest and the recovery key** — needs a first-run screen. `core.db` is
-  currently **not encrypted** (the SQLite engine that will encrypt it, SQLite3 Multiple
-  Ciphers, is already in place). Do not store sensitive content until this step is done.
-* Folders, properties, tags (their labels in the design are display-only values in
-  `src/renderer/design.ts`), search/FTS, derived data, local models, import/export,
-  sync, packaging/signing/updates.
+AI Assist requires a separately installed local llama.cpp server and a configured
+API key. This increment does not download model files, manage server lifecycle,
+provide cloud inference, or edit notes. Encryption at rest and recovery-key
+onboarding are also not implemented; do not store sensitive content until that
+step is complete.
 
 ## Decisions worth knowing
 
 * **First-run content** is the design's note (`electron/main/seed.ts`), so a fresh
   install opens on the designed screen. It is ordinary user data.
 * **Editor schema** is only what the design shows (paragraph, bold, rule). Headings,
-  lists, links, etc. are added with their designs. Spellcheck is off (the design has no red underlines).
+  lists, links, etc. are added with their designs. Spellcheck is off.
 * **Empty title:** the tab and breadcrumb fall back to "Untitled".
 * **Window:** native OS frame; the design is the client area (1280 × 800).
 * **Core runs in the Electron main process** behind the ports, so it can move to its own
   process later without touching the domain.
-* **Versions:** Electron 45 (current stable; the report names 44 as of Aug 2026).
-  `lucide-react` is pinned to 1.82.0, because the newest release was under the
-  supply-chain minimum age.
