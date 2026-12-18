@@ -372,6 +372,9 @@ try {
     const before = await banner.evaluate((element) => element.getBoundingClientRect().height);
     const bounds = await handle.boundingBox();
     assert.ok(bounds);
+    assert.ok(bounds.height >= 20, "the horizontal resize hit target should be easy to acquire");
+    assert.ok(Number(await handle.evaluate((element) => getComputedStyle(element, "::before").opacity)) > 0,
+      "the horizontal resize grip must be visibly hinted while Customize Banner is active");
     assert.equal(await handle.evaluate((element) => getComputedStyle(element, "::after").opacity), "0");
     await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
     assert.equal(await handle.evaluate((element) => getComputedStyle(element).cursor), "row-resize");
@@ -630,6 +633,9 @@ try {
     const before = await banner.evaluate((element) => element.getBoundingClientRect().width);
     const bounds = await handle.boundingBox();
     assert.ok(bounds);
+    assert.ok(bounds.width >= 20, "the vertical resize hit target should be easy to acquire");
+    assert.ok(Number(await handle.evaluate((element) => getComputedStyle(element, "::before").opacity)) > 0,
+      "the vertical resize grip must be visibly hinted while Customize Banner is active");
     assert.equal(await handle.evaluate((element) => getComputedStyle(element, "::after").opacity), "0");
     await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
     assert.equal(await handle.evaluate((element) => getComputedStyle(element).cursor), "col-resize");
