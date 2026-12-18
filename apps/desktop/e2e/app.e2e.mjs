@@ -183,6 +183,39 @@ try {
     assert.equal(await win.inputValue(".pdf-page-input"), "2");
     await win.waitForFunction(() => document.querySelector(".pdf-page-canvas")?.getAttribute("data-rendered-page") === "2");
 
+    await step("PDF keyboard shortcuts navigate without hijacking form input", async () => {
+      await win.evaluate(() => {
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      });
+      await win.keyboard.press("PageUp");
+      assert.equal(await win.inputValue(".pdf-page-input"), "1");
+      await win.keyboard.press("End");
+      assert.equal(await win.inputValue(".pdf-page-input"), "2");
+      await win.keyboard.press("Home");
+      assert.equal(await win.inputValue(".pdf-page-input"), "1");
+
+      await win.keyboard.press("ControlOrMeta+f");
+      const searchInput = win.locator(".pdf-search-popover input");
+      await searchInput.waitFor();
+      await searchInput.fill("Test PDF Page Two");
+      await searchInput.press("Enter");
+      await win.waitForFunction(() => document.querySelector(".pdf-page-input")?.value === "2");
+      await win.keyboard.press("Escape");
+      await win.waitForSelector(".pdf-search-popover", { state: "detached" });
+
+      const pageInput = win.locator(".pdf-page-input");
+      await pageInput.fill("1");
+      await pageInput.focus();
+      await win.keyboard.press("ArrowRight");
+      assert.equal(await pageInput.inputValue(), "1", "arrow keys in the page field must not navigate the document");
+      await pageInput.evaluate((element) => element.blur());
+      await win.keyboard.press("PageDown");
+      assert.equal(await pageInput.inputValue(), "2");
+
+      await win.keyboard.press("ControlOrMeta+0");
+      assert.equal(await win.locator(".pdf-zoom-select select").inputValue(), "fit-page");
+    });
+
     await step("PDF text can be selected and a contextual action menu opens on right click", async () => {
       await win.waitForFunction(() => document.querySelector(".pdf-text-layer")?.getAttribute("data-rendered") === "true");
       await win.locator(".pdf-text-layer").evaluate((layer) => {
