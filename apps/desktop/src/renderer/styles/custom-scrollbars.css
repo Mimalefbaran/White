@@ -1,6 +1,10 @@
 /*
  * Minimal square scrollbar for the Electron / Chromium renderer.
- * Keep native scrolling behavior; replace only the scrollbar appearance.
+ * Native scrolling remains intact; only the browser scrollbar chrome is styled.
+ *
+ * Important: do not set scrollbar-color / scrollbar-width globally in Chromium.
+ * A non-auto scrollbar-color can take precedence over ::-webkit-scrollbar rules,
+ * making the custom thumb geometry appear unchanged.
  */
 
 :root {
@@ -11,33 +15,39 @@
   --scrollbar-thumb-active: #858585;
 }
 
-/* Firefox */
-html,
-body,
-#root,
-* {
-  scrollbar-width: thin !important;
-  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track) !important;
+/* Firefox-only fallback. Keep these properties away from Chromium. */
+@-moz-document url-prefix() {
+  html,
+  body,
+  #root,
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
 }
 
-/* Chromium / Electron */
-html *::-webkit-scrollbar,
-body *::-webkit-scrollbar,
+/* Chromium / Electron: use WebKit scrollbar pseudo-elements exclusively. */
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+#root::-webkit-scrollbar,
 *::-webkit-scrollbar {
   width: var(--scrollbar-size) !important;
   height: var(--scrollbar-size) !important;
+  background: var(--scrollbar-track) !important;
 }
 
-html *::-webkit-scrollbar-track,
-body *::-webkit-scrollbar-track,
+html::-webkit-scrollbar-track,
+body::-webkit-scrollbar-track,
+#root::-webkit-scrollbar-track,
 *::-webkit-scrollbar-track {
   background: var(--scrollbar-track) !important;
   border: 0 !important;
   border-radius: 0 !important;
 }
 
-html *::-webkit-scrollbar-thumb,
-body *::-webkit-scrollbar-thumb,
+html::-webkit-scrollbar-thumb,
+body::-webkit-scrollbar-thumb,
+#root::-webkit-scrollbar-thumb,
 *::-webkit-scrollbar-thumb {
   min-height: 28px !important;
   min-width: 28px !important;
@@ -49,21 +59,24 @@ body *::-webkit-scrollbar-thumb,
   background-clip: border-box !important;
 }
 
-html *::-webkit-scrollbar-thumb:hover,
-body *::-webkit-scrollbar-thumb:hover,
+html::-webkit-scrollbar-thumb:hover,
+body::-webkit-scrollbar-thumb:hover,
+#root::-webkit-scrollbar-thumb:hover,
 *::-webkit-scrollbar-thumb:hover {
   background: var(--scrollbar-thumb-hover) !important;
 }
 
-html *::-webkit-scrollbar-thumb:active,
-body *::-webkit-scrollbar-thumb:active,
+html::-webkit-scrollbar-thumb:active,
+body::-webkit-scrollbar-thumb:active,
+#root::-webkit-scrollbar-thumb:active,
 *::-webkit-scrollbar-thumb:active {
   background: var(--scrollbar-thumb-active) !important;
 }
 
-/* Explicitly remove all native scrollbar arrow / stepper buttons. */
-html *::-webkit-scrollbar-button,
-body *::-webkit-scrollbar-button,
+/* Remove native arrow / stepper buttons. */
+html::-webkit-scrollbar-button,
+body::-webkit-scrollbar-button,
+#root::-webkit-scrollbar-button,
 *::-webkit-scrollbar-button,
 *::-webkit-scrollbar-button:single-button,
 *::-webkit-scrollbar-button:vertical:decrement,
@@ -81,8 +94,9 @@ body *::-webkit-scrollbar-button,
   -webkit-appearance: none !important;
 }
 
-html *::-webkit-scrollbar-corner,
-body *::-webkit-scrollbar-corner,
+html::-webkit-scrollbar-corner,
+body::-webkit-scrollbar-corner,
+#root::-webkit-scrollbar-corner,
 *::-webkit-scrollbar-corner {
   background: transparent !important;
 }
@@ -91,11 +105,11 @@ body *::-webkit-scrollbar-corner,
 .page {
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
-  scrollbar-width: thin !important;
 }
 
 .page::-webkit-scrollbar {
   width: var(--scrollbar-size) !important;
+  height: var(--scrollbar-size) !important;
 }
 
 .page::-webkit-scrollbar-track {
@@ -103,12 +117,13 @@ body *::-webkit-scrollbar-corner,
 }
 
 /* Opt-in styling for future nested scroll containers */
-[data-scrollbar="custom"] {
-  scrollbar-width: thin !important;
-  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track) !important;
-}
-
 [data-scrollbar="custom"]::-webkit-scrollbar {
   width: var(--scrollbar-size) !important;
   height: var(--scrollbar-size) !important;
+}
+
+[data-scrollbar="custom"]::-webkit-scrollbar-thumb {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
 }
