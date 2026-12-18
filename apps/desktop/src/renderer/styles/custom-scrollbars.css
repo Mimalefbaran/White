@@ -1,6 +1,6 @@
 /*
- * Minimal rectangular scrollbar.
- * Native scrolling remains intact; only the browser scrollbar chrome is styled.
+ * Minimal square scrollbar for the Electron / Chromium renderer.
+ * Keep native scrolling behavior; replace only the scrollbar appearance.
  */
 
 :root {
@@ -12,91 +12,103 @@
 }
 
 /* Firefox */
+html,
+body,
+#root,
 * {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin !important;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track) !important;
 }
 
 /* Chromium / Electron */
+html *::-webkit-scrollbar,
+body *::-webkit-scrollbar,
 *::-webkit-scrollbar {
-  width: var(--scrollbar-size);
-  height: var(--scrollbar-size);
+  width: var(--scrollbar-size) !important;
+  height: var(--scrollbar-size) !important;
 }
 
+html *::-webkit-scrollbar-track,
+body *::-webkit-scrollbar-track,
 *::-webkit-scrollbar-track {
-  background: var(--scrollbar-track);
+  background: var(--scrollbar-track) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
 }
 
+html *::-webkit-scrollbar-thumb,
+body *::-webkit-scrollbar-thumb,
 *::-webkit-scrollbar-thumb {
-  min-height: 28px;
-  border: 0;
-  border-radius: 0;
-  background: var(--scrollbar-thumb);
-  background-clip: border-box;
+  min-height: 28px !important;
+  min-width: 28px !important;
+  border: 0 !important;
+  outline: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: var(--scrollbar-thumb) !important;
+  background-clip: border-box !important;
 }
 
+html *::-webkit-scrollbar-thumb:hover,
+body *::-webkit-scrollbar-thumb:hover,
 *::-webkit-scrollbar-thumb:hover {
-  background: var(--scrollbar-thumb-hover);
+  background: var(--scrollbar-thumb-hover) !important;
 }
 
+html *::-webkit-scrollbar-thumb:active,
+body *::-webkit-scrollbar-thumb:active,
 *::-webkit-scrollbar-thumb:active {
-  background: var(--scrollbar-thumb-active);
+  background: var(--scrollbar-thumb-active) !important;
 }
 
-/* Remove browser-provided arrow / stepper controls entirely. */
+/* Explicitly remove all native scrollbar arrow / stepper buttons. */
+html *::-webkit-scrollbar-button,
+body *::-webkit-scrollbar-button,
 *::-webkit-scrollbar-button,
 *::-webkit-scrollbar-button:single-button,
 *::-webkit-scrollbar-button:vertical:decrement,
 *::-webkit-scrollbar-button:vertical:increment,
 *::-webkit-scrollbar-button:horizontal:decrement,
 *::-webkit-scrollbar-button:horizontal:increment {
-  display: none;
-  width: 0;
-  height: 0;
-  background: transparent;
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
 }
 
+html *::-webkit-scrollbar-corner,
+body *::-webkit-scrollbar-corner,
 *::-webkit-scrollbar-corner {
-  background: transparent;
+  background: transparent !important;
 }
 
-/* The note canvas is the primary scrolling surface in the current layout. */
+/* Primary note scrolling surface */
 .page {
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  scrollbar-width: thin !important;
 }
 
 .page::-webkit-scrollbar {
-  width: var(--scrollbar-size);
+  width: var(--scrollbar-size) !important;
 }
 
 .page::-webkit-scrollbar-track {
-  margin-block: 0;
+  margin: 0 !important;
 }
 
-/* Keep nested editor widgets and future scrollable panels consistent. */
+/* Opt-in styling for future nested scroll containers */
 [data-scrollbar="custom"] {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin !important;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track) !important;
 }
 
 [data-scrollbar="custom"]::-webkit-scrollbar {
-  width: var(--scrollbar-size);
-  height: var(--scrollbar-size);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  *::-webkit-scrollbar-thumb {
-    background-color: transparent;
-  }
-
-  *:hover::-webkit-scrollbar-thumb,
-  *:focus-within::-webkit-scrollbar-thumb {
-    background-color: var(--scrollbar-thumb);
-  }
-
-  *:hover::-webkit-scrollbar-thumb:hover {
-    background-color: var(--scrollbar-thumb-hover);
-  }
+  width: var(--scrollbar-size) !important;
+  height: var(--scrollbar-size) !important;
 }
