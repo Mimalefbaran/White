@@ -293,8 +293,38 @@ try {
     await openBannerMenu(win); // close the menu without opening the native file chooser
   });
 
-  await step("horizontal banner scrolls in the page and its close button remains clickable", async () => {
-    const geometry = await win.locator(".note-banner--horizontal").evaluate((banner) => {
+  await step("the note pane scrolls vertically with horizontal banners", async () => {
+    const scrollState = await win.locator(".main").evaluate((main) => {
+      const page = main.querySelector(".page");
+      const breadcrumb = main.querySelector(".breadcrumb");
+      if (!page || !breadcrumb) throw new Error("The note page or breadcrumb is missing");
+
+      const previousMinHeight = page.style.minHeight;
+      page.style.minHeight = "1400px";
+      main.scrollTop = 0;
+      main.scrollTop = 600;
+
+      const mainBounds = main.getBoundingClientRect();
+      const breadcrumbBounds = breadcrumb.getBoundingClientRect();
+      const state = {
+        overflowY: getComputedStyle(main).overflowY,
+        scrollHeight: main.scrollHeight,
+        clientHeight: main.clientHeight,
+        scrollTop: main.scrollTop,
+        breadcrumbOffset: Math.round(breadcrumbBounds.top - mainBounds.top),
+      };
+
+      page.style.minHeight = previousMinHeight;
+      main.scrollTop = 0;
+      return state;
+    });
+
+    assert.equal(scrollState.overflowY, "auto", "the note pane must expose vertical scrolling");
+    assert.ok(scrollState.scrollHeight > scrollState.clientHeight, "long note content should overflow the pane");
+    assert.ok(scrollState.scrollTop > 0, "the note pane should accept vertical scroll input");
+    assert.equal(scrollState.breadcrumbOffset, 0, "the breadcrumb should remain pinned while scrolling");
+
+    const bannerGeometry = await win.locator(".note-banner--horizontal").evaluate((banner) => {
       const bannerRect = banner.getBoundingClientRect();
       const breadcrumbRect = document.querySelector(".breadcrumb").getBoundingClientRect();
       return {
@@ -303,8 +333,9 @@ try {
         breadcrumbBottom: breadcrumbRect.bottom,
       };
     });
-    assert.equal(geometry.position, "relative");
-    assert.ok(geometry.top >= geometry.breadcrumbBottom, "horizontal banner should start below the breadcrumb");
+    assert.equal(bannerGeometry.position, "relative");
+    assert.ok(bannerGeometry.top >= bannerGeometry.breadcrumbBottom, "horizontal banner should start below the breadcrumb");
+
     await win.click('button[aria-label="Remove banner"]');
     await win.waitForSelector(".note-banner", { state: "detached" });
     await addBanner(win, "horizontal", "horizontal-restored.png");
