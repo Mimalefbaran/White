@@ -61,12 +61,15 @@ The PDF.js library and its worker are bundled with the app, so rendering does
 not require a network connection. Files larger than 250 MiB are rejected before
 being loaded; the reader uses PDF.js's parsed page count for navigation.
 
-Highlight and area tools create page-positioned overlays. Comment and text tools
-place editable labels; click an existing label to remove it. These annotations
-are currently kept in memory for the reader session and are not written into the
-PDF or persisted across restarts. Search currently works on the built-in reference sample. Search within
-uploaded PDFs is not yet available; page rendering and navigation are handled
-locally by PDF.js.
+Highlight, area, underline, strike-through, sticky-note, text-label, and
+internal page-link tools create page-positioned overlays. Annotations are saved
+locally in browser storage under a SHA-256 fingerprint of the PDF bytes, so they
+remain attached to the same document even if its filename changes. Malformed or
+unavailable local storage is handled without preventing the PDF from opening;
+annotations are not embedded into the original PDF file. Search extracts text
+from every page with PDF.js, reports all matching pages, and supports cycling
+through those results. Scanned PDFs without a text layer still require OCR,
+which is not included yet.
 
 ## How it follows the architecture
 
