@@ -258,6 +258,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
         if (!context) throw new Error("Canvas rendering is not available.");
 
         renderTask = documentPage.render({
+          canvas,
           canvasContext: context,
           viewport,
           transform: outputScale === 1 ? undefined : [outputScale, 0, 0, outputScale, 0, 0],
