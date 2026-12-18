@@ -44,7 +44,7 @@ type AnnotationDraft = Omit<PdfAnnotation, "id">;
 type ZoomMode = "manual" | "fit-page" | "fit-width" | "fit-height";
 type ScrollMode = "vertical" | "horizontal";
 type PageLayout = "single" | "two";
-type ReaderPanel = "document" | "toc" | "thumbnails";
+type ReaderPanel = "document" | "toc" | "thumbnails" | "annotations";
 type PdfOutlineEntry = { title: string; dest: unknown; items?: PdfOutlineEntry[] };
 type SelectionRect = { left: number; top: number; width: number; height: number };
 type PdfContextMenuState = {
@@ -1005,10 +1005,25 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
       {leftPanelOpen && (
         <aside className={panelMode === "thumbnails" ? "pdf-outline-panel pdf-thumbnails-panel" : "pdf-outline-panel"}>
           <div className="pdf-panel-heading">
-            {panelMode === "toc" ? "Table of contents" : panelMode === "thumbnails" ? "Thumbnails" : "Document"}
+            {panelMode === "toc" ? "Table of contents" : panelMode === "thumbnails" ? "Thumbnails" : panelMode === "annotations" ? "Annotations (" + annotations.length + ")" : "Document"}
             <button className="pdf-panel-close" aria-label="Close document panel" onClick={() => setLeftPanelOpen(false)}>×</button>
           </div>
-          {panelMode === "toc" ? (
+          {panelMode === "annotations" ? (
+            annotations.length ? (
+              <div className="pdf-annotation-list">
+                {annotations.map((item) => (
+                  <div className="pdf-annotation-list-item" key={item.id}>
+                    <button className="pdf-annotation-list-jump" onClick={() => { goToPage(item.page); setLeftPanelOpen(false); }}>
+                      <span className="pdf-annotation-list-meta">Page {item.page} · {item.kind}</span>
+                      <span className="pdf-annotation-list-content">{item.content || "Area annotation"}</span>
+                    </button>
+                    <button className="pdf-annotation-list-delete" aria-label={"Delete annotation on page " + item.page} title="Delete annotation"
+                      onClick={() => setAnnotations((current) => current.filter((entry) => entry.id !== item.id))}>×</button>
+                  </div>
+                ))}
+              </div>
+            ) : <p className="pdf-panel-empty">No annotations yet. Use the highlight, area, comment, or text tools to add one.</p>
+          ) : panelMode === "toc" ? (
             pdfDocument
               ? outlineItems.length ? renderOutline(outlineItems) : <p className="pdf-panel-empty">This PDF does not contain a table of contents.</p>
               : ["Introduction", "DNA fragmentation", "Library preparation", "Sequencing", "Bioinformatics analysis"].map((item, index) => (
@@ -1208,7 +1223,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
             <div className="pdf-property-label">Zoom</div>
             <div className="pdf-property-value">{zoom}%</div>
             <div className="pdf-property-label">Annotations</div>
-            <div className="pdf-property-value">{annotations.length} in this session</div>
+            <div className="pdf-property-value">{annotations.length} saved locally</div>
           </aside>
         )}
       </main>
@@ -1255,6 +1270,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
             <div className="pdf-menu-group">
               <button className={leftPanelOpen && panelMode === "toc" ? "is-selected" : ""} aria-pressed={leftPanelOpen && panelMode === "toc"} onClick={() => { setPanelMode("toc"); setLeftPanelOpen(true); setMoreOpen(false); }}><Glyph icon={List} size={21} /> Table of contents</button>
               <button className={leftPanelOpen && panelMode === "thumbnails" ? "is-selected" : ""} aria-pressed={leftPanelOpen && panelMode === "thumbnails"} onClick={() => { setPanelMode("thumbnails"); setLeftPanelOpen(true); setMoreOpen(false); }}><Glyph icon={Grid2X2} size={21} /> Thumbnails</button>
+              <button className={leftPanelOpen && panelMode === "annotations" ? "is-selected" : ""} aria-pressed={leftPanelOpen && panelMode === "annotations"} onClick={() => { setPanelMode("annotations"); setLeftPanelOpen(true); setMoreOpen(false); }}><Glyph icon={Highlighter} size={21} /> Annotations ({annotations.length})</button>
             </div>
             <div className="pdf-menu-divider" />
             <div className="pdf-menu-group">
