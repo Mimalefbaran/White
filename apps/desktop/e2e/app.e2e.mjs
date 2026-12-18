@@ -253,7 +253,7 @@ try {
     assert.equal(await win.locator(".pdf-zoom-select select").inputValue(), "90");
 
     await win.click('button[aria-label="Toggle document information"]');
-    assert.equal(await win.locator(".pdf-properties-panel").textContent().then((text) => text.includes("4 in this session")), true);
+    assert.equal(await win.locator(".pdf-properties-panel").textContent().then((text) => text.includes("5 in this session")), true);
 
     const savedPdfPath = join(dataDir, "saved-pdf-copy");
     await app.evaluate(({ dialog }, filePath) => {
