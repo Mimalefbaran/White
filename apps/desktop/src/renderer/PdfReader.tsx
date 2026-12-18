@@ -6,8 +6,11 @@ import {
   Printer, Search, Settings, Settings2, Square, SquarePen, Type, Upload, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { Glyph } from "./components/Glyph";
-import { readPdfPageCount } from "./pdfMetadata";
+import { GlobalWorkerOptions, getDocument, type PDFDocumentProxy } from "pdfjs-dist";
+import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import "./styles/pdf.css";
+
+GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 type PdfTool = "pointer" | "highlight" | "area" | "comment" | "text";
 
@@ -104,8 +107,9 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   const [zoom, setZoom] = useState(83);
   const [tool, setTool] = useState<PdfTool>("pointer");
   const [fileName, setFileName] = useState("PDF");
-  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
-  const [filePageCount, setFilePageCount] = useState<number | null>(null);
+  const [pdfDocument, setPdfDocument] = useState<PDFDocumentProxy | null>(null);
+  const [pdfPageSize, setPdfPageSize] = useState({ width: 586, height: 766 });
+  const [renderedPage, setRenderedPage] = useState<number | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [isLoadingFile, setIsLoadingFile] = useState(false);
   const [loadedFile, setLoadedFile] = useState<File | null>(null);
@@ -116,6 +120,10 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   const [annotationText, setAnnotationText] = useState("");
   const pointerOrigin = useRef<{ x: number; y: number } | null>(null);
   const initialFileRef = useRef<File | null>(null);
+  const pdfLoadingTaskRef = useRef<ReturnType<typeof getDocument> | null>(null);
+  const pdfLoadRequestRef = useRef(0);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const renderTaskRef = useRef<{ cancel: () => void } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchText, setSearchText] = useState("");
   const [searchResult, setSearchResult] = useState<"idle" | "found" | "missing" | "unsupported">("idle");
@@ -133,24 +141,30 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   }, []);
 
   useEffect(() => () => {
-    if (pdfUrl) URL.revokeObjectURL(pdfUrl);
-  }, [pdfUrl]);
+    pdfLoadRequestRef.current += 1;
+    renderTaskRef.current?.cancel();
+    renderTaskRef.current = null;
+    const loadingTask = pdfLoadingTaskRef.current;
+    pdfLoadingTaskRef.current = null;
+    if (loadingTask) void loadingTask.destroy();
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "ArrowLeft" && !searchOpen) setPage((value) => Math.max(1, value - 1));
-      if (event.key === "ArrowRight" && !searchOpen) setPage((value) => Math.min(pdfUrl ? (filePageCount ?? Number.MAX_SAFE_INTEGER) : demoPageCount, value + 1));
+      if (event.key === "ArrowRight" && !searchOpen) setPage((value) => Math.min(pdfDocument?.numPages ?? demoPageCount, value + 1));
       if (event.key === "+" || event.key === "=") setZoom((value) => ZOOM_LEVELS.find((level) => level > value) ?? 200);
       if (event.key === "-") setZoom((value) => [...ZOOM_LEVELS].reverse().find((level) => level < value) ?? 50);
       if (event.key === "Escape") { setSearchOpen(false); setMoreOpen(false); }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [searchOpen, filePageCount, pdfUrl]);
+  }, [searchOpen, pdfDocument]);
 
   const scale = Math.min(zoom / 83, Math.max(0.45, (viewportWidth - 150) / 586));
   const openFile = async (file?: File) => {
     if (!file) return;
+    const requestId = ++pdfLoadRequestRef.current;
     if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
       setFileError("Please choose a PDF file.");
       if (fileInput.current) fileInput.current.value = "";
@@ -166,23 +180,47 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
     setFileError(null);
     try {
       const buffer = await file.arrayBuffer();
+      if (requestId !== pdfLoadRequestRef.current) return;
       const header = new TextDecoder("latin1").decode(buffer.slice(0, Math.min(1024, buffer.byteLength)));
       if (!header.includes("%PDF-")) throw new Error("The selected file is not a valid PDF.");
 
-      const nextUrl = URL.createObjectURL(file);
-      setPdfUrl(nextUrl);
+      renderTaskRef.current?.cancel();
+      renderTaskRef.current = null;
+      const previousTask = pdfLoadingTaskRef.current;
+      pdfLoadingTaskRef.current = null;
+      setPdfDocument(null);
+      if (previousTask) await previousTask.destroy();
+      if (requestId !== pdfLoadRequestRef.current) return;
+
+      const loadingTask = getDocument({
+        data: new Uint8Array(buffer),
+        useSystemFonts: true,
+      });
+      pdfLoadingTaskRef.current = loadingTask;
+      const nextDocument = await loadingTask.promise;
+      if (requestId !== pdfLoadRequestRef.current || pdfLoadingTaskRef.current !== loadingTask) {
+        await loadingTask.destroy();
+        return;
+      }
+
+      setPdfDocument(nextDocument);
+      setPdfPageSize({ width: 586, height: 766 });
+      setRenderedPage(null);
       setFileName(file.name);
       setLoadedFile(file);
       setSaveStatus(null);
-      setFilePageCount(readPdfPageCount(buffer));
       setPage(1);
       setAnnotations([]);
       setAnnotationDraft(null);
     } catch (error) {
-      setFileError(error instanceof Error ? error.message : "The PDF could not be opened.");
+      if (requestId === pdfLoadRequestRef.current) {
+        setFileError(error instanceof Error ? error.message : "The PDF could not be opened.");
+      }
     } finally {
-      setIsLoadingFile(false);
-      if (fileInput.current) fileInput.current.value = "";
+      if (requestId === pdfLoadRequestRef.current) {
+        setIsLoadingFile(false);
+        if (fileInput.current) fileInput.current.value = "";
+      }
     }
   };
 
@@ -191,6 +229,56 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
     initialFileRef.current = initialFile;
     void openFile(initialFile);
   }, [initialFile]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!pdfDocument || !canvas) return;
+
+    let cancelled = false;
+    let renderTask: { promise: Promise<void>; cancel: () => void } | null = null;
+    setRenderedPage(null);
+
+    const renderPage = async () => {
+      try {
+        const documentPage = await pdfDocument.getPage(page);
+        if (cancelled) return;
+
+        const unitViewport = documentPage.getViewport({ scale: 1 });
+        const viewport = documentPage.getViewport({
+          scale: (586 * scale) / unitViewport.width,
+        });
+        const outputScale = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.ceil(viewport.width * outputScale);
+        canvas.height = Math.ceil(viewport.height * outputScale);
+        canvas.style.width = `${viewport.width}px`;
+        canvas.style.height = `${viewport.height}px`;
+        setPdfPageSize({ width: viewport.width, height: viewport.height });
+
+        const context = canvas.getContext("2d", { alpha: false });
+        if (!context) throw new Error("Canvas rendering is not available.");
+
+        renderTask = documentPage.render({
+          canvasContext: context,
+          viewport,
+          transform: outputScale === 1 ? undefined : [outputScale, 0, 0, outputScale, 0, 0],
+          background: "#ffffff",
+        });
+        renderTaskRef.current = renderTask;
+        await renderTask.promise;
+        if (!cancelled) setRenderedPage(page);
+      } catch (error) {
+        if (cancelled || (error instanceof Error && error.name === "RenderingCancelledException")) return;
+        setFileError(error instanceof Error ? `Page ${page} could not be rendered: ${error.message}` : "The PDF page could not be rendered.");
+      }
+    };
+
+    void renderPage();
+    return () => {
+      cancelled = true;
+      renderTask?.cancel();
+      if (renderTaskRef.current === renderTask) renderTaskRef.current = null;
+    };
+  }, [pdfDocument, page, scale]);
 
   const savePdfCopy = async () => {
     if (!loadedFile || isSavingFile) return;
@@ -208,7 +296,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
     }
   };
 
-  const pageCount = pdfUrl ? filePageCount : demoPageCount;
+  const pageCount = pdfDocument?.numPages ?? demoPageCount;
   const goToPage = (next: number) => setPage(Math.max(1, pageCount ? Math.min(pageCount, next) : next));
   const zoomIn = () => setZoom((value) => ZOOM_LEVELS.find((level) => level > value) ?? 200);
   const zoomOut = () => setZoom((value) => [...ZOOM_LEVELS].reverse().find((level) => level < value) ?? 50);
@@ -218,7 +306,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
       setSearchResult("idle");
       return;
     }
-    if (pdfUrl) {
+    if (pdfDocument) {
       setSearchResult("unsupported");
       return;
     }
@@ -382,13 +470,13 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
           </form>
         )}
         <div className="pdf-page-stage">
-          <div className="pdf-page-frame" style={{ width: 586 * scale, height: 766 * scale }}>
-            {pdfUrl ? (
-              <iframe
-                key={pdfUrl + page}
-                className={tool === "pointer" ? "pdf-native-frame" : "pdf-native-frame is-annotation-mode"}
-                title={fileName}
-                src={pdfUrl + "#toolbar=0&navpanes=0&scrollbar=0&page=" + page}
+          <div className="pdf-page-frame" style={{ width: pdfDocument ? pdfPageSize.width : 586 * scale, height: pdfDocument ? pdfPageSize.height : 766 * scale }}>
+            {pdfDocument ? (
+              <canvas
+                ref={canvasRef}
+                className="pdf-page-canvas"
+                data-rendered-page={renderedPage === page ? String(page) : undefined}
+                aria-label={`${fileName}, page ${page}`}
               />
             ) : (
               <div className="pdf-paper" style={{ transform: "scale(" + scale + ")" }}>

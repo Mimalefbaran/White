@@ -96,6 +96,20 @@ try {
 
     await win.waitForSelector(".pdf-app", { timeout: 10_000 });
     await win.waitForFunction(() => document.querySelector(".pdf-page-total")?.textContent?.trim() === "of 2");
+    await win.waitForFunction(() => document.querySelector(".pdf-page-canvas")?.getAttribute("data-rendered-page") === "1");
+    const dropPreview = await win.locator(".pdf-page-canvas").evaluate((canvas) => {
+      const element = canvas as HTMLCanvasElement;
+      const context = element.getContext("2d");
+      if (!context) return { width: 0, height: 0, darkPixels: 0 };
+      const pixels = context.getImageData(0, 0, element.width, element.height).data;
+      let darkPixels = 0;
+      for (let index = 0; index < pixels.length; index += 4) {
+        if (pixels[index] < 180 && pixels[index + 1] < 180 && pixels[index + 2] < 180) darkPixels += 1;
+      }
+      return { width: element.width, height: element.height, darkPixels };
+    });
+    assert.ok(dropPreview.width > 0 && dropPreview.height > 0);
+    assert.ok(dropPreview.darkPixels > 0, "dropped PDF page should contain rendered non-white content");
     assert.equal(
       await win.locator(".pdf-breadcrumb").textContent().then((text) => text?.includes("desktop-drop.pdf")),
       true,
@@ -113,9 +127,11 @@ try {
       buffer: createTwoPagePdf(),
     });
     await win.waitForFunction(() => document.querySelector(".pdf-page-total")?.textContent?.trim() === "of 2");
+    await win.waitForFunction(() => document.querySelector(".pdf-page-canvas")?.getAttribute("data-rendered-page") === "1");
     assert.equal(await win.inputValue(".pdf-page-input"), "1");
     await win.click('button[aria-label="Next page"]');
     assert.equal(await win.inputValue(".pdf-page-input"), "2");
+    await win.waitForFunction(() => document.querySelector(".pdf-page-canvas")?.getAttribute("data-rendered-page") === "2");
 
     await win.click('button[aria-label="Highlight"]');
     const overlay = win.locator(".pdf-annotation-overlay");

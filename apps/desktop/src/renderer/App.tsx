@@ -11,15 +11,24 @@ import { useNote } from "./useNote";
 export function App() {
   const [pdfOpen, setPdfOpen] = useState(false);
   const [pendingPdfFile, setPendingPdfFile] = useState<File | null>(null);
+  const [isPdfDragActive, setIsPdfDragActive] = useState(false);
   const { note, title, setTitle, setDoc } = useNote();
 
   const handleMainDragOver = (event: ReactDragEvent<HTMLElement>) => {
     if (!Array.from(event.dataTransfer.types).includes("Files")) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "copy";
+    setIsPdfDragActive(true);
+  };
+
+  const handleMainDragLeave = (event: ReactDragEvent<HTMLElement>) => {
+    const nextTarget = event.relatedTarget;
+    if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return;
+    setIsPdfDragActive(false);
   };
 
   const handleMainDrop = (event: ReactDragEvent<HTMLElement>) => {
+    setIsPdfDragActive(false);
     if (!event.dataTransfer.files.length) return;
     event.preventDefault();
     event.stopPropagation();
@@ -63,7 +72,12 @@ export function App() {
       <div className="line line--h" />
 
       <LeftRail />
-      <main className="main" onDragOverCapture={handleMainDragOver} onDropCapture={handleMainDrop}>
+      <main
+        className={isPdfDragActive ? "main is-pdf-drop-target" : "main"}
+        onDragOverCapture={handleMainDragOver}
+        onDragLeaveCapture={handleMainDragLeave}
+        onDropCapture={handleMainDrop}
+      >
         <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
         <div className="page">
           <article className="note">
