@@ -71,8 +71,6 @@ const GROUP_PALETTES = [
   { color: "#9463b7", accent: "#d7a4ed", collapseColor: "#71458f" },
 ] as const;
 
-const INITIAL_WORK_GROUP = GROUP_PALETTES[0]!;
-
 function getDropPosition(event: ReactDragEvent<HTMLDivElement>): DropPosition {
   const rect = event.currentTarget.getBoundingClientRect();
   const relativeX = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 0.5;
@@ -152,32 +150,14 @@ export function SidebarToggle() {
  * deliberately kept in their existing application layers.
  */
 export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
-  const [groups, setGroups] = useState<TabGroup[]>([
-    {
-      id: "group-compact",
-      name: "Compact group",
-      color: "#f18d72",
-      accent: "#f18d72",
-      collapseColor: "#f18d72",
-      collapsed: true,
-      width: 54,
-      keepEmpty: true,
-    },
-    {
-      id: "group-work",
-      name: "Group Name",
-      ...INITIAL_WORK_GROUP,
-      collapsed: false,
-      width: 244,
-    },
-  ]);
+  const [groups, setGroups] = useState<TabGroup[]>([]);
   const [tabs, setTabs] = useState<TabItem[]>([
-    { id: "note", kind: "note", label: noteLabel, groupId: "group-work" },
-    ...otherTabs.map((tab, index) => ({
+    { id: "note", kind: "note", label: noteLabel, groupId: null },
+    ...otherTabs.map((tab) => ({
       id: tab.kind,
       kind: tab.kind,
       label: tab.label,
-      groupId: index === 0 ? "group-work" : null,
+      groupId: null,
     })),
   ]);
   const [openGroupMenu, setOpenGroupMenu] = useState<string | null>(null);
