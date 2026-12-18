@@ -363,6 +363,31 @@ try {
     assert.ok(storedSourceLength > 0 && storedSourceLength <= 3_800_000);
   });
 
+  await step("Customize Banner resizes a horizontal banner from its lower edge", async () => {
+    await win.click(".note-banner-picker button.note-action");
+    const banner = win.locator(".note-banner--horizontal");
+    const handle = win.locator('.note-banner__resize-handle[data-banner-resize-handle="horizontal"]');
+    await handle.waitFor();
+
+    const before = await banner.evaluate((element) => element.getBoundingClientRect().height);
+    const bounds = await handle.boundingBox();
+    assert.ok(bounds);
+    await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    assert.equal(await handle.evaluate((element) => getComputedStyle(element).cursor), "row-resize");
+    await win.mouse.down();
+    await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2 + 48, { steps: 6 });
+    await win.mouse.up();
+
+    const after = await banner.evaluate((element) => element.getBoundingClientRect().height);
+    assert.ok(after >= before + 40, "dragging the lower edge down increases banner height");
+    assert.equal(Number(await handle.getAttribute("aria-valuenow")), Math.round(after));
+    assert.equal(await handle.getAttribute("aria-orientation"), "horizontal");
+
+    await win.waitForTimeout(900);
+    await win.click(".note-banner-picker button.note-action");
+    assert.equal(await win.locator(".note-banner__resize-handle").count(), 0, "resize handle is hidden outside Customize Banner");
+  });
+
   await step("reposition tools switch orientation and the vertical banner side", async () => {
     await openBannerMenu(win);
     await win.click('button[data-banner-action="reposition"]');
@@ -591,6 +616,31 @@ try {
     assert.equal(geometry.breadcrumbRightGap, 233, "vertical breadcrumb should end before the right-side banner");
   });
 
+  await step("Customize Banner resizes a right-side vertical banner from its inner edge", async () => {
+    await win.click(".note-banner-picker button.note-action");
+    const banner = win.locator(".note-banner--vertical");
+    const handle = win.locator('.note-banner__resize-handle[data-banner-resize-handle="vertical"]');
+    await handle.waitFor();
+
+    const before = await banner.evaluate((element) => element.getBoundingClientRect().width);
+    const bounds = await handle.boundingBox();
+    assert.ok(bounds);
+    await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    assert.equal(await handle.evaluate((element) => getComputedStyle(element).cursor), "col-resize");
+    await win.mouse.down();
+    await win.mouse.move(bounds.x + bounds.width / 2 - 44, bounds.y + bounds.height / 2, { steps: 6 });
+    await win.mouse.up();
+
+    const after = await banner.evaluate((element) => element.getBoundingClientRect().width);
+    assert.ok(after >= before + 36, "dragging the inner edge left increases a right-side banner width");
+    assert.equal(Number(await handle.getAttribute("aria-valuenow")), Math.round(after));
+    assert.equal(await handle.getAttribute("aria-orientation"), "vertical");
+
+    await win.waitForTimeout(900);
+    await win.click(".note-banner-picker button.note-action");
+    assert.equal(await win.locator(".note-banner__resize-handle").count(), 0);
+  });
+
   await step("vertical reposition tools are attached to the fixed image frame", async () => {
     await openBannerMenu(win);
     await win.click('button[data-banner-action="reposition"]');
@@ -603,7 +653,7 @@ try {
       width: element.getBoundingClientRect().width,
     }));
     assert.equal(frameStyle.position, "fixed");
-    assert.equal(frameStyle.width, 233);
+    assert.equal(frameStyle.width, 277);
     const frameBounds = await frame.boundingBox();
     assert.ok(frameBounds && frameBounds.x > (await win.evaluate(() => innerWidth)) / 2);
     assert.equal(await frame.locator(".banner-reposition-tools button").count(), 6);
