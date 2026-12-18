@@ -854,3 +854,12 @@
 .pdf-setting-note { margin: 8px 0 2px 24px; color: #777; font-size: 10px; line-height: 1.45; }
 .pdf-translation-settings .pdf-setting-row { margin: 12px 0 8px; }
 .pdf-translation-settings .pdf-setting-row select { width: 100%; }
+
+.pdf-annotation-list { display: flex; flex-direction: column; gap: 5px; max-height: calc(100% - 48px); overflow-y: auto; }
+.pdf-annotation-list-item { display: flex; align-items: stretch; gap: 4px; border: 1px solid #292929; border-radius: 6px; background: #171717; }
+.pdf-annotation-list-jump { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 5px; padding: 9px 8px; color: #ddd; background: transparent; text-align: left; cursor: pointer; }
+.pdf-annotation-list-jump:hover { background: #242424; }
+.pdf-annotation-list-meta { color: #969696; font-size: 10px; text-transform: capitalize; }
+.pdf-annotation-list-content { overflow: hidden; color: #ddd; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.pdf-annotation-list-delete { flex: none; width: 30px; color: #888; background: transparent; font-size: 19px; cursor: pointer; }
+.pdf-annotation-list-delete:hover { color: #ff8a8a; background: #302020; }
