@@ -61,6 +61,11 @@ The PDF.js library and its worker are bundled with the app, so rendering does
 not require a network connection. Files larger than 250 MiB are rejected before
 being loaded; the reader uses PDF.js's parsed page count for navigation.
 
+Keyboard shortcuts include `Ctrl/Cmd+F` for document search, `PageUp`/`PageDown`
+and arrow keys for page navigation, `Home`/`End` to jump to the beginning or end,
+`+`/`-` for zoom, and `Ctrl/Cmd+0` to fit the page. Shortcuts do not intercept
+typing or cursor movement in form fields.
+
 Highlight, area, underline, strike-through, sticky-note, text-label, and
 internal page-link tools create page-positioned overlays. Annotations are saved
 locally in browser storage under a SHA-256 fingerprint of the PDF bytes, so they
