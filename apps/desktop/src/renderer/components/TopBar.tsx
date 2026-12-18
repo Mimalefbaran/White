@@ -89,7 +89,7 @@ export function TabStrip({
     const activeLeft = active.offsetLeft;
     const activeRight = activeLeft + active.offsetWidth;
     const visibleLeft = tabs.scrollLeft;
-    // Reserve the sticky New Tab action at the right edge of the scroller.
+    // Keep the active tab visible before the New Tab action that follows the tab list.
     const visibleRight = visibleLeft + tabs.clientWidth - 46;
 
     if (activeLeft < visibleLeft) {

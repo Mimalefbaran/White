@@ -120,6 +120,18 @@ try {
       ],
     );
 
+    assert.equal(
+      await newTabButton.evaluate((element) => {
+        const tabs = element.closest(".tabs");
+        const lastTab = tabs?.querySelector(".tab:last-of-type");
+        return lastTab && Math.abs(
+          element.getBoundingClientRect().left - lastTab.getBoundingClientRect().right,
+        ) < 1;
+      }),
+      true,
+      "the New Tab button sits immediately after the last open tab",
+    );
+
     await win.locator('.tab[data-tab-id="new-tab-2"]').click();
     assert.equal(
       await win.locator('.tab[data-tab-id="new-tab-2"]').getAttribute("aria-selected"),
