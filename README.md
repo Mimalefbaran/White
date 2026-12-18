@@ -19,7 +19,7 @@ pnpm dev            # development (hot reload)
 pnpm build && pnpm start   # production build, run locally
 pnpm typecheck      # all packages
 pnpm test           # unit + contract + architecture-boundary tests
-pnpm build && pnpm test:e2e   # the real app end to end (7 checks)
+pnpm build && pnpm test:e2e   # the real desktop app end to end
 ```
 
 The first `pnpm dev` / `pnpm start` downloads the Electron binary (developer tooling only;
