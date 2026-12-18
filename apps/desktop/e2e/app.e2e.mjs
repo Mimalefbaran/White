@@ -329,7 +329,7 @@ try {
       }
       return out;
     });
-    assert.deepEqual(Object.values(result), ["blocked", "blocked"]);
+    assert.deepEqual(Object.values(result), ["blocked", "blocked", "blocked"]);
   });
 
   await step("title edits update the note, tab and breadcrumb", async () => {
