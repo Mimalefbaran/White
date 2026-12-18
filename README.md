@@ -26,9 +26,9 @@ The first `pnpm dev` / `pnpm start` downloads the Electron binary (developer too
 The renderer has no network access; when enabled, AI Assist connects only to a local
 llama.cpp server on IPv4 loopback.
 
-Tests: 74 unit/contract/boundary tests (domain 29, adapters 21, core 17, desktop 7)
-plus 7 end-to-end checks on the real app: designed first screen, sandbox, no network,
-edit, autosave, flush on close, restart persistence.
+Automated coverage includes unit, contract, architecture-boundary, and end-to-end checks
+for the designed first screen, sandbox, editing, autosave, flush on close, restart
+persistence, and the local AI Assist request boundary.
 
 Data lives in the OS user-data folder under `workspace/core.db`
 (set `KOS_USER_DATA=<dir>` to use another folder, e.g. a throw-away one).
