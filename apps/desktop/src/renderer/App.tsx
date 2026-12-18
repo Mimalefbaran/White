@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { SearchNoteDto } from "../shared/ipc";
 import { Breadcrumb } from "./components/Breadcrumb";
 import { CommandPalette, type SoftwareCommandId } from "./components/CommandPalette";
@@ -11,6 +12,15 @@ import { RightSidebarToggle, SearchField, SidebarToggle, TabStrip } from "./comp
 import { DESIGN_FIXTURE, UNTITLED } from "./design";
 import { useNote } from "./useNote";
 
+const MIN_SEARCH_PANEL_WIDTH = 240;
+const MAX_SEARCH_PANEL_WIDTH = 560;
+
+interface SearchPanelResizeState {
+  pointerId: number;
+  startX: number;
+  startWidth: number;
+}
+
 export function App() {
   const { note, title, setTitle, setDoc, openNote } = useNote();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -21,6 +31,65 @@ export function App() {
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [searchPanelWidth, setSearchPanelWidth] = useState<number | null>(null);
+  const [searchPanelResizing, setSearchPanelResizing] = useState(false);
+  const searchPanelResizeRef = useRef<SearchPanelResizeState | null>(null);
+
+  const defaultSearchPanelWidth = Math.min(358, Math.max(240, window.innerWidth * 0.28));
+  const maxSearchPanelWidth = Math.max(
+    MIN_SEARCH_PANEL_WIDTH,
+    Math.min(MAX_SEARCH_PANEL_WIDTH, window.innerWidth - 415),
+  );
+  const currentSearchPanelWidth = searchPanelWidth ?? defaultSearchPanelWidth;
+
+  const onSearchPanelPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const panel = event.currentTarget.closest(".app")?.querySelector<HTMLElement>(".search-panel");
+    if (!panel) return;
+
+    event.preventDefault();
+    searchPanelResizeRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startWidth: panel.getBoundingClientRect().width,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setSearchPanelResizing(true);
+  };
+
+  const onSearchPanelPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = searchPanelResizeRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+
+    const nextWidth = Math.min(
+      maxSearchPanelWidth,
+      Math.max(
+        MIN_SEARCH_PANEL_WIDTH,
+        drag.startWidth + event.clientX - drag.startX,
+      ),
+    );
+    setSearchPanelWidth(nextWidth);
+  };
+
+  const finishSearchPanelResize = () => {
+    searchPanelResizeRef.current = null;
+    setSearchPanelResizing(false);
+  };
+
+  const onSearchPanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+
+    const nextWidth = event.key === "Home"
+      ? MIN_SEARCH_PANEL_WIDTH
+      : event.key === "End"
+        ? maxSearchPanelWidth
+        : currentSearchPanelWidth + (event.key === "ArrowRight" ? 16 : -16);
+
+    setSearchPanelWidth(Math.min(
+      maxSearchPanelWidth,
+      Math.max(MIN_SEARCH_PANEL_WIDTH, nextWidth),
+    ));
+  };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -98,7 +167,16 @@ export function App() {
   };
 
   return (
-    <div className={searchOpen ? "app app--search-open" : "app"}>
+    <div
+      className={[
+        "app",
+        searchOpen ? "app--search-open" : "",
+        searchPanelResizing ? "app--search-resizing" : "",
+      ].filter(Boolean).join(" ")}
+      style={searchPanelWidth === null
+        ? undefined
+        : ({ "--search-panel-w": searchPanelWidth + "px" } as CSSProperties)}
+    >
       <SidebarToggle />
       {searchOpen && !fullScreenSearchOpen && (
         <SearchField query={searchQuery} onQueryChange={setSearchQuery} />
@@ -115,7 +193,27 @@ export function App() {
       <RightSidebarToggle />
 
       <div className="line line--v-left" />
-      {searchOpen && <div className="line line--v-search" />}
+      {searchOpen && !fullScreenSearchOpen && (
+        <div
+          className={[
+            "line--v-search",
+            searchPanelResizing ? "line--v-search--resizing" : "",
+          ].filter(Boolean).join(" ")}
+          role="separator"
+          aria-label="Resize search panel"
+          aria-orientation="vertical"
+          aria-valuemin={MIN_SEARCH_PANEL_WIDTH}
+          aria-valuemax={maxSearchPanelWidth}
+          aria-valuenow={Math.round(currentSearchPanelWidth)}
+          tabIndex={0}
+          onPointerDown={onSearchPanelPointerDown}
+          onPointerMove={onSearchPanelPointerMove}
+          onPointerUp={finishSearchPanelResize}
+          onPointerCancel={finishSearchPanelResize}
+          onLostPointerCapture={finishSearchPanelResize}
+          onKeyDown={onSearchPanelKeyDown}
+        />
+      )}
       <div className="line line--v-right" />
       <div className="line line--h" />
 

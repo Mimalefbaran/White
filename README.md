@@ -19,7 +19,7 @@ pnpm dev            # development (hot reload)
 pnpm build && pnpm start   # production build, run locally
 pnpm typecheck      # all packages
 pnpm test           # unit + contract + architecture-boundary tests
-pnpm build && pnpm test:e2e   # the real app end to end (12 checks)
+pnpm build && pnpm test:e2e   # the real app end to end (13 checks)
 ```
 
 The Electron binary is downloaded automatically during `pnpm install` by the
@@ -27,8 +27,8 @@ desktop package's `postinstall` script. This is a setup-time download; the
 application itself does not make network requests.
 
 Tests: 84 unit/contract/boundary tests (domain 29, adapters 21, core 25, desktop 9)
-plus 12 end-to-end checks on the real app: designed first screen, slash commands,
-full-screen and local note search, tab groups, sandbox, no network, editing, autosave,
+plus 13 end-to-end checks on the real app: designed first screen, slash commands,
+full-screen and local note search, resizable search pane, tab groups, sandbox, no network, editing, autosave,
 flush on close, and restart persistence.
 
 Data lives in the OS user-data folder under `workspace/core.db`
@@ -41,7 +41,7 @@ On a fresh install the app opens on the note shown in the design.
 |---|---|
 | **UI** | The screen in `Note.png`: top bar (sidebar toggle, search, tabs, new-tab, tab list, right-sidebar toggle), left and right rails, breadcrumb, Add Icon / Add Banner, title, property chips, New Property, rich-text body with a horizontal rule. |
 | **Tab groups** | All tabs start independent; no groups are created for a fresh session. Dropping one independent tab on the middle 52% of another creates a group; the first/last 24% reorder before/after. Dropping on a group header moves a tab into it, while dropping a grouped tab into unused strip space or outside tab/group targets ungroups it. Groups can be collapsed, resized, renamed, recoloured, and ungrouped. |
-| **Search** | The top-bar search opens a local results pane with All results / Pages / Canvases filters. It searches current note titles and rich-text bodies, ranks title matches higher, highlights terms, and opens a selected note. |
+| **Search** | The top-bar search opens a local results pane with All results / Pages / Canvases filters. It searches current note titles and rich-text bodies, ranks title matches higher, highlights terms, and opens a selected note. Drag the divider at the panel's right edge to resize it; the top search field follows the same width. The divider also supports arrow-key resizing when focused. |
 | **Commands** | Type `/` in the note body to open a searchable command palette. Available commands are Search notes, Toggle bold, Undo, Redo, and Insert divider. Typing ordinary text changes the leading Command icon to Scan; clicking Scan or pressing Enter opens full-screen search using that query. |
 | **Full-screen search** | Search can cover the app window, with a large search field, the same result filters, live local results, and a return-to-note control. |
 | **Editing** | Editable title and body (paragraphs, **bold** with Ctrl/Cmd+B or `**x**`, `---` rule, undo/redo). The tab label and breadcrumb follow the title. |

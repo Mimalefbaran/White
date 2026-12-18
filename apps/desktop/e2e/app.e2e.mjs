@@ -136,6 +136,40 @@ try {
     await win.waitForSelector(".search-panel", { state: "detached" });
   });
 
+  await step("search panel border resizes the panel and top search field together", async () => {
+    await win.click(".topbar__search");
+    await win.waitForSelector(".search-panel");
+    const panel = win.locator(".search-panel");
+    const field = win.locator(".topbar__search-field");
+    const handle = win.locator(".line--v-search");
+
+    const before = await panel.evaluate((element) => element.getBoundingClientRect().width);
+    const fieldBefore = await field.evaluate((element) => element.getBoundingClientRect().width);
+    assert.ok(Math.abs(before - fieldBefore) < 1);
+
+    const bounds = await handle.boundingBox();
+    assert.ok(bounds);
+    await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + 120);
+    await win.mouse.down();
+    await win.mouse.move(bounds.x + bounds.width / 2 + 72, bounds.y + 120, { steps: 6 });
+    await win.mouse.up();
+
+    const after = await panel.evaluate((element) => element.getBoundingClientRect().width);
+    const fieldAfter = await field.evaluate((element) => element.getBoundingClientRect().width);
+    assert.ok(after > before + 50, "Dragging the divider right widens the search pane");
+    assert.ok(Math.abs(after - fieldAfter) < 1, "The top search field tracks the search pane width");
+
+    await handle.focus();
+    await handle.press("ArrowLeft");
+    const keyboardAfter = await panel.evaluate((element) => element.getBoundingClientRect().width);
+    const keyboardFieldAfter = await field.evaluate((element) => element.getBoundingClientRect().width);
+    assert.ok(keyboardAfter < after, "ArrowLeft narrows the search pane");
+    assert.ok(Math.abs(keyboardAfter - keyboardFieldAfter) < 1);
+
+    await field.locator("input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
   await step("tab groups can be created, styled, resized, reordered and ungrouped", async () => {
     const noteTab = win.locator('[data-tab-id="note"]');
     const calendarTab = win.locator('[data-tab-id="calendar"]');

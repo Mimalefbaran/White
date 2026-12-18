@@ -28,8 +28,42 @@
 }
 
 .line--v-search {
+  position: relative;
+  z-index: 20;
   grid-column: 4;
   grid-row: 1 / -1;
+  width: 12px;
+  margin-left: -6px;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+
+.line--v-search::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 5px;
+  width: 2px;
+  background: var(--line);
+  pointer-events: none;
+  transition: background 130ms ease, opacity 130ms ease;
+}
+
+.line--v-search:hover::after,
+.line--v-search:focus-visible::after,
+.line--v-search--resizing::after {
+  background: #8bc99d;
+}
+
+.line--v-search:focus-visible {
+  outline: 1px solid #8bc99d;
+  outline-offset: -1px;
+}
+
+.app--search-resizing {
+  transition: none !important;
 }
 
 .app--search-open .line--v-right {
@@ -469,7 +503,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .app,
-  .topbar__search-field {
+  .topbar__search-field,
+  .line--v-search::after {
     transition: none !important;
     animation: none !important;
   }
