@@ -145,8 +145,8 @@ export function BannerRepositionDialog({ banner, onCancel, onPreview, onSave }: 
       data-banner-layout={layout}
       data-banner-side={side}
       style={{
-        "--note-banner-horizontal-height": (banner.height ?? 250) + "px",
-        "--note-banner-vertical-width": (banner.width ?? 233) + "px",
+        ...(banner.height === undefined ? {} : { "--note-banner-horizontal-height": banner.height + "px" }),
+        ...(banner.width === undefined ? {} : { "--note-banner-vertical-width": banner.width + "px" }),
       } as CSSProperties}
       ref={frameRef}
       role="dialog"
