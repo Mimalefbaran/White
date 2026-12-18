@@ -605,8 +605,9 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
       }
       setSearchMatches(matchingPages);
       setSearchMatchIndex(0);
-      if (matchingPages.length) {
-        goToPage(matchingPages[0]);
+      const firstMatch = matchingPages[0];
+      if (firstMatch !== undefined) {
+        goToPage(firstMatch);
         setSearchResult("found");
       } else {
         setSearchResult("missing");
@@ -619,8 +620,10 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   const navigateSearchMatch = (direction: -1 | 1) => {
     if (!searchMatches.length) return;
     const nextIndex = (searchMatchIndex + direction + searchMatches.length) % searchMatches.length;
+    const nextMatch = searchMatches[nextIndex];
+    if (nextMatch === undefined) return;
     setSearchMatchIndex(nextIndex);
-    goToPage(searchMatches[nextIndex]);
+    goToPage(nextMatch);
   };
 
   const searchDocument = (event: FormEvent<HTMLFormElement>) => {
