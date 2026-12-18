@@ -149,7 +149,7 @@ export function AiAssistantDock({ noteId, noteTitle }: AiAssistantDockProps) {
 
           <div className="ai-assist__context">
             <span>Using “{noteTitle.trim() || "Untitled"}”</span>
-            <span>{selectedText ? "Selected text included" : "Full note context"}</span>
+            <span>{selectedText ? "Selection verified before sending" : "Note context (up to 24k chars)"}</span>
             <span>Sent to this device only</span>
           </div>
 
