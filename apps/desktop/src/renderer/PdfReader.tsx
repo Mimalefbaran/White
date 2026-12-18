@@ -327,17 +327,76 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const step = pageLayout === "two" ? 2 : 1;
-      if (event.key === "ArrowLeft" && !searchOpen) setPage((value) => Math.max(1, value - step));
-      if (event.key === "ArrowRight" && !searchOpen) setPage((value) => Math.min(pdfDocument?.numPages ?? demoPageCount, value + step));
-      if (event.key === "+" || event.key === "=") { setZoomMode("manual"); setZoom((value) => ZOOM_LEVELS.find((level) => level > value) ?? 200); }
-      if (event.key === "-") { setZoomMode("manual"); setZoom((value) => [...ZOOM_LEVELS].reverse().find((level) => level < value) ?? 50); }
       if (event.key === "Escape") {
         setSearchOpen(false);
         setMoreOpen(false);
         setContextMenu(null);
         setLinkDraft(null);
         setVisualPreview(null);
+        return;
+      }
+
+      const primaryModifier = event.ctrlKey || event.metaKey;
+      if (primaryModifier && !event.altKey) {
+        const key = event.key.toLowerCase();
+        if (key === "f") {
+          event.preventDefault();
+          setSearchOpen(true);
+          setSearchResult("idle");
+          return;
+        }
+        if (event.key === "0") {
+          event.preventDefault();
+          setZoomMode("fit-page");
+          return;
+        }
+        if (event.key === "+" || event.key === "=") {
+          event.preventDefault();
+          setZoomMode("manual");
+          setZoom((value) => ZOOM_LEVELS.find((level) => level > value) ?? 200);
+          return;
+        }
+        if (event.key === "-") {
+          event.preventDefault();
+          setZoomMode("manual");
+          setZoom((value) => [...ZOOM_LEVELS].reverse().find((level) => level < value) ?? 50);
+          return;
+        }
+      }
+
+      const target = event.target;
+      const isEditing = target instanceof Element
+        && target.closest("input, textarea, select, [contenteditable='true']");
+      if (isEditing || event.altKey || primaryModifier) return;
+
+      if (event.key === "+" || event.key === "=") {
+        event.preventDefault();
+        setZoomMode("manual");
+        setZoom((value) => ZOOM_LEVELS.find((level) => level > value) ?? 200);
+        return;
+      }
+      if (event.key === "-") {
+        event.preventDefault();
+        setZoomMode("manual");
+        setZoom((value) => [...ZOOM_LEVELS].reverse().find((level) => level < value) ?? 50);
+        return;
+      }
+
+      if (searchOpen) return;
+      const step = pageLayout === "two" ? 2 : 1;
+      const lastPage = pdfDocument?.numPages ?? demoPageCount;
+      if (event.key === "ArrowLeft" || event.key === "PageUp") {
+        event.preventDefault();
+        setPage((value) => Math.max(1, value - step));
+      } else if (event.key === "ArrowRight" || event.key === "PageDown") {
+        event.preventDefault();
+        setPage((value) => Math.min(lastPage, value + step));
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        setPage(1);
+      } else if (event.key === "End") {
+        event.preventDefault();
+        setPage(lastPage);
       }
     };
     window.addEventListener("keydown", onKeyDown);
