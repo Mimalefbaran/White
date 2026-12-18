@@ -158,6 +158,25 @@ describe("note body", () => {
     })).toBe(false);
   });
 
+  it("round-trips custom banner dimensions and rejects unsafe sizes", () => {
+    const horizontal = { ...banner, height: 360 };
+    const vertical = { ...verticalRightBanner, width: 312 };
+
+    const horizontalBody = hashNoteBody({ schema: 1, title: "T", doc, banner: horizontal });
+    const verticalBody = hashNoteBody({ schema: 1, title: "T", doc, banner: vertical });
+
+    expect(parseNoteBody(horizontalBody.bodyRef).banner).toEqual(horizontal);
+    expect(parseNoteBody(verticalBody.bodyRef).banner).toEqual(vertical);
+    expect(isNoteBody({ schema: 1, title: "T", doc, banner: horizontal })).toBe(true);
+    expect(isNoteBody({ schema: 1, title: "T", doc, banner: vertical })).toBe(true);
+    expect(isNoteBody({ schema: 1, title: "T", doc, banner: { ...banner, height: 119 } })).toBe(false);
+    expect(isNoteBody({ schema: 1, title: "T", doc, banner: { ...banner, height: 561 } })).toBe(false);
+    expect(isNoteBody({ schema: 1, title: "T", doc, banner: { ...vertical, width: 119 } })).toBe(false);
+    expect(isNoteBody({ schema: 1, title: "T", doc, banner: { ...vertical, width: 481 } })).toBe(false);
+    expect(horizontalBody.contentHash).not.toBe(hashNoteBody({ schema: 1, title: "T", doc, banner }).contentHash);
+    expect(verticalBody.contentHash).not.toBe(hashNoteBody({ schema: 1, title: "T", doc, banner: verticalRightBanner }).contentHash);
+  });
+
   it("hashes banner layout, side and crop settings as part of the note version", () => {
     const centered = hashNoteBody({ schema: 1, title: "T", doc, banner });
     const repositioned = hashNoteBody({ schema: 1, title: "T", doc, banner: repositionedBanner });
