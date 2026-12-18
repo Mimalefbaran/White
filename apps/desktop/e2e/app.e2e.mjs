@@ -90,12 +90,10 @@ try {
     const groupTitle = group.locator(".tab-group__title");
     assert.equal(await group.locator(".tab-group__name").textContent(), "Research");
 
-    const groupedIndicatorColors = await win.evaluate(() => {
-      const group = document.querySelector('[data-group-id="' + "group-new-" + '1"]') ??
-        document.querySelector(".tab-group");
-      const activeTab = group?.querySelector('[data-tab-id="note"]');
-      const inactiveTab = group?.querySelector('[data-tab-id="canvas"]');
-      const title = group?.querySelector(".tab-group__title");
+    const groupedIndicatorColors = await group.evaluate((groupElement) => {
+      const activeTab = groupElement.querySelector('[data-tab-id="note"]');
+      const inactiveTab = groupElement.querySelector('[data-tab-id="canvas"]');
+      const title = groupElement.querySelector(".tab-group__title");
       if (!activeTab || !inactiveTab || !title) throw new Error("New group tabs are missing");
 
       const probe = document.createElement("span");
