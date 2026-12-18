@@ -26,7 +26,7 @@ The Electron binary is downloaded automatically during `pnpm install` by the
 desktop package's `postinstall` script. This is a setup-time download; the
 application itself does not make network requests.
 
-Tests: 82 unit/contract/boundary tests (domain 29, adapters 21, core 23, desktop 9)
+Tests: 84 unit/contract/boundary tests (domain 29, adapters 21, core 25, desktop 9)
 plus 12 end-to-end checks on the real app: designed first screen, slash commands,
 full-screen and local note search, tab groups, sandbox, no network, editing, autosave,
 flush on close, and restart persistence.
@@ -44,7 +44,6 @@ On a fresh install the app opens on the note shown in the design.
 | **Search** | The top-bar search opens a local results pane with All results / Pages / Canvases filters. It searches current note titles and rich-text bodies, ranks title matches higher, highlights terms, and opens a selected note. |
 | **Commands** | Type `/` in the note body to open a searchable command palette. Available commands are Search notes, Toggle bold, Undo, Redo, and Insert divider. Typing ordinary text changes the leading Command icon to Scan; clicking Scan or pressing Enter opens full-screen search using that query. |
 | **Full-screen search** | Search can cover the app window, with a large search field, the same result filters, live local results, and a return-to-note control. |
-
 | **Editing** | Editable title and body (paragraphs, **bold** with Ctrl/Cmd+B or `**x**`, `---` rule, undo/redo). The tab label and breadcrumb follow the title. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
 | **Persistence** | `core.db` (SQLite, WAL, `synchronous=FULL`): append-only `events`, `items`, `item_versions`, forward-only migrations with a pre-migration snapshot. |
@@ -112,7 +111,7 @@ that need a design first:
   currently **not encrypted** (the SQLite engine that will encrypt it, SQLite3 Multiple
   Ciphers, is already in place). Do not store sensitive content until this step is done.
 * Folders, properties, tags (their labels in the design are display-only values in
-  `src/renderer/design.ts`), search/FTS, derived data, local models, import/export,
+  `src/renderer/design.ts`), a persistent SQLite FTS index, derived data, local models, import/export,
   sync, packaging/signing/updates.
 
 ## Decisions worth knowing

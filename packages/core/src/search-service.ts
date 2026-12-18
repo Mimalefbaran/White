@@ -32,7 +32,10 @@ export class SearchService {
     }
 
     const normalizedQuery = normalize(query.trim());
-    const terms = [...new Set(normalizedQuery.split(/\s+/).filter(Boolean))].slice(0, MAX_QUERY_TERMS);
+    const terms = [...new Set(normalizedQuery.split(/\s+/).filter(Boolean))];
+    if (terms.length > MAX_QUERY_TERMS) {
+      throw new Error("Too many search terms");
+    }
     const limit = Number.isFinite(requestedLimit)
       ? Math.min(MAX_LIMIT, Math.max(1, Math.trunc(requestedLimit)))
       : DEFAULT_LIMIT;
@@ -108,11 +111,55 @@ function countOccurrences(source: string, term: string): number {
 function createExcerpt(body: string, terms: readonly string[]): string {
   if (body.length <= EXCERPT_LENGTH) return body;
 
-  const normalizedBody = normalize(body);
-  const hits = terms.map((term) => normalizedBody.indexOf(term)).filter((index) => index >= 0);
+  const normalized = normalizeWithOffsets(body);
+  const hits = terms.map((term) => normalized.text.indexOf(term)).filter((index) => index >= 0);
   const hit = hits.length > 0 ? Math.min(...hits) : 0;
-  const start = Math.max(0, hit - EXCERPT_CONTEXT);
+  const sourceHit = normalized.offsets[hit] ?? 0;
+  const start = Math.max(0, sourceHit - EXCERPT_CONTEXT);
   const end = Math.min(body.length, start + EXCERPT_LENGTH);
   const excerpt = body.slice(start, end).trim();
   return (start > 0 ? "…" : "") + excerpt + (end < body.length ? "…" : "");
+}
+
+/**
+ * Normalizes text while retaining a mapping from each normalized UTF-16
+ * code unit back to its source offset. This keeps excerpts aligned when
+ * NFKC, Persian/Arabic letter folding, or diacritic removal changes length.
+ */
+function normalizeWithOffsets(value: string): { text: string; offsets: number[] } {
+  let text = "";
+  const offsets: number[] = [];
+
+  for (const match of value.matchAll(/\P{M}\p{M}*/gu)) {
+    const sourceStart = match.index ?? 0;
+    const normalizedSegment = match[0]!
+      .normalize("NFKC")
+      .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+      .replace(/[يى]/g, "ی")
+      .replace(/ك/g, "ک")
+      .replace(/\u200c/g, "")
+      .toLocaleLowerCase();
+
+    for (const character of normalizedSegment) {
+      if (/\s/u.test(character)) {
+        if (text.length > 0 && !text.endsWith(" ")) {
+          text += " ";
+          offsets.push(sourceStart);
+        }
+        continue;
+      }
+
+      text += character;
+      for (let unit = 0; unit < character.length; unit += 1) {
+        offsets.push(sourceStart);
+      }
+    }
+  }
+
+  if (text.endsWith(" ")) {
+    text = text.slice(0, -1);
+    offsets.pop();
+  }
+
+  return { text, offsets };
 }

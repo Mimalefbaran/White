@@ -72,6 +72,25 @@ describe("SearchService", () => {
     expect(core.search.searchNotes("كِتابخانه محلی").map((result) => result.id)).toEqual([note.id]);
   });
 
+  it("keeps excerpts aligned when Persian diacritics are removed", () => {
+    const { core } = openReplica();
+    const prefix = "مقدمه ".repeat(35);
+    const target = "کِتابخانه";
+    const note = core.capture.createNote({
+      title: "یادداشت",
+      doc: document([prefix + target + " و ادامهٔ متن برای جستجو"]),
+    });
+
+    const result = core.search.searchNotes("کتابخانه").find((item) => item.id === note.id);
+    expect(result?.excerpt).toContain(target);
+  });
+
+  it("rejects queries with more than twelve unique terms instead of silently ignoring terms", () => {
+    const { core } = openReplica();
+    const query = Array.from({ length: 13 }, (_, index) => "term" + index).join(" ");
+    expect(() => core.search.searchNotes(query)).toThrow(/Too many search terms/);
+  });
+
   it("rejects oversized queries", () => {
     const { core } = openReplica();
     expect(() => core.search.searchNotes("x".repeat(201))).toThrow(/query/);
