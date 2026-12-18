@@ -22,6 +22,11 @@ export interface PMNode {
 export type NoteBannerLayout = "horizontal" | "vertical";
 export type NoteBannerSide = "left" | "right";
 
+export const NOTE_BANNER_MIN_HORIZONTAL_HEIGHT = 120;
+export const NOTE_BANNER_MAX_HORIZONTAL_HEIGHT = 560;
+export const NOTE_BANNER_MIN_VERTICAL_WIDTH = 120;
+export const NOTE_BANNER_MAX_VERTICAL_WIDTH = 480;
+
 export interface NoteBannerCrop {
   /** Horizontal focal position inside the frame, from 0 (left) to 100 (right). */
   x: number;
@@ -35,6 +40,10 @@ export interface NoteBanner {
   layout: NoteBannerLayout;
   /** Vertical banner placement; omitted values remain on the left for older notes. */
   side?: NoteBannerSide;
+  /** Optional frame height for horizontal banners, in CSS pixels. */
+  height?: number;
+  /** Optional frame width for vertical banners, in CSS pixels. */
+  width?: number;
   /** A locally rasterised data URL; remote URLs and SVG payloads are refused. */
   src: string;
   alt: string;
@@ -108,6 +117,18 @@ export function isNoteBanner(value: unknown): value is NoteBanner {
     BANNER_DATA_URL.test(banner["src"]) &&
     typeof banner["alt"] === "string" &&
     banner["alt"].length <= 255 &&
+    (banner["height"] === undefined || (
+      typeof banner["height"] === "number" &&
+      Number.isFinite(banner["height"]) &&
+      banner["height"] >= NOTE_BANNER_MIN_HORIZONTAL_HEIGHT &&
+      banner["height"] <= NOTE_BANNER_MAX_HORIZONTAL_HEIGHT
+    )) &&
+    (banner["width"] === undefined || (
+      typeof banner["width"] === "number" &&
+      Number.isFinite(banner["width"]) &&
+      banner["width"] >= NOTE_BANNER_MIN_VERTICAL_WIDTH &&
+      banner["width"] <= NOTE_BANNER_MAX_VERTICAL_WIDTH
+    )) &&
     (banner["crop"] === undefined || isNoteBannerCrop(banner["crop"]))
   );
 }
