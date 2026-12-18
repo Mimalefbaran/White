@@ -13,28 +13,34 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   if (!note) return null;
   const label = title.trim() === "" ? UNTITLED : title;
+  const toggleSettings = () => setSettingsOpen((open) => !open);
 
   return (
     <div className="app">
       <SidebarToggle />
-      <TabStrip noteLabel={label} otherTabs={DESIGN_FIXTURE.otherTabs} />
+      <TabStrip noteLabel={label} otherTabs={DESIGN_FIXTURE.otherTabs}
+        settingsOpen={settingsOpen}
+        onNoteTabClick={() => setSettingsOpen(false)}
+        onSettingsTabClick={() => setSettingsOpen(true)}
+        onCloseSettings={() => setSettingsOpen(false)} />
       <RightSidebarToggle />
       <div className="line line--v-left" />
       <div className="line line--v-right" />
       <div className="line line--h" />
-      <LeftRail onSettingsClick={() => setSettingsOpen(true)} />
+      <LeftRail onSettingsClick={toggleSettings} settingsActive={settingsOpen} />
       <main className="main">
-        <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
-        <div className="page">
-          <article className="note">
-            <NoteHeader title={title} onTitleChange={setTitle}
-              folderNoteLabel={DESIGN_FIXTURE.folderNoteLabel} tagLabel={DESIGN_FIXTURE.tagLabel} />
-            <NoteEditor key={note.id} initialDoc={note.doc} onChange={setDoc} />
-          </article>
-        </div>
+        {settingsOpen ? <Settings onClose={() => setSettingsOpen(false)} /> : <>
+          <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
+          <div className="page">
+            <article className="note">
+              <NoteHeader title={title} onTitleChange={setTitle}
+                folderNoteLabel={DESIGN_FIXTURE.folderNoteLabel} tagLabel={DESIGN_FIXTURE.tagLabel} />
+              <NoteEditor key={note.id} initialDoc={note.doc} onChange={setDoc} />
+            </article>
+          </div>
+        </>}
       </main>
       <RightRail />
-      {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} />}
     </div>
   );
 }
