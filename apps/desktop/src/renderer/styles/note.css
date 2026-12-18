@@ -614,3 +614,79 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
   inset: calc(var(--topbar-h) + 47px) calc(var(--rail-right-w) + 1px) auto calc(var(--rail-left-w) + 1px);
   height: var(--note-banner-horizontal-height);
 }
+
+/* Resize affordance is available only while Customize Banner is active. The
+   handle sits on the banner edge that borders the note, like the search pane
+   separator, and becomes visible on hover or keyboard focus. */
+.note-banner__resize-handle {
+  position: absolute;
+  z-index: 4;
+  display: block;
+  background: transparent;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+
+.note-banner__resize-handle::after {
+  content: "";
+  position: absolute;
+  background: var(--line);
+  opacity: 0;
+  pointer-events: none;
+  transition: background 130ms ease, opacity 130ms ease;
+}
+
+.note-banner__resize-handle--horizontal {
+  right: 0;
+  bottom: -5px;
+  left: 0;
+  height: 10px;
+  cursor: row-resize;
+}
+
+.note-banner__resize-handle--horizontal::after {
+  top: 4px;
+  right: 0;
+  left: 0;
+  height: 2px;
+}
+
+.note-banner__resize-handle--vertical {
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  cursor: col-resize;
+}
+
+.note-banner__resize-handle--vertical.note-banner__resize-handle--left {
+  right: -5px;
+}
+
+.note-banner__resize-handle--vertical.note-banner__resize-handle--right {
+  left: -5px;
+}
+
+.note-banner__resize-handle--vertical::after {
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 2px;
+}
+
+.note-banner__resize-handle:hover::after,
+.note-banner__resize-handle:focus-visible::after,
+.note-banner__resize-handle--resizing::after {
+  background: #8bc99d;
+  opacity: 1;
+}
+
+.note-banner__resize-handle:focus-visible {
+  outline: 1px solid #8bc99d;
+  outline-offset: -1px;
+}
+
+.app--banner-resizing {
+  transition: none !important;
+  user-select: none;
+}
