@@ -89,8 +89,12 @@ export function App() {
     : "";
   const noteBannerClass = displayedBanner ? " note--banner-" + displayedBanner.layout : "";
   const mainStyle = {
-    "--note-banner-horizontal-height": (displayedBanner?.height ?? DEFAULT_HORIZONTAL_HEIGHT) + "px",
-    "--note-banner-vertical-width": (displayedBanner?.width ?? DEFAULT_VERTICAL_WIDTH) + "px",
+    ...(displayedBanner?.height === undefined
+      ? {}
+      : { "--note-banner-horizontal-height": displayedBanner.height + "px" }),
+    ...(displayedBanner?.width === undefined
+      ? {}
+      : { "--note-banner-vertical-width": displayedBanner.width + "px" }),
   } as CSSProperties;
 
   const removeBannerButton = (
