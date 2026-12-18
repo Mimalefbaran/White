@@ -156,7 +156,7 @@ try {
     assert.equal(await win.locator(".pdf-thumbnail-grid .pdf-thumbnail").count(), 25);
 
     await win.click('button[aria-label="More document actions"]');
-    await win.locator(".pdf-more-menu--rail").getByRole("button", { name: "Settings" }).click();
+    await win.locator(".pdf-more-menu--rail").getByRole("button", { name: "Settings", exact: true }).click();
     assert.equal(await win.locator(".pdf-settings-panel").count(), 1);
     const liveTranslationToggle = win.getByRole("checkbox", { name: "Live translation on hover" });
     assert.equal(await liveTranslationToggle.isChecked(), false, "hover translation is opt-in by default");
@@ -232,11 +232,11 @@ try {
         });
       });
       await win.click('button[aria-label="More document actions"]');
-      await win.locator(".pdf-more-menu--rail").getByRole("button", { name: "Settings" }).click();
+      await win.locator(".pdf-more-menu--rail").getByRole("button", { name: "Settings", exact: true }).click();
       const toggle = win.getByRole("checkbox", { name: "Live translation on hover" });
       await toggle.check();
       await win.click('button[aria-label="More document actions"]');
-      await win.locator(".pdf-more-menu--rail").getByRole("button", { name: "Settings" }).click();
+      await win.locator(".pdf-more-menu--rail").getByRole("button", { name: "Settings", exact: true }).click();
 
       const textSpan = win.locator(".pdf-text-layer span").first();
       const textBounds = await textSpan.boundingBox();
