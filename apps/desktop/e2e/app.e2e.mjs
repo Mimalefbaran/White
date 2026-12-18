@@ -372,8 +372,11 @@ try {
     const before = await banner.evaluate((element) => element.getBoundingClientRect().height);
     const bounds = await handle.boundingBox();
     assert.ok(bounds);
+    assert.equal(await handle.evaluate((element) => getComputedStyle(element, "::after").opacity), "0");
     await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
     assert.equal(await handle.evaluate((element) => getComputedStyle(element).cursor), "row-resize");
+    assert.equal(await handle.evaluate((element) => getComputedStyle(element, "::after").opacity), "1",
+      "the horizontal edge highlight should appear on hover");
     await win.mouse.down();
     await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2 + 48, { steps: 6 });
     await win.mouse.up();
@@ -627,8 +630,11 @@ try {
     const before = await banner.evaluate((element) => element.getBoundingClientRect().width);
     const bounds = await handle.boundingBox();
     assert.ok(bounds);
+    assert.equal(await handle.evaluate((element) => getComputedStyle(element, "::after").opacity), "0");
     await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
     assert.equal(await handle.evaluate((element) => getComputedStyle(element).cursor), "col-resize");
+    assert.equal(await handle.evaluate((element) => getComputedStyle(element, "::after").opacity), "1",
+      "the vertical note-facing edge highlight should appear on hover");
     await win.mouse.down();
     await win.mouse.move(bounds.x + bounds.width / 2 - 44, bounds.y + bounds.height / 2, { steps: 6 });
     await win.mouse.up();
