@@ -293,6 +293,8 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchText, setSearchText] = useState("");
   const [searchResult, setSearchResult] = useState<"idle" | "found" | "missing" | "unsupported">("idle");
+  const [searchMatches, setSearchMatches] = useState<number[]>([]);
+  const [searchMatchIndex, setSearchMatchIndex] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
   const [leftPanelOpen, setLeftPanelOpen] = useState(false);
   const [rightPanelOpen, setRightPanelOpen] = useState(false);
@@ -521,31 +523,45 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   };
   const findTextInDocument = async (query: string) => {
     const normalizedQuery = query.trim().toLocaleLowerCase();
+    setSearchMatches([]);
+    setSearchMatchIndex(0);
     if (!normalizedQuery) {
       setSearchResult("idle");
       return;
     }
     if (!pdfDocument) {
       const isFound = document.querySelector(".pdf-paper")?.textContent?.toLocaleLowerCase().includes(normalizedQuery) ?? false;
+      setSearchMatches(isFound ? [page] : []);
       setSearchResult(isFound ? "found" : "missing");
       return;
     }
     setSearchResult("idle");
     try {
+      const matchingPages: number[] = [];
       for (let pageNumber = 1; pageNumber <= pdfDocument.numPages; pageNumber += 1) {
         const documentPage = await pdfDocument.getPage(pageNumber);
         const textContent = await documentPage.getTextContent();
         const pageText = textContent.items.map((item) => ("str" in item ? item.str : "")).join(" ").toLocaleLowerCase();
-        if (pageText.includes(normalizedQuery)) {
-          goToPage(pageNumber);
-          setSearchResult("found");
-          return;
-        }
+        if (pageText.includes(normalizedQuery)) matchingPages.push(pageNumber);
       }
-      setSearchResult("missing");
+      setSearchMatches(matchingPages);
+      setSearchMatchIndex(0);
+      if (matchingPages.length) {
+        goToPage(matchingPages[0]);
+        setSearchResult("found");
+      } else {
+        setSearchResult("missing");
+      }
     } catch {
       setSearchResult("missing");
     }
+  };
+
+  const navigateSearchMatch = (direction: -1 | 1) => {
+    if (!searchMatches.length) return;
+    const nextIndex = (searchMatchIndex + direction + searchMatches.length) % searchMatches.length;
+    setSearchMatchIndex(nextIndex);
+    goToPage(searchMatches[nextIndex]);
   };
 
   const searchDocument = (event: FormEvent<HTMLFormElement>) => {
@@ -1052,7 +1068,9 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
           <form className="pdf-search-popover" onSubmit={searchDocument}>
             <Search size={16} />
             <input autoFocus value={searchText} onChange={(event) => { setSearchText(event.target.value); setSearchResult("idle"); }} placeholder="Find in document" />
-            <span>{searchResult === "found" ? "Match found" : searchResult === "missing" ? "No match" : searchResult === "unsupported" ? "Search in PDFs unavailable" : "Enter to find"}</span>
+            <span aria-live="polite">{searchResult === "found" ? `Page ${searchMatches[searchMatchIndex]} · ${searchMatchIndex + 1} of ${searchMatches.length} matching pages` : searchResult === "missing" ? "No match" : searchResult === "unsupported" ? "Search in PDFs unavailable" : "Enter to find"}</span>
+            <button type="button" aria-label="Previous search result" disabled={!searchMatches.length} onClick={() => navigateSearchMatch(-1)}><ChevronLeft size={15} /></button>
+            <button type="button" aria-label="Next search result" disabled={!searchMatches.length} onClick={() => navigateSearchMatch(1)}><ChevronRight size={15} /></button>
             <button type="button" aria-label="Close search" onClick={() => setSearchOpen(false)}>×</button>
           </form>
         )}
