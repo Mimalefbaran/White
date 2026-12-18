@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { fold, isUuidV7, type PMNode } from "@kos/domain";
+import { fold, isUuidV7, type NoteBanner, type PMNode } from "@kos/domain";
 import { fakeClock, openReplica } from "./test-helpers.js";
 
 const doc = (text: string): PMNode => ({
@@ -12,6 +12,12 @@ const doc = (text: string): PMNode => ({
     { type: "horizontalRule" },
   ],
 });
+
+const banner: NoteBanner = {
+  layout: "horizontal",
+  src: "data:image/webp;base64,AA==",
+  alt: "test-banner.webp",
+};
 
 describe("CaptureService", () => {
   it("mints a workspace id and device id on first run and keeps them", () => {
@@ -53,6 +59,22 @@ describe("CaptureService", () => {
     expect(storage.readEvents(0)).toHaveLength(1);
   });
 
+  it("persists one optional banner per note and allows replacing or removing it", () => {
+    const { core, storage } = openReplica();
+    const n = core.capture.createNote({ title: "T", doc: doc("a"), banner });
+    expect(n.banner).toEqual(banner);
+
+    const vertical = { ...banner, layout: "vertical" as const, side: "right" as const };
+    const replaced = core.capture.saveNote(n.id, { title: "T", doc: n.doc, banner: vertical });
+    expect(replaced.changed).toBe(true);
+    expect(replaced.note.banner).toEqual(vertical);
+
+    const removed = core.capture.saveNote(n.id, { title: "T", doc: n.doc });
+    expect(removed.changed).toBe(true);
+    expect(removed.note.banner).toBeUndefined();
+    expect(storage.listVersions(n.id)).toHaveLength(3);
+  });
+
   it("appends an immutable version, linked to its parent, when the title or body changes", () => {
     const { core, storage } = openReplica();
     const n = core.capture.createNote({ title: "T", doc: doc("a") });
@@ -72,6 +94,7 @@ describe("CaptureService", () => {
     expect(() => core.capture.createNote({ title: 5 as unknown as string, doc: doc("a") })).toThrow(/title/);
     expect(() => core.capture.createNote({ title: "x".repeat(1001), doc: doc("a") })).toThrow(/title/);
     expect(() => core.capture.createNote({ title: "T", doc: { type: "paragraph" } })).toThrow(/document/);
+    expect(() => core.capture.createNote({ title: "T", doc: doc("a"), banner: { layout: "invalid" } as unknown as NoteBanner })).toThrow(/banner/);
     expect(() => core.capture.saveNote("01900000-0000-7000-8000-000000000001", { title: "T", doc: doc("a") })).toThrow(/not found/);
     expect(core.capture.getNote("nope")).toBeUndefined();
   });
@@ -88,7 +111,7 @@ describe("CaptureService", () => {
   it("keeps live state equal to fold(events) after a series of edits (replay test)", () => {
     const { core, storage } = openReplica();
     const n = core.capture.createNote({ title: "T", doc: doc("a") });
-    for (let i = 0; i < 5; i++) core.capture.saveNote(n.id, { title: `T${i}`, doc: doc(`x${i}`) });
+    for (let i = 0; i < 5; i++) core.capture.saveNote(n.id, { title: "T" + i, doc: doc("x" + i) });
     const folded = fold(storage.readEvents(0)).items[n.id]!;
     expect(folded.headVersionId).toBe(storage.getItem(n.id)!.headVersionId);
     expect(Object.keys(folded.versions).sort()).toEqual(storage.listVersions(n.id).map((v) => v.id).sort());

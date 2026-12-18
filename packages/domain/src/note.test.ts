@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canonicalJson } from "./canonical.js";
-import { emptyDoc, ensureBlockIds, hashNoteBody, isNoteBody, parseNoteBody, type PMNode } from "./note.js";
+import { emptyDoc, ensureBlockIds, hashNoteBody, isNoteBody, parseNoteBody, type NoteBanner, type PMNode } from "./note.js";
 
 const doc: PMNode = {
   type: "doc",
@@ -8,6 +8,29 @@ const doc: PMNode = {
     { type: "paragraph", content: [{ type: "text", text: "Hello", marks: [{ type: "bold" }] }, { type: "hardBreak" }] },
     { type: "horizontalRule" },
   ],
+};
+
+const banner: NoteBanner = {
+  layout: "horizontal",
+  src: "data:image/webp;base64,AA==",
+  alt: "banner.webp",
+};
+
+const repositionedBanner: NoteBanner = {
+  ...banner,
+  crop: { x: 37, y: 62, zoom: 1.75 },
+};
+
+const verticalLeftBanner: NoteBanner = {
+  ...banner,
+  layout: "vertical",
+  side: "left",
+};
+
+const verticalRightBanner: NoteBanner = {
+  ...banner,
+  layout: "vertical",
+  side: "right",
 };
 
 describe("canonical json", () => {
@@ -20,7 +43,7 @@ describe("canonical json", () => {
 
 describe("ensureBlockIds", () => {
   let n = 0;
-  const newId = () => `id-${++n}`;
+  const newId = () => "id-" + ++n;
 
   it("gives every block an id and leaves inline nodes alone", () => {
     const out = ensureBlockIds(doc, newId);
@@ -64,6 +87,103 @@ describe("note body", () => {
     const base = hashNoteBody({ schema: 1, title: "T", doc }).contentHash;
     expect(hashNoteBody({ schema: 1, title: "U", doc }).contentHash).not.toBe(base);
     expect(hashNoteBody({ schema: 1, title: "T", doc: emptyDoc() }).contentHash).not.toBe(base);
+  });
+
+  it("round-trips an optional banner while accepting existing banner-free notes", () => {
+    const legacy = hashNoteBody({ schema: 1, title: "T", doc });
+    expect(parseNoteBody(legacy.bodyRef).banner).toBeUndefined();
+
+    const withBanner = hashNoteBody({ schema: 1, title: "T", doc, banner });
+    expect(parseNoteBody(withBanner.bodyRef).banner).toEqual(banner);
+    expect(isNoteBody({ schema: 1, title: "T", doc, banner })).toBe(true);
+    expect(isNoteBody({
+      schema: 1,
+      title: "T",
+      doc,
+      banner: { ...banner, layout: "diagonal" },
+    })).toBe(false);
+  });
+
+  it("round-trips the vertical banner side while treating older banners as left-aligned", () => {
+    const legacy = hashNoteBody({ schema: 1, title: "T", doc, banner });
+    expect(parseNoteBody(legacy.bodyRef).banner?.side).toBeUndefined();
+
+    const right = hashNoteBody({ schema: 1, title: "T", doc, banner: verticalRightBanner });
+    expect(parseNoteBody(right.bodyRef).banner).toEqual(verticalRightBanner);
+    expect(isNoteBody({ schema: 1, title: "T", doc, banner: verticalRightBanner })).toBe(true);
+    expect(isNoteBody({
+      schema: 1,
+      title: "T",
+      doc,
+      banner: { ...verticalRightBanner, side: "center" },
+    })).toBe(false);
+  });
+
+  it("round-trips precise banner crop controls and rejects out-of-range values", () => {
+    const result = hashNoteBody({ schema: 1, title: "T", doc, banner: repositionedBanner });
+    expect(parseNoteBody(result.bodyRef).banner?.crop).toEqual({ x: 37, y: 62, zoom: 1.75 });
+    expect(isNoteBody({ schema: 1, title: "T", doc, banner: repositionedBanner })).toBe(true);
+    expect(isNoteBody({
+      schema: 1,
+      title: "T",
+      doc,
+      banner: { ...banner, crop: { x: 101, y: 50, zoom: 1 } },
+    })).toBe(false);
+    expect(isNoteBody({
+      schema: 1,
+      title: "T",
+      doc,
+      banner: { ...banner, crop: { x: 50, y: 50, zoom: 3.1 } },
+    })).toBe(false);
+  });
+
+  it("rejects malformed or oversized banner image data", () => {
+    expect(isNoteBody({
+      schema: 1,
+      title: "T",
+      doc,
+      banner: { ...banner, src: "https://example.com/banner.webp" },
+    })).toBe(false);
+    expect(isNoteBody({
+      schema: 1,
+      title: "T",
+      doc,
+      banner: { ...banner, src: "data:image/svg+xml;base64,PHN2Zz4=" },
+    })).toBe(false);
+    expect(isNoteBody({
+      schema: 1,
+      title: "T",
+      doc,
+      banner: { ...banner, src: "data:image/webp;base64," + "A".repeat(3_800_000) },
+    })).toBe(false);
+  });
+
+  it("round-trips custom banner dimensions and rejects unsafe sizes", () => {
+    const horizontal = { ...banner, height: 360 };
+    const vertical = { ...verticalRightBanner, width: 312 };
+
+    const horizontalBody = hashNoteBody({ schema: 1, title: "T", doc, banner: horizontal });
+    const verticalBody = hashNoteBody({ schema: 1, title: "T", doc, banner: vertical });
+
+    expect(parseNoteBody(horizontalBody.bodyRef).banner).toEqual(horizontal);
+    expect(parseNoteBody(verticalBody.bodyRef).banner).toEqual(vertical);
+    expect(isNoteBody({ schema: 1, title: "T", doc, banner: horizontal })).toBe(true);
+    expect(isNoteBody({ schema: 1, title: "T", doc, banner: vertical })).toBe(true);
+    expect(isNoteBody({ schema: 1, title: "T", doc, banner: { ...banner, height: 119 } })).toBe(false);
+    expect(isNoteBody({ schema: 1, title: "T", doc, banner: { ...banner, height: 561 } })).toBe(false);
+    expect(isNoteBody({ schema: 1, title: "T", doc, banner: { ...vertical, width: 119 } })).toBe(false);
+    expect(isNoteBody({ schema: 1, title: "T", doc, banner: { ...vertical, width: 481 } })).toBe(false);
+    expect(horizontalBody.contentHash).not.toBe(hashNoteBody({ schema: 1, title: "T", doc, banner }).contentHash);
+    expect(verticalBody.contentHash).not.toBe(hashNoteBody({ schema: 1, title: "T", doc, banner: verticalRightBanner }).contentHash);
+  });
+
+  it("hashes banner layout, side and crop settings as part of the note version", () => {
+    const centered = hashNoteBody({ schema: 1, title: "T", doc, banner });
+    const repositioned = hashNoteBody({ schema: 1, title: "T", doc, banner: repositionedBanner });
+    const verticalLeft = hashNoteBody({ schema: 1, title: "T", doc, banner: verticalLeftBanner });
+    const verticalRight = hashNoteBody({ schema: 1, title: "T", doc, banner: verticalRightBanner });
+    expect(repositioned.contentHash).not.toBe(centered.contentHash);
+    expect(verticalRight.contentHash).not.toBe(verticalLeft.contentHash);
   });
 
   it("round-trips and validates", () => {

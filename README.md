@@ -26,9 +26,9 @@ The Electron binary is downloaded automatically during `pnpm install` by the
 desktop package's `postinstall` script. This is a setup-time download; the
 application itself does not make network requests.
 
-Tests: 74 unit/contract/boundary tests (domain 29, adapters 21, core 17, desktop 7)
-plus 8 end-to-end checks on the real app: designed first screen, tab-group interactions,
-sandbox, no network, edit, autosave, flush on close, restart persistence.
+Tests: 81 unit/contract/boundary tests (domain 34, adapters 21, core 18, desktop 8)
+plus 22 end-to-end checks on the real app, including tab groups, horizontal and vertical
+banners, repositioning, persistence, sandboxing, and restart recovery.
 
 Data lives in the OS user-data folder under `workspace/core.db`
 (set `KOS_USER_DATA=<dir>` to use another folder, e.g. a throw-away one).
@@ -40,11 +40,19 @@ On a fresh install the app opens on the note shown in the design.
 |---|---|
 | **UI** | The screen in `Note.png`: top bar (sidebar toggle, search, tabs, new-tab, tab list, right-sidebar toggle), left and right rails, breadcrumb, Add Icon / Add Banner, title, property chips, New Property, rich-text body with a horizontal rule. |
 | **Tab groups** | All tabs start independent; no groups are created for a fresh session. Dropping one independent tab on the middle 52% of another creates a group; the first/last 24% reorder before/after. Dropping on a group header moves a tab into it, while dropping a grouped tab into unused strip space or outside tab/group targets ungroups it. Groups can be collapsed, resized, renamed, recoloured, and ungrouped. |
+| **Note banners** | Notes support horizontal banners and vertical banners on either side. Images are prepared locally as bounded WebP data URLs; layout, side, custom frame dimensions, and crop/reposition settings are saved with the note. |
 
 | **Editing** | Editable title and body (paragraphs, **bold** with Ctrl/Cmd+B or `**x**`, `---` rule, undo/redo). The tab label and breadcrumb follow the title. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
 | **Persistence** | `core.db` (SQLite, WAL, `synchronous=FULL`): append-only `events`, `items`, `item_versions`, forward-only migrations with a pre-migration snapshot. |
 | **Privacy posture** | Renderer is sandboxed (`contextIsolation`, no Node, typed bridge only), strict CSP (`connect-src 'none'`), egress gateway with a default-deny policy and a local audit log, all permissions refused, downloads and window creation blocked. The app makes no network request. |
+
+
+## Note banners
+
+Choose **Horizontal Banner** or **Vertical Banner** from the note header's **Add Banner** menu. Supported image files are decoded and rasterised locally to WebP before being stored with the note; no remote image URL is loaded. A horizontal banner participates in the note's page flow. A vertical banner stays fixed at the left or right edge while the breadcrumb and note column make room for it.
+
+Use **Customize Banner → Reposition Banner** to edit the image directly in its frame. Drag to pan on both axes, use the mouse wheel to zoom, switch between horizontal and vertical layouts, and choose the side for a vertical banner. While **Customize Banner** is open, hover over the edge facing the note to reveal a resize handle: drag the lower edge of a horizontal banner to change its height, or the inner edge of a vertical banner to change its width. Both dimensions can also be adjusted with the keyboard and are saved with the note. Applying the image position saves the crop and layout as part of the note's next immutable version.
 
 ## How it follows the architecture
 
@@ -94,8 +102,8 @@ one-line addition if you do want it drawn.
 
 Rendered as designed but **inert** (no behaviour is defined for them yet):
 sidebar toggles, search, tab switching / closing / new tab, tab list, back and
-forward, Add Icon, Add Banner, the property chips and toggle, New Property, the
-more-options and new-note buttons, and the three bottom-left rail buttons.
+forward, Add Icon, the property chips and toggle, New Property, the more-options
+and new-note buttons, and the three bottom-left rail buttons.
 The Calendar and Canvas tabs have no content designed, so switching to them
 does not change the note editor content.
 

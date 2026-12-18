@@ -1,4 +1,4 @@
-import type { PMNode } from "@kos/domain";
+import type { NoteBanner, PMNode } from "@kos/domain";
 
 /** IPC contract between the renderer (UI) and the core process. Types only. */
 export const IPC = {
@@ -14,12 +14,14 @@ export interface NoteDto {
   id: string;
   title: string;
   doc: PMNode;
+  banner?: NoteBanner;
 }
 
 export interface SaveNoteRequest {
   id: string;
   title: string;
   doc: PMNode;
+  banner?: NoteBanner;
 }
 
 export interface SaveNoteResponse {
