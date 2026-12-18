@@ -2,9 +2,9 @@ import { canonicalJson, type Json } from "./canonical.js";
 import { blake3Hex } from "./hash.js";
 
 /**
- * Canonical note format (cloud-first §14.2, §16.6 item 4):
- * ProseMirror JSON with stable block ids. Projections (Markdown, plain text)
- * are derived data and are added together with the features that need them.
+ * Canonical note format (cloud-first §14.2, §16.6 item 4): ProseMirror JSON
+ * with stable block ids. Optional presentation metadata is stored with the
+ * note so it follows the same immutable-version and replication guarantees.
  */
 export interface PMMark {
   type: string;
@@ -19,18 +19,47 @@ export interface PMNode {
   text?: string;
 }
 
+export type NoteBannerLayout = "horizontal" | "vertical";
+export type NoteBannerSide = "left" | "right";
+
+export interface NoteBannerCrop {
+  /** Horizontal focal position inside the frame, from 0 (left) to 100 (right). */
+  x: number;
+  /** Vertical focal position inside the frame, from 0 (top) to 100 (bottom). */
+  y: number;
+  /** Additional zoom above the default Fill crop. */
+  zoom: number;
+}
+
+export interface NoteBanner {
+  layout: NoteBannerLayout;
+  /** Vertical banner placement; omitted values remain on the left for older notes. */
+  side?: NoteBannerSide;
+  /** A locally rasterised data URL; remote URLs and SVG payloads are refused. */
+  src: string;
+  alt: string;
+  /** Optional crop controls; absent means the default centred Fill view. */
+  crop?: NoteBannerCrop;
+}
+
 export interface NoteBody {
   /** Body schema version (bump together with an upcaster when the shape changes). */
   schema: 1;
   title: string;
   /** A ProseMirror `doc` node. */
   doc: PMNode;
+  /** Optional per-note banner. Absent on existing notes for backwards compatibility. */
+  banner?: NoteBanner;
 }
 
 export const NOTE_BODY_SCHEMA = 1 as const;
+export const MAX_NOTE_BANNER_DATA_URL_LENGTH = 3_800_000;
+export const NOTE_BANNER_MIN_ZOOM = 1;
+export const NOTE_BANNER_MAX_ZOOM = 3;
 
 /** Inline nodes never carry block ids. */
 const INLINE_NODE_TYPES = new Set(["text", "hardBreak"]);
+const BANNER_DATA_URL = /^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
 
 export function emptyDoc(): PMNode {
   return { type: "doc", content: [{ type: "paragraph" }] };
@@ -48,6 +77,41 @@ export function isPMNode(value: unknown): value is PMNode {
   return true;
 }
 
+export function isNoteBannerCrop(value: unknown): value is NoteBannerCrop {
+  if (value === null || typeof value !== "object") return false;
+  const crop = value as Record<string, unknown>;
+  return (
+    typeof crop["x"] === "number" &&
+    Number.isFinite(crop["x"]) &&
+    crop["x"] >= 0 &&
+    crop["x"] <= 100 &&
+    typeof crop["y"] === "number" &&
+    Number.isFinite(crop["y"]) &&
+    crop["y"] >= 0 &&
+    crop["y"] <= 100 &&
+    typeof crop["zoom"] === "number" &&
+    Number.isFinite(crop["zoom"]) &&
+    crop["zoom"] >= NOTE_BANNER_MIN_ZOOM &&
+    crop["zoom"] <= NOTE_BANNER_MAX_ZOOM
+  );
+}
+
+/** Banner data is deliberately restricted to safe, locally rasterised images. */
+export function isNoteBanner(value: unknown): value is NoteBanner {
+  if (value === null || typeof value !== "object") return false;
+  const banner = value as Record<string, unknown>;
+  return (
+    (banner["layout"] === "horizontal" || banner["layout"] === "vertical") &&
+    (banner["side"] === undefined || banner["side"] === "left" || banner["side"] === "right") &&
+    typeof banner["src"] === "string" &&
+    banner["src"].length <= MAX_NOTE_BANNER_DATA_URL_LENGTH &&
+    BANNER_DATA_URL.test(banner["src"]) &&
+    typeof banner["alt"] === "string" &&
+    banner["alt"].length <= 255 &&
+    (banner["crop"] === undefined || isNoteBannerCrop(banner["crop"]))
+  );
+}
+
 export function isNoteBody(value: unknown): value is NoteBody {
   if (value === null || typeof value !== "object") return false;
   const b = value as Record<string, unknown>;
@@ -55,7 +119,8 @@ export function isNoteBody(value: unknown): value is NoteBody {
     b["schema"] === NOTE_BODY_SCHEMA &&
     typeof b["title"] === "string" &&
     isPMNode(b["doc"]) &&
-    (b["doc"] as PMNode).type === "doc"
+    (b["doc"] as PMNode).type === "doc" &&
+    (b["banner"] === undefined || isNoteBanner(b["banner"]))
   );
 }
 

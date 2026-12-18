@@ -1,3 +1,5 @@
+/* The main pane owns scrolling. Horizontal banners stay in page flow, while
+   vertical banners remain fixed to the reading pane. */
 /* ---------- Note page ---------- */
 .page {
   flex: 0 0 auto;
@@ -14,8 +16,150 @@
   padding: 110px 0 120px 20px;
 }
 
+/* ---------- Per-note banners ---------- */
+.note-banner {
+  position: relative;
+  overflow: hidden;
+  background: var(--tab-bg);
+  border: 1px solid var(--line);
+}
+
+.note-banner > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* Default Fill mode: occupy the full banner frame while preserving the
+     source aspect ratio; any overflow is cropped from the centre. */
+  object-fit: cover;
+  object-position: center;
+  user-select: none;
+  pointer-events: none;
+}
+
+.note-banner__remove {
+  position: absolute;
+  z-index: 3;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  cursor: pointer;
+  pointer-events: auto;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: rgb(3 3 3 / 78%);
+  color: var(--fg);
+  opacity: 0.72;
+  transition: opacity 120ms ease, background 120ms ease;
+}
+
+.note-banner__remove:hover,
+.note-banner__remove:focus-visible {
+  opacity: 1;
+  background: #171717;
+}
+
+.note--banner-horizontal {
+  width: 100%;
+  padding: 16px 24px 120px;
+}
+
+.note--banner-horizontal .note-content {
+  width: 417px;
+  max-width: 100%;
+  margin: 0 auto;
+  padding-left: 20px;
+}
+
+.note--banner-vertical {
+  display: grid;
+  grid-template-columns: 280px 417px;
+  column-gap: clamp(24px, 5vw, 64px);
+  justify-content: start;
+  align-items: start;
+  /* Keep the vertical banner and note column as one content-sized layout.
+     A full-width article would distribute the columns across the whole page. */
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: 0;
+  padding: 18px 0 120px;
+}
+
+.note--banner-vertical .note-banner {
+  grid-column: 1;
+  grid-row: 1;
+  width: 100%;
+  height: min(860px, calc(100vh - 82px));
+  min-height: 560px;
+  position: sticky;
+  top: 12px;
+}
+
+.note--banner-vertical .note-content {
+  grid-column: 2;
+  grid-row: 1;
+  width: 417px;
+  max-width: 100%;
+  margin-top: 125px;
+  padding-left: 20px;
+}
+
+/* ---------- Banner picker ---------- */
+.note-banner-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.note-banner-file {
+  display: none;
+}
+
+.note-banner-menu {
+  position: absolute;
+  z-index: 20;
+  top: 28px;
+  left: -8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 156px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #0a0a0a;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 55%);
+}
+
+.note-banner-menu button {
+  justify-content: flex-start;
+  min-height: 30px;
+  padding: 0 9px;
+  border-radius: 4px;
+  color: var(--fg-muted);
+  font-size: 11px;
+  text-align: left;
+}
+
+.note-banner-menu button:hover,
+.note-banner-menu button:focus-visible {
+  background: #1b1b1b;
+  color: var(--fg);
+}
+
+.note-banner-error {
+  margin: 5px 0 0;
+  color: var(--fg-muted);
+  font-size: 10px;
+  line-height: 14px;
+}
+
 /* ----- header ----- */
 .note-header__actions {
+  position: relative;
+  margin-top: 36px;
   display: flex;
   align-items: center;
   gap: 26.5px;
@@ -23,11 +167,9 @@
   color: var(--fg-muted);
   font-size: 11.8px;
 }
-
 .note-action {
   gap: 3.5px;
 }
-
 .note-action span {
   position: relative;
   top: 1px;
@@ -57,7 +199,6 @@
   height: 22px;
   margin-top: 14px;
 }
-
 .properties__toggle {
   position: absolute;
   inset-inline-start: -20px;
@@ -78,11 +219,9 @@
   font-size: 8px;
   font-weight: 600;
 }
-
 .chip--strong {
   color: var(--fg);
 }
-
 .chip--muted {
   color: var(--fg-muted);
 }
@@ -114,18 +253,363 @@
   white-space: pre-wrap !important;
   word-wrap: break-word;
 }
-
 .note-body p {
   margin: 0;
 }
-
 .note-body hr {
   height: 0;
   margin: 29px 0;
   border: 0;
   border-top: 1px solid var(--fg);
 }
-
 .note-body strong {
   font-weight: 700;
+}
+
+/* ---------- Banner layouts ---------- */
+:root {
+  --note-banner-horizontal-height: 250px;
+  --note-banner-vertical-width: 233px;
+}
+
+.main {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.note-banner--fixed {
+  position: absolute;
+  z-index: 0;
+  margin: 0;
+  border: 0;
+  pointer-events: auto;
+}
+
+.note-banner--fixed > img {
+  object-fit: cover;
+  object-position: center;
+}
+
+/* Horizontal: a normal-flow banner at the top of the scrollable page. */
+.main--banner-horizontal .note-banner--horizontal {
+  position: relative;
+  flex: none;
+  width: 100%;
+  height: var(--note-banner-horizontal-height);
+  margin: 0;
+  border: 0;
+}
+
+.main--banner-horizontal .note--banner-horizontal {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 24px 120px;
+}
+
+/* Vertical: fixed left-side banner; content starts to its right. */
+.main--banner-vertical .note-banner--vertical {
+  position: fixed;
+  inset: calc(var(--topbar-h) + 1px) auto 0 calc(var(--rail-left-w) + 1px);
+  width: var(--note-banner-vertical-width);
+  height: auto;
+}
+
+.main--banner-vertical .breadcrumb {
+  margin-inline-start: var(--note-banner-vertical-width);
+  padding-left: 16px;
+}
+
+.main--banner-vertical .page {
+  margin-inline-start: var(--note-banner-vertical-width);
+}
+
+/* Right-side vertical banners mirror the same geometry. */
+.main--banner-vertical.main--banner-right .note-banner--vertical {
+  inset: calc(var(--topbar-h) + 1px) calc(var(--rail-right-w) + 1px) 0 auto;
+}
+
+.main--banner-vertical.main--banner-right .breadcrumb {
+  margin-inline-start: 0;
+  margin-inline-end: var(--note-banner-vertical-width);
+}
+
+.main--banner-vertical.main--banner-right .page {
+  margin-inline-start: 0;
+  margin-inline-end: var(--note-banner-vertical-width);
+}
+
+/* The fixed banner is now a sibling of the page, so the note contains only
+   its text column rather than an in-flow two-column banner grid. */
+.note--banner-vertical {
+  display: block;
+  grid-template-columns: none;
+  column-gap: 0;
+  justify-content: initial;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 90px 0 120px;
+}
+
+.note--banner-vertical .note-content {
+  grid-column: auto;
+  grid-row: auto;
+  width: 417px;
+  max-width: 100%;
+  margin: 0 auto;
+  padding-left: 20px;
+}
+
+@media (max-width: 900px) {
+  :root {
+    --note-banner-vertical-width: clamp(160px, 22vw, 200px);
+  }
+
+  .main--banner-vertical .note--banner-vertical .note-content {
+    width: min(417px, 100%);
+    padding-inline: 16px 0;
+  }
+}
+
+@media (max-width: 560px) {
+  :root {
+    --note-banner-vertical-width: 120px;
+  }
+
+  .main--banner-vertical .note--banner-vertical .note-content {
+    padding-left: 12px;
+  }
+}
+
+/* ---------- Inline banner frame repositioning ---------- */
+.banner-reposition-overlay {
+  position: fixed;
+  z-index: 2100;
+  inset: 0;
+  pointer-events: none;
+}
+
+.banner-reposition-frame {
+  position: fixed;
+  overflow: hidden;
+  border: 1px solid #8a8a8a;
+  outline: 1px solid rgb(255 255 255 / 28%);
+  background: #111;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 55%);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+
+.banner-reposition-frame.is-dragging {
+  cursor: grabbing;
+}
+
+.banner-reposition-frame:focus-visible {
+  outline: 2px solid #d5d5d5;
+  outline-offset: -3px;
+}
+
+.banner-reposition-frame--horizontal {
+  inset: calc(var(--topbar-h) + 1px) calc(var(--rail-right-w) + 1px) auto calc(var(--rail-left-w) + 1px);
+  height: var(--note-banner-horizontal-height);
+}
+
+.banner-reposition-frame--vertical {
+  inset: calc(var(--topbar-h) + 1px) auto 0 calc(var(--rail-left-w) + 1px);
+  width: var(--note-banner-vertical-width);
+}
+
+.banner-reposition-frame--vertical.banner-reposition-frame--right {
+  inset: calc(var(--topbar-h) + 1px) calc(var(--rail-right-w) + 1px) 0 auto;
+}
+
+.banner-reposition-frame > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform, object-position;
+}
+
+.banner-reposition-guides {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  pointer-events: none;
+}
+
+.banner-reposition-guides > span {
+  border-right: 1px solid rgb(255 255 255 / 30%);
+  border-bottom: 1px solid rgb(255 255 255 / 30%);
+}
+
+.banner-reposition-guides > span:nth-child(3n) {
+  border-right: 0;
+}
+
+.banner-reposition-guides > span:nth-child(n + 7) {
+  border-bottom: 0;
+}
+
+.banner-reposition-guides__center {
+  position: absolute;
+  inset: calc(50% - 5px) auto auto calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  border: 1px solid rgb(255 255 255 / 80%) !important;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 22%);
+}
+
+.banner-reposition-frame-label {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  padding: 4px 6px;
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 4px;
+  background: rgb(0 0 0 / 62%);
+  color: #e4e4e4;
+  font-size: 8px;
+  letter-spacing: 1px;
+  pointer-events: none;
+}
+
+.banner-reposition-hint {
+  position: absolute;
+  left: 10px;
+  bottom: 32px;
+  padding: 5px 7px;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 4px;
+  background: rgb(0 0 0 / 62%);
+  color: #e5e5e5;
+  font-size: 9px;
+  pointer-events: none;
+}
+
+.banner-reposition-tools {
+  position: absolute;
+  z-index: 2;
+  top: 9px;
+  right: 9px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px;
+  border: 1px solid rgb(255 255 255 / 24%);
+  border-radius: 7px;
+  background: rgb(5 5 5 / 78%);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 38%);
+  backdrop-filter: blur(8px);
+}
+
+.banner-reposition-tools button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: #d0d0d0;
+}
+
+.banner-reposition-tools button:hover,
+.banner-reposition-tools button.is-active {
+  border-color: #555;
+  background: #262626;
+  color: #fff;
+}
+
+.banner-reposition-tools button:focus-visible {
+  outline: 1px solid #d5d5d5;
+  outline-offset: 1px;
+}
+
+.banner-reposition-apply {
+  position: absolute;
+  z-index: 2;
+  right: 10px;
+  bottom: 10px;
+  min-width: 70px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid #e5e5e5;
+  border-radius: 5px;
+  background: #e5e5e5;
+  color: #080808;
+  font-size: 10px;
+  font-weight: 650;
+  box-shadow: 0 3px 12px rgb(0 0 0 / 35%);
+}
+
+.banner-reposition-apply:hover {
+  background: #fff;
+}
+
+.banner-reposition-zoom {
+  position: absolute;
+  z-index: 2;
+  right: 90px;
+  bottom: 16px;
+  color: #fff;
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 5px #000;
+  pointer-events: none;
+}
+
+@media (max-width: 760px) {
+  .banner-reposition-hint {
+    max-width: calc(100% - 20px);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 8px;
+  }
+
+  .banner-reposition-tools {
+    top: 48px;
+    right: 8px;
+    gap: 2px;
+  }
+
+  .banner-reposition-tools button {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+
+/* Shared full-resolution image layer. Its rendered size follows the source
+   aspect ratio; X/Y translation can therefore pan in both axes after zoom. */
+.note-banner > .banner-frame-image,
+.banner-reposition-frame > .banner-frame-image {
+  position: absolute;
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
+  will-change: left, top, width, height, transform;
+}
+
+
+/* Customize is a true live preview: the temporary full-page layout is rendered
+   by App while the single editable frame sits over the banner position. */
+body.banner-customizing .main .note-banner { visibility: hidden; }
+.banner-reposition-frame--horizontal {
+  inset: calc(var(--topbar-h) + 47px) calc(var(--rail-right-w) + 1px) auto calc(var(--rail-left-w) + 1px);
+  height: var(--note-banner-horizontal-height);
 }
