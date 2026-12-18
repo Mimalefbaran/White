@@ -615,9 +615,9 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
   height: var(--note-banner-horizontal-height);
 }
 
-/* Resize affordance is available only while Customize Banner is active. The
-   handle sits on the banner edge that borders the note, like the search pane
-   separator, and becomes visible on hover or keyboard focus. */
+/* Resize affordance is available only while Customize Banner is active.
+   Keep the hit target comfortably large and show a grip even before hover,
+   so the draggable edge is discoverable rather than a 2px-only hotspot. */
 .note-banner__resize-handle {
   position: absolute;
   z-index: 4;
@@ -628,21 +628,39 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
   outline: none;
 }
 
+.note-banner__resize-handle::before,
 .note-banner__resize-handle::after {
   content: "";
   position: absolute;
-  background: var(--line);
-  opacity: 0;
   pointer-events: none;
   transition: background 130ms ease, opacity 130ms ease;
+}
+
+.note-banner__resize-handle::before {
+  border-radius: 4px;
+  background: #bdbdbd;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 85%);
+  opacity: 0.88;
+}
+
+.note-banner__resize-handle::after {
+  background: #8bc99d;
+  opacity: 0;
 }
 
 .note-banner__resize-handle--horizontal {
   right: 0;
   bottom: 0;
   left: 0;
-  height: 12px;
+  height: 24px;
   cursor: row-resize;
+}
+
+.note-banner__resize-handle--horizontal::before {
+  bottom: 8px;
+  left: calc(50% - 25px);
+  width: 50px;
+  height: 7px;
 }
 
 .note-banner__resize-handle--horizontal::after {
@@ -655,7 +673,7 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
 .note-banner__resize-handle--vertical {
   top: 0;
   bottom: 0;
-  width: 12px;
+  width: 24px;
   cursor: col-resize;
 }
 
@@ -665,6 +683,20 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
 
 .note-banner__resize-handle--vertical.note-banner__resize-handle--right {
   left: 0;
+}
+
+.note-banner__resize-handle--vertical::before {
+  top: calc(50% - 25px);
+  width: 7px;
+  height: 50px;
+}
+
+.note-banner__resize-handle--vertical.note-banner__resize-handle--left::before {
+  right: 8px;
+}
+
+.note-banner__resize-handle--vertical.note-banner__resize-handle--right::before {
+  left: 8px;
 }
 
 .note-banner__resize-handle--vertical::after {
@@ -681,10 +713,16 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
   left: 0;
 }
 
+.note-banner__resize-handle:hover::before,
+.note-banner__resize-handle:focus-visible::before,
+.note-banner__resize-handle--resizing::before {
+  background: #8bc99d;
+  opacity: 1;
+}
+
 .note-banner__resize-handle:hover::after,
 .note-banner__resize-handle:focus-visible::after,
 .note-banner__resize-handle--resizing::after {
-  background: #8bc99d;
   opacity: 1;
 }
 
