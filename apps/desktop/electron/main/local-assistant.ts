@@ -208,6 +208,7 @@ export function createLocalAssistantClient(config: LocalAssistantConfig) {
           "http://" + LOCAL_HOST + ":" + String(config.port) + "/v1/chat/completions",
           {
             method: "POST",
+            redirect: "error",
             headers: {
               "content-type": "application/json",
               accept: "application/json",

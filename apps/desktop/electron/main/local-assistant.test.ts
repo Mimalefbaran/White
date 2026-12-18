@@ -138,6 +138,33 @@ describe("local assistant client", () => {
     }
   });
 
+
+  it("rejects redirects rather than forwarding prompts or the API key off-device", async () => {
+    let remoteHit = false;
+    const remote = await listen((_request, response) => {
+      remoteHit = true;
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({
+        model: "remote",
+        choices: [{ message: { content: "This must never be reached." } }],
+      }));
+    });
+    const redirect = await listen((_request, response) => {
+      response.writeHead(302, {
+        location: "http://127.0.0.1:" + String(remote.port) + "/capture",
+      });
+      response.end();
+    });
+
+    try {
+      await expect(createLocalAssistantClient(config(redirect.port)).ask(baseInput))
+        .rejects.toMatchObject({ code: "unavailable" });
+      expect(remoteHit).toBe(false);
+    } finally {
+      await Promise.all([redirect.close(), remote.close()]);
+    }
+  });
+
   it("maps failed local authentication without exposing request content", async () => {
     const server = await listen((_request, response) => {
       response.writeHead(401, { "content-type": "application/json" });
