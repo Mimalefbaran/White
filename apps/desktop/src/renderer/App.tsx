@@ -24,7 +24,6 @@ import { DESIGN_FIXTURE, UNTITLED } from "./design";
 import { useNote } from "./useNote";
 
 const DEFAULT_HORIZONTAL_HEIGHT = 250;
-const DEFAULT_VERTICAL_WIDTH = 233;
 const RESIZE_KEY_STEP = 8;
 const RESIZE_KEY_LARGE_STEP = 32;
 
@@ -39,10 +38,16 @@ interface BannerResizeState {
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
+function defaultVerticalBannerWidth(): number {
+  if (window.innerWidth <= 560) return 120;
+  if (window.innerWidth <= 900) return Math.min(200, Math.max(160, window.innerWidth * 0.22));
+  return 233;
+}
+
 function bannerSize(banner: NoteBanner): number {
   return banner.layout === "horizontal"
     ? banner.height ?? DEFAULT_HORIZONTAL_HEIGHT
-    : banner.width ?? DEFAULT_VERTICAL_WIDTH;
+    : banner.width ?? defaultVerticalBannerWidth();
 }
 
 function bannerSizeLimits(layout: NoteBanner["layout"]): { min: number; max: number } {
@@ -205,9 +210,7 @@ export function App() {
   const renderResizeHandle = (target: NoteBanner) => {
     if (!bannerCustomizeMode) return null;
     const limits = bannerSizeLimits(target.layout);
-    const value = target.layout === "horizontal"
-      ? target.height ?? DEFAULT_HORIZONTAL_HEIGHT
-      : target.width ?? DEFAULT_VERTICAL_WIDTH;
+    const value = bannerSize(target);
     const side = target.side ?? "left";
 
     return (
