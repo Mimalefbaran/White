@@ -1,60 +1,60 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
 .settings-shell{position:fixed;z-index:20;inset:0 0 0 var(--rail-left-w);display:grid;grid-template-columns:212px minmax(0,1fr);background:#171717;color:#f5f5f5;font-family:Inter,Arial,sans-serif;font-size:13px;overflow:hidden;border-left:1px solid #383838;box-shadow:-12px 0 32px #0005}
-.settings-sidebar{background:#242424;border-right:1px solid #383838;display:flex;flex-direction:column;min-width:0;padding:16px 13px 12px}
-.settings-side-title{height:40px;display:flex;align-items:flex-start;justify-content:space-between;font-size:14px;font-weight:600;padding:3px 1px}
-.settings-side-title button{color:#777}
-.settings-nav{display:flex;flex-direction:column;gap:3px}
-.settings-nav-item{height:34px;padding:0 10px;display:flex;align-items:center;gap:9px;color:#b9b9b9;border-radius:7px;text-align:left;font-size:13px}
-.settings-nav-item.active{background:#353535;color:#f6f6f6}
-.settings-nav-item span{flex:1}
-.settings-account{margin-top:auto;display:flex;align-items:center;gap:9px;padding:12px 1px 2px;color:#a6a6a6}
-.settings-account>div:nth-child(2){display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
-.settings-account strong{font-weight:500;color:#f2f2f2;font-size:12px}
-.settings-account span{font-size:12px;color:#888}
-.account-avatar{height:27px;width:27px;border-radius:50%;display:grid;place-items:center;background:#d9c8b7;color:#47382d;font-size:10px;font-weight:600}
-.settings-main{min-width:0;overflow-y:auto;padding:24px 28px 40px}
-.profile-header{height:57px;display:flex;align-items:center;justify-content:space-between}
-.profile-identity{display:flex;align-items:center;gap:12px}
-.profile-avatar,.profile-photo{width:44px;height:44px;border-radius:11px;background:linear-gradient(145deg,#e5d6c4,#a5b6a2 60%,#d7c6b7);display:grid;place-items:center;color:#fff;font-size:19px;font-weight:500}
-.profile-identity h1{font-size:16px;line-height:20px;font-weight:600;margin:0 0 2px}
-.profile-identity p{font-size:12px;color:#858585;margin:0}
-.profile-actions{display:flex;gap:10px;align-items:center}
-.view-profile,.publish-button{height:34px;padding:0 13px;border:1px solid #3c3c3c;border-radius:8px;color:#d0d0d0;background:#222;font-size:12px}
-.publish-button{display:flex;align-items:center;gap:7px;color:#f4f4f4;background:#191919}
-.profile-tabs{height:42px;border-bottom:1px solid #303030;display:flex;align-items:stretch;gap:16px;margin-top:12px;white-space:nowrap;overflow-x:auto}
-.profile-tab{position:relative;color:#858585;font-size:12px;padding:0 0 2px}
-.profile-tab.selected{color:#f3f3f3}
-.profile-tab.selected:after{content:"";position:absolute;height:2px;bottom:-1px;left:0;right:0;background:#eee}
-.settings-content{padding-top:27px}
-.settings-content h2{font-size:16px;font-weight:500;margin:0 0 10px}
-.settings-field{display:grid;grid-template-columns:minmax(180px,1fr) minmax(260px,1fr) 54px;gap:14px;align-items:start;border-top:1px dotted #4a4a4a;padding:20px 0;min-height:65px}
-.field-label{display:flex;flex-direction:column;gap:4px;padding-top:1px}
-.field-label>span{font-size:13px;color:#f2f2f2}
-.field-label b{font-weight:400}
-.field-label small{font-size:12px;color:#858585;line-height:16px}
-.field-value{font-size:12px;color:#f0f0f0;line-height:19px;min-width:0}
-.field-value>span{display:inline-flex;align-items:center;gap:6px}
-.field-action{justify-self:end;text-decoration:underline;text-underline-offset:2px;color:#eee;font-size:12px;padding:1px 0}
-.photo-field{min-height:87px}
-.profile-photo{width:44px;height:44px;border:1px solid #ddd;border-radius:10px}
-.photo-actions{display:flex;justify-content:flex-end;gap:12px;color:#aaa;font-size:12px}
-.photo-actions button{display:flex;align-items:center;gap:4px}
-.photo-actions button:last-child{color:#eee;text-decoration:underline;text-underline-offset:2px}
-.email-field{min-height:213px}
-.email-values{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
-.email-values>span{text-decoration:underline;text-underline-offset:2px}
-.verify-card{width:min(100%,462px);min-height:110px;margin-top:13px;background:#242424;border:1px solid #3b3b3b;border-radius:11px;padding:14px 13px;display:grid;grid-template-columns:18px minmax(140px,1fr) auto;grid-template-rows:auto auto;column-gap:8px;align-items:start;color:#777}
-.verify-card>svg{margin-top:1px}
-.verify-copy{display:flex;flex-direction:column;gap:5px}
-.verify-copy strong{font-size:12px;font-weight:600;color:#eee}
-.verify-copy small{font-size:12px;color:#858585}
-.verify-copy a{margin-top:14px;text-decoration:underline;text-underline-offset:2px;font-size:12px;color:#888}
-.otp{display:flex;height:33px;border:1px solid #414141;border-radius:8px;overflow:hidden}
-.otp i{font-style:normal;width:27px;display:grid;place-items:center;border-right:1px solid #414141;color:#777;font-size:14px}
-.otp i:last-child{border:0}
-.verify-button{grid-column:3;grid-row:2;margin-top:9px;background:#383838;border-radius:8px;height:34px;padding:0 13px;color:#c9c9c9;font-size:12px}
-.verified{color:#81a98a;fill:#81a98a22;vertical-align:middle}
-.settings-field:nth-of-type(6){min-height:62px}
-.settings-field:nth-of-type(7){min-height:95px}
-.integration-field{min-height:78px}
+.settings-shell .settings-sidebar{background:#242424;border-right:1px solid #383838;display:flex;flex-direction:column;min-width:0;padding:16px 13px 12px}
+.settings-shell .settings-side-title{height:40px;display:flex;align-items:flex-start;justify-content:space-between;font-size:14px;font-weight:600;padding:3px 1px}
+.settings-shell .settings-side-title button{color:#777}
+.settings-shell .settings-nav{display:flex;flex-direction:column;gap:3px}
+.settings-shell .settings-nav-item{height:34px;padding:0 10px;display:flex;align-items:center;gap:9px;color:#b9b9b9;border-radius:7px;text-align:left;font-size:13px}
+.settings-shell .settings-nav-item.active{background:#353535;color:#f6f6f6}
+.settings-shell .settings-nav-item span{flex:1}
+.settings-shell .settings-account{margin-top:auto;display:flex;align-items:center;gap:9px;padding:12px 1px 2px;color:#a6a6a6}
+.settings-shell .settings-account>div:nth-child(2){display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+.settings-shell .settings-account strong{font-weight:500;color:#f2f2f2;font-size:12px}
+.settings-shell .settings-account span{font-size:12px;color:#888}
+.settings-shell .account-avatar{height:27px;width:27px;border-radius:50%;display:grid;place-items:center;background:#d9c8b7;color:#47382d;font-size:10px;font-weight:600}
+.settings-shell .settings-main{min-width:0;overflow-y:auto;padding:24px 28px 40px}
+.settings-shell .profile-header{height:57px;display:flex;align-items:center;justify-content:space-between}
+.settings-shell .profile-identity{display:flex;align-items:center;gap:12px}
+.settings-shell .profile-avatar, .settings-shell .profile-photo{width:44px;height:44px;border-radius:11px;background:linear-gradient(145deg,#e5d6c4,#a5b6a2 60%,#d7c6b7);display:grid;place-items:center;color:#fff;font-size:19px;font-weight:500}
+.settings-shell .profile-identity h1{font-size:16px;line-height:20px;font-weight:600;margin:0 0 2px}
+.settings-shell .profile-identity p{font-size:12px;color:#858585;margin:0}
+.settings-shell .profile-actions{display:flex;gap:10px;align-items:center}
+.settings-shell .view-profile, .settings-shell .publish-button{height:34px;padding:0 13px;border:1px solid #3c3c3c;border-radius:8px;color:#d0d0d0;background:#222;font-size:12px}
+.settings-shell .publish-button{display:flex;align-items:center;gap:7px;color:#f4f4f4;background:#191919}
+.settings-shell .profile-tabs{height:42px;border-bottom:1px solid #303030;display:flex;align-items:stretch;gap:16px;margin-top:12px;white-space:nowrap;overflow-x:auto}
+.settings-shell .profile-tab{position:relative;color:#858585;font-size:12px;padding:0 0 2px}
+.settings-shell .profile-tab.selected{color:#f3f3f3}
+.settings-shell .profile-tab.selected:after{content:"";position:absolute;height:2px;bottom:-1px;left:0;right:0;background:#eee}
+.settings-shell .settings-content{padding-top:27px}
+.settings-shell .settings-content h2{font-size:16px;font-weight:500;margin:0 0 10px}
+.settings-shell .settings-field{display:grid;grid-template-columns:minmax(180px,1fr) minmax(260px,1fr) 54px;gap:14px;align-items:start;border-top:1px dotted #4a4a4a;padding:20px 0;min-height:65px}
+.settings-shell .field-label{display:flex;flex-direction:column;gap:4px;padding-top:1px}
+.settings-shell .field-label>span{font-size:13px;color:#f2f2f2}
+.settings-shell .field-label b{font-weight:400}
+.settings-shell .field-label small{font-size:12px;color:#858585;line-height:16px}
+.settings-shell .field-value{font-size:12px;color:#f0f0f0;line-height:19px;min-width:0}
+.settings-shell .field-value>span{display:inline-flex;align-items:center;gap:6px}
+.settings-shell .field-action{justify-self:end;text-decoration:underline;text-underline-offset:2px;color:#eee;font-size:12px;padding:1px 0}
+.settings-shell .photo-field{min-height:87px}
+.settings-shell .profile-photo{width:44px;height:44px;border:1px solid #ddd;border-radius:10px}
+.settings-shell .photo-actions{display:flex;justify-content:flex-end;gap:12px;color:#aaa;font-size:12px}
+.settings-shell .photo-actions button{display:flex;align-items:center;gap:4px}
+.settings-shell .photo-actions button:last-child{color:#eee;text-decoration:underline;text-underline-offset:2px}
+.settings-shell .email-field{min-height:213px}
+.settings-shell .email-values{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.settings-shell .email-values>span{text-decoration:underline;text-underline-offset:2px}
+.settings-shell .verify-card{width:min(100%,462px);min-height:110px;margin-top:13px;background:#242424;border:1px solid #3b3b3b;border-radius:11px;padding:14px 13px;display:grid;grid-template-columns:18px minmax(140px,1fr) auto;grid-template-rows:auto auto;column-gap:8px;align-items:start;color:#777}
+.settings-shell .verify-card>svg{margin-top:1px}
+.settings-shell .verify-copy{display:flex;flex-direction:column;gap:5px}
+.settings-shell .verify-copy strong{font-size:12px;font-weight:600;color:#eee}
+.settings-shell .verify-copy small{font-size:12px;color:#858585}
+.settings-shell .verify-copy a{margin-top:14px;text-decoration:underline;text-underline-offset:2px;font-size:12px;color:#888}
+.settings-shell .otp{display:flex;height:33px;border:1px solid #414141;border-radius:8px;overflow:hidden}
+.settings-shell .otp i{font-style:normal;width:27px;display:grid;place-items:center;border-right:1px solid #414141;color:#777;font-size:14px}
+.settings-shell .otp i:last-child{border:0}
+.settings-shell .verify-button{grid-column:3;grid-row:2;margin-top:9px;background:#383838;border-radius:8px;height:34px;padding:0 13px;color:#c9c9c9;font-size:12px}
+.settings-shell .verified{color:#81a98a;fill:#81a98a22;vertical-align:middle}
+.settings-shell .settings-field:nth-of-type(6){min-height:62px}
+.settings-shell .settings-field:nth-of-type(7){min-height:95px}
+.settings-shell .integration-field{min-height:78px}
 @media(max-width:760px){.settings-shell{grid-template-columns:170px minmax(0,1fr)}.settings-main{padding:18px 16px}.settings-field{grid-template-columns:1fr minmax(160px,1fr) 40px;gap:8px}.profile-tabs{gap:13px}}
