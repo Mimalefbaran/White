@@ -47,7 +47,7 @@ On a fresh install the app opens on the note shown in the design.
 
 From the Notes workspace, use the **+** button in the tab strip to open the dark
 PDF reading view. The reader includes page navigation, zoom, document search
-for the built-in sample, optional outline/details panels, a right-side tool rail,
+for the built-in sample, optional outline, thumbnails, annotation-manager and details panels, a right-side tool rail,
 and back navigation to Notes. Use **More options → Open PDF…** to select a local
 PDF; pages are parsed and drawn locally with PDF.js onto an HTML canvas.
 Print and Save a copy… actions are available from the same menu; Save a copy
@@ -66,9 +66,10 @@ internal page-link tools create page-positioned overlays. Annotations are saved
 locally in browser storage under a SHA-256 fingerprint of the PDF bytes, so they
 remain attached to the same document even if its filename changes. Malformed or
 unavailable local storage is handled without preventing the PDF from opening;
-annotations are not embedded into the original PDF file. Search extracts text
-from every page with PDF.js, reports all matching pages, and supports cycling
-through those results. Scanned PDFs without a text layer still require OCR,
+annotations are not embedded into the original PDF file. Search extracts text from every page with PDF.js, reports all matching pages,
+and supports cycling through those results. The Annotations panel lists saved
+marks by page, lets the reader jump back to each mark, and supports removing
+individual annotations. Scanned PDFs without a text layer still require OCR,
 which is not included yet.
 
 ## How it follows the architecture
