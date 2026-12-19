@@ -1,5 +1,7 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
+import { NodeSelection } from "@tiptap/pm/state";
 import {
   AlignCenter,
   AlignJustify,
@@ -25,15 +27,44 @@ import {
   Strikethrough,
   Underline as UnderlineIcon,
   Undo2,
+  X,
 } from "lucide-react";
 import { liftListItem, sinkListItem, wrapInList } from "@tiptap/pm/schema-list";
-import type { ReactNode } from "react";
+import { MathPreview } from "./MathExpression";
 
 type ListName = "bulletList" | "orderedList" | "taskList";
 const LIST_NAMES: ListName[] = ["bulletList", "orderedList", "taskList"];
 
 interface EditingToolbarProps {
   editor: Editor | null;
+}
+
+interface ToolButtonProps {
+  label: string;
+  icon: ReactNode;
+  onClick: () => void;
+  active?: boolean;
+  disabled?: boolean;
+  shortcut?: string;
+}
+
+interface CommentRange {
+  from: number;
+  to: number;
+}
+
+interface CommentThread {
+  key: string;
+  commentId: string | null;
+  text: string;
+  excerpt: string;
+  ranges: CommentRange[];
+}
+
+interface MathTarget {
+  from: number;
+  to: number;
+  isExistingNode: boolean;
 }
 
 const EMPTY_TOOLBAR_STATE = {
@@ -55,15 +86,6 @@ const EMPTY_TOOLBAR_STATE = {
   activeList: null as ListName | null,
   alignment: "left",
 };
-
-interface ToolButtonProps {
-  label: string;
-  icon: ReactNode;
-  onClick: () => void;
-  active?: boolean;
-  disabled?: boolean;
-  shortcut?: string;
-}
 
 function ToolButton({
   label,
@@ -93,6 +115,45 @@ function activeListName(editor: Editor): ListName | null {
   return LIST_NAMES.find((name) => editor.isActive(name)) ?? null;
 }
 
+function readCommentThreads(editor: Editor): CommentThread[] {
+  const threads = new Map<string, CommentThread>();
+  const commentMark = editor.schema.marks.comment;
+  if (!commentMark) return [];
+
+  editor.state.doc.descendants((node, position) => {
+    if (!node.isText || !node.text) return;
+
+    for (const mark of node.marks) {
+      if (mark.type !== commentMark) continue;
+      const text = String(mark.attrs.comment ?? "").trim();
+      if (!text) continue;
+
+      const commentId =
+        typeof mark.attrs.commentId === "string" && mark.attrs.commentId.length > 0
+          ? mark.attrs.commentId
+          : null;
+      const key = commentId ? "id:" + commentId : "legacy:" + text;
+      let thread = threads.get(key);
+
+      if (!thread) {
+        thread = {
+          key,
+          commentId,
+          text,
+          excerpt: "",
+          ranges: [],
+        };
+        threads.set(key, thread);
+      }
+
+      thread.excerpt += node.text;
+      thread.ranges.push({ from: position, to: position + node.nodeSize });
+    }
+  });
+
+  return Array.from(threads.values());
+}
+
 function toggleList(editor: Editor, listName: ListName) {
   const activeList = activeListName(editor);
 
@@ -109,13 +170,7 @@ function toggleList(editor: Editor, listName: ListName) {
     return;
   }
 
-  // Bullet and ordered lists share listItem nodes, so switching between them
-  // only needs to change the wrapping node and preserves every list item id.
-  if (
-    activeList &&
-    activeList !== "taskList" &&
-    listName !== "taskList"
-  ) {
+  if (activeList && activeList !== "taskList" && listName !== "taskList") {
     editor
       .chain()
       .focus()
@@ -128,8 +183,6 @@ function toggleList(editor: Editor, listName: ListName) {
           const node = $from.node(depth);
           if (node.type.name !== activeList) continue;
           if (dispatch) {
-            // Preserve the stable block id and any list-specific attributes
-            // when changing only the list container type.
             dispatch(state.tr.setNodeMarkup($from.before(depth), targetType, node.attrs));
           }
           return true;
@@ -140,8 +193,6 @@ function toggleList(editor: Editor, listName: ListName) {
     return;
   }
 
-  // Task items use a separate node type. Lift the current item before
-  // wrapping it in the target list so the persisted document stays valid.
   if (activeList) {
     const currentItemName = activeList === "taskList" ? "taskItem" : "listItem";
     const currentItemType = editor.schema.nodes[currentItemName];
@@ -173,7 +224,6 @@ function changeIndent(editor: Editor, direction: "increase" | "decrease") {
   const command = direction === "increase" ? sinkListItem(itemType) : liftListItem(itemType);
   editor.chain().focus().command(({ state, dispatch }) => command(state, dispatch)).run();
 }
-
 
 function cycleTextAlignment(editor: Editor) {
   const nodeName = editor.isActive("heading") ? "heading" : "paragraph";
@@ -227,35 +277,20 @@ function applyLink(editor: Editor) {
   }
 }
 
-function addComment(editor: Editor) {
-  if (editor.state.selection.empty) {
-    window.alert("Select some text before adding a comment.");
-    return;
-  }
-  const comment = window.prompt("Comment");
-  if (comment === null || comment.trim() === "") return;
-  editor.chain().focus().setMark("comment", { comment: comment.trim() }).run();
-}
-
-function insertMath(editor: Editor) {
-  const expression = window.prompt("Enter a LaTeX expression");
-  if (expression === null || expression.trim() === "") return;
-  editor
-    .chain()
-    .focus()
-    .insertContent({
-      type: "text",
-      text: expression.trim(),
-      marks: [{ type: "math" }],
-    })
-    .run();
-}
-
 function clearFormatting(editor: Editor) {
   editor.chain().focus().unsetAllMarks().clearNodes().run();
 }
 
 export function EditingToolbar({ editor }: EditingToolbarProps) {
+  const [commentOpen, setCommentOpen] = useState(false);
+  const [commentSelection, setCommentSelection] = useState<CommentRange | null>(null);
+  const [commentDraft, setCommentDraft] = useState("");
+  const [editingCommentKey, setEditingCommentKey] = useState<string | null>(null);
+  const [commentThreads, setCommentThreads] = useState<CommentThread[]>([]);
+  const [mathOpen, setMathOpen] = useState(false);
+  const [mathDraft, setMathDraft] = useState("");
+  const [mathTarget, setMathTarget] = useState<MathTarget | null>(null);
+
   const state = useEditorState({
     editor,
     selector: ({ editor: currentEditor }) => ({
@@ -282,8 +317,150 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
         : "left",
     }),
   }) ?? EMPTY_TOOLBAR_STATE;
+
+  useEffect(() => {
+    if (!editor) {
+      setCommentThreads([]);
+      return;
+    }
+
+    const refresh = () => setCommentThreads(readCommentThreads(editor));
+    refresh();
+    editor.on("transaction", refresh);
+    return () => {
+      editor.off("transaction", refresh);
+    };
+  }, [editor]);
+
   const hasList = state.activeList !== null;
   const alignment = state.alignment;
+
+  const openCommentPanel = () => {
+    if (!editor) return;
+    const selection = editor.state.selection;
+    const selectedText = editor.state.doc.textBetween(selection.from, selection.to, " ").trim();
+
+    setCommentSelection(
+      !selection.empty && selectedText.length > 0
+        ? { from: selection.from, to: selection.to }
+        : null,
+    );
+    setCommentDraft("");
+    setEditingCommentKey(null);
+    setCommentOpen((open) => !open);
+  };
+
+  const saveNewComment = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editor || !commentSelection || !commentDraft.trim()) return;
+    const markType = editor.schema.marks.comment;
+    if (!markType) return;
+
+    const mark = markType.create({
+      commentId: crypto.randomUUID(),
+      comment: commentDraft.trim(),
+    });
+    editor.view.dispatch(
+      editor.state.tr.addMark(commentSelection.from, commentSelection.to, mark),
+    );
+    editor.view.focus();
+    setCommentDraft("");
+    setCommentSelection(null);
+  };
+
+  const saveEditedComment = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editor || !editingCommentKey || !commentDraft.trim()) return;
+    const thread = commentThreads.find((item) => item.key === editingCommentKey);
+    const markType = editor.schema.marks.comment;
+    if (!thread || !markType) return;
+
+    const commentId = thread.commentId ?? crypto.randomUUID();
+    let transaction = editor.state.tr;
+    const mark = markType.create({ commentId, comment: commentDraft.trim() });
+
+    for (const range of thread.ranges) {
+      transaction = transaction.removeMark(range.from, range.to, markType);
+      transaction = transaction.addMark(range.from, range.to, mark);
+    }
+
+    editor.view.dispatch(transaction);
+    editor.view.focus();
+    setEditingCommentKey(null);
+    setCommentDraft("");
+  };
+
+  const removeComment = (thread: CommentThread) => {
+    if (!editor) return;
+    const markType = editor.schema.marks.comment;
+    if (!markType) return;
+
+    let transaction = editor.state.tr;
+    for (const range of thread.ranges) {
+      transaction = transaction.removeMark(range.from, range.to, markType);
+    }
+    editor.view.dispatch(transaction);
+    setEditingCommentKey(null);
+    setCommentDraft("");
+  };
+
+  const startEditingComment = (thread: CommentThread) => {
+    setEditingCommentKey(thread.key);
+    setCommentDraft(thread.text);
+  };
+
+  const openMathEditor = () => {
+    if (!editor) return;
+    const selection = editor.state.selection;
+    const isExistingNode =
+      selection instanceof NodeSelection &&
+      selection.node.type.name === "mathExpression";
+
+    setMathTarget({
+      from: selection.from,
+      to: selection.to,
+      isExistingNode,
+    });
+    setMathDraft(
+      isExistingNode ? String(selection.node.attrs.latex ?? "") : "",
+    );
+    setMathOpen(true);
+  };
+
+  const saveMathExpression = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editor || !mathTarget || !mathDraft.trim()) return;
+    const nodeType = editor.schema.nodes.mathExpression;
+    if (!nodeType) return;
+
+    const latex = mathDraft.trim();
+    let transaction = editor.state.tr;
+
+    if (mathTarget.isExistingNode) {
+      const currentNode = editor.state.doc.nodeAt(mathTarget.from);
+      if (!currentNode || currentNode.type !== nodeType) return;
+      transaction = transaction.setNodeMarkup(mathTarget.from, nodeType, {
+        ...currentNode.attrs,
+        latex,
+      });
+    } else {
+      transaction = transaction.replaceRangeWith(
+        mathTarget.from,
+        mathTarget.to,
+        nodeType.create({ latex }),
+      );
+    }
+
+    editor.view.dispatch(transaction.scrollIntoView());
+    editor.view.focus();
+    setMathOpen(false);
+    setMathTarget(null);
+  };
+
+  const closeMathEditor = () => {
+    setMathOpen(false);
+    setMathTarget(null);
+  };
 
   return (
     <div className="editing-toolbar" role="toolbar" aria-label="Note editing toolbar">
@@ -361,13 +538,107 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             disabled={!editor}
             onClick={() => editor?.chain().focus().toggleMark("highlight").run()}
           />
-          <ToolButton
-            label="Comment"
-            icon={<MessageSquare size={18} />}
-            active={state.comment}
-            disabled={!editor}
-            onClick={() => editor && addComment(editor)}
-          />
+          <div className="editing-toolbar__comment-control">
+            <ToolButton
+              label="Comments"
+              icon={<MessageSquare size={18} />}
+              active={state.comment || commentOpen}
+              disabled={!editor}
+              onClick={openCommentPanel}
+            />
+            {commentOpen && editor && (
+              <section
+                className="editing-toolbar__comments"
+                role="dialog"
+                aria-label="Comments"
+              >
+                <div className="editing-toolbar__comments-header">
+                  <strong>Comments</strong>
+                  <span>{commentThreads.length}</span>
+                  <button
+                    type="button"
+                    className="editing-toolbar__comments-close"
+                    aria-label="Close comments"
+                    onClick={() => setCommentOpen(false)}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+
+                {editingCommentKey ? (
+                  <form className="editing-toolbar__comment-form" onSubmit={saveEditedComment}>
+                    <label htmlFor="edit-comment-text">Edit comment</label>
+                    <textarea
+                      id="edit-comment-text"
+                      autoFocus
+                      rows={3}
+                      value={commentDraft}
+                      onChange={(event) => setCommentDraft(event.target.value)}
+                    />
+                    <div className="editing-toolbar__comment-actions">
+                      <button type="button" onClick={() => {
+                        setEditingCommentKey(null);
+                        setCommentDraft("");
+                      }}>
+                        Cancel
+                      </button>
+                      <button type="submit" disabled={!commentDraft.trim()}>
+                        Save changes
+                      </button>
+                    </div>
+                  </form>
+                ) : commentSelection ? (
+                  <form className="editing-toolbar__comment-form" onSubmit={saveNewComment}>
+                    <label htmlFor="new-comment-text">Add a comment to selected text</label>
+                    <textarea
+                      id="new-comment-text"
+                      autoFocus
+                      rows={3}
+                      value={commentDraft}
+                      placeholder="Write a comment…"
+                      onChange={(event) => setCommentDraft(event.target.value)}
+                    />
+                    <div className="editing-toolbar__comment-actions">
+                      <button type="button" onClick={() => {
+                        setCommentSelection(null);
+                        setCommentDraft("");
+                      }}>
+                        Cancel
+                      </button>
+                      <button type="submit" disabled={!commentDraft.trim()}>
+                        Add comment
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <p className="editing-toolbar__comments-hint">
+                    Select text in the note to attach a new comment.
+                  </p>
+                )}
+
+                <div className="editing-toolbar__comment-list">
+                  {commentThreads.length === 0 ? (
+                    <p className="editing-toolbar__comments-empty">No comments yet.</p>
+                  ) : commentThreads.map((thread) => (
+                    <article className="editing-toolbar__comment" key={thread.key}>
+                      <p className="editing-toolbar__comment-quote">
+                        “{thread.excerpt || "Selected text"}”
+                      </p>
+                      <p className="editing-toolbar__comment-text">{thread.text}</p>
+                      <div className="editing-toolbar__comment-actions">
+                        <button type="button" onClick={() => startEditingComment(thread)}>
+                          Edit
+                        </button>
+                        <button type="button" onClick={() => removeComment(thread)}>
+                          Delete
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
         </div>
 
         <span className="editing-toolbar__separator" />
@@ -381,7 +652,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             onClick={() => editor?.chain().focus().toggleWrap("blockquote").run()}
           />
           <ToolButton
-            label={"Text alignment: " + alignment}
+            label={"Text alignment: " + state.alignment}
             icon={
               alignment === "center" ? <AlignCenter size={19} /> :
               alignment === "right" ? <AlignRight size={19} /> :
@@ -448,7 +719,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             label="Math expression"
             icon={<Sigma size={19} />}
             disabled={!editor}
-            onClick={() => editor && insertMath(editor)}
+            onClick={openMathEditor}
           />
           <ToolButton
             label="Clear formatting"
@@ -470,6 +741,62 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
           <MoreVertical size={18} />
         </button>
       </div>
+
+      {mathOpen && (
+        <div className="math-dialog-backdrop">
+          <section
+            className="math-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="math-dialog-title"
+          >
+            <header className="math-dialog__header">
+              <h2 id="math-dialog-title">
+                {mathTarget?.isExistingNode ? "Edit equation" : "Insert equation"}
+              </h2>
+              <button
+                type="button"
+                className="editing-toolbar__button"
+                aria-label="Close equation editor"
+                onClick={closeMathEditor}
+              >
+                <X size={17} />
+              </button>
+            </header>
+            <form onSubmit={saveMathExpression}>
+              <label htmlFor="math-latex-input">LaTeX expression</label>
+              <input
+                id="math-latex-input"
+                autoFocus
+                value={mathDraft}
+                onChange={(event) => setMathDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") closeMathEditor();
+                }}
+                placeholder="e.g. \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}"
+                spellCheck={false}
+              />
+              <div className="math-dialog__preview">
+                <span className="math-dialog__preview-label">Preview</span>
+                {mathDraft.trim() ? (
+                  <MathPreview latex={mathDraft} />
+                ) : (
+                  <span className="math-dialog__preview-empty">Your equation will appear here.</span>
+                )}
+              </div>
+              <p className="math-dialog__help">
+                Supports fractions, roots, powers, subscripts, Greek letters and common operators.
+              </p>
+              <footer className="math-dialog__actions">
+                <button type="button" onClick={closeMathEditor}>Cancel</button>
+                <button type="submit" disabled={!mathDraft.trim()}>
+                  {mathTarget?.isExistingNode ? "Update equation" : "Insert equation"}
+                </button>
+              </footer>
+            </form>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
