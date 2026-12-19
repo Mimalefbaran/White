@@ -184,10 +184,12 @@
 }
 
 .editing-toolbar__separator {
+  flex: none;
   width: 1px;
+  min-width: 1px;
   height: 20px;
   margin: 0 3px;
-  background: #242424;
+  background: #292929;
 }
 
 .editing-toolbar__button {
@@ -531,16 +533,6 @@
 .math-dialog__actions button:disabled {
   opacity: 0.35;
   cursor: default;
-}
-
-.note-body .note-comment {
-  border-bottom: 1px dotted #d4b86c;
-  cursor: help;
-  text-decoration: none;
-}
-
-.note-body .note-comment:hover {
-  background: rgba(212, 184, 108, 0.12);
 }
 
 .note-body .note-math {
@@ -935,6 +927,7 @@
   display: inline-flex;
   flex: none;
   align-items: center;
+  gap: 2px;
 }
 
 .editing-toolbar__highlight-dropdown {
