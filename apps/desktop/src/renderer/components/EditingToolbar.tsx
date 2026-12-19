@@ -520,8 +520,10 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
               editor.view.coordsAtPos(commentSelection.from).top - hostRect.top,
             );
           } catch {
-            composerTop = 0;
+            composerTop = Math.max(0, editor.view.dom.getBoundingClientRect().top - hostRect.top);
           }
+        } else {
+          composerTop = Math.max(0, editor.view.dom.getBoundingClientRect().top - hostRect.top);
         }
         anchors.push({ key: "__composer", top: composerTop });
       }
@@ -538,7 +540,9 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
         occupiedUntil = top + height + 12;
       }
 
-      const nextHeight = Math.max(host.clientHeight, occupiedUntil + 20);
+      const editorBottom = editor.view.dom.getBoundingClientRect().bottom;
+      const bodyHeight = Math.max(0, editorBottom - hostRect.top);
+      const nextHeight = Math.max(bodyHeight, occupiedUntil + 20);
       setCommentOffsets((current) => {
         const keys = Object.keys(nextOffsets);
         if (
