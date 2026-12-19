@@ -353,3 +353,349 @@
     width: 30px;
   }
 }
+
+
+/* ---------- Comment threads ---------- */
+.editing-toolbar__comment-control {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.editing-toolbar__comments {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 9px);
+  left: -12px;
+  display: flex;
+  flex-direction: column;
+  width: min(340px, calc(100vw - 32px));
+  max-height: min(68vh, 560px);
+  overflow: hidden;
+  border: 1px solid #303030;
+  border-radius: 8px;
+  background: #111;
+  color: #e8e8e8;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.62);
+  text-align: left;
+}
+
+.editing-toolbar__comments-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 12px;
+  border-bottom: 1px solid #292929;
+  font-size: 12px;
+}
+
+.editing-toolbar__comments-header span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #292929;
+  color: #c5c5c5;
+  font-size: 10px;
+}
+
+.editing-toolbar__comments-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+  border-radius: 4px;
+  color: #aaa;
+  cursor: pointer;
+}
+
+.editing-toolbar__comments-close:hover {
+  color: #fff;
+  background: #252525;
+}
+
+.editing-toolbar__comment-form {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-bottom: 1px solid #292929;
+}
+
+.editing-toolbar__comment-form label {
+  color: #bdbdbd;
+  font-size: 11px;
+}
+
+.editing-toolbar__comment-form textarea {
+  width: 100%;
+  min-height: 66px;
+  resize: vertical;
+  padding: 9px;
+  border: 1px solid #383838;
+  border-radius: 5px;
+  outline: none;
+  background: #191919;
+  color: #f0f0f0;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  user-select: text;
+}
+
+.editing-toolbar__comment-form textarea:focus {
+  border-color: #777;
+}
+
+.editing-toolbar__comment-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.editing-toolbar__comment-actions button {
+  min-height: 27px;
+  padding: 0 9px;
+  border: 1px solid #333;
+  border-radius: 4px;
+  color: #c8c8c8;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.editing-toolbar__comment-actions button[type="submit"],
+.editing-toolbar__comment-actions button:last-child:not(:first-child) {
+  border-color: #555;
+  background: #292929;
+  color: #fff;
+}
+
+.editing-toolbar__comment-actions button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.editing-toolbar__comments-hint,
+.editing-toolbar__comments-empty {
+  margin: 0;
+  padding: 12px;
+  color: #888;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.editing-toolbar__comment-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.editing-toolbar__comment {
+  padding: 11px 12px;
+  border-bottom: 1px solid #252525;
+}
+
+.editing-toolbar__comment:last-child {
+  border-bottom: 0;
+}
+
+.editing-toolbar__comment-quote {
+  margin: 0 0 7px;
+  color: #858585;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.editing-toolbar__comment-text {
+  margin: 0;
+  color: #e0e0e0;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- LaTeX equation editor and inline MathML ---------- */
+.math-dialog-backdrop {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.68);
+  user-select: none;
+}
+
+.math-dialog {
+  width: min(540px, calc(100vw - 32px));
+  max-height: min(86vh, 720px);
+  overflow-y: auto;
+  padding: 18px;
+  border: 1px solid #343434;
+  border-radius: 9px;
+  background: #111;
+  color: #ededed;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.7);
+}
+
+.math-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.math-dialog__header h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.math-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.math-dialog form > label {
+  color: #bcbcbc;
+  font-size: 11px;
+}
+
+.math-dialog input {
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid #3b3b3b;
+  border-radius: 5px;
+  outline: none;
+  background: #191919;
+  color: #f4f4f4;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  user-select: text;
+}
+
+.math-dialog input:focus {
+  border-color: #858585;
+}
+
+.math-dialog__preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 110px;
+  margin-top: 5px;
+  padding: 14px;
+  overflow: auto;
+  border: 1px solid #292929;
+  border-radius: 5px;
+  background: #090909;
+}
+
+.math-dialog__preview-label {
+  color: #777;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.math-preview__math {
+  align-self: center;
+  max-width: 100%;
+  color: #f1f1f1;
+  font-size: 24px;
+  overflow-x: auto;
+}
+
+.math-dialog__preview-empty {
+  align-self: center;
+  margin: auto;
+  color: #666;
+  font-size: 11px;
+}
+
+.math-dialog__help {
+  margin: 0;
+  color: #858585;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.math-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.math-dialog__actions button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid #393939;
+  border-radius: 5px;
+  color: #ccc;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.math-dialog__actions button[type="submit"] {
+  border-color: #555;
+  background: #292929;
+  color: #fff;
+}
+
+.math-dialog__actions button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.note-body .note-comment {
+  border-bottom: 1px dotted #d4b86c;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.note-body .note-comment:hover {
+  background: rgba(212, 184, 108, 0.12);
+}
+
+.note-body .note-math {
+  display: inline-block;
+  max-width: 100%;
+  padding: 1px 3px;
+  border-radius: 3px;
+  vertical-align: -0.12em;
+  cursor: pointer;
+}
+
+.note-body .note-math.ProseMirror-selectednode {
+  outline: 1px solid #777;
+  background: #202020;
+}
+
+.note-body .note-math math {
+  display: inline-block;
+  vertical-align: middle;
+  color: inherit;
+}
+
+@media (max-width: 600px) {
+  .editing-toolbar__comments {
+    left: -54px;
+  }
+
+  .math-dialog {
+    padding: 14px;
+  }
+}
