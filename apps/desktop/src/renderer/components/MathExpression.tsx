@@ -294,6 +294,38 @@ export function mathMLDOMOutputSpec(latex: string): DOMOutputSpec {
   ] as DOMOutputSpec;
 }
 
+const MATHML_NAMESPACE = "http://www.w3.org/1998/Math/MathML";
+
+function createMathMLTokenElement(item: MathToken): Element {
+  const element = document.createElementNS(MATHML_NAMESPACE, item.tag);
+  for (const [name, value] of Object.entries(item.attributes ?? {})) {
+    element.setAttribute(name, value);
+  }
+
+  if (item.text !== undefined) {
+    element.appendChild(document.createTextNode(item.text));
+  } else {
+    for (const child of item.children ?? []) {
+      element.appendChild(createMathMLTokenElement(child));
+    }
+  }
+  return element;
+}
+
+/** Creates MathML in the MathML namespace for the live editor NodeView. */
+export function createMathMLDOM(latex: string): Element {
+  const math = document.createElementNS(MATHML_NAMESPACE, "math");
+  math.setAttribute("display", "inline");
+  math.setAttribute("aria-label", latex);
+
+  const expression = document.createElementNS(MATHML_NAMESPACE, "mrow");
+  for (const item of parseLatex(latex)) {
+    expression.appendChild(createMathMLTokenElement(item));
+  }
+  math.appendChild(expression);
+  return math;
+}
+
 function renderMathToken(item: MathToken, key: number): ReactNode {
   const children = item.text !== undefined
     ? item.text
@@ -350,5 +382,32 @@ export const MathExpression = Node.create({
       }),
       mathMLDOMOutputSpec(latex),
     ];
+  },
+  addNodeView() {
+    return ({ node }) => {
+      let currentNode = node;
+      const dom = document.createElement("span");
+      dom.className = "note-math";
+      dom.contentEditable = "false";
+
+      const render = (latex: string) => {
+        dom.dataset.mathExpression = "true";
+        dom.dataset.latex = latex;
+        dom.title = latex;
+        dom.replaceChildren(createMathMLDOM(latex));
+      };
+
+      render(String(currentNode.attrs.latex ?? ""));
+
+      return {
+        dom,
+        update(updatedNode) {
+          if (updatedNode.type !== currentNode.type) return false;
+          currentNode = updatedNode;
+          render(String(currentNode.attrs.latex ?? ""));
+          return true;
+        },
+      };
+    };
   },
 });
