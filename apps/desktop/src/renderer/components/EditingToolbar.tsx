@@ -409,6 +409,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
     editor.view.dispatch(transaction);
     editor.view.focus();
     setEditingCommentKey(null);
+    setSelectedCommentKey("id:" + commentId);
     setCommentDraft("");
   };
 
@@ -438,6 +439,10 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
     const isExistingNode =
       selection instanceof NodeSelection &&
       selection.node.type.name === "mathExpression";
+    if (selection instanceof NodeSelection && !isExistingNode) {
+      window.alert("Place the cursor inside a text block to insert an inline equation.");
+      return;
+    }
 
     setMathTarget({
       from: selection.from,
@@ -804,6 +809,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
               <input
                 id="math-latex-input"
                 autoFocus
+                maxLength={1000}
                 value={mathDraft}
                 onChange={(event) => setMathDraft(event.target.value)}
                 onKeyDown={(event) => {
