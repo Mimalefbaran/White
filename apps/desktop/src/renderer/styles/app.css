@@ -353,9 +353,31 @@
   overscroll-behavior: contain;
 }
 
-.breadcrumb {
+.editor-toolbar-row {
   position: sticky;
-  top: 46px;
+  z-index: 20;
+  top: 0;
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  background: var(--bg);
+  border-bottom: 1px solid #171717;
+}
+
+.editor-toolbar-row .breadcrumb {
+  position: static;
+  z-index: auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 48%;
+}
+
+.breadcrumb {
+  position: static;
+  top: auto;
   z-index: 1;
   display: flex;
   flex: none;
@@ -394,6 +416,10 @@
   margin-left: 9.5px;
 }
 @media (max-width: 900px) {
+  .editor-toolbar-row .breadcrumb {
+    max-width: 42%;
+  }
+
   .editing-toolbar__tools {
     justify-content: flex-start;
     overflow-x: auto;
