@@ -266,6 +266,50 @@ try {
     assert.deepEqual(crumbs, ["Folder Name", "Persisted title"]);
   });
 
+  await step("comments can be anchored and edited; LaTeX equations can be inserted and updated", async () => {
+    await win.locator(".note-body").evaluate((body) => {
+      const text = body.querySelector("strong")?.firstChild;
+      if (!(text instanceof Text)) throw new Error("The initial bold text is missing");
+      const range = document.createRange();
+      range.setStart(text, 0);
+      range.setEnd(text, 5);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+
+    await win.getByRole("button", { name: "Comments" }).click();
+    await win.locator("#new-comment-text").fill("Check this phrase.");
+    await win.getByRole("button", { name: "Add comment" }).click();
+    assert.equal(await win.locator(".note-body .note-comment").count(), 1);
+    assert.equal(await win.locator(".note-body .note-comment").textContent(), "Lorem");
+
+    // Close the composer, then open the saved thread from its text annotation.
+    await win.getByRole("button", { name: "Close comments" }).click();
+    await win.locator(".note-body .note-comment").click();
+    assert.equal(await win.locator(".editing-toolbar__comment-text").textContent(), "Check this phrase.");
+    await win.getByRole("button", { name: "Edit" }).click();
+    await win.locator("#edit-comment-text").fill("Reviewed phrase.");
+    await win.getByRole("button", { name: "Save changes" }).click();
+    assert.equal(await win.locator(".editing-toolbar__comment-text").textContent(), "Reviewed phrase.");
+    await win.getByRole("button", { name: "Close comments" }).click();
+
+    // Insert a formula with a live MathML preview.
+    await win.getByRole("button", { name: "Math expression" }).click();
+    await win.locator("#math-latex-input").fill("\\frac{x_1}{\\sqrt{y}}");
+    assert.equal(await win.locator(".math-dialog__preview math").count(), 1);
+    await win.getByRole("button", { name: "Insert equation" }).click();
+    assert.equal(await win.locator(".note-body .note-math").getAttribute("data-latex"), "\\frac{x_1}{\\sqrt{y}}");
+
+    // Selecting an inline equation and invoking Math again edits that node.
+    await win.locator(".note-body .note-math").click();
+    await win.getByRole("button", { name: "Math expression" }).click();
+    assert.equal(await win.locator("#math-latex-input").inputValue(), "\\frac{x_1}{\\sqrt{y}}");
+    await win.locator("#math-latex-input").fill("E=mc^2");
+    await win.getByRole("button", { name: "Update equation" }).click();
+    assert.equal(await win.locator(".note-body .note-math").getAttribute("data-latex"), "E=mc^2");
+  });
+
   await step("autosave, then a final edit is flushed when the window closes", async () => {
     await win.waitForTimeout(1500);
     await win.keyboard.type(" EDIT-2");
@@ -281,6 +325,8 @@ try {
     const body = await win.textContent(".note-body");
     assert.ok(body.includes("EDIT-1") && body.includes("EDIT-2"));
     assert.equal(await win.locator(".note-body hr").count(), 1);
+    assert.equal(await win.locator(".note-body .note-comment").count(), 1);
+    assert.equal(await win.locator(".note-body .note-math").getAttribute("data-latex"), "E=mc^2");
   });
 
   await app.close();
