@@ -115,7 +115,7 @@ class LatexParser {
   }
 
   private parseArgument(): MathToken {
-    while (/\\s/.test(this.peek())) this.consume();
+    while (/\s/.test(this.peek())) this.consume();
     if (this.peek() === "{") {
       this.consume();
       return row(this.parseSequence(true));
