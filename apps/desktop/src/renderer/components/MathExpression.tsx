@@ -115,6 +115,7 @@ class LatexParser {
   }
 
   private parseArgument(): MathToken {
+    while (/\\s/.test(this.peek())) this.consume();
     if (this.peek() === "{") {
       this.consume();
       return row(this.parseSequence(true));
@@ -161,7 +162,7 @@ class LatexParser {
 
     if (/[A-Za-z]/.test(current)) return token("mi", current);
 
-    if ("+-=<>()[ ],|".includes(current)) return token("mo", current);
+    if ("+-=<>[](),|".includes(current)) return token("mo", current);
     if (current === "/") return token("mo", "/");
     return token("mo", current);
   }
@@ -389,6 +390,7 @@ export const MathExpression = Node.create({
       const dom = document.createElement("span");
       dom.className = "note-math";
       dom.contentEditable = "false";
+      dom.setAttribute("role", "math");
 
       const render = (latex: string) => {
         dom.dataset.mathExpression = "true";
