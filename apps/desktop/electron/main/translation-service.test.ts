@@ -48,4 +48,28 @@ describe("Google translation service adapter", () => {
       ok: false, status: 503, json: async () => ({}),
     }))).rejects.toThrow("HTTP 503");
   });
+
+  it("explains connection failures instead of leaking low-level network errors", async () => {
+    const offline = async () => { throw new TypeError("net::ERR_INTERNET_DISCONNECTED"); };
+    await expect(translateWithGoogle(request, offline)).rejects.toThrow("Translation needs an internet connection.");
+    await expect(translateWithGoogle(request, offline)).rejects.not.toThrow(/ERR_INTERNET/);
+  });
+
+  it("reports a timeout separately from being offline", async () => {
+    const slow = async () => { throw new DOMException("The operation timed out.", "TimeoutError"); };
+    await expect(translateWithGoogle(request, slow)).rejects.toThrow("Translation timed out. Try again.");
+  });
+
+  it("actually aborts a request that never answers", async () => {
+    const hang = (_url: string, init: { signal: AbortSignal }) => new Promise<never>((_resolve, reject) => {
+      init.signal.addEventListener("abort", () => reject(init.signal.reason));
+    });
+    await expect(translateWithGoogle(request, hang, 20)).rejects.toThrow("Translation timed out. Try again.");
+  });
+
+  it("tells the reader when the service is rate limiting", async () => {
+    await expect(translateWithGoogle(request, async () => ({
+      ok: false, status: 429, json: async () => ({}),
+    }))).rejects.toThrow("busy");
+  });
 });

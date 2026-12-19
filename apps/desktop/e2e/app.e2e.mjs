@@ -48,6 +48,35 @@ const createTwoPagePdf = () => {
   return Buffer.from(source, "binary");
 };
 
+/** One page of real text where a sentence wraps over lines, one word is hyphenated, and a new paragraph follows. */
+const createWrappedSentencePdf = () => {
+  const content = [
+    "BT /F1 14 Tf 50 700 Td 18 TL",
+    "(The quick brown fox jumps over) Tj T*",
+    "(the lazy dog while the transla-) Tj T*",
+    "(tion tooltip waits. Another one.) Tj",
+    "0 -60 Td (A separate paragraph begins here.) Tj ET",
+  ].join("\n");
+  const objects = [
+    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+    "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n",
+    `4 0 obj\n<< /Length ${Buffer.byteLength(content, "binary")} >>\nstream\n${content}\nendstream\nendobj\n`,
+    "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+  ];
+  let source = "%PDF-1.4\n";
+  const offsets = [0];
+  for (const object of objects) {
+    offsets.push(Buffer.byteLength(source, "binary"));
+    source += object;
+  }
+  const xrefOffset = Buffer.byteLength(source, "binary");
+  source += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  source += offsets.slice(1).map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
+  source += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  return Buffer.from(source, "binary");
+};
+
 const launch = () =>
   electron.launch({
     executablePath: electronPath,
@@ -464,6 +493,83 @@ try {
     assert.ok(persian.every((line) => line.dir === "rtl"), "Persian lines are laid out right-to-left");
 
     await win.keyboard.press("Escape");
+    await win.click('button[aria-label="Back to notes"]');
+    await win.waitForSelector(".note-body", { timeout: 10_000 });
+  });
+
+  await step("sentence hover translation rebuilds sentences across lines and shows RTL results correctly", async () => {
+    await app.evaluate(({ ipcMain }) => {
+      globalThis.__kosTranslations = [];
+      ipcMain.removeHandler("kos:translation:translate");
+      ipcMain.handle("kos:translation:translate", async (_event, request) => {
+        globalThis.__kosTranslations.push(request);
+        if (request.text.includes("Another")) throw new Error("Translation needs an internet connection.");
+        return { translation: "ترجمه آزمایشی", sourceLang: "en", targetLang: request.targetLang };
+      });
+    });
+    const sent = () => app.evaluate(() => globalThis.__kosTranslations.map((request) => request.text));
+    const hoverWord = async (word, { fromElsewhere = true } = {}) => {
+      const point = await win.evaluate((target) => {
+        for (const span of document.querySelectorAll(".pdf-text-layer span")) {
+          const node = span.firstChild;
+          const index = node?.nodeType === 3 ? node.textContent.indexOf(target) : -1;
+          if (index === -1) continue;
+          const range = document.createRange();
+          range.setStart(node, index);
+          range.setEnd(node, index + target.length);
+          const rect = range.getBoundingClientRect();
+          return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+        }
+        return null;
+      }, word);
+      assert.ok(point, `"${word}" should be in the text layer`);
+      // Leaving the text closes the tooltip; moving word to word inside it must not.
+      if (fromElsewhere) await win.mouse.move(5, 5);
+      await win.mouse.move(point.x, point.y);
+    };
+
+    await win.click(".tabs__new");
+    await win.waitForSelector(".pdf-app", { timeout: 10_000 });
+    await win.setInputFiles(".pdf-file-input", { name: "wrapped.pdf", mimeType: "application/pdf", buffer: createWrappedSentencePdf() });
+    await win.waitForFunction(() => document.querySelector(".pdf-page-canvas")?.getAttribute("data-rendered-page") === "1");
+    await win.waitForFunction(() => document.querySelectorAll(".pdf-text-layer span").length >= 4);
+
+    await win.click('button[aria-label="More document actions"]');
+    await win.locator(".pdf-more-menu--rail").getByRole("button", { name: "Settings", exact: true }).click();
+    await win.getByRole("checkbox", { name: "Live translation on hover" }).check();
+    await win.locator(".pdf-translation-settings select").nth(1).selectOption("sentence");
+    await win.click('button[aria-label="More document actions"]');
+    await win.locator(".pdf-more-menu--rail").getByRole("button", { name: "Settings", exact: true }).click();
+
+    // The sentence spans two lines and a hyphenated word: it is sent whole, de-hyphenated.
+    await hoverWord("fox");
+    await win.locator(".pdf-translation-tooltip").waitFor({ timeout: 5000 });
+    await win.waitForFunction(() => document.querySelector(".pdf-translation-result")?.textContent?.trim() === "ترجمه آزمایشی");
+    assert.deepEqual(await sent(), ["The quick brown fox jumps over the lazy dog while the translation tooltip waits."]);
+
+    // Persian results render right-to-left and the tooltip does not follow the pointer to other words.
+    assert.equal(await win.locator(".pdf-translation-result").evaluate((element) => getComputedStyle(element).direction), "rtl");
+    const before = await win.locator(".pdf-translation-tooltip").boundingBox();
+    await hoverWord("tooltip", { fromElsewhere: false });
+    await win.waitForTimeout(700);
+    assert.deepEqual(await sent(), ["The quick brown fox jumps over the lazy dog while the translation tooltip waits."], "same sentence is not translated twice");
+    assert.deepEqual(await win.locator(".pdf-translation-tooltip").boundingBox(), before);
+
+    // A second sentence is translated on its own, and a failure reads as plain English.
+    await hoverWord("Another");
+    await win.waitForFunction(() => /internet connection/.test(document.querySelector(".pdf-translation-error")?.textContent ?? ""));
+    assert.equal(await win.locator(".pdf-translation-error").textContent(), "Translation needs an internet connection.");
+    assert.equal((await sent()).at(-1), "Another one.");
+
+    // A new paragraph never merges into the previous sentence.
+    await hoverWord("separate");
+    await win.waitForFunction(() => document.querySelector(".pdf-translation-result")?.textContent?.trim() === "ترجمه آزمایشی");
+    assert.equal((await sent()).at(-1), "A separate paragraph begins here.");
+
+    // Escape dismisses the tooltip.
+    await win.keyboard.press("Escape");
+    assert.equal(await win.locator(".pdf-translation-tooltip").count(), 0);
+
     await win.click('button[aria-label="Back to notes"]');
     await win.waitForSelector(".note-body", { timeout: 10_000 });
   });

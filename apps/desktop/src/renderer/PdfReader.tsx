@@ -13,6 +13,7 @@ import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import "./styles/pdf.css";
 import { createPdfAnnotationStorageKey, readPdfAnnotations, writePdfAnnotations } from "./pdfAnnotations";
 import { describeIpcError } from "./ipcErrors";
+import { MAX_HOVER_TEXT, joinerBetween, sentenceAt, type HoverSegment } from "./pdfHoverText";
 import {
   PdfOcrController, hasTooLittleText, ocrPageText, renderOcrLines, renderPageToPng, textFromItems,
   type BulkOcrResult,
@@ -347,6 +348,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   const [translationHoverUnit, setTranslationHoverUnit] = useState<"word" | "sentence">("word");
   const [translationDelayMs, setTranslationDelayMs] = useState(500);
   const [hoverTranslation, setHoverTranslation] = useState<HoverTranslationState | null>(null);
+  const hoverSegmentsRef = useRef(new WeakMap<Element, { segments: HoverSegment[]; index: number }>());
   const translationTimerRef = useRef<number | null>(null);
   const translationRequestRef = useRef(0);
   const translationHoverKeyRef = useRef("");
@@ -421,6 +423,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        clearHoverTranslation();
         setSearchOpen(false);
         setMoreOpen(false);
         setContextMenu(null);
@@ -815,6 +818,50 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
     setHoverTranslation(null);
   };
 
+  /**
+   * Neighbouring text-layer spans around the hovered one, with how each joins
+   * the previous (space, mid-word, hyphenated line end, column/paragraph break),
+   * measured from their on-screen boxes. Cached per span: a text layer is
+   * rebuilt (new elements) whenever zoom or the page changes.
+   */
+  const sentenceFromLayer = (layer: Element, node: Text, offset: number): string => {
+    const hovered = node.parentElement;
+    if (!hovered) return "";
+    let cached = hoverSegmentsRef.current.get(hovered);
+    if (!cached) {
+      const spans = Array.from(layer.querySelectorAll("span")).filter(
+        (span) => span.firstChild?.nodeType === Node.TEXT_NODE && (span.textContent ?? "").trim() !== "",
+      );
+      const hoveredIndex = spans.indexOf(hovered);
+      if (hoveredIndex === -1) return "";
+      const from = Math.max(0, hoveredIndex - 12);
+      const windowSpans = spans.slice(from, hoveredIndex + 13);
+      const rects = windowSpans.map((span) => span.getBoundingClientRect());
+      const segments: HoverSegment[] = windowSpans.map((span, index) => {
+        const text = span.textContent ?? "";
+        const previous = windowSpans[index - 1];
+        const previousRect = rects[index - 1];
+        const rect = rects[index];
+        if (!previous || !previousRect || !rect) return { text, joinBefore: "space" };
+        const height = Math.max(previousRect.height, 1);
+        const centerDelta = Math.abs((previousRect.top + previousRect.bottom) / 2 - (rect.top + rect.bottom) / 2);
+        const sameLine = centerDelta < Math.max(previousRect.height, rect.height) * 0.5;
+        return {
+          text,
+          joinBefore: joinerBetween(previous.textContent ?? "", text, {
+            sameLine,
+            gap: sameLine ? Math.min(Math.abs(rect.left - previousRect.right), Math.abs(previousRect.left - rect.right)) : 0,
+            verticalDistance: rect.top - previousRect.top,
+            height,
+          }),
+        };
+      });
+      cached = { segments, index: hoveredIndex - from };
+      hoverSegmentsRef.current.set(hovered, cached);
+    }
+    return sentenceAt(cached.segments, cached.index, offset);
+  };
+
   const extractHoverText = (x: number, y: number) => {
     const documentWithCaret = document as Document & {
       caretRangeFromPoint?: (x: number, y: number) => Range | null;
@@ -836,19 +883,16 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
     const source = node.textContent ?? "";
     if (!source) return null;
 
+    // The word under the pointer: it decides whether the pointer is really on
+    // text, and it anchors the tooltip in both modes.
     let start = caret.startOffset;
     let end = caret.startOffset;
     const wordCharacter = (value: string | undefined) => Boolean(value && /[\p{L}\p{N}'’_-]/u.test(value));
-    if (translationHoverUnit === "sentence") {
-      while (start > 0 && !/[.!?。！？\n\r]/.test(source[start - 1] ?? "")) start -= 1;
-      while (end < source.length && !/[.!?。！？\n\r]/.test(source[end] ?? "")) end += 1;
-    } else {
-      if (!wordCharacter(source[start]) && wordCharacter(source[start - 1])) start -= 1;
-      while (start > 0 && wordCharacter(source[start - 1])) start -= 1;
-      while (end < source.length && wordCharacter(source[end])) end += 1;
-    }
-    const text = source.slice(start, end).replace(/\s+/g, " ").trim();
-    if (!text || text.length > 800) return null;
+    if (!wordCharacter(source[start]) && wordCharacter(source[start - 1])) start -= 1;
+    while (start > 0 && wordCharacter(source[start - 1])) start -= 1;
+    while (end < source.length && wordCharacter(source[end])) end += 1;
+    const word = source.slice(start, end).trim();
+    if (!word) return null;
 
     const range = document.createRange();
     range.setStart(node, start);
@@ -857,6 +901,13 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
     if (rect.width < 1 || rect.height < 1 || x < rect.left - 4 || x > rect.right + 4 || y < rect.top - 4 || y > rect.bottom + 4) {
       return null;
     }
+
+    // A sentence is rarely inside one span: rebuild it from the neighbouring ones.
+    const text = translationHoverUnit === "sentence"
+      ? sentenceFromLayer(textElement, node, caret.startOffset) || word
+      : word;
+    if (!text || text.length > MAX_HOVER_TEXT) return null;
+
     const pageFrame = textElement.closest(".pdf-page-frame");
     const pageNumber = Number(pageFrame?.getAttribute("data-page-number") ?? page);
     return { text, rect, page: Number.isFinite(pageNumber) && pageNumber > 0 ? pageNumber : page };
@@ -880,12 +931,10 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
     }
 
     const key = `${hit.page}|${translationTarget}|${hit.text}`;
+    // Moving over other words of the same sentence keeps the tooltip where it opened.
+    if (translationHoverKeyRef.current === key) return;
     const x = Math.max(12, Math.min(hit.rect.left, window.innerWidth - 370));
     const y = Math.max(58, Math.min(hit.rect.bottom + 9, window.innerHeight - 190));
-    if (translationHoverKeyRef.current === key) {
-      setHoverTranslation((current) => current && current.key === key ? { ...current, x, y } : current);
-      return;
-    }
 
     if (translationTimerRef.current !== null) window.clearTimeout(translationTimerRef.current);
     const requestId = ++translationRequestRef.current;
@@ -917,7 +966,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
         if (requestId !== translationRequestRef.current) return;
         setHoverTranslation({
           key, text: hit.text, page: hit.page, x, y, status: "error",
-          error: error instanceof Error ? error.message : "Translation is unavailable.",
+          error: describeIpcError(error, "Translation is unavailable."),
         });
       }
     }, translationDelayMs);
@@ -1287,6 +1336,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
         className={`pdf-workspace is-${scrollMode}-scroll`}
         onMouseMove={handleTranslationMouseMove}
         onMouseLeave={clearHoverTranslation}
+        onScroll={clearHoverTranslation}
       >
         {hoverTranslation && (
           <aside className="pdf-translation-tooltip" role="status" style={{ left: hoverTranslation.x, top: hoverTranslation.y }}>
@@ -1297,10 +1347,10 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
             {hoverTranslation.status === "loading" ? (
               <div className="pdf-translation-loading"><LoaderCircle size={16} /> Translating…</div>
             ) : hoverTranslation.status === "error" ? (
-              <p className="pdf-translation-error">{hoverTranslation.error}</p>
+              <p className="pdf-translation-error" dir="auto">{hoverTranslation.error}</p>
             ) : (
               <>
-                <div className="pdf-translation-result">{hoverTranslation.result?.translation}</div>
+                <div className="pdf-translation-result" dir="auto">{hoverTranslation.result?.translation}</div>
                 {hoverTranslation.result?.dictionary?.length ? (
                   <div className="pdf-translation-dictionary">
                     {hoverTranslation.result.dictionary.map((entry, index) => (
@@ -1309,7 +1359,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
                   </div>
                 ) : null}
                 {hoverTranslation.result?.transliteration ? <div className="pdf-translation-translit">{hoverTranslation.result.transliteration}</div> : null}
-                <div className="pdf-translation-source">{hoverTranslation.text}</div>
+                <div className="pdf-translation-source" dir="auto">{hoverTranslation.text}</div>
                 <div className="pdf-translation-meta">{hoverTranslation.result?.sourceLang ?? "auto"} → {hoverTranslation.result?.targetLang}</div>
               </>
             )}

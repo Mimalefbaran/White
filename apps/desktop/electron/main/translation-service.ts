@@ -79,15 +79,35 @@ export function parseGoogleTranslationResponse(
   };
 }
 
+/** Turn a low-level fetch failure into something a reader can act on. */
+function describeFetchFailure(error: unknown): Error {
+  const name = error instanceof Error ? error.name : "";
+  if (name === "TimeoutError" || name === "AbortError") {
+    return new Error("Translation timed out. Try again.");
+  }
+  // Anything else thrown by fetch itself is a connection-level failure (offline, DNS, blocked).
+  return new Error("Translation needs an internet connection.");
+}
+
 export async function translateWithGoogle(
   request: TranslateTextRequest,
   fetcher: GoogleFetch,
+  timeoutMs = 10_000,
 ): Promise<TranslateTextResponse> {
-  const response = await fetcher(buildGoogleTranslationUrl(request), {
-    signal: AbortSignal.timeout(10_000),
-  });
+  let response: GoogleFetchResponse;
+  try {
+    response = await fetcher(buildGoogleTranslationUrl(request), {
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    throw describeFetchFailure(error);
+  }
   if (!response.ok) {
-    throw new Error(`The translation service returned HTTP ${response.status}`);
+    throw new Error(
+      response.status === 429
+        ? "The translation service is busy. Wait a moment and try again."
+        : `The translation service returned HTTP ${response.status}`,
+    );
   }
   const payload = await response.json();
   return parseGoogleTranslationResponse(payload, request);

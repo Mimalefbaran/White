@@ -23,11 +23,13 @@ pnpm build && pnpm test:e2e   # the real desktop app end to end
 ```
 
 The first `pnpm dev` / `pnpm start` downloads the Electron binary (developer tooling only;
-the app itself never uses the network).
+the app itself uses the network only for the opt-in hover translation, see
+[Live PDF translation](#live-pdf-translation)).
 
-Tests: 80 unit/contract/boundary tests (domain 29, adapters 21, core 17, desktop 13)
-plus 9 end-to-end checks on the real app: designed first screen, sandbox, no network,
-edit, autosave, flush on close, restart persistence.
+Tests: 167 unit/contract/boundary tests (domain 29, adapters 21, core 17, desktop 100)
+plus 17 end-to-end checks on the real app: designed first screen, sandbox, no network,
+edit, autosave, flush on close, restart persistence, the PDF reader, OCR of a scanned
+PDF (English and Persian) and sentence hover translation.
 
 Data lives in the OS user-data folder under `workspace/core.db`
 (set `KOS_USER_DATA=<dir>` to use another folder, e.g. a throw-away one).
@@ -41,7 +43,7 @@ On a fresh install the app opens on the note shown in the design.
 | **Editing** | Editable title and body (paragraphs, **bold** with Ctrl/Cmd+B or `**x**`, `---` rule, undo/redo). The tab label and breadcrumb follow the title. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
 | **Persistence** | `core.db` (SQLite, WAL, `synchronous=FULL`): append-only `events`, `items`, `item_versions`, forward-only migrations with a pre-migration snapshot. |
-| **Privacy posture** | Renderer is sandboxed (`contextIsolation`, no Node, typed bridge only), strict CSP (`connect-src 'none'`), egress gateway with a default-deny policy and a local audit log, all permissions refused, downloads and window creation blocked. The app makes no network request. |
+| **Privacy posture** | Renderer is sandboxed (`contextIsolation`, no Node, typed bridge only), strict CSP (`connect-src 'none'`), egress gateway with a default-deny policy and a local audit log, all permissions refused, downloads and window creation blocked. The only network request the app can make is the opt-in hover translation (the word or sentence under the pointer, sent from the main process to a single allowlisted Google Translate origin). OCR is fully local. |
 
 ## PDF reading view
 
@@ -74,8 +76,8 @@ unavailable local storage is handled without preventing the PDF from opening;
 annotations are not embedded into the original PDF file. Search extracts text from every page with PDF.js, reports all matching pages,
 and supports cycling through those results. The Annotations panel lists saved
 marks by page, lets the reader jump back to each mark, and supports removing
-individual annotations. Scanned PDFs without a text layer still require OCR,
-which is not included yet.
+individual annotations. Scanned PDFs without a text layer are recognized locally,
+see [Scanned PDFs (OCR)](#scanned-pdfs-ocr).
 
 ## How it follows the architecture
 
@@ -161,4 +163,18 @@ The PDF reading view supports mouse-hover translation using the Google Translate
 
 Open **More actions → Settings** and enable **Live translation on hover**. The target language defaults to Persian; the hover unit (word or sentence) and delay are configurable. Hovering over selectable PDF text displays a small translation tooltip. Results are cached in memory for the current reader session.
 
+In **Sentence** mode the whole sentence is rebuilt from the neighbouring text spans, so a sentence that wraps over several lines is translated as one (line-end hyphens are removed, abbreviations such as `Dr.` and `Fig.` do not end a sentence, and a column or paragraph break always does). The tooltip stays where it opened while the pointer moves within the same sentence, renders right-to-left results correctly, and closes on scroll or `Esc`. A failure is explained in plain words (offline, timed out, rate limited).
+
 For privacy, live translation is **off by default**. When enabled, only the word or sentence under the pointer is sent to Google Translate. The renderer cannot make arbitrary network requests: translation is invoked through the trusted main-process IPC handler, which validates the text and language codes and calls the single allowlisted Google Translate origin. The translation response is not persisted to disk.
+
+### Scanned PDFs (OCR)
+
+Pages that carry (almost) no text layer are recognized on the device and the result is laid over the page as an invisible text layer. Selection, document search, Read aloud and hover translation therefore work on scans exactly as on text PDFs.
+
+* **Automatic:** a scanned page is recognized when it is shown. On the machine used for testing a page with a few lines took under a second and a dense full page (44 lines) 3–4 seconds; expect it to scale with the CPU. A small status chip shows progress, and a failed page offers **Retry**.
+* **Whole document:** **More actions → Recognize text (OCR)**, or the **Recognize N scanned pages** button that search offers when it cannot see some pages yet. Progress is shown with **Cancel**; pages that already have text are skipped, and the run stops after three failures in a row.
+* **Settings:** **More actions → Settings** has a switch for automatic recognition and the scan language: English + Persian (default), English, or Persian.
+* **Local only:** recognition runs in the main process with tesseract.js and the language data bundled with the app (`@tesseract.js-data/eng`, `@tesseract.js-data/fas`, compact `4.0.0_best_int` models). It needs no network, and the renderer's CSP is unchanged (no `connect-src`, no `wasm-unsafe-eval`). The request is validated like translation: a closed language list and a bounded PNG, from the trusted frame only. The test suite also runs the real engine, and the whole app including OCR was run in a network namespace with no external interface.
+* **Resources:** pages are rendered at about 250 DPI (capped at 12 megapixels) for the engine. One page is recognized at a time, and the engine is released after 45 seconds without work.
+* **Limits:** accuracy depends on the scan (resolution, skew, handwriting and complex layouts are weak spots), and the compact Persian model is less accurate than the English one. Recognized text is kept in memory for the open document only; it is not saved, so reopening a scan recognizes it again.
+* **Packaging (not built yet):** tesseract.js runs the engine in a worker thread, so when packaging is added `tesseract.js`, `tesseract.js-core` and the language data packages must be unpacked from the `asar` archive.
