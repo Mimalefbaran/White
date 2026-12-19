@@ -343,7 +343,13 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
       return;
     }
 
-    const refresh = () => setCommentThreads(readCommentThreads(editor));
+    const refresh = () => {
+      if (!editor.isDestroyed) {
+        setCommentThreads(readCommentThreads(editor));
+      }
+    };
+    let annotationDom: HTMLElement | null = null;
+
     const onAnnotationClick = (event: MouseEvent) => {
       const target = event.target instanceof Element ? event.target : null;
       const annotation = target?.closest<HTMLElement>(".note-comment");
@@ -360,12 +366,30 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
       setCommentOpen(true);
     };
 
+    const attachAnnotationListener = () => {
+      // In Tiptap 3, accessing editor.view before the EditorView is created
+      // throws. The create event fires once the view becomes available.
+      if (editor.isDestroyed || !editor.isInitialized || annotationDom) return;
+
+      try {
+        annotationDom = editor.view.dom;
+        annotationDom.addEventListener("click", onAnnotationClick);
+      } catch {
+        // The editor may still be mounting; the create event will retry.
+        annotationDom = null;
+      }
+    };
+
     refresh();
     editor.on("transaction", refresh);
-    editor.view.dom.addEventListener("click", onAnnotationClick);
+    editor.on("create", attachAnnotationListener);
+    attachAnnotationListener();
+
     return () => {
       editor.off("transaction", refresh);
-      editor.view.dom.removeEventListener("click", onAnnotationClick);
+      editor.off("create", attachAnnotationListener);
+      annotationDom?.removeEventListener("click", onAnnotationClick);
+      annotationDom = null;
     };
   }, [editor]);
 
