@@ -290,7 +290,9 @@
   padding-top: 2px;
   border-left: 1px solid #242424;
   background: #050505;
-  z-index: 5;
+  /* Above the settings/details panels (z 7–8): the More menu lives in this
+     stacking context and must stay reachable while a panel is open. */
+  z-index: 9;
 }
 .pdf-tool-button {
   width: 54px;
@@ -607,12 +609,16 @@
   right: 64px;
   z-index: 7;
   width: 260px;
+  /* Never taller than the window: scroll instead of hiding the last controls. */
+  max-height: calc(100% - 140px);
+  overflow-y: auto;
   padding: 18px;
   border: 1px solid #353535;
   border-radius: 8px;
   background: #111;
   color: #eee;
   box-shadow: 0 12px 30px #0009;
+  scrollbar-color: #444 #111;
 }
 .pdf-setting-row { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; color: #aaa; font-size: 12px; }
 .pdf-setting-row select, .pdf-setting-row button {
@@ -871,3 +877,30 @@
 .pdf-annotation-list-content { overflow: hidden; color: #ddd; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .pdf-annotation-list-delete { flex: none; width: 30px; color: #888; background: transparent; font-size: 19px; cursor: pointer; }
 .pdf-annotation-list-delete:hover { color: #ff8a8a; background: #302020; }
+
+/* Local OCR: status chips and the bulk-run bar. */
+.pdf-ocr-badge {
+  position: absolute; top: 8px; right: 8px; z-index: 3;
+  display: flex; align-items: center; gap: 6px;
+  max-width: calc(100% - 16px); padding: 4px 9px;
+  border: 1px solid #3b3b3b; border-radius: 999px;
+  background: #111d; color: #ddd; font-size: 11px; line-height: 1.3;
+  pointer-events: none;
+  backdrop-filter: blur(4px);
+}
+.pdf-ocr-badge svg { animation: pdf-translation-spin 1s linear infinite; }
+.pdf-ocr-badge.is-done { animation: pdf-ocr-fade 4s ease forwards; }
+.pdf-ocr-badge.is-error { border-color: #7a3b33; color: #ffb8a9; pointer-events: auto; }
+.pdf-ocr-badge button { color: #8caee9; font-size: 11px; cursor: pointer; text-decoration: underline; }
+@keyframes pdf-ocr-fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+
+.pdf-ocr-status {
+  position: absolute; left: 50%; bottom: 18px; z-index: 40; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px;
+  max-width: min(560px, calc(100% - 32px)); padding: 8px 12px;
+  border: 1px solid #3b3b3b; border-radius: 9px; background: #111; color: #e6e6e6;
+  box-shadow: 0 10px 28px #000a; font-size: 12px;
+}
+.pdf-ocr-status svg { flex: none; animation: pdf-translation-spin 1s linear infinite; }
+.pdf-ocr-status button { flex: none; color: #8caee9; font-size: 12px; cursor: pointer; }
+.pdf-search-ocr { display: inline-flex; align-items: center; gap: 5px; color: #8caee9; font-size: 11px; cursor: pointer; white-space: nowrap; }

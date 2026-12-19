@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import type { TranslateTextResponse } from "../shared/ipc";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { OCR_LANGUAGES, type OcrLanguages, type TranslateTextResponse } from "../shared/ipc";
 import {
   ArrowLeft, ArrowRight, ArrowLeftRight, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight,
   CalendarDays, CircleHelp, Clock3, Columns2, Copy, Download, Eye, FileText, Grid2X2, Highlighter, Image, Link2, List, Maximize,
   MessageCircle, Moon, MoreVertical, PanelLeft, PanelRight, Pointer, Printer, Quote, Rows2, Ruler,
-  Search, Settings, Settings2, Square, SquarePen, StickyNote, Strikethrough, Timer, Type, Underline, Upload, Volume2, ZoomIn, ZoomOut, Languages, LoaderCircle,
+  Search, Settings, Settings2, Square, SquarePen, StickyNote, Strikethrough, Timer, Type, Underline, Upload, Volume2, ZoomIn, ZoomOut, Languages, LoaderCircle, ScanText,
 } from "lucide-react";
 import { Glyph } from "./components/Glyph";
 import { GlobalWorkerOptions, getDocument, TextLayer, type PDFDocumentProxy } from "pdfjs-dist";
@@ -12,6 +12,11 @@ import "pdfjs-dist/web/pdf_viewer.css";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import "./styles/pdf.css";
 import { createPdfAnnotationStorageKey, readPdfAnnotations, writePdfAnnotations } from "./pdfAnnotations";
+import { describeIpcError } from "./ipcErrors";
+import {
+  PdfOcrController, hasTooLittleText, ocrPageText, renderOcrLines, renderPageToPng, textFromItems,
+  type BulkOcrResult,
+} from "./pdfOcr";
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -19,6 +24,11 @@ type PdfTool = "pointer" | "highlight" | "area" | "comment" | "text";
 
 const ZOOM_LEVELS = [50, 60, 70, 75, 83, 90, 100, 110, 125, 150, 175, 200] as const;
 const MAX_PDF_SIZE = 250 * 1024 * 1024;
+const OCR_LANGUAGE_LABELS: Record<OcrLanguages, string> = {
+  "eng+fas": "English + Persian",
+  eng: "English",
+  fas: "Persian",
+};
 
 const toolItems: { id: PdfTool; label: string; icon: typeof Pointer }[] = [
   { id: "pointer", label: "Select", icon: Pointer },
@@ -83,17 +93,35 @@ const TRANSLATION_LANGUAGES = [
   { code: "uk", label: "Ukrainian" },
 ];
 
-function PdfPageCanvas({ pdfDocument, pageNumber, scale, quality, blur, adapt }: {
+/** Text of the page's own (PDF.js) layer, ignoring any OCR lines added on top. */
+function ownTextOf(layer: HTMLElement): string {
+  const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+  let text = "";
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.parentElement?.closest(".pdf-ocr-line")) text += `${node.textContent ?? ""} `;
+  }
+  return text;
+}
+
+function PdfPageCanvas({ pdfDocument, pageNumber, scale, quality, blur, adapt, ocr = null, ocrEnabled = false, ocrRevision = 0 }: {
   pdfDocument: PDFDocumentProxy;
   pageNumber: number;
   scale: number;
   quality: "standard" | "high";
   blur: boolean;
   adapt: boolean;
+  /** When given, pages without a text layer get one from local OCR. */
+  ocr?: PdfOcrController | null;
+  ocrEnabled?: boolean;
+  /** Bumped when a bulk run finishes, so an already-visible page picks up its new text. */
+  ocrRevision?: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
   const [rendered, setRendered] = useState(false);
+  const [ocrStatus, setOcrStatus] = useState<"idle" | "running" | "done" | "error">("idle");
+  const [ocrError, setOcrError] = useState("");
+  const [ocrAttempt, setOcrAttempt] = useState(0);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -153,9 +181,59 @@ function PdfPageCanvas({ pdfDocument, pageNumber, scale, quality, blur, adapt }:
       canvasTask?.cancel();
       textTask?.cancel();
       textLayerDiv.removeAttribute("data-rendered");
+      delete textLayerDiv.dataset["ocr"];
       textLayerDiv.replaceChildren();
     };
   }, [pdfDocument, pageNumber, scale, quality]);
+
+  // Scanned pages have no text layer, so nothing can be selected, searched or
+  // translated. Recognize them locally and put the result in the same layer.
+  useEffect(() => {
+    const layer = textLayerRef.current;
+    if (!layer || !rendered || !ocr) {
+      setOcrStatus("idle");
+      return;
+    }
+    if (!hasTooLittleText(ownTextOf(layer))) {
+      delete layer.dataset["ocr"];
+      setOcrStatus("idle");
+      return;
+    }
+    const cached = ocr.cached(pageNumber);
+    if (cached) {
+      renderOcrLines(layer, cached.lines);
+      layer.dataset["ocr"] = "done";
+      setOcrStatus("done");
+      return;
+    }
+    if (!ocrEnabled) {
+      layer.querySelectorAll(".pdf-ocr-line").forEach((node) => node.remove());
+      delete layer.dataset["ocr"];
+      setOcrStatus("idle");
+      return;
+    }
+    let cancelled = false;
+    layer.dataset["ocr"] = "running";
+    setOcrStatus("running");
+    // Debounced: flipping quickly through many pages must not queue a job for each one.
+    const timer = window.setTimeout(() => {
+      ocr.recognizePage(pageNumber).then((result) => {
+        if (cancelled) return;
+        renderOcrLines(layer, result.lines);
+        layer.dataset["ocr"] = "done";
+        setOcrStatus("done");
+      }).catch((error: unknown) => {
+        if (cancelled) return;
+        layer.dataset["ocr"] = "error";
+        setOcrError(describeIpcError(error, "Text recognition failed."));
+        setOcrStatus("error");
+      });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [rendered, pageNumber, scale, ocr, ocrEnabled, ocrAttempt, ocrRevision]);
 
   const filter = [blur ? "blur(1.5px)" : "", adapt ? "invert(.9) hue-rotate(180deg) contrast(.92)" : ""].filter(Boolean).join(" ");
   return (
@@ -163,6 +241,13 @@ function PdfPageCanvas({ pdfDocument, pageNumber, scale, quality, blur, adapt }:
       <canvas ref={canvasRef} className="pdf-page-canvas" data-rendered-page={rendered ? String(pageNumber) : undefined}
         aria-label={`PDF page ${pageNumber}`} style={filter ? { filter } : undefined} />
       <div ref={textLayerRef} className="textLayer pdf-text-layer" aria-label={`Selectable text on page ${pageNumber}`} />
+      {ocrStatus !== "idle" && (
+        <div className={`pdf-ocr-badge is-${ocrStatus}`} role="status">
+          {ocrStatus === "running" ? <><LoaderCircle size={13} /> Recognizing text…</>
+            : ocrStatus === "error" ? <><span>{ocrError}</span><button type="button" onClick={() => setOcrAttempt((value) => value + 1)}>Retry</button></>
+            : <span>Text recognized</span>}
+        </div>
+      )}
     </div>
   );
 }
@@ -266,6 +351,13 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   const translationRequestRef = useRef(0);
   const translationHoverKeyRef = useRef("");
   const translationCacheRef = useRef(new Map<string, TranslateTextResponse>());
+  const [ocrEnabled, setOcrEnabled] = useState(true);
+  const [ocrLanguages, setOcrLanguages] = useState<OcrLanguages>("eng+fas");
+  const [ocrJob, setOcrJob] = useState<{ done: number; total: number; failed: number } | null>(null);
+  const [ocrNotice, setOcrNotice] = useState<string | null>(null);
+  const [ocrRevision, setOcrRevision] = useState(0);
+  const ocrAbortRef = useRef<AbortController | null>(null);
+  const pageTextCacheRef = useRef(new Map<number, string>());
   const [workspaceSize, setWorkspaceSize] = useState({ width: 1400, height: 800 });
   const [tool, setTool] = useState<PdfTool>("pointer");
   const [fileName, setFileName] = useState("PDF");
@@ -295,6 +387,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   const [searchResult, setSearchResult] = useState<"idle" | "found" | "missing" | "unsupported">("idle");
   const [searchMatches, setSearchMatches] = useState<number[]>([]);
   const [searchMatchIndex, setSearchMatchIndex] = useState(0);
+  const [searchPendingScans, setSearchPendingScans] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
   const [leftPanelOpen, setLeftPanelOpen] = useState(false);
   const [rightPanelOpen, setRightPanelOpen] = useState(false);
@@ -562,14 +655,19 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
     try {
       let textToRead = "";
       if (pdfDocument) {
-        const activePage = await pdfDocument.getPage(page);
-        const content = await activePage.getTextContent();
-        textToRead = content.items.map((item) => ("str" in item ? item.str : "")).filter(Boolean).join(" ");
+        textToRead = (await getOwnPageText(pdfDocument, page)).replace(/\s+/g, " ").trim();
+        if (hasTooLittleText(textToRead) && ocrController) {
+          // A scan: read the recognized text (recognizing it now if allowed).
+          const recognized = ocrController.cached(page) ?? (ocrEnabled ? await ocrController.recognizePage(page) : undefined);
+          if (recognized) textToRead = ocrPageText(recognized).replace(/\s+/g, " ").trim();
+        }
       } else {
         textToRead = document.querySelector(".pdf-paper")?.textContent ?? "";
       }
       if (!textToRead.trim() || !window.speechSynthesis) {
-        setFileError("No readable text is available on this page.");
+        setFileError(pdfDocument && ocrController && !ocrEnabled
+          ? "This page has no text. Turn on text recognition in Settings to read it aloud."
+          : "No readable text is available on this page.");
         return;
       }
       window.speechSynthesis.cancel();
@@ -578,12 +676,82 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
       utterance.onerror = () => setIsSpeaking(false);
       setIsSpeaking(true);
       window.speechSynthesis.speak(utterance);
-    } catch { setFileError("This page could not be read aloud."); }
+    } catch (error) { setFileError(describeIpcError(error, "This page could not be read aloud.")); }
   };
+  // Local OCR for scanned pages; one controller per document and language set.
+  const ocrController = useMemo(() => {
+    if (!pdfDocument || typeof window.kos?.recognizeText !== "function") return null;
+    return new PdfOcrController({
+      languages: ocrLanguages,
+      renderPng: (pageNumber) => renderPageToPng(pdfDocument, pageNumber),
+      recognize: (request) => window.kos.recognizeText(request),
+    });
+  }, [pdfDocument, ocrLanguages]);
+  const ocrControllerRef = useRef(ocrController);
+  ocrControllerRef.current = ocrController;
+
+  useEffect(() => {
+    pageTextCacheRef.current = new Map();
+    return () => { ocrAbortRef.current?.abort(); };
+  }, [pdfDocument, ocrController]);
+
+  useEffect(() => {
+    if (!ocrNotice) return;
+    const timer = window.setTimeout(() => setOcrNotice(null), 9000);
+    return () => window.clearTimeout(timer);
+  }, [ocrNotice]);
+
+  /** Text PDF.js itself finds on a page (empty for scans); cached per document. */
+  const getOwnPageText = async (document_: PDFDocumentProxy, pageNumber: number): Promise<string> => {
+    const cached = pageTextCacheRef.current.get(pageNumber);
+    if (cached !== undefined) return cached;
+    const documentPage = await document_.getPage(pageNumber);
+    const text = textFromItems((await documentPage.getTextContent()).items);
+    pageTextCacheRef.current.set(pageNumber, text);
+    return text;
+  };
+
+  const runDocumentOcr = async () => {
+    const controller = ocrController;
+    const target = pdfDocument;
+    if (!controller || !target || ocrJob) return;
+    const abort = new AbortController();
+    ocrAbortRef.current = abort;
+    setOcrNotice(null);
+    setOcrJob({ done: 0, total: target.numPages, failed: 0 });
+    let result: BulkOcrResult;
+    try {
+      result = await controller.recognizePages(
+        Array.from({ length: target.numPages }, (_, index) => index + 1),
+        {
+          isScanned: async (pageNumber) => hasTooLittleText(await getOwnPageText(target, pageNumber)),
+          onProgress: setOcrJob,
+          signal: abort.signal,
+        },
+      );
+    } finally {
+      if (ocrAbortRef.current === abort) ocrAbortRef.current = null;
+      setOcrJob(null);
+    }
+    // The document or language changed while this ran: its result no longer applies.
+    if (ocrControllerRef.current !== controller) return;
+    setOcrRevision((value) => value + 1);
+    const count = (n: number) => `${n} page${n === 1 ? "" : "s"}`;
+    setOcrNotice(
+      result.aborted ? `Text recognition stopped after repeated errors (${count(result.recognized)} recognized). Try again later.`
+        : result.cancelled ? `Stopped. ${count(result.recognized)} recognized.`
+        : result.failed.length ? `${count(result.recognized)} recognized; ${count(result.failed.length)} failed (${result.failed.slice(0, 6).join(", ")}${result.failed.length > 6 ? "…" : ""}).`
+        : result.recognized ? `Recognized ${count(result.recognized)}. They are now searchable and translatable.`
+        : "Every page already has selectable text.",
+    );
+  };
+
   const findTextInDocument = async (query: string) => {
-    const normalizedQuery = query.trim().toLocaleLowerCase();
+    const squash = (value: string) => value.replace(/\s+/g, " ").trim().toLocaleLowerCase();
+    const normalizedQuery = squash(query);
     setSearchMatches([]);
     setSearchMatchIndex(0);
+    setSearchPendingScans(0);
     if (!normalizedQuery) {
       setSearchResult("idle");
       return;
@@ -597,12 +765,18 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
     setSearchResult("idle");
     try {
       const matchingPages: number[] = [];
+      let pendingScans = 0;
       for (let pageNumber = 1; pageNumber <= pdfDocument.numPages; pageNumber += 1) {
-        const documentPage = await pdfDocument.getPage(pageNumber);
-        const textContent = await documentPage.getTextContent();
-        const pageText = textContent.items.map((item) => ("str" in item ? item.str : "")).join(" ").toLocaleLowerCase();
-        if (pageText.includes(normalizedQuery)) matchingPages.push(pageNumber);
+        let pageText = await getOwnPageText(pdfDocument, pageNumber);
+        if (hasTooLittleText(pageText)) {
+          // A scan: search what OCR has recognized so far and count what it has not.
+          const recognized = ocrController?.cached(pageNumber);
+          if (recognized) pageText += ` ${ocrPageText(recognized)}`;
+          else pendingScans += 1;
+        }
+        if (squash(pageText).includes(normalizedQuery)) matchingPages.push(pageNumber);
       }
+      setSearchPendingScans(ocrController ? pendingScans : 0);
       setSearchMatches(matchingPages);
       setSearchMatchIndex(0);
       const firstMatch = matchingPages[0];
@@ -1144,12 +1318,33 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
         {searchOpen && (
           <form className="pdf-search-popover" onSubmit={searchDocument}>
             <Search size={16} />
-            <input autoFocus value={searchText} onChange={(event) => { setSearchText(event.target.value); setSearchResult("idle"); }} placeholder="Find in document" />
-            <span aria-live="polite">{searchResult === "found" ? `Page ${searchMatches[searchMatchIndex]} · ${searchMatchIndex + 1} of ${searchMatches.length} matching pages` : searchResult === "missing" ? "No match" : searchResult === "unsupported" ? "Search in PDFs unavailable" : "Enter to find"}</span>
+            <input autoFocus value={searchText} onChange={(event) => { setSearchText(event.target.value); setSearchResult("idle"); setSearchPendingScans(0); }} placeholder="Find in document" />
+            <span aria-live="polite">{searchResult === "found" ? `Page ${searchMatches[searchMatchIndex]} · ${searchMatchIndex + 1} of ${searchMatches.length} matching pages` : searchResult === "missing" ? (searchPendingScans ? "No match yet" : "No match") : searchResult === "unsupported" ? "Search in PDFs unavailable" : "Enter to find"}</span>
+            {searchPendingScans > 0 && ocrController && !ocrJob && (
+              <button type="button" className="pdf-search-ocr" onClick={() => void runDocumentOcr()}>
+                <ScanText size={14} /> Recognize {searchPendingScans} scanned page{searchPendingScans === 1 ? "" : "s"}
+              </button>
+            )}
             <button type="button" aria-label="Previous search result" disabled={!searchMatches.length} onClick={() => navigateSearchMatch(-1)}><ChevronLeft size={15} /></button>
             <button type="button" aria-label="Next search result" disabled={!searchMatches.length} onClick={() => navigateSearchMatch(1)}><ChevronRight size={15} /></button>
             <button type="button" aria-label="Close search" onClick={() => setSearchOpen(false)}>×</button>
           </form>
+        )}
+        {(ocrJob || ocrNotice) && (
+          <div className="pdf-ocr-status" role="status">
+            {ocrJob ? (
+              <>
+                <LoaderCircle size={14} />
+                <span>Recognizing text… {ocrJob.done} / {ocrJob.total} pages{ocrJob.failed ? ` · ${ocrJob.failed} failed` : ""}</span>
+                <button type="button" onClick={() => ocrAbortRef.current?.abort()}>Cancel</button>
+              </>
+            ) : (
+              <>
+                <span>{ocrNotice}</span>
+                <button type="button" aria-label="Dismiss message" onClick={() => setOcrNotice(null)}>×</button>
+              </>
+            )}
+          </div>
         )}
         <div className="pdf-page-stage">
           <div className={scrollMode === "vertical" ? "pdf-pages-strip is-vertical" : "pdf-pages-strip is-horizontal"} style={{ rowGap: verticalGap, columnGap: horizontalGap }}>
@@ -1160,7 +1355,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
               onContextMenu={(event) => handlePageContextMenu(event, page)}
             >
               {pdfDocument ? (
-                <PdfPageCanvas pdfDocument={pdfDocument} pageNumber={page} scale={scale} quality={renderQuality} blur={blurFilter} adapt={adaptToTheme} />
+                <PdfPageCanvas pdfDocument={pdfDocument} pageNumber={page} scale={scale} quality={renderQuality} blur={blurFilter} adapt={adaptToTheme} ocr={ocrController} ocrEnabled={ocrEnabled} ocrRevision={ocrRevision} />
               ) : (
                 <div className="pdf-paper" style={{ transform: "scale(" + scale + ")" }}><ArticlePage page={page} /></div>
               )}
@@ -1220,7 +1415,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
                 onContextMenu={(event) => handlePageContextMenu(event, page + 1)}
               >
                 {pdfDocument
-                  ? <PdfPageCanvas pdfDocument={pdfDocument} pageNumber={page + 1} scale={scale} quality={renderQuality} blur={blurFilter} adapt={adaptToTheme} />
+                  ? <PdfPageCanvas pdfDocument={pdfDocument} pageNumber={page + 1} scale={scale} quality={renderQuality} blur={blurFilter} adapt={adaptToTheme} ocr={ocrController} ocrEnabled={ocrEnabled} ocrRevision={ocrRevision} />
                   : <div className="pdf-paper" style={{ transform: "scale(" + scale + ")" }}><ArticlePage page={page + 1} /></div>}
               </div>
             )}
@@ -1254,6 +1449,19 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
                 <span>Hover delay</span>
                 <select value={translationDelayMs} onChange={(event) => setTranslationDelayMs(Number(event.target.value))}>
                   <option value={300}>300 ms</option><option value={500}>500 ms</option><option value={800}>800 ms</option><option value={1200}>1200 ms</option>
+                </select>
+              </label>
+            </div>
+            <div className="pdf-translation-settings">
+              <label className="pdf-setting-toggle">
+                <input type="checkbox" checked={ocrEnabled} onChange={(event) => setOcrEnabled(event.target.checked)} />
+                <span>Recognize text in scanned pages</span>
+              </label>
+              <p className="pdf-setting-note">Runs on this device, offline. Scanned pages get a selectable, searchable text layer, so Read aloud and hover translation work on them too.</p>
+              <label className="pdf-setting-row">
+                <span>Scan language</span>
+                <select value={ocrLanguages} onChange={(event) => setOcrLanguages(event.target.value as OcrLanguages)}>
+                  {OCR_LANGUAGES.map((languages) => <option key={languages} value={languages}>{OCR_LANGUAGE_LABELS[languages]}</option>)}
                 </select>
               </label>
             </div>
@@ -1326,6 +1534,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
             <div className="pdf-menu-group">
               <button className={blurFilter ? "is-selected" : ""} aria-pressed={blurFilter} onClick={() => { setBlurFilter((value) => !value); setMoreOpen(false); }}><Glyph icon={Eye} size={21} /> Blur filter</button>
               <button className={isSpeaking ? "is-selected" : ""} aria-pressed={isSpeaking} onClick={() => { void readAloud(); setMoreOpen(false); }}><Glyph icon={Volume2} size={21} /> {isSpeaking ? "Stop reading" : "Read aloud"}</button>
+              {pdfDocument && <button disabled={!ocrController || Boolean(ocrJob)} onClick={() => { void runDocumentOcr(); setMoreOpen(false); }}><Glyph icon={ScanText} size={21} /> Recognize text (OCR)</button>}
               <button className={adaptToTheme ? "is-selected" : ""} aria-pressed={adaptToTheme} onClick={() => { setAdaptToTheme((value) => !value); setMoreOpen(false); }}><Glyph icon={Moon} size={21} /> Adapt to theme</button>
             </div>
             <div className="pdf-menu-divider" />

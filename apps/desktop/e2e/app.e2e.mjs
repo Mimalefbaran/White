@@ -345,6 +345,129 @@ try {
     await win.waitForSelector(".note-body", { timeout: 10_000 });
   });
 
+  await step("a scanned PDF gets an offline OCR text layer: selectable, translatable and searchable", async () => {
+    // Record what hover translation would send instead of contacting Google.
+    await app.evaluate(({ ipcMain }) => {
+      globalThis.__kosTranslations = [];
+      ipcMain.removeHandler("kos:translation:translate");
+      ipcMain.handle("kos:translation:translate", async (_event, request) => {
+        globalThis.__kosTranslations.push(request);
+        return { translation: `T(${request.text})`, sourceLang: "en", targetLang: request.targetLang };
+      });
+    });
+    const sentToTranslator = () => app.evaluate(() => globalThis.__kosTranslations.map((request) => request.text));
+
+    await win.click(".tabs__new");
+    await win.waitForSelector(".pdf-app", { timeout: 10_000 });
+    await win.setInputFiles(".pdf-file-input", {
+      name: "scanned.pdf",
+      mimeType: "application/pdf",
+      buffer: readFileSync(join(appDir, "e2e", "fixtures", "scanned-two-pages.pdf")),
+    });
+    await win.waitForFunction(() => document.querySelector(".pdf-page-total")?.textContent?.trim() === "of 2");
+    await win.waitForFunction(() => document.querySelector(".pdf-page-canvas")?.getAttribute("data-rendered-page") === "1");
+    // The page itself carries no text at all: everything below comes from OCR.
+    assert.equal(await win.locator(".pdf-text-layer span:not(.pdf-ocr-line)").count(), 0);
+    await win.waitForFunction(() => document.querySelector(".pdf-text-layer")?.dataset.ocr === "done", null, { timeout: 90_000 });
+
+    const lines = await win.locator(".pdf-ocr-line").allTextContents();
+    assert.deepEqual(lines, [
+      "The quick brown fox jumps over the lazy dog.",
+      "Scanned documents contain no selectable text.",
+      "Hover translation needs a real text layer.",
+    ]);
+
+    // The invisible text must sit exactly over the visible glyphs, so selection
+    // highlights and hover hit-testing line up. Check real pixels under each line.
+    const alignment = await win.evaluate(() => {
+      const canvas = document.querySelector(".pdf-page-canvas");
+      const box = canvas.getBoundingClientRect();
+      const context = canvas.getContext("2d");
+      const scaleX = canvas.width / box.width;
+      const scaleY = canvas.height / box.height;
+      const dark = (rect) => {
+        const x = Math.max(0, Math.floor((rect.left - box.left) * scaleX));
+        const y = Math.max(0, Math.floor((rect.top - box.top) * scaleY));
+        const w = Math.max(1, Math.floor(rect.width * scaleX));
+        const h = Math.max(1, Math.floor(rect.height * scaleY));
+        const data = context.getImageData(x, y, w, h).data;
+        let count = 0;
+        for (let i = 0; i < data.length; i += 4) if (data[i] < 110) count += 1;
+        return count / (w * h);
+      };
+      return [...document.querySelectorAll(".pdf-ocr-line")].map((span) => {
+        const rect = span.getBoundingClientRect();
+        const above = { left: rect.left, width: rect.width, top: rect.top - rect.height * 1.6, height: rect.height * 0.8 };
+        return { onText: dark(rect), above: dark(above), width: rect.width, canvasWidth: box.width };
+      });
+    });
+    for (const line of alignment) {
+      assert.ok(line.onText > 0.04, `OCR line should cover dark glyph pixels (got ${line.onText})`);
+      assert.ok(line.above < 0.005, `blank margin above a line must stay blank (got ${line.above})`);
+      assert.ok(line.width > line.canvasWidth * 0.3 && line.width < line.canvasWidth, "line width should match the scan");
+    }
+
+    // Selecting works like on a text PDF.
+    await win.locator(".pdf-ocr-line").first().click({ clickCount: 3 });
+    assert.match(await win.evaluate(() => window.getSelection().toString()), /quick brown fox/);
+    // Hover translation deliberately stays out of the way while text is selected.
+    await win.evaluate(() => window.getSelection().removeAllRanges());
+
+    // Hover translation works on recognized text: opt in, then hover one word.
+    await win.click('button[aria-label="More document actions"]');
+    await win.locator(".pdf-more-menu--rail").getByRole("button", { name: "Settings", exact: true }).click();
+    await win.getByRole("checkbox", { name: "Live translation on hover" }).check();
+    assert.equal(await win.getByRole("checkbox", { name: "Recognize text in scanned pages" }).isChecked(), true);
+    await win.click('button[aria-label="More document actions"]');
+    await win.locator(".pdf-more-menu--rail").getByRole("button", { name: "Settings", exact: true }).click();
+
+    const foxPoint = await win.evaluate(() => {
+      const node = document.querySelector(".pdf-ocr-line").firstChild;
+      const range = document.createRange();
+      range.setStart(node, 16);
+      range.setEnd(node, 19);
+      const rect = range.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, text: node.textContent.slice(16, 19) };
+    });
+    assert.equal(foxPoint.text, "fox");
+    await win.mouse.move(foxPoint.x, foxPoint.y);
+    await win.locator(".pdf-translation-tooltip").waitFor({ timeout: 5000 });
+    await win.waitForFunction(() => document.querySelector(".pdf-translation-result")?.textContent?.trim() === "T(fox)");
+    assert.deepEqual(await sentToTranslator(), ["fox"], "only the hovered word is sent");
+    await win.mouse.move(5, 5);
+
+    // Search finds recognized text, and offers to recognize the scanned pages not done yet.
+    await win.keyboard.press("ControlOrMeta+f");
+    const searchInput = win.locator(".pdf-search-popover input");
+    await searchInput.fill("selectable text");
+    await win.keyboard.press("Enter");
+    await win.waitForFunction(() => /1 of 1 matching/.test(document.querySelector(".pdf-search-popover span")?.textContent ?? ""));
+    const recognizeButton = win.locator(".pdf-search-ocr");
+    await recognizeButton.waitFor();
+    assert.match(await recognizeButton.textContent(), /Recognize 1 scanned page/);
+
+    await searchInput.fill("ماوس");
+    await win.keyboard.press("Enter");
+    await win.getByText("No match yet").waitFor();
+    await recognizeButton.click();
+    await win.locator(".pdf-ocr-status").waitFor();
+    await win.getByText(/Recognized 1 page/).waitFor({ timeout: 90_000 });
+    await searchInput.press("Enter");
+    await win.waitForFunction(() => document.querySelector(".pdf-page-input")?.value === "2");
+    await win.waitForFunction(() => document.querySelector(".pdf-text-layer")?.dataset.ocr === "done", null, { timeout: 90_000 });
+    const persian = await win.locator(".pdf-ocr-line").evaluateAll((spans) => spans.map((span) => ({ text: span.textContent, dir: span.dir })));
+    assert.deepEqual(persian.map((line) => line.text), [
+      "این یک سند اسکن شده است.",
+      "ترجمه با نگه داشتن ماوس انجام می شود.",
+      "نسخه 2 از 10 صفحه",
+    ]);
+    assert.ok(persian.every((line) => line.dir === "rtl"), "Persian lines are laid out right-to-left");
+
+    await win.keyboard.press("Escape");
+    await win.click('button[aria-label="Back to notes"]');
+    await win.waitForSelector(".note-body", { timeout: 10_000 });
+  });
+
   await step("window content is 1280x800", async () => {
     assert.deepEqual(await win.evaluate(() => [innerWidth, innerHeight]), [1280, 800]);
   });
@@ -355,7 +478,7 @@ try {
       process: typeof process,
       require: typeof require,
     }));
-    assert.deepEqual(info.keys, ["flushDone", "onFlushRequest", "openNote", "saveNote", "savePdf", "translateText"]);
+    assert.deepEqual(info.keys, ["flushDone", "onFlushRequest", "openNote", "recognizeText", "saveNote", "savePdf", "translateText"]);
     assert.equal(info.process, "undefined");
     assert.equal(info.require, "undefined");
   });
