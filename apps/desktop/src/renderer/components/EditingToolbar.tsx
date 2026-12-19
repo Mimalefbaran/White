@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import {
@@ -6,8 +5,6 @@ import {
   AlignJustify,
   AlignLeft,
   AlignRight,
-  ArrowLeft,
-  ArrowRight,
   Bold,
   Braces,
   Eraser,
@@ -177,29 +174,6 @@ function changeIndent(editor: Editor, direction: "increase" | "decrease") {
   editor.chain().focus().command(({ state, dispatch }) => command(state, dispatch)).run();
 }
 
-function moveToAdjacentBlock(editor: Editor, direction: -1 | 1) {
-  const blocks: Array<{ from: number; to: number }> = [];
-  editor.state.doc.descendants((node, position) => {
-    if (node.isTextblock) {
-      blocks.push({
-        from: position + 1,
-        to: position + node.nodeSize - 1,
-      });
-    }
-  });
-
-  if (blocks.length === 0) return;
-
-  const selectionPosition = editor.state.selection.from;
-  let currentIndex = blocks.findIndex(
-    (block) => selectionPosition >= block.from && selectionPosition <= block.to,
-  );
-  if (currentIndex < 0) currentIndex = direction > 0 ? -1 : blocks.length;
-
-  const target = blocks[currentIndex + direction];
-  if (!target) return;
-  editor.chain().focus().setTextSelection(target.from).run();
-}
 
 function cycleTextAlignment(editor: Editor) {
   const nodeName = editor.isActive("heading") ? "heading" : "paragraph";
@@ -282,7 +256,6 @@ function clearFormatting(editor: Editor) {
 }
 
 export function EditingToolbar({ editor }: EditingToolbarProps) {
-  const [moreOpen, setMoreOpen] = useState(false);
   const state = useEditorState({
     editor,
     selector: ({ editor: currentEditor }) => ({
@@ -314,21 +287,6 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
 
   return (
     <div className="editing-toolbar" role="toolbar" aria-label="Note editing toolbar">
-      <div className="editing-toolbar__navigation" aria-label="Block navigation">
-        <ToolButton
-          label="Previous block"
-          icon={<ArrowLeft size={18} strokeWidth={2} />}
-          disabled={!editor}
-          onClick={() => editor && moveToAdjacentBlock(editor, -1)}
-        />
-        <ToolButton
-          label="Next block"
-          icon={<ArrowRight size={18} strokeWidth={2} />}
-          disabled={!editor}
-          onClick={() => editor && moveToAdjacentBlock(editor, 1)}
-        />
-      </div>
-
       <div className="editing-toolbar__tools">
         <div className="editing-toolbar__group" aria-label="History">
           <ToolButton
@@ -502,45 +460,15 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
       </div>
 
       <div className="editing-toolbar__more">
-        <ToolButton
-          label="More editing actions"
-          icon={<MoreVertical size={18} />}
-          active={moreOpen}
-          disabled={!editor}
-          onClick={() => setMoreOpen((open) => !open)}
-        />
-        {moreOpen && editor && (
-          <div
-            className="editing-toolbar__menu"
-            role="menu"
-            onKeyDown={(event) => {
-              if (event.key === "Escape") setMoreOpen(false);
-            }}
-          >
-            <button
-              type="button"
-              role="menuitem"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                editor.chain().focus().setHorizontalRule().run();
-                setMoreOpen(false);
-              }}
-            >
-              Insert horizontal divider
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                editor.chain().focus().selectAll().run();
-                setMoreOpen(false);
-              }}
-            >
-              Select all note content
-            </button>
-          </div>
-        )}
+        <button
+          type="button"
+          className="editing-toolbar__button editing-toolbar__button--placeholder"
+          aria-label="More editing actions"
+          title="More editing actions (not configured yet)"
+          disabled
+        >
+          <MoreVertical size={18} />
+        </button>
       </div>
     </div>
   );
