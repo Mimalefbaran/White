@@ -34,18 +34,27 @@ export function App() {
         </div>
         <div className="page">
           <article className="note">
-            <NoteHeader
-              title={title}
-              onTitleChange={setTitle}
-              folderNoteLabel={DESIGN_FIXTURE.folderNoteLabel}
-              tagLabel={DESIGN_FIXTURE.tagLabel}
-            />
-            <NoteEditor
-              key={note.id}
-              initialDoc={note.doc}
-              onChange={setDoc}
-              onEditorReady={setEditor}
-            />
+            <div className="note-layout">
+              <div className="note-content">
+                <NoteHeader
+                  title={title}
+                  onTitleChange={setTitle}
+                  folderNoteLabel={DESIGN_FIXTURE.folderNoteLabel}
+                  tagLabel={DESIGN_FIXTURE.tagLabel}
+                />
+                <NoteEditor
+                  key={note.id}
+                  initialDoc={note.doc}
+                  onChange={setDoc}
+                  onEditorReady={setEditor}
+                />
+              </div>
+              <aside
+                id="note-comments-sidebar"
+                className="note-comments-slot"
+                aria-label="Comments beside note text"
+              />
+            </div>
           </article>
         </div>
       </main>
