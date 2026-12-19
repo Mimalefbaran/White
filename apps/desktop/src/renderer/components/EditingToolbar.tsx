@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { NodeSelection } from "@tiptap/pm/state";
@@ -306,6 +307,10 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
   const [editingCommentKey, setEditingCommentKey] = useState<string | null>(null);
   const [selectedCommentKey, setSelectedCommentKey] = useState<string | null>(null);
   const [commentThreads, setCommentThreads] = useState<CommentThread[]>([]);
+  const [commentOffsets, setCommentOffsets] = useState<Record<string, number>>({});
+  const [commentRailHeight, setCommentRailHeight] = useState(0);
+  const commentRailRef = useRef<HTMLDivElement | null>(null);
+  const commentCardRefs = useRef(new Map<string, HTMLElement>());
   const [mathOpen, setMathOpen] = useState(false);
   const [mathDraft, setMathDraft] = useState("");
   const [mathTarget, setMathTarget] = useState<MathTarget | null>(null);
@@ -363,7 +368,6 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
       setCommentSelection(null);
       setEditingCommentKey(null);
       setCommentDraft("");
-      setCommentOpen(true);
     };
 
     const attachAnnotationListener = () => {
@@ -409,7 +413,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
     setCommentDraft("");
     setEditingCommentKey(null);
     setSelectedCommentKey(null);
-    setCommentOpen((open) => !open);
+    setCommentOpen(true);
   };
 
   const saveNewComment = (event: FormEvent<HTMLFormElement>) => {
@@ -430,6 +434,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
     setSelectedCommentKey("id:" + commentId);
     setCommentDraft("");
     setCommentSelection(null);
+    setCommentOpen(false);
   };
 
   const saveEditedComment = (event: FormEvent<HTMLFormElement>) => {
@@ -474,6 +479,86 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
     setEditingCommentKey(thread.key);
     setCommentDraft(thread.text);
   };
+
+  // Measure each comment against its marked text and keep adjacent cards from
+  // colliding. The host and editor scroll together, so viewport coordinates
+  // produce stable offsets inside the note's side rail.
+  useLayoutEffect(() => {
+    if (!editor || editor.isDestroyed) {
+      setCommentOffsets({});
+      setCommentRailHeight(0);
+      return;
+    }
+
+    const host = document.getElementById("note-comments-sidebar");
+    if (!host) return;
+
+    const updatePositions = () => {
+      if (editor.isDestroyed || !editor.isInitialized) return;
+
+      const hostRect = host.getBoundingClientRect();
+      const anchors = commentThreads.map((thread) => {
+        let top = 0;
+        try {
+          const firstRange = thread.ranges[0];
+          if (firstRange) {
+            top = Math.max(0, editor.view.coordsAtPos(firstRange.from).top - hostRect.top);
+          }
+        } catch {
+          // A stale position during an editor transaction is recalculated on
+          // the next transaction; keep the thread visible in the meantime.
+        }
+        return { key: thread.key, top };
+      }).sort((a, b) => a.top - b.top);
+
+      const nextOffsets: Record<string, number> = {};
+      let occupiedUntil = 0;
+      for (const anchor of anchors) {
+        const top = Math.max(anchor.top, occupiedUntil);
+        nextOffsets[anchor.key] = top;
+        const height = commentCardRefs.current.get(anchor.key)?.getBoundingClientRect().height ?? 64;
+        occupiedUntil = top + height + 12;
+      }
+
+      if (commentOpen && commentSelection) {
+        try {
+          nextOffsets["__composer"] = Math.max(
+            0,
+            editor.view.coordsAtPos(commentSelection.from).top - hostRect.top,
+          );
+        } catch {
+          nextOffsets["__composer"] = Math.max(0, occupiedUntil);
+        }
+      } else if (commentOpen && !commentThreads.length) {
+        nextOffsets["__composer"] = 0;
+      }
+
+      const nextHeight = Math.max(host.clientHeight, occupiedUntil, (nextOffsets["__composer"] ?? 0) + 150);
+      setCommentOffsets((current) => {
+        const keys = Object.keys(nextOffsets);
+        if (
+          keys.length === Object.keys(current).length &&
+          keys.every((key) => Math.abs((current[key] ?? 0) - (nextOffsets[key] ?? 0)) < 1)
+        ) return current;
+        return nextOffsets;
+      });
+      setCommentRailHeight((current) => Math.abs(current - nextHeight) < 1 ? current : nextHeight);
+    };
+
+    updatePositions();
+    const observer = new ResizeObserver(updatePositions);
+    observer.observe(host);
+    try {
+      observer.observe(editor.view.dom);
+    } catch {
+      // The editor view can be between mount and teardown.
+    }
+    window.addEventListener("resize", updatePositions);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updatePositions);
+    };
+  }, [editor, commentThreads, commentOpen, commentSelection, editingCommentKey, commentDraft]);
 
   const openMathEditor = () => {
     if (!editor) return;
@@ -616,111 +701,6 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
               disabled={!editor}
               onClick={openCommentPanel}
             />
-            {commentOpen && editor && (
-              <section
-                className="editing-toolbar__comments"
-                role="dialog"
-                aria-label="Comments"
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") setCommentOpen(false);
-                }}
-              >
-                <div className="editing-toolbar__comments-header">
-                  <strong>Comments</strong>
-                  <span>{commentThreads.length}</span>
-                  <button
-                    type="button"
-                    className="editing-toolbar__comments-close"
-                    aria-label="Close comments"
-                    onClick={() => setCommentOpen(false)}
-                  >
-                    <X size={15} />
-                  </button>
-                </div>
-
-                {editingCommentKey ? (
-                  <form className="editing-toolbar__comment-form" onSubmit={saveEditedComment}>
-                    <label htmlFor="edit-comment-text">Edit comment</label>
-                    <textarea
-                      id="edit-comment-text"
-                      autoFocus
-                      rows={3}
-                      value={commentDraft}
-                      onChange={(event) => setCommentDraft(event.target.value)}
-                    />
-                    <div className="editing-toolbar__comment-actions">
-                      <button type="button" onClick={() => {
-                        setEditingCommentKey(null);
-                        setCommentDraft("");
-                      }}>
-                        Cancel
-                      </button>
-                      <button type="submit" disabled={!commentDraft.trim()}>
-                        Save changes
-                      </button>
-                    </div>
-                  </form>
-                ) : commentSelection ? (
-                  <form className="editing-toolbar__comment-form" onSubmit={saveNewComment}>
-                    <label htmlFor="new-comment-text">Add a comment to selected text</label>
-                    <textarea
-                      id="new-comment-text"
-                      autoFocus
-                      rows={3}
-                      value={commentDraft}
-                      placeholder="Write a comment…"
-                      onChange={(event) => setCommentDraft(event.target.value)}
-                    />
-                    <div className="editing-toolbar__comment-actions">
-                      <button type="button" onClick={() => {
-                        setCommentSelection(null);
-                        setCommentDraft("");
-                      }}>
-                        Cancel
-                      </button>
-                      <button type="submit" disabled={!commentDraft.trim()}>
-                        Add comment
-                      </button>
-                    </div>
-                  </form>
-                ) : (
-                  <p className="editing-toolbar__comments-hint">
-                    Select text in the note to attach a new comment.
-                  </p>
-                )}
-
-                <div className="editing-toolbar__comment-list">
-                  {commentThreads.length === 0 ? (
-                    <p className="editing-toolbar__comments-empty">No comments yet.</p>
-                  ) : commentThreads.map((thread) => (
-                    <article
-                      className={
-                        thread.key === selectedCommentKey
-                          ? "editing-toolbar__comment is-selected"
-                          : "editing-toolbar__comment"
-                      }
-                      key={thread.key}
-                    >
-                      <p className="editing-toolbar__comment-quote">
-                        “{thread.excerpt || "Selected text"}”
-                      </p>
-                      <p className="editing-toolbar__comment-text">{thread.text}</p>
-                      <div className="editing-toolbar__comment-actions">
-                        <button type="button" onClick={() => {
-                          setSelectedCommentKey(thread.key);
-                          startEditingComment(thread);
-                        }}>
-                          Edit
-                        </button>
-                        <button type="button" onClick={() => removeComment(thread)}>
-                          Delete
-                        </button>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              </section>
-            )}
           </div>
         </div>
 
@@ -824,6 +804,134 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
           <MoreVertical size={18} />
         </button>
       </div>
+
+      {editor && document.getElementById("note-comments-sidebar") && createPortal(
+        <div
+          className="note-comments"
+          ref={commentRailRef}
+          style={{ height: commentRailHeight }}
+          aria-label="Comments attached to note text"
+        >
+          <div className="note-comments__list">
+            {commentThreads.map((thread) => (
+              <article
+                key={thread.key}
+                ref={(element) => {
+                  if (element) commentCardRefs.current.set(thread.key, element);
+                  else commentCardRefs.current.delete(thread.key);
+                }}
+                className={
+                  thread.key === selectedCommentKey
+                    ? "note-comments__card is-selected"
+                    : "note-comments__card"
+                }
+                style={{ top: commentOffsets[thread.key] ?? 0 }}
+                onClick={() => setSelectedCommentKey(thread.key)}
+              >
+                <p className="note-comments__quote">“{thread.excerpt || "Selected text"}”</p>
+                {editingCommentKey === thread.key ? (
+                  <form
+                    className="note-comments__composer"
+                    onSubmit={saveEditedComment}
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <label htmlFor={"edit-comment-" + thread.key}>Edit comment</label>
+                    <textarea
+                      id={"edit-comment-" + thread.key}
+                      autoFocus
+                      rows={3}
+                      value={commentDraft}
+                      onChange={(event) => setCommentDraft(event.target.value)}
+                    />
+                    <div className="note-comments__actions">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingCommentKey(null);
+                          setCommentDraft("");
+                        }}
+                      >
+                        Cancel
+                      </button>
+                      <button type="submit" disabled={!commentDraft.trim()}>Save</button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <p className="note-comments__text">{thread.text}</p>
+                    <div className="note-comments__actions">
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setSelectedCommentKey(thread.key);
+                          startEditingComment(thread);
+                        }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          removeComment(thread);
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </>
+                )}
+              </article>
+            ))}
+
+            {commentOpen && (
+              <form
+                className="note-comments__composer"
+                style={{ top: commentOffsets["__composer"] ?? 0 }}
+                onSubmit={saveNewComment}
+              >
+                {commentSelection ? (
+                  <>
+                    <label htmlFor="new-comment-text">Add a comment to selected text</label>
+                    <textarea
+                      id="new-comment-text"
+                      autoFocus
+                      rows={3}
+                      value={commentDraft}
+                      placeholder="Write a comment…"
+                      onChange={(event) => setCommentDraft(event.target.value)}
+                    />
+                    <div className="note-comments__actions">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCommentSelection(null);
+                          setCommentDraft("");
+                          setCommentOpen(false);
+                        }}
+                      >
+                        Cancel
+                      </button>
+                      <button type="submit" disabled={!commentDraft.trim()}>Add comment</button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="note-comments__quote">
+                      Select text in the note, then choose Comments to attach a note.
+                    </p>
+                    <div className="note-comments__actions">
+                      <button type="button" onClick={() => setCommentOpen(false)}>Close</button>
+                    </div>
+                  </>
+                )}
+              </form>
+            )}
+          </div>
+        </div>,
+        document.getElementById("note-comments-sidebar")!,
+      )}
 
       {mathOpen && (
         <div className="math-dialog-backdrop">
