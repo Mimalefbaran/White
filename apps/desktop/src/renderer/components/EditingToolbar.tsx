@@ -9,6 +9,7 @@ import {
   AlignLeft,
   AlignRight,
   Bold,
+  ChevronDown,
   Braces,
   Eraser,
   Highlighter,
@@ -32,6 +33,7 @@ import {
 } from "lucide-react";
 import { liftListItem, sinkListItem, wrapInList } from "@tiptap/pm/schema-list";
 import { MathPreview } from "./MathExpression";
+import { HighlightColorPicker } from "./HighlightColorPicker";
 
 type ListName = "bulletList" | "orderedList" | "taskList";
 const LIST_NAMES: ListName[] = ["bulletList", "orderedList", "taskList"];
@@ -311,6 +313,9 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
   const [commentRailHeight, setCommentRailHeight] = useState(0);
   const commentRailRef = useRef<HTMLDivElement | null>(null);
   const commentCardRefs = useRef(new Map<string, HTMLElement>());
+  const [highlightPickerOpen, setHighlightPickerOpen] = useState(false);
+  const [highlightColor, setHighlightColor] = useState("rgba(204, 169, 79, 0.38)");
+  const highlightControlRef = useRef<HTMLDivElement | null>(null);
   const [mathOpen, setMathOpen] = useState(false);
   const [mathDraft, setMathDraft] = useState("");
   const [mathTarget, setMathTarget] = useState<MathTarget | null>(null);
@@ -399,6 +404,49 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
 
   const hasList = state.activeList !== null;
   const alignment = state.alignment;
+
+  useEffect(() => {
+    if (!highlightPickerOpen) return;
+
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && !highlightControlRef.current?.contains(target)) {
+        setHighlightPickerOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setHighlightPickerOpen(false);
+    };
+
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [highlightPickerOpen]);
+
+  const applyHighlightColor = (color: string) => {
+    setHighlightColor(color);
+    if (!editor || editor.isDestroyed) return;
+    editor.chain().focus().setMark("highlight", { color }).run();
+  };
+
+  const toggleHighlight = () => {
+    if (!editor || editor.isDestroyed) return;
+    if (editor.isActive("highlight")) {
+      editor.chain().focus().unsetMark("highlight").run();
+    } else {
+      editor.chain().focus().setMark("highlight", { color: highlightColor }).run();
+    }
+  };
+
+  const toggleHighlightPicker = () => {
+    if (!editor || editor.isDestroyed) return;
+    const existing = editor.getAttributes("highlight").color;
+    if (typeof existing === "string" && existing.trim()) setHighlightColor(existing);
+    setHighlightPickerOpen((open) => !open);
+  };
 
   const openCommentPanel = () => {
     if (!editor) return;
@@ -703,13 +751,35 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             disabled={!editor}
             onClick={() => editor?.chain().focus().toggleMark("strike").run()}
           />
-          <ToolButton
-            label="Highlight"
-            icon={<Highlighter size={18} />}
-            active={state.highlight}
-            disabled={!editor}
-            onClick={() => editor?.chain().focus().toggleMark("highlight").run()}
-          />
+          <div className="editing-toolbar__highlight-control" ref={highlightControlRef}>
+            <ToolButton
+              label="Highlight"
+              icon={<Highlighter size={18} />}
+              active={state.highlight || highlightPickerOpen}
+              disabled={!editor}
+              onClick={toggleHighlight}
+            />
+            <button
+              type="button"
+              className="editing-toolbar__highlight-dropdown"
+              aria-label="Choose highlight color"
+              aria-expanded={highlightPickerOpen}
+              title="Choose highlight color"
+              disabled={!editor}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={toggleHighlightPicker}
+            >
+              <ChevronDown size={13} />
+            </button>
+            {highlightPickerOpen && (
+              <div className="editing-toolbar__highlight-popover">
+                <HighlightColorPicker
+                  value={highlightColor}
+                  onChange={applyHighlightColor}
+                />
+              </div>
+            )}
+          </div>
           <div className="editing-toolbar__comment-control">
             <ToolButton
               label="Comments"
