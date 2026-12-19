@@ -509,31 +509,36 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
           // the next transaction; keep the thread visible in the meantime.
         }
         return { key: thread.key, top };
-      }).sort((a, b) => a.top - b.top);
+      });
+
+      if (commentOpen) {
+        let composerTop = 0;
+        if (commentSelection) {
+          try {
+            composerTop = Math.max(
+              0,
+              editor.view.coordsAtPos(commentSelection.from).top - hostRect.top,
+            );
+          } catch {
+            composerTop = 0;
+          }
+        }
+        anchors.push({ key: "__composer", top: composerTop });
+      }
+      anchors.sort((a, b) => a.top - b.top);
 
       const nextOffsets: Record<string, number> = {};
       let occupiedUntil = 0;
       for (const anchor of anchors) {
         const top = Math.max(anchor.top, occupiedUntil);
         nextOffsets[anchor.key] = top;
-        const height = commentCardRefs.current.get(anchor.key)?.getBoundingClientRect().height ?? 64;
+        const fallbackHeight = anchor.key === "__composer" ? 140 : 64;
+        const height =
+          commentCardRefs.current.get(anchor.key)?.getBoundingClientRect().height ?? fallbackHeight;
         occupiedUntil = top + height + 12;
       }
 
-      if (commentOpen && commentSelection) {
-        try {
-          nextOffsets["__composer"] = Math.max(
-            0,
-            editor.view.coordsAtPos(commentSelection.from).top - hostRect.top,
-          );
-        } catch {
-          nextOffsets["__composer"] = Math.max(0, occupiedUntil);
-        }
-      } else if (commentOpen && !commentThreads.length) {
-        nextOffsets["__composer"] = 0;
-      }
-
-      const nextHeight = Math.max(host.clientHeight, occupiedUntil, (nextOffsets["__composer"] ?? 0) + 150);
+      const nextHeight = Math.max(host.clientHeight, occupiedUntil + 20);
       setCommentOffsets((current) => {
         const keys = Object.keys(nextOffsets);
         if (
@@ -558,7 +563,15 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
       observer.disconnect();
       window.removeEventListener("resize", updatePositions);
     };
-  }, [editor, commentThreads, commentOpen, commentSelection, editingCommentKey, commentDraft]);
+  }, [
+    editor,
+    commentThreads,
+    commentOpen,
+    commentSelection,
+    editingCommentKey,
+    commentDraft,
+    commentOffsets,
+  ]);
 
   const openMathEditor = () => {
     if (!editor) return;
@@ -831,7 +844,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
                 <p className="note-comments__quote">“{thread.excerpt || "Selected text"}”</p>
                 {editingCommentKey === thread.key ? (
                   <form
-                    className="note-comments__composer"
+                    className="note-comments__composer note-comments__composer--editing"
                     onSubmit={saveEditedComment}
                     onClick={(event) => event.stopPropagation()}
                   >
@@ -887,6 +900,10 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
 
             {commentOpen && (
               <form
+                ref={(element) => {
+                  if (element) commentCardRefs.current.set("__composer", element);
+                  else commentCardRefs.current.delete("__composer");
+                }}
                 className="note-comments__composer"
                 style={{ top: commentOffsets["__composer"] ?? 0 }}
                 onSubmit={saveNewComment}
