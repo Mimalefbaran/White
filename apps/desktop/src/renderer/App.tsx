@@ -28,8 +28,10 @@ export function App() {
 
       <LeftRail />
       <main className="main">
-        <EditingToolbar editor={editor} />
-        <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
+        <div className="editor-toolbar-row">
+          <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
+          <EditingToolbar editor={editor} />
+        </div>
         <div className="page">
           <article className="note">
             <NoteHeader
