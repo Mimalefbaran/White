@@ -83,6 +83,39 @@ const CommentMark = Mark.create({
         renderHTML: (attributes) =>
           attributes.commentId ? { "data-comment-id": attributes.commentId } : {},
       },
+      author: {
+        default: "You",
+        parseHTML: (element) => element.getAttribute("data-comment-author") ?? "You",
+        renderHTML: (attributes) => ({ "data-comment-author": attributes.author ?? "You" }),
+      },
+      createdAt: {
+        default: "",
+        parseHTML: (element) => element.getAttribute("data-comment-created-at") ?? "",
+        renderHTML: (attributes) => ({ "data-comment-created-at": attributes.createdAt ?? "" }),
+      },
+      replies: {
+        default: [],
+        parseHTML: (element) => {
+          const raw = element.getAttribute("data-comment-replies");
+          if (!raw) return [];
+          try {
+            const parsed: unknown = JSON.parse(raw);
+            return Array.isArray(parsed) ? parsed : [];
+          } catch {
+            return [];
+          }
+        },
+        renderHTML: (attributes) => ({
+          "data-comment-replies": JSON.stringify(attributes.replies ?? []),
+        }),
+      },
+      resolved: {
+        default: false,
+        parseHTML: (element) => element.getAttribute("data-comment-resolved") === "true",
+        renderHTML: (attributes) => ({
+          "data-comment-resolved": String(Boolean(attributes.resolved)),
+        }),
+      },
     };
   },
   parseHTML: () => [{ tag: "span[data-comment]" }],
