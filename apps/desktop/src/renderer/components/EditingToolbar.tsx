@@ -120,7 +120,7 @@ function readCommentThreads(editor: Editor): CommentThread[] {
 
   // The editor can be in the middle of teardown while React effects are
   // cleaning up. Never inspect a destroyed editor or an unavailable document.
-  if (!editor || editor.isDestroyed) return threads.values() as never;
+  if (!editor || editor.isDestroyed) return [];
 
   const doc = editor.state?.doc;
   const commentMark = editor.schema?.marks?.comment;
