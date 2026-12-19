@@ -56,10 +56,21 @@ interface CommentRange {
   to: number;
 }
 
+interface CommentReply {
+  id: string;
+  author: string;
+  createdAt: string;
+  text: string;
+}
+
 interface CommentThread {
   key: string;
   commentId: string | null;
   text: string;
+  author: string;
+  createdAt: string;
+  replies: CommentReply[];
+  resolved: boolean;
   excerpt: string;
   ranges: CommentRange[];
 }
@@ -118,6 +129,42 @@ function activeListName(editor: Editor): ListName | null {
   return LIST_NAMES.find((name) => editor.isActive(name)) ?? null;
 }
 
+function readCommentReplies(value: unknown): CommentReply[] {
+  if (!Array.isArray(value)) return [];
+
+  return value.flatMap((entry): CommentReply[] => {
+    if (!entry || typeof entry !== "object") return [];
+    const reply = entry as Record<string, unknown>;
+    if (
+      typeof reply.id !== "string" ||
+      typeof reply.author !== "string" ||
+      typeof reply.text !== "string" ||
+      typeof reply.createdAt !== "string" ||
+      !reply.text.trim()
+    ) return [];
+
+    return [{
+      id: reply.id,
+      author: reply.author,
+      createdAt: reply.createdAt,
+      text: reply.text,
+    }];
+  });
+}
+
+function formatReplyTime(value: string): string {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return "Just now";
+  return new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+}
+
+function initialsFor(name: string): string {
+  return name.trim().split(/\\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase() || "U";
+}
+
 function readCommentThreads(editor: Editor): CommentThread[] {
   const threads = new Map<string, CommentThread>();
 
@@ -156,6 +203,10 @@ function readCommentThreads(editor: Editor): CommentThread[] {
             key,
             commentId,
             text,
+            author: typeof mark.attrs.author === "string" ? mark.attrs.author : "You",
+            createdAt: typeof mark.attrs.createdAt === "string" ? mark.attrs.createdAt : "",
+            replies: readCommentReplies(mark.attrs.replies),
+            resolved: Boolean(mark.attrs.resolved),
             excerpt: "",
             ranges: [],
           };
@@ -309,6 +360,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
   const [editingCommentKey, setEditingCommentKey] = useState<string | null>(null);
   const [selectedCommentKey, setSelectedCommentKey] = useState<string | null>(null);
   const [commentThreads, setCommentThreads] = useState<CommentThread[]>([]);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [commentOffsets, setCommentOffsets] = useState<Record<string, number>>({});
   const [commentRailHeight, setCommentRailHeight] = useState(0);
   const commentRailRef = useRef<HTMLDivElement | null>(null);
@@ -474,6 +526,10 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
     const mark = markType.create({
       commentId,
       comment: commentDraft.trim(),
+      author: "You",
+      createdAt: new Date().toISOString(),
+      replies: [],
+      resolved: false,
     });
     editor.view.dispatch(
       editor.state.tr.addMark(commentSelection.from, commentSelection.to, mark),
@@ -494,7 +550,14 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
 
     const commentId = thread.commentId ?? crypto.randomUUID();
     let transaction = editor.state.tr;
-    const mark = markType.create({ commentId, comment: commentDraft.trim() });
+    const mark = markType.create({
+      commentId,
+      comment: commentDraft.trim(),
+      author: thread.author,
+      createdAt: thread.createdAt,
+      replies: thread.replies,
+      resolved: thread.resolved,
+    });
 
     for (const range of thread.ranges) {
       transaction = transaction.removeMark(range.from, range.to, markType);
@@ -526,6 +589,52 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
   const startEditingComment = (thread: CommentThread) => {
     setEditingCommentKey(thread.key);
     setCommentDraft(thread.text);
+  };
+
+  const persistCommentThread = (
+    thread: CommentThread,
+    patch: Partial<Pick<CommentThread, "replies" | "resolved">>,
+  ) => {
+    if (!editor || editor.isDestroyed) return;
+    const markType = editor.schema.marks.comment;
+    if (!markType) return;
+
+    const commentId = thread.commentId ?? crypto.randomUUID();
+    const mark = markType.create({
+      commentId,
+      comment: thread.text,
+      author: thread.author,
+      createdAt: thread.createdAt,
+      replies: patch.replies ?? thread.replies,
+      resolved: patch.resolved ?? thread.resolved,
+    });
+
+    let transaction = editor.state.tr;
+    for (const range of thread.ranges) {
+      transaction = transaction.removeMark(range.from, range.to, markType);
+      transaction = transaction.addMark(range.from, range.to, mark);
+    }
+    editor.view.dispatch(transaction);
+    setSelectedCommentKey("id:" + commentId);
+  };
+
+  const sendReply = (event: FormEvent<HTMLFormElement>, thread: CommentThread) => {
+    event.preventDefault();
+    const text = (replyDrafts[thread.key] ?? "").trim();
+    if (!text || thread.resolved) return;
+
+    const reply: CommentReply = {
+      id: crypto.randomUUID(),
+      author: "You",
+      createdAt: new Date().toISOString(),
+      text,
+    };
+    persistCommentThread(thread, { replies: [...thread.replies, reply] });
+    setReplyDrafts((current) => ({ ...current, [thread.key]: "" }));
+  };
+
+  const toggleResolveComment = (thread: CommentThread) => {
+    persistCommentThread(thread, { resolved: !thread.resolved });
   };
 
   // Measure each comment against its marked text and keep adjacent cards from
