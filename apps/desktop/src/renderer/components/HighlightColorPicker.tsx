@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Pipette } from "lucide-react";
 
 type ColorFormat = "HSL" | "HEX" | "RGB";
@@ -186,7 +186,7 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
     onChange(toCssColor(normalized));
   };
 
-  const updateFromPointer = (event: React.PointerEvent<HTMLDivElement>) => {
+  const updateFromPointer = (event: ReactPointerEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     update({
