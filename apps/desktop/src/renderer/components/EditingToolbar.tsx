@@ -361,6 +361,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
   const [selectedCommentKey, setSelectedCommentKey] = useState<string | null>(null);
   const [commentThreads, setCommentThreads] = useState<CommentThread[]>([]);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [animatedReplyId, setAnimatedReplyId] = useState<string | null>(null);
   const [commentOffsets, setCommentOffsets] = useState<Record<string, number>>({});
   const [commentRailHeight, setCommentRailHeight] = useState(0);
   const commentRailRef = useRef<HTMLDivElement | null>(null);
@@ -630,6 +631,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
       text,
     };
     persistCommentThread(thread, { replies: [...thread.replies, reply] });
+    setAnimatedReplyId(reply.id);
     setReplyDrafts((current) => ({ ...current, [thread.key]: "" }));
   };
 
@@ -1100,7 +1102,13 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
                   <div className="note-comments__replies">
                     {thread.replies.map((reply) => (
                       <div className="note-comments__reply" key={reply.id}>
-                        <span className="note-comments__avatar" aria-hidden="true">
+                        <span
+                          className={[
+                            "note-comments__avatar",
+                            reply.id === animatedReplyId ? "is-arriving" : "",
+                          ].filter(Boolean).join(" ")}
+                          aria-hidden="true"
+                        >
                           {initialsFor(reply.author)}
                         </span>
                         <div className="note-comments__reply-body">
@@ -1120,6 +1128,10 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
                   onSubmit={(event) => sendReply(event, thread)}
                   onClick={(event) => event.stopPropagation()}
                 >
+                  <span
+                    className="note-comments__thread-dot note-comments__reply-pending-dot"
+                    aria-hidden="true"
+                  />
                   <input
                     type="text"
                     value={replyDrafts[thread.key] ?? ""}
