@@ -34,12 +34,25 @@ function hslToRgb({ h, s, l }: HslColor): RgbColor {
   let green = 0;
   let blue = 0;
 
-  if (hue < 1) [red, green, blue] = [chroma, x, 0];
-  else if (hue < 2) [red, green, blue] = [x, chroma, 0];
-  else if (hue < 3) [red, green, blue] = [0, chroma, x];
-  else if (hue < 4) [red, green, blue] = [0, x, chroma];
-  else if (hue < 5) [red, green, blue] = [x, 0, chroma];
-  else [red, green, blue] = [chroma, 0, x];
+  if (hue < 1) {
+    red = chroma;
+    green = x;
+  } else if (hue < 2) {
+    red = x;
+    green = chroma;
+  } else if (hue < 3) {
+    green = chroma;
+    blue = x;
+  } else if (hue < 4) {
+    green = x;
+    blue = chroma;
+  } else if (hue < 5) {
+    red = x;
+    blue = chroma;
+  } else {
+    red = chroma;
+    blue = x;
+  }
 
   const match = lightness - chroma / 2;
   return {
@@ -76,10 +89,11 @@ function rgbToHsl({ r, g, b }: RgbColor, a = 1): HslColor {
 
 function parseColor(value: string): HslColor {
   const hex = value.match(/^#([\da-f]{3}|[\da-f]{6})$/i);
-  if (hex) {
-    const digits = hex[1].length === 3
-      ? hex[1].split("").map((part) => part + part).join("")
-      : hex[1];
+  const hexValue = hex?.[1];
+  if (hexValue) {
+    const digits = hexValue.length === 3
+      ? hexValue.split("").map((part) => part + part).join("")
+      : hexValue;
     return rgbToHsl({
       r: Number.parseInt(digits.slice(0, 2), 16),
       g: Number.parseInt(digits.slice(2, 4), 16),
