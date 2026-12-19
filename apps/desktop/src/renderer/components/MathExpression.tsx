@@ -161,8 +161,7 @@ class LatexParser {
 
     if (/[A-Za-z]/.test(current)) return token("mi", current);
 
-    if (current === " ") return token("mspace", undefined, undefined, { width: "0.25em" });
-    if ("+-=<>()[\],|".includes(current)) return token("mo", current);
+    if ("+-=<>()[ ],|".includes(current)) return token("mo", current);
     if (current === "/") return token("mo", "/");
     return token("mo", current);
   }
