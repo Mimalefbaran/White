@@ -368,11 +368,40 @@
 }
 
 .editor-toolbar-row .breadcrumb {
-  position: static;
-  z-index: auto;
-  flex: 0 1 auto;
-  min-width: 0;
+  position: relative;
+  z-index: 2;
+  flex: 0 0 80px;
+  width: 80px;
+  min-width: 80px;
   max-width: 48%;
+  overflow: visible;
+  transition: flex-basis 160ms ease;
+}
+
+/*
+ * Keep the breadcrumb labels in their normal positions so their invisible
+ * area remains hoverable. The breadcrumb itself only reserves the space
+ * needed by its Back/Forward controls until that area is hovered.
+ */
+.editor-toolbar-row .breadcrumb__crumb,
+.editor-toolbar-row .breadcrumb__sep {
+  flex: none;
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 120ms ease;
+}
+
+.editor-toolbar-row .breadcrumb:hover {
+  flex: 0 1 auto;
+  width: max-content;
+  min-width: 80px;
+}
+
+.editor-toolbar-row .breadcrumb:hover .breadcrumb__crumb,
+.editor-toolbar-row .breadcrumb:hover .breadcrumb__sep,
+.editor-toolbar-row .breadcrumb:focus-within .breadcrumb__crumb,
+.editor-toolbar-row .breadcrumb:focus-within .breadcrumb__sep {
+  opacity: 1;
 }
 
 .editor-toolbar-row .breadcrumb__crumb {
