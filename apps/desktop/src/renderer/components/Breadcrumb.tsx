@@ -15,11 +15,13 @@ export function Breadcrumb({ folderName, title }: BreadcrumbProps) {
       <button type="button" className="icon-btn breadcrumb__nav" aria-label="Forward">
         <Glyph icon={ArrowRight} size={19} />
       </button>
-      <span className="breadcrumb__crumb">{folderName}</span>
-      <span className="breadcrumb__sep">
-        <Glyph icon={ChevronRight} size={20} />
-      </span>
-      <span className="breadcrumb__crumb">{title}</span>
+      <div className="breadcrumb__path">
+        <span className="breadcrumb__crumb">{folderName}</span>
+        <span className="breadcrumb__sep">
+          <Glyph icon={ChevronRight} size={20} />
+        </span>
+        <span className="breadcrumb__crumb">{title}</span>
+      </div>
     </div>
   );
 }
