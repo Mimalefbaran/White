@@ -860,6 +860,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             disabled={!editor}
             onClick={() => editor?.chain().focus().toggleMark("strike").run()}
           />
+          <span className="editing-toolbar__separator" aria-hidden="true" />
           <div className="editing-toolbar__highlight-control" ref={highlightControlRef}>
             <ToolButton
               label="Highlight"
@@ -889,6 +890,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
               </div>
             )}
           </div>
+          <span className="editing-toolbar__separator" aria-hidden="true" />
           <div className="editing-toolbar__comment-control">
             <ToolButton
               label="Comments"
