@@ -376,14 +376,16 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
     const markType = editor.schema.marks.comment;
     if (!markType) return;
 
+    const commentId = crypto.randomUUID();
     const mark = markType.create({
-      commentId: crypto.randomUUID(),
+      commentId,
       comment: commentDraft.trim(),
     });
     editor.view.dispatch(
       editor.state.tr.addMark(commentSelection.from, commentSelection.to, mark),
     );
     editor.view.focus();
+    setSelectedCommentKey("id:" + commentId);
     setCommentDraft("");
     setCommentSelection(null);
   };
@@ -421,6 +423,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
     }
     editor.view.dispatch(transaction);
     setEditingCommentKey(null);
+    setSelectedCommentKey((current) => current === thread.key ? null : current);
     setCommentDraft("");
   };
 
@@ -571,6 +574,9 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
                 className="editing-toolbar__comments"
                 role="dialog"
                 aria-label="Comments"
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setCommentOpen(false);
+                }}
               >
                 <div className="editing-toolbar__comments-header">
                   <strong>Comments</strong>
