@@ -546,10 +546,6 @@
 }
 
 @media (max-width: 600px) {
-  .editing-toolbar__comments {
-    left: -54px;
-  }
-
   .math-dialog {
     padding: 14px;
   }
