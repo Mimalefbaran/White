@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Pipette } from "lucide-react";
 
 type ColorFormat = "HSL" | "HEX" | "RGB";
@@ -174,8 +174,7 @@ function ColorNumber({
   onChange: (value: number) => void;
 }) {
   return (
-    <label className="highlight-picker__channel">
-      <span>{label}</span>
+    <label className="highlight-picker__channel" title={label}>
       <input
         aria-label={label}
         type="number"
@@ -191,7 +190,9 @@ function ColorNumber({
 export function HighlightColorPicker({ value, onChange }: HighlightColorPickerProps) {
   const [color, setColor] = useState<HslColor>(() => parseColor(value));
   const [format, setFormat] = useState<ColorFormat>("HSL");
-  const colorInput = useRef<HTMLInputElement>(null);
+  const eyeDropper = (window as Window & {
+    EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> };
+  }).EyeDropper;
 
   useEffect(() => {
     setColor(parseColor(value));
@@ -216,6 +217,16 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
       s: clamp(((event.clientX - rect.left) / rect.width) * 100, 0, 100),
       l: clamp(100 - ((event.clientY - rect.top) / rect.height) * 100, 0, 100),
     });
+  };
+
+  const pickScreenColor = () => {
+    if (!eyeDropper) return;
+    // EyeDropper opens Chromium's native screen sampler, not a second color
+    // selection dialog. Escape cancels without changing the current color.
+    void new eyeDropper()
+      .open()
+      .then((result) => update({ ...parseColor(result.sRGBHex), a: color.a }))
+      .catch(() => undefined);
   };
 
   const rgb = hslToRgb(color);
@@ -266,20 +277,14 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
         <button
           type="button"
           className="highlight-picker__eyedropper"
-          title="Open system color picker"
-          aria-label="Pick a color"
-          onClick={() => colorInput.current?.click()}
+          title={eyeDropper ? "Pick a color from the screen" : "Screen color sampling is not available"}
+          aria-label="Pick a color from the screen"
+          aria-disabled={!eyeDropper}
+          disabled={!eyeDropper}
+          onClick={pickScreenColor}
         >
           <Pipette size={22} />
         </button>
-        <input
-          ref={colorInput}
-          className="highlight-picker__native-input"
-          type="color"
-          value={opaqueHex}
-          aria-label="Choose a color"
-          onChange={(event) => update({ ...parseColor(event.target.value), a: color.a })}
-        />
         <div className="highlight-picker__sliders">
           <input
             className="highlight-picker__hue"
@@ -345,8 +350,7 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
             </label>
           )}
 
-          <label className="highlight-picker__alpha">
-            <span>Opacity</span>
+          <label className="highlight-picker__alpha" title="Opacity">
             <input
               type="number"
               min="0"
