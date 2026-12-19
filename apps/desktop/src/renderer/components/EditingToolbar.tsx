@@ -1016,15 +1016,52 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
                   if (element) commentCardRefs.current.set(thread.key, element);
                   else commentCardRefs.current.delete(thread.key);
                 }}
-                className={
-                  thread.key === selectedCommentKey
-                    ? "note-comments__card is-selected"
-                    : "note-comments__card"
-                }
+                className={[
+                  "note-comments__card",
+                  thread.key === selectedCommentKey ? "is-selected" : "",
+                  thread.resolved ? "is-resolved" : "",
+                ].filter(Boolean).join(" ")}
                 style={{ top: commentOffsets[thread.key] ?? 0 }}
                 onClick={() => setSelectedCommentKey(thread.key)}
               >
-                <p className="note-comments__quote">“{thread.excerpt || "Selected text"}”</p>
+                <header className="note-comments__thread-header">
+                  <span className="note-comments__thread-dot" aria-hidden="true" />
+                  <strong>Comment</strong>
+                  <span className="note-comments__thread-spacer" />
+                  <button
+                    type="button"
+                    className="note-comments__resolve"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      toggleResolveComment(thread);
+                    }}
+                  >
+                    {thread.resolved ? "Reopen" : "Resolve"}
+                  </button>
+                  <span className="note-comments__action-divider" />
+                  <button
+                    type="button"
+                    className="note-comments__thread-action"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setSelectedCommentKey(thread.key);
+                      startEditingComment(thread);
+                    }}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="note-comments__thread-action"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      removeComment(thread);
+                    }}
+                  >
+                    Delete
+                  </button>
+                </header>
+
                 {editingCommentKey === thread.key ? (
                   <form
                     className="note-comments__composer note-comments__composer--editing"
@@ -1053,31 +1090,50 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
                     </div>
                   </form>
                 ) : (
-                  <>
-                    <p className="note-comments__text">{thread.text}</p>
-                    <div className="note-comments__actions">
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setSelectedCommentKey(thread.key);
-                          startEditingComment(thread);
-                        }}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          removeComment(thread);
-                        }}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </>
+                  <p className="note-comments__root-text">{thread.text}</p>
                 )}
+
+                {thread.replies.length > 0 && (
+                  <div className="note-comments__replies">
+                    {thread.replies.map((reply) => (
+                      <div className="note-comments__reply" key={reply.id}>
+                        <span className="note-comments__avatar" aria-hidden="true">
+                          {initialsFor(reply.author)}
+                        </span>
+                        <div className="note-comments__reply-body">
+                          <div className="note-comments__reply-meta">
+                            <strong>{reply.author}</strong>
+                            <time dateTime={reply.createdAt}>{formatReplyTime(reply.createdAt)}</time>
+                          </div>
+                          <p>{reply.text}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <form
+                  className="note-comments__reply-form"
+                  onSubmit={(event) => sendReply(event, thread)}
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <input
+                    type="text"
+                    value={replyDrafts[thread.key] ?? ""}
+                    placeholder={thread.resolved ? "Reopen to reply…" : "Write a reply…"}
+                    aria-label={"Reply to comment: " + thread.text}
+                    disabled={thread.resolved}
+                    onChange={(event) =>
+                      setReplyDrafts((current) => ({ ...current, [thread.key]: event.target.value }))
+                    }
+                  />
+                  <button
+                    type="submit"
+                    disabled={thread.resolved || !(replyDrafts[thread.key] ?? "").trim()}
+                  >
+                    Reply
+                  </button>
+                </form>
               </article>
             ))}
 
