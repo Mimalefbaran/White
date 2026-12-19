@@ -223,7 +223,8 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
     if (!eyeDropper) return;
     // EyeDropper opens Chromium's native screen sampler, not a second color
     // selection dialog. Escape cancels without changing the current color.
-    void new eyeDropper()
+    const sampler = new eyeDropper();
+    void sampler
       .open()
       .then((result) => update({ ...parseColor(result.sRGBHex), a: color.a }))
       .catch(() => undefined);
