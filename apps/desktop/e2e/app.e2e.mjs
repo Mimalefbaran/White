@@ -292,6 +292,25 @@ try {
     await win.locator("#edit-comment-text").fill("Reviewed phrase.");
     await win.getByRole("button", { name: "Save changes" }).click();
     assert.equal(await win.locator(".editing-toolbar__comment-text").textContent(), "Reviewed phrase.");
+    await win.getByRole("button", { name: "Delete" }).click();
+    assert.equal(await win.locator(".note-body .note-comment").count(), 0);
+    await win.getByRole("button", { name: "Close comments" }).click();
+
+    // Add a new thread after removing the previous annotation.
+    await win.locator(".note-body").evaluate((body) => {
+      const text = body.querySelector("strong")?.firstChild;
+      if (!(text instanceof Text)) throw new Error("The initial bold text is missing");
+      const range = document.createRange();
+      range.setStart(text, 0);
+      range.setEnd(text, 5);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    await win.getByRole("button", { name: "Comments" }).click();
+    await win.locator("#new-comment-text").fill("Final comment.");
+    await win.getByRole("button", { name: "Add comment" }).click();
+    assert.equal(await win.locator(".note-body .note-comment").count(), 1);
     await win.getByRole("button", { name: "Close comments" }).click();
 
     // Insert a formula with a live MathML preview.
@@ -326,6 +345,8 @@ try {
     assert.ok(body.includes("EDIT-1") && body.includes("EDIT-2"));
     assert.equal(await win.locator(".note-body hr").count(), 1);
     assert.equal(await win.locator(".note-body .note-comment").count(), 1);
+    await win.locator(".note-body .note-comment").click();
+    assert.equal(await win.locator(".editing-toolbar__comment-text").textContent(), "Final comment.");
     assert.equal(await win.locator(".note-body .note-math").getAttribute("data-latex"), "E=mc^2");
   });
 
