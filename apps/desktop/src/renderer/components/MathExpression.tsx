@@ -340,15 +340,19 @@ function renderMathToken(item: MathToken, key: number): ReactNode {
 
 export function MathPreview({ latex }: { latex: string }) {
   const tokens = parseLatex(latex);
-  return (
-    <math
-      className="math-preview__math"
-      xmlns="http://www.w3.org/1998/Math/MathML"
-      display="inline"
-      aria-label={latex}
-    >
-      <mrow>{tokens.map((item, index) => renderMathToken(item, index))}</mrow>
-    </math>
+  return createElement(
+    "math" as ElementType,
+    {
+      className: "math-preview__math",
+      xmlns: MATHML_NAMESPACE,
+      display: "inline",
+      "aria-label": latex,
+    },
+    createElement(
+      "mrow" as ElementType,
+      null,
+      tokens.map((item, index) => renderMathToken(item, index)),
+    ),
   );
 }
 
