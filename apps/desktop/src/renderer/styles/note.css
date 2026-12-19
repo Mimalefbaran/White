@@ -135,9 +135,8 @@
   z-index: auto;
   top: auto;
   display: flex;
-  flex: none;
-  align-items: center;
   flex: 1;
+  align-items: center;
   min-width: 0;
   width: auto;
   height: 46px;
