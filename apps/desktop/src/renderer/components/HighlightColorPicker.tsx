@@ -144,7 +144,15 @@ function contrastRatio(first: number, second: number): number {
 }
 
 function bestContrast(color: HslColor) {
-  const foreground = relativeLuminance(hslToRgb(color));
+  // The desktop note surface is near-black; calculate the visible color after
+  // its transparency has been composited over that surface.
+  const rgb = hslToRgb(color);
+  const background = {
+    r: Math.round(rgb.r * color.a + 9 * (1 - color.a)),
+    g: Math.round(rgb.g * color.a + 9 * (1 - color.a)),
+    b: Math.round(rgb.b * color.a + 9 * (1 - color.a)),
+  };
+  const foreground = relativeLuminance(background);
   const white = contrastRatio(1, foreground);
   const black = contrastRatio(foreground, 0);
   return white >= black
@@ -258,7 +266,7 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
         <button
           type="button"
           className="highlight-picker__eyedropper"
-          title="Pick a color from the screen"
+          title="Open system color picker"
           aria-label="Pick a color"
           onClick={() => colorInput.current?.click()}
         >
@@ -353,7 +361,7 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
       </div>
 
       <footer className="highlight-picker__contrast">
-        <span className="highlight-picker__sample" style={{ backgroundColor: opaqueHex, color: contrast.text }}>A</span>
+        <span className="highlight-picker__sample" style={{ backgroundColor: toCssColor(color), color: contrast.text }}>A</span>
         <div className="highlight-picker__contrast-copy">
           <span>Contrast Ratio</span>
           <strong>{contrast.ratio.toFixed(2)}</strong>
