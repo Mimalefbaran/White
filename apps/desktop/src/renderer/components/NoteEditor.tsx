@@ -42,6 +42,21 @@ const StrikeMark = Mark.create({
 
 const HighlightMark = Mark.create({
   name: "highlight",
+  addAttributes() {
+    return {
+      color: {
+        default: "rgba(204, 169, 79, 0.38)",
+        parseHTML: (element) =>
+          element.getAttribute("data-highlight-color") ??
+          element.style.backgroundColor ??
+          "rgba(204, 169, 79, 0.38)",
+        renderHTML: (attributes) => ({
+          "data-highlight-color": attributes.color,
+          style: attributes.color ? `background-color: ${attributes.color}` : "",
+        }),
+      },
+    };
+  },
   parseHTML: () => [{ tag: "mark[data-highlight]" }],
   renderHTML: ({ HTMLAttributes }) => [
     "mark",
