@@ -879,7 +879,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
               onMouseDown={(event) => event.preventDefault()}
               onClick={toggleHighlightPicker}
             >
-              <ChevronDown size={13} />
+              <ChevronDown size={18} strokeWidth={2} aria-hidden="true" />
             </button>
             {highlightPickerOpen && (
               <div className="editing-toolbar__highlight-popover">
@@ -1029,6 +1029,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
                 <header className="note-comments__thread-header">
                   <span className="note-comments__thread-dot" aria-hidden="true" />
                   <strong>Comment</strong>
+                  <span className="note-comments__thread-author">{thread.author}</span>
                   <span className="note-comments__thread-spacer" />
                   <button
                     type="button"
