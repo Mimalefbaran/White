@@ -508,6 +508,11 @@
   border-bottom: 0;
 }
 
+.editing-toolbar__comment.is-selected {
+  background: #1b1b1b;
+  box-shadow: inset 2px 0 0 #bda56a;
+}
+
 .editing-toolbar__comment-quote {
   margin: 0 0 7px;
   color: #858585;
@@ -662,7 +667,7 @@
 
 .note-body .note-comment {
   border-bottom: 1px dotted #d4b86c;
-  cursor: pointer;
+  cursor: help;
   text-decoration: none;
 }
 
