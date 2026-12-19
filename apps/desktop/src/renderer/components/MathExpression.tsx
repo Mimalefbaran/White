@@ -35,6 +35,8 @@ const operators: Record<string, string> = {
   ldots: "…", cdots: "⋯", vdots: "⋮", ddots: "⋱",
   angle: "∠", therefore: "∴", because: "∵", permille: "‰",
   ast: "∗", star: "⋆", circ: "∘", bullet: "•",
+  langle: "⟨", rangle: "⟩", lbrace: "{", rbrace: "}",
+  vert: "|", mid: "∣", parallel: "∥",
 };
 
 function token(
