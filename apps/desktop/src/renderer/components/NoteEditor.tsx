@@ -15,6 +15,7 @@ import { HorizontalRule } from "@tiptap/extension-horizontal-rule";
 import { UniqueID } from "@tiptap/extension-unique-id";
 import { TrailingNode, UndoRedo } from "@tiptap/extensions";
 import { createUuidV7Generator, type PMNode } from "@kos/domain";
+import { MathExpression } from "./MathExpression";
 
 const newBlockId = createUuidV7Generator({
   nowMs: () => Date.now(),
@@ -60,6 +61,12 @@ const CommentMark = Mark.create({
           "data-comment": attributes.comment,
           title: attributes.comment,
         }),
+      },
+      commentId: {
+        default: null,
+        parseHTML: (element) => element.getAttribute("data-comment-id"),
+        renderHTML: (attributes) =>
+          attributes.commentId ? { "data-comment-id": attributes.commentId } : {},
       },
     };
   },
@@ -338,6 +345,7 @@ export function NoteEditor({ initialDoc, onChange, onEditorReady }: NoteEditorPr
       HighlightMark,
       CommentMark,
       LinkMark,
+      MathExpression,
       InlineCodeMark,
       MathMark,
       TextAlignment,
