@@ -117,42 +117,57 @@ function activeListName(editor: Editor): ListName | null {
 
 function readCommentThreads(editor: Editor): CommentThread[] {
   const threads = new Map<string, CommentThread>();
-  const commentMark = editor.schema.marks.comment;
-  if (!commentMark) return [];
 
-  editor.state.doc.descendants((node, position) => {
-    // Be defensive while the editor is restoring/migrating persisted content:
-    // malformed or transient nodes must not crash the entire toolbar.
-    if (!node || !node.isText || typeof node.text !== "string" || !node.text) return;
-    if (!Array.isArray(node.marks) || node.marks.length === 0) return;
+  // The editor can be in the middle of teardown while React effects are
+  // cleaning up. Never inspect a destroyed editor or an unavailable document.
+  if (!editor || editor.isDestroyed) return threads.values() as never;
 
-    for (const mark of node.marks) {
-      if (!mark || mark.type !== commentMark) continue;
-      const text = String(mark.attrs.comment ?? "").trim();
-      if (!text) continue;
+  const doc = editor.state?.doc;
+  const commentMark = editor.schema?.marks?.comment;
+  if (!doc || typeof doc.descendants !== "function" || !commentMark) return [];
 
-      const commentId =
-        typeof mark.attrs.commentId === "string" && mark.attrs.commentId.length > 0
-          ? mark.attrs.commentId
-          : null;
-      const key = commentId ? "id:" + commentId : "legacy:" + text;
-      let thread = threads.get(key);
+  try {
+    doc.descendants((node, position) => {
+      // ProseMirror normally supplies a Node here, but guard the runtime
+      // boundary as persisted documents and editor teardown can be transient.
+      if (node == null || typeof node !== "object") return;
 
-      if (!thread) {
-        thread = {
-          key,
-          commentId,
-          text,
-          excerpt: "",
-          ranges: [],
-        };
-        threads.set(key, thread);
+      const marks = node.marks;
+      if (!node.isText || typeof node.text !== "string" || node.text.length === 0) return;
+      if (!Array.isArray(marks) || marks.length === 0) return;
+
+      for (const mark of marks) {
+        if (!mark || mark.type !== commentMark || !mark.attrs) continue;
+        const text = String(mark.attrs.comment ?? "").trim();
+        if (!text) continue;
+
+        const commentId =
+          typeof mark.attrs.commentId === "string" && mark.attrs.commentId.length > 0
+            ? mark.attrs.commentId
+            : null;
+        const key = commentId ? "id:" + commentId : "legacy:" + text;
+        let thread = threads.get(key);
+
+        if (!thread) {
+          thread = {
+            key,
+            commentId,
+            text,
+            excerpt: "",
+            ranges: [],
+          };
+          threads.set(key, thread);
+        }
+
+        thread.excerpt += node.text;
+        thread.ranges.push({ from: position, to: position + node.nodeSize });
       }
-
-      thread.excerpt += node.text;
-      thread.ranges.push({ from: position, to: position + node.nodeSize });
-    }
-  });
+    });
+  } catch (error) {
+    // A malformed/transient document must not take down the whole toolbar.
+    console.error("[EditingToolbar] Failed to read comment threads:", error);
+    return [];
+  }
 
   return Array.from(threads.values());
 }
