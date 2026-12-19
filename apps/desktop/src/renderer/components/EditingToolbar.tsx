@@ -286,6 +286,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
   const [commentSelection, setCommentSelection] = useState<CommentRange | null>(null);
   const [commentDraft, setCommentDraft] = useState("");
   const [editingCommentKey, setEditingCommentKey] = useState<string | null>(null);
+  const [selectedCommentKey, setSelectedCommentKey] = useState<string | null>(null);
   const [commentThreads, setCommentThreads] = useState<CommentThread[]>([]);
   const [mathOpen, setMathOpen] = useState(false);
   const [mathDraft, setMathDraft] = useState("");
@@ -325,10 +326,28 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
     }
 
     const refresh = () => setCommentThreads(readCommentThreads(editor));
+    const onAnnotationClick = (event: MouseEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const annotation = target?.closest<HTMLElement>(".note-comment");
+      if (!annotation) return;
+
+      const commentId = annotation.dataset.commentId;
+      const legacyText = annotation.dataset.comment ?? "";
+      setSelectedCommentKey(
+        commentId ? "id:" + commentId : legacyText ? "legacy:" + legacyText : null,
+      );
+      setCommentSelection(null);
+      setEditingCommentKey(null);
+      setCommentDraft("");
+      setCommentOpen(true);
+    };
+
     refresh();
     editor.on("transaction", refresh);
+    editor.view.dom.addEventListener("click", onAnnotationClick);
     return () => {
       editor.off("transaction", refresh);
+      editor.view.dom.removeEventListener("click", onAnnotationClick);
     };
   }, [editor]);
 
@@ -347,6 +366,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
     );
     setCommentDraft("");
     setEditingCommentKey(null);
+    setSelectedCommentKey(null);
     setCommentOpen((open) => !open);
   };
 
@@ -620,13 +640,23 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
                   {commentThreads.length === 0 ? (
                     <p className="editing-toolbar__comments-empty">No comments yet.</p>
                   ) : commentThreads.map((thread) => (
-                    <article className="editing-toolbar__comment" key={thread.key}>
+                    <article
+                      className={
+                        thread.key === selectedCommentKey
+                          ? "editing-toolbar__comment is-selected"
+                          : "editing-toolbar__comment"
+                      }
+                      key={thread.key}
+                    >
                       <p className="editing-toolbar__comment-quote">
                         “{thread.excerpt || "Selected text"}”
                       </p>
                       <p className="editing-toolbar__comment-text">{thread.text}</p>
                       <div className="editing-toolbar__comment-actions">
-                        <button type="button" onClick={() => startEditingComment(thread)}>
+                        <button type="button" onClick={() => {
+                          setSelectedCommentKey(thread.key);
+                          startEditingComment(thread);
+                        }}>
                           Edit
                         </button>
                         <button type="button" onClick={() => removeComment(thread)}>
