@@ -121,10 +121,13 @@ function readCommentThreads(editor: Editor): CommentThread[] {
   if (!commentMark) return [];
 
   editor.state.doc.descendants((node, position) => {
-    if (!node.isText || !node.text) return;
+    // Be defensive while the editor is restoring/migrating persisted content:
+    // malformed or transient nodes must not crash the entire toolbar.
+    if (!node || !node.isText || typeof node.text !== "string" || !node.text) return;
+    if (!Array.isArray(node.marks) || node.marks.length === 0) return;
 
     for (const mark of node.marks) {
-      if (mark.type !== commentMark) continue;
+      if (!mark || mark.type !== commentMark) continue;
       const text = String(mark.attrs.comment ?? "").trim();
       if (!text) continue;
 
