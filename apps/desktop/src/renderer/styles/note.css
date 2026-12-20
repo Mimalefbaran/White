@@ -1188,7 +1188,7 @@
   padding: 7px;
   transform: translateX(-50%);
   border: 1px solid #333;
-  border-radius: 4px;
+  border-radius: 8px;
   background: #080808;
   color: #e7e7e7;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.58);
@@ -1196,13 +1196,15 @@
 
 .editing-toolbar__heading-menu::before {
   position: absolute;
-  top: -8px;
+  top: -2px;
   left: 50%;
   width: 28px;
-  height: 2px;
+  height: 4px;
+  border-radius: 2px;
   background: #fff;
   content: "";
   transform: translateX(-50%);
+  z-index: 2;
 }
 
 .editing-toolbar__heading-menu button {
@@ -1280,7 +1282,7 @@
   overflow: visible;
   transform: translateX(-50%);
   border: 1px solid #333;
-  border-radius: 0;
+  border-radius: 8px;
   background: #000;
   color: #e7e7e7;
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.62);
@@ -1288,13 +1290,15 @@
 
 .editing-toolbar__highlight-popover::before {
   position: absolute;
-  top: -8px;
+  top: -2px;
   left: 50%;
   width: 28px;
-  height: 2px;
+  height: 4px;
+  border-radius: 2px;
   background: #fff;
   content: "";
   transform: translateX(-50%);
+  z-index: 2;
 }
 
 .editing-toolbar__highlight-popover[hidden] {
@@ -1329,6 +1333,7 @@
   cursor: crosshair;
   touch-action: none;
   user-select: none;
+  border-radius: 8px 8px 0 0;
 }
 
 .highlight-picker__field-white,
@@ -1422,12 +1427,12 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  padding: 8px 13px 10px;
+  padding: 13px 13px;
 }
 
 .highlight-picker__swatches h3 {
   flex: none;
-  margin: 0 0 10px;
+  margin: 0 0 13px;
   color: #929292;
   font-size: 13px;
   font-weight: 400;
@@ -1437,7 +1442,8 @@
 .highlight-picker__swatches-grid {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 7px;
+  column-gap: 8px;
+  row-gap: 13px;
 }
 
 .highlight-picker__swatch {
@@ -1471,8 +1477,7 @@
   flex: none;
   align-items: center;
   justify-content: flex-end;
-  margin-top: auto;
-  padding-top: 6px;
+  margin-top: 13px;
 }
 
 .highlight-picker__add-color {
