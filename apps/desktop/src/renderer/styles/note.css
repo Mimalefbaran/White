@@ -31,6 +31,17 @@
   width: 100%;
 }
 
+/* Keep the writing column full-width until a comment thread or its
+   first-comment composer is actually present in the side rail. */
+.note-layout:not(:has(.note-comments__card, .note-comments__composer)) {
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 0;
+}
+
+.note-layout:not(:has(.note-comments__card, .note-comments__composer)) .note-comments-slot {
+  display: none;
+}
+
 /* ----- header ----- */
 .note-header__actions {
   display: flex;
