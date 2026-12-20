@@ -392,11 +392,21 @@ const TaskItem = TiptapNode.create({
         else if (event.key === "ArrowUp") nextIndex = (activeIndex - 1 + options.length) % options.length;
         else if (event.key === "Home") nextIndex = 0;
         else if (event.key === "End") nextIndex = options.length - 1;
-        else if (event.key === "Escape") {
+        else if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          event.stopPropagation();
+          options[activeIndex]?.click();
+          return;
+        } else if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
           closeMenu();
           checkbox.focus();
+          return;
+        } else if (event.key === "Tab") {
+          // Let the browser move focus naturally, but don't leave a stale menu
+          // open after keyboard users tab out of it.
+          closeMenu();
           return;
         }
 
@@ -404,11 +414,6 @@ const TaskItem = TiptapNode.create({
           event.preventDefault();
           options[nextIndex]?.focus();
         }
-      };
-
-      const onMenuFocusOut = (event: FocusEvent) => {
-        if (event.relatedTarget instanceof Node && dom.contains(event.relatedTarget)) return;
-        closeMenu();
       };
 
       const onCheckboxKeyDown = (event: KeyboardEvent) => {
@@ -474,7 +479,6 @@ const TaskItem = TiptapNode.create({
       checkbox.addEventListener("contextmenu", onCheckboxContextMenu);
       checkbox.addEventListener("keydown", onCheckboxKeyDown);
       menu.addEventListener("keydown", onMenuKeyDown);
-      menu.addEventListener("focusout", onMenuFocusOut);
 
       for (const style of TASK_CHECK_STYLES) {
         const option = document.createElement("button");
@@ -524,7 +528,6 @@ const TaskItem = TiptapNode.create({
           checkbox.removeEventListener("contextmenu", onCheckboxContextMenu);
           checkbox.removeEventListener("keydown", onCheckboxKeyDown);
           menu.removeEventListener("keydown", onMenuKeyDown);
-          menu.removeEventListener("focusout", onMenuFocusOut);
           for (const option of styleButtons.values()) {
             option.removeEventListener("mousedown", onControlMouseDown);
           }
