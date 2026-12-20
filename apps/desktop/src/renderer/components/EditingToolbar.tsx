@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Reac
 import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
-import { NodeSelection } from "@tiptap/pm/state";
+import { NodeSelection, type Transaction } from "@tiptap/pm/state";
 import {
   AlignCenter,
   AlignJustify,
@@ -350,12 +350,36 @@ function applyLink(editor: Editor) {
 }
 
 function clearFormatting(editor: Editor) {
-  editor.chain().focus().unsetAllMarks().clearNodes().run();
+  editor
+    .chain()
+    .focus()
+    .command(({ state, tr }) => {
+      const commentMark = state.schema.marks.comment;
+      const { from, to, empty, $from } = state.selection;
+
+      if (empty) {
+        const activeMarks = state.storedMarks ?? $from.marks();
+        tr.setStoredMarks(activeMarks.filter((mark) => mark.type === commentMark));
+      } else {
+        for (const markType of Object.values(state.schema.marks)) {
+          if (markType === commentMark) continue;
+          tr.removeMark(from, to, markType);
+        }
+      }
+      return true;
+    })
+    .clearNodes()
+    .run();
 }
 
 export function EditingToolbar({ editor }: EditingToolbarProps) {
   const [commentOpen, setCommentOpen] = useState(false);
   const [commentSelection, setCommentSelection] = useState<CommentRange | null>(null);
+  const commentSelectionRef = useRef<CommentRange | null>(null);
+  const setActiveCommentSelection = (range: CommentRange | null) => {
+    commentSelectionRef.current = range;
+    setCommentSelection(range);
+  };
   const [commentDraft, setCommentDraft] = useState("");
   const [editingCommentKey, setEditingCommentKey] = useState<string | null>(null);
   const [selectedCommentKey, setSelectedCommentKey] = useState<string | null>(null);
@@ -403,6 +427,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
   useEffect(() => {
     if (!editor) {
       setCommentThreads([]);
+      setActiveCommentSelection(null);
       return;
     }
 
@@ -423,7 +448,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
       setSelectedCommentKey(
         commentId ? "id:" + commentId : legacyText ? "legacy:" + legacyText : null,
       );
-      setCommentSelection(null);
+      setActiveCommentSelection(null);
       setEditingCommentKey(null);
       setCommentDraft("");
     };
@@ -442,13 +467,33 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
       }
     };
 
+    const onTransaction = ({ transaction }: { transaction: Transaction }) => {
+      refresh();
+      if (!transaction.docChanged) return;
+
+      const current = commentSelectionRef.current;
+      if (!current) return;
+
+      // Keep the original text anchored while the document changes. Text
+      // inserted at either edge stays outside the comment; edits inside the
+      // selected range remain part of the range.
+      const mappedFrom = transaction.mapping.mapResult(current.from, 1);
+      const mappedTo = transaction.mapping.mapResult(current.to, -1);
+      const next = mappedTo.pos > mappedFrom.pos
+        ? { from: mappedFrom.pos, to: mappedTo.pos }
+        : null;
+
+      commentSelectionRef.current = next;
+      setCommentSelection(next);
+    };
+
     refresh();
-    editor.on("transaction", refresh);
+    editor.on("transaction", onTransaction);
     editor.on("create", attachAnnotationListener);
     attachAnnotationListener();
 
     return () => {
-      editor.off("transaction", refresh);
+      editor.off("transaction", onTransaction);
       editor.off("create", attachAnnotationListener);
       annotationDom?.removeEventListener("click", onAnnotationClick);
       annotationDom = null;
@@ -506,7 +551,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
     const selection = editor.state.selection;
     const selectedText = editor.state.doc.textBetween(selection.from, selection.to, " ").trim();
 
-    setCommentSelection(
+    setActiveCommentSelection(
       !selection.empty && selectedText.length > 0
         ? { from: selection.from, to: selection.to }
         : null,
@@ -538,7 +583,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
     editor.view.focus();
     setSelectedCommentKey("id:" + commentId);
     setCommentDraft("");
-    setCommentSelection(null);
+    setActiveCommentSelection(null);
     setCommentOpen(false);
   };
 
@@ -1179,7 +1224,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
                       <button
                         type="button"
                         onClick={() => {
-                          setCommentSelection(null);
+                          setActiveCommentSelection(null);
                           setCommentDraft("");
                           setCommentOpen(false);
                         }}

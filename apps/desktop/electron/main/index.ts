@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, session } from "electron";
+import { app, BrowserWindow, ipcMain, session, shell } from "electron";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { AllowlistPolicy, SqliteStorage, createSystemIdPort, systemClock, type AllowRule } from "@kos/adapters-desktop";
@@ -6,10 +6,20 @@ import { createCore, type Core } from "@kos/core";
 import { IPC } from "../../src/shared/ipc";
 import { fileAuditSink, installEgressGateway } from "./egress-gateway";
 import { registerNoteIpc } from "./note-ipc";
+import { normalizeExternalUrl } from "./external-url";
 
 const APP_NAME = "AI Knowledge OS";
 const WINDOW_BACKGROUND = "#030303";
 const FLUSH_TIMEOUT_MS = 2000;
+
+function openAllowedExternalUrl(rawUrl: string): void {
+  const safeUrl = normalizeExternalUrl(rawUrl);
+  if (!safeUrl) return;
+
+  void shell.openExternal(safeUrl).catch((error: unknown) => {
+    console.error("[external-link] Could not open URL:", error);
+  });
+}
 
 app.setName(APP_NAME);
 // Lets tests and developers point the app at a throw-away data directory.
@@ -43,7 +53,12 @@ function installNetworkLockdown(): void {
   );
 
   app.on("web-contents-created", (_event, contents) => {
-    contents.setWindowOpenHandler(() => ({ action: "deny" }));
+    contents.setWindowOpenHandler(({ url }) => {
+      // Renderer-created windows remain blocked. Explicit, validated links are
+      // handed to the operating system's default application instead.
+      openAllowedExternalUrl(url);
+      return { action: "deny" };
+    });
     contents.on("will-attach-webview", (e) => e.preventDefault());
     contents.on("will-navigate", (e, url) => {
       const own = devServerUrl ? url.startsWith(devServerUrl) : url.startsWith("file://");

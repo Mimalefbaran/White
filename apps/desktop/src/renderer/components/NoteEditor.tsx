@@ -319,6 +319,8 @@ const TaskItem = TiptapNode.create({
       checkbox.type = "button";
       checkbox.className = "task-list__checkbox";
       checkbox.setAttribute("role", "checkbox");
+      checkbox.setAttribute("aria-haspopup", "menu");
+      checkbox.setAttribute("aria-expanded", "false");
       checkbox.contentEditable = "false";
 
       const contentDOM = document.createElement("div");
@@ -371,6 +373,49 @@ const TaskItem = TiptapNode.create({
         }
       };
 
+      const focusSelectedMenuOption = () => {
+        const options = Array.from(styleButtons.values());
+        const selected = options.find((option) => option.getAttribute("aria-checked") === "true");
+        (selected ?? options[0])?.focus();
+      };
+
+      const onMenuKeyDown = (event: KeyboardEvent) => {
+        const options = Array.from(styleButtons.values());
+        if (options.length === 0) return;
+
+        const activeIndex = options.indexOf(document.activeElement as HTMLButtonElement);
+        let nextIndex: number | null = null;
+
+        if (event.key === "ArrowDown") nextIndex = (activeIndex + 1 + options.length) % options.length;
+        else if (event.key === "ArrowUp") nextIndex = (activeIndex - 1 + options.length) % options.length;
+        else if (event.key === "Home") nextIndex = 0;
+        else if (event.key === "End") nextIndex = options.length - 1;
+        else if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          closeMenu();
+          checkbox.focus();
+          return;
+        }
+
+        if (nextIndex !== null) {
+          event.preventDefault();
+          options[nextIndex]?.focus();
+        }
+      };
+
+      const onMenuFocusOut = (event: FocusEvent) => {
+        if (event.relatedTarget instanceof Node && dom.contains(event.relatedTarget)) return;
+        closeMenu();
+      };
+
+      const onCheckboxKeyDown = (event: KeyboardEvent) => {
+        if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        openMenu();
+      };
+
       const openMenu = () => {
         if (menuOpen) return;
         menuOpen = true;
@@ -378,6 +423,7 @@ const TaskItem = TiptapNode.create({
         checkbox.setAttribute("aria-expanded", "true");
         document.addEventListener("pointerdown", onDocumentPointerDown, true);
         document.addEventListener("keydown", onDocumentKeyDown, true);
+        focusSelectedMenuOption();
       };
 
       const syncState = () => {
@@ -423,6 +469,9 @@ const TaskItem = TiptapNode.create({
       checkbox.addEventListener("mousedown", onControlMouseDown);
       checkbox.addEventListener("click", onCheckboxClick);
       checkbox.addEventListener("contextmenu", onCheckboxContextMenu);
+      checkbox.addEventListener("keydown", onCheckboxKeyDown);
+      menu.addEventListener("keydown", onMenuKeyDown);
+      menu.addEventListener("focusout", onMenuFocusOut);
 
       for (const style of TASK_CHECK_STYLES) {
         const option = document.createElement("button");
@@ -470,6 +519,9 @@ const TaskItem = TiptapNode.create({
           checkbox.removeEventListener("mousedown", onControlMouseDown);
           checkbox.removeEventListener("click", onCheckboxClick);
           checkbox.removeEventListener("contextmenu", onCheckboxContextMenu);
+          checkbox.removeEventListener("keydown", onCheckboxKeyDown);
+          menu.removeEventListener("keydown", onMenuKeyDown);
+          menu.removeEventListener("focusout", onMenuFocusOut);
           for (const option of styleButtons.values()) {
             option.removeEventListener("mousedown", onControlMouseDown);
           }
