@@ -288,7 +288,10 @@ try {
       await win.getByRole("menuitemradio", { name: "Square" }).isVisible(),
       true,
     );
-    await win.getByRole("menuitemradio", { name: "Square" }).click();
+    // The menu keeps focus within its radio options; use the documented
+    // keyboard navigation to avoid relying on a mouse target inside the editor.
+    await win.keyboard.press("ArrowDown");
+    await win.keyboard.press("Enter");
     assert.equal(await checkbox.getAttribute("data-check-style"), "square");
 
     await checkbox.press("Shift+F10");
