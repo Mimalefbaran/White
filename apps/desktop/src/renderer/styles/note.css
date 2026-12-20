@@ -155,6 +155,7 @@
 .note-body strong {
   font-weight: 700;
 }
+
 /* ---------- Editing toolbar ---------- */
 .editing-toolbar {
   position: static;
@@ -208,7 +209,7 @@
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: 4px;
+  border-radius: 8px;
   color: var(--fg-muted);
   cursor: pointer;
   transition: background-color 100ms ease, color 100ms ease;
@@ -470,6 +471,7 @@
   width: 11px;
   height: 6px;
 }
+
 .note-body .task-list__content {
   flex: 1;
   min-width: 0;
@@ -613,7 +615,7 @@
   gap: 9px;
 }
 
-.math-dialog form > label {
+.math-dialog form>label {
   color: #bcbcbc;
   font-size: 11px;
 }
@@ -899,11 +901,13 @@
     transform: scale(0.32);
     background-color: #d8d45c;
   }
+
   68% {
     opacity: 1;
     transform: scale(1.12);
     background-color: var(--reply-avatar-bg);
   }
+
   100% {
     opacity: 1;
     transform: scale(1);
@@ -1247,7 +1251,7 @@
   width: 32px;
   height: 32px;
   margin: 0;
-  border-radius: 4px;
+  border-radius: 8px;
   color: var(--fg-muted);
   cursor: pointer;
   transition: background-color 100ms ease, color 100ms ease;
@@ -1371,16 +1375,14 @@
   appearance: none;
   -webkit-appearance: none;
   cursor: pointer;
-  background: linear-gradient(
-    to right,
-    #f00 0%,
-    #ff0 16.66%,
-    #0f0 33.33%,
-    #0ff 50%,
-    #00f 66.66%,
-    #f0f 83.33%,
-    #f00 100%
-  );
+  background: linear-gradient(to right,
+      #f00 0%,
+      #ff0 16.66%,
+      #0f0 33.33%,
+      #0ff 50%,
+      #00f 66.66%,
+      #f0f 83.33%,
+      #f00 100%);
 }
 
 .highlight-picker__hue::-webkit-slider-runnable-track {
