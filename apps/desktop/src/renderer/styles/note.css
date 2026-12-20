@@ -1182,12 +1182,22 @@
 }
 
 .highlight-picker__custom-footer {
+  display: block;
+  padding-top: 3px;
+}
+
+.highlight-picker__hex-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding-top: 3px;
+  gap: 12px;
+  min-height: 42px;
+}
+
+.highlight-picker__hex-label {
+  color: #ededed;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .highlight-picker__hex-input-wrap {
@@ -1228,8 +1238,9 @@
 .highlight-picker__custom-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 7px;
-  margin-left: auto;
+  margin-top: 8px;
 }
 
 .highlight-picker__custom-actions button {
