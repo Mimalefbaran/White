@@ -883,14 +883,16 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             >
               <ChevronDown size={18} strokeWidth={2} aria-hidden="true" />
             </button>
-            {highlightPickerOpen && (
-              <div className="editing-toolbar__highlight-popover">
-                <HighlightColorPicker
-                  value={highlightColor}
-                  onChange={applyHighlightColor}
-                />
-              </div>
-            )}
+            <div
+              className="editing-toolbar__highlight-popover"
+              hidden={!highlightPickerOpen}
+              aria-hidden={!highlightPickerOpen}
+            >
+              <HighlightColorPicker
+                value={highlightColor}
+                onChange={applyHighlightColor}
+              />
+            </div>
           </div>
           <span className="editing-toolbar__separator" aria-hidden="true" />
           <div className="editing-toolbar__comment-control">
