@@ -150,10 +150,13 @@ function readSavedPalette(): string[] {
       typeof item === "string" && /^#[\da-f]{6}$/i.test(item),
     ).map((item) => item.toUpperCase());
 
-    // Migrate the former 24-slot palette without showing its removed green row.
+    // Sixteen entries are the current format and should remain in their exact slots.
+    if (savedColors.length === TOTAL_SWATCH_SLOTS) return savedColors;
+
+    // Migrate older 24-slot palettes without showing the removed green row.
     // The old layout was pink (0–7), green (8–15), then blue (16–23).
-    // For older saves containing only custom swatches, those colors occupied
-    // the final slots; preserve custom colors that map to the visible rows.
+    // Earlier custom-only palettes occupied the final slots, so keep custom
+    // colors only when they map to one of the two rows that remain visible.
     const palette = [...DEFAULT_SWATCHES];
     const legacyStart = Math.max(0, LEGACY_SWATCH_SLOTS - savedColors.length);
     savedColors.slice(0, LEGACY_SWATCH_SLOTS).forEach((swatch, index) => {
