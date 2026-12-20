@@ -71,8 +71,21 @@ try {
     const sidebar = win.locator(".note-comments-slot");
     const layout = win.locator(".note-layout");
 
+    const centerOffset = () => win.evaluate(() => {
+      const page = document.querySelector(".page");
+      const content = document.querySelector(".note-content");
+      if (!page || !content) throw new Error("The note page or content column is missing");
+      const pageRect = page.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      return Math.abs(
+        (pageRect.left + pageRect.width / 2) -
+        (contentRect.left + contentRect.width / 2),
+      );
+    });
+
     assert.equal(await sidebar.evaluate((element) => element.hidden), true);
     assert.equal(await layout.evaluate((element) => element.classList.contains("has-comments")), false);
+    assert.ok(await centerOffset() < 1, "The writing column is centered on the page without comments");
 
     await win.getByRole("button", { name: "Comments" }).click();
     await win.waitForFunction(() => {
@@ -83,6 +96,7 @@ try {
     });
     assert.equal(await win.locator(".note-comments__composer").count(), 1);
     assert.equal(await layout.evaluate((element) => element.classList.contains("has-comments")), true);
+    assert.ok(await centerOffset() < 1, "Opening the comment composer does not move the writing column");
 
     await win.locator(".note-comments__composer").getByRole("button", { name: "Close" }).click();
     await win.waitForFunction(() => {

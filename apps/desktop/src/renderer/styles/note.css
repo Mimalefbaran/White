@@ -1091,6 +1091,35 @@
   pointer-events: auto;
 }
 
+@media (min-width: 1200px) {
+  .note {
+    width: min(1184px, 100%);
+    padding-inline: 20px;
+  }
+
+  .note-layout {
+    position: relative;
+    display: block;
+  }
+
+  .note-content {
+    width: min(840px, 100%);
+    margin-inline: auto;
+  }
+
+  .note-layout.has-comments .note-content {
+    width: min(477px, 100%);
+  }
+
+  .note-comments-slot {
+    position: absolute;
+    top: 0;
+    left: calc(50% + 270.5px);
+    width: 300px;
+    margin: 0;
+  }
+}
+
 @media (max-width: 900px) {
   .note-layout.has-comments {
     grid-template-columns: minmax(0, 1fr) 250px;
