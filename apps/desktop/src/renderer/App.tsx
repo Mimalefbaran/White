@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { Editor } from "@tiptap/core";
 import { Breadcrumb } from "./components/Breadcrumb";
 import { EditingToolbar } from "./components/EditingToolbar";
@@ -11,9 +11,16 @@ import { useNote } from "./useNote";
 
 export function App() {
   const { note, title, setTitle, setDoc } = useNote();
-  const [editor, setEditor] = useState<Editor | null>(null);
+  const [editorBinding, setEditorBinding] = useState<{
+    noteId: string | null;
+    editor: Editor | null;
+  }>({ noteId: null, editor: null });
+  const onEditorReady = useCallback((instance: Editor | null) => {
+    setEditorBinding({ noteId: note?.id ?? null, editor: instance });
+  }, [note?.id]);
   if (!note) return null;
 
+  const editor = editorBinding.noteId === note.id ? editorBinding.editor : null;
   const label = title.trim() === "" ? UNTITLED : title;
 
   return (
@@ -30,7 +37,7 @@ export function App() {
       <main className="main">
         <div className="editor-toolbar-row">
           <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
-          <EditingToolbar editor={editor} />
+          <EditingToolbar key={note.id} editor={editor} />
         </div>
         <div className="page">
           <article className="note">
@@ -46,7 +53,7 @@ export function App() {
                   key={note.id}
                   initialDoc={note.doc}
                   onChange={setDoc}
-                  onEditorReady={setEditor}
+                  onEditorReady={onEditorReady}
                 />
               </div>
               <aside

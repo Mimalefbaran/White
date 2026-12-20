@@ -26,12 +26,22 @@ const ItalicMark = Mark.create({
   name: "italic",
   parseHTML: () => [{ tag: "em" }, { tag: "i" }],
   renderHTML: ({ HTMLAttributes }) => ["em", HTMLAttributes, 0],
+  addKeyboardShortcuts() {
+    return {
+      "Mod-i": () => this.editor.commands.toggleMark(this.name),
+    };
+  },
 });
 
 const UnderlineMark = Mark.create({
   name: "underline",
   parseHTML: () => [{ tag: "u" }],
   renderHTML: ({ HTMLAttributes }) => ["u", HTMLAttributes, 0],
+  addKeyboardShortcuts() {
+    return {
+      "Mod-u": () => this.editor.commands.toggleMark(this.name),
+    };
+  },
 });
 
 const StrikeMark = Mark.create({

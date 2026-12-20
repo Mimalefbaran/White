@@ -359,32 +359,24 @@ try {
   });
 
   await step("comments track edits, preserve threads when clearing formatting, and persist replies; LaTeX equations can be inserted and updated", async () => {
-    await win.locator(".note-body").evaluate((body) => {
-      const text = body.querySelector("strong")?.firstChild;
-      if (!(text instanceof Text)) throw new Error("The initial bold text is missing");
-      const range = document.createRange();
-      range.setStart(text, 0);
-      range.setEnd(text, 5);
-      const selection = window.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-    });
+    const boldText = win.locator(".note-body strong");
+    await boldText.click({ position: { x: 1, y: 7 } });
+    await win.keyboard.press("Home");
+    for (let index = 0; index < 5; index += 1) {
+      await win.keyboard.press("Shift+ArrowRight");
+    }
+    assert.equal(
+      await win.evaluate(() => window.getSelection()?.toString() ?? ""),
+      "Lorem",
+      "The initial comment selection is created through real keyboard input",
+    );
 
     await win.getByRole("button", { name: "Comments" }).click();
 
-    // Insert at the start after the composer opens. The saved comment range
-    // must move with the original selected text rather than annotate the new X.
-    await win.locator(".note-body").evaluate((body) => {
-      const text = body.querySelector("strong")?.firstChild;
-      if (!(text instanceof Text)) throw new Error("The selected bold text is missing");
-      body.focus();
-      const range = document.createRange();
-      range.setStart(text, 0);
-      range.collapse(true);
-      const selection = window.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-    });
+    // Reposition the caret through a real click and keyboard command. The
+    // saved comment range must move with the original text rather than annotate X.
+    await boldText.click({ position: { x: 1, y: 7 } });
+    await win.keyboard.press("Home");
     await win.keyboard.type("X");
     assert.match(await win.locator(".note-body strong").textContent(), /^XLorem/);
 

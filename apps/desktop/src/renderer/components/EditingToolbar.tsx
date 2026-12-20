@@ -105,7 +105,7 @@ function ToolButton({
   label,
   icon,
   onClick,
-  active = false,
+  active,
   disabled = false,
   shortcut,
 }: ToolButtonProps) {
@@ -114,7 +114,7 @@ function ToolButton({
       type="button"
       className={active ? "editing-toolbar__button is-active" : "editing-toolbar__button"}
       aria-label={label}
-      aria-pressed={active}
+      {...(active !== undefined ? { "aria-pressed": active } : {})}
       title={shortcut ? label + " (" + shortcut + ")" : label}
       disabled={disabled}
       onMouseDown={(event) => event.preventDefault()}
@@ -125,8 +125,26 @@ function ToolButton({
   );
 }
 
+function getReadyEditorView(editor: Editor | null) {
+  if (!editor || editor.isDestroyed || !editor.isInitialized) return null;
+  try {
+    return editor.view;
+  } catch {
+    // Tiptap 3 throws while its EditorView is being created or torn down.
+    return null;
+  }
+}
+
 function activeListName(editor: Editor): ListName | null {
-  return LIST_NAMES.find((name) => editor.isActive(name)) ?? null;
+  const view = getReadyEditorView(editor);
+  if (!view) return null;
+
+  const { $from } = view.state.selection;
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const name = $from.node(depth).type.name;
+    if ((LIST_NAMES as string[]).includes(name)) return name as ListName;
+  }
+  return null;
 }
 
 function readCommentReplies(value: unknown): CommentReply[] {
@@ -227,11 +245,14 @@ function readCommentThreads(editor: Editor): CommentThread[] {
 }
 
 function toggleList(editor: Editor, listName: ListName) {
+  const view = getReadyEditorView(editor);
+  if (!view) return;
+
   const activeList = activeListName(editor);
 
   if (activeList === listName) {
     const itemName = listName === "taskList" ? "taskItem" : "listItem";
-    const itemType = editor.schema.nodes[itemName];
+    const itemType = view.state.schema.nodes[itemName];
     if (!itemType) return;
 
     editor
@@ -267,7 +288,7 @@ function toggleList(editor: Editor, listName: ListName) {
 
   if (activeList) {
     const currentItemName = activeList === "taskList" ? "taskItem" : "listItem";
-    const currentItemType = editor.schema.nodes[currentItemName];
+    const currentItemType = view.state.schema.nodes[currentItemName];
     if (!currentItemType) return;
 
     const lifted = editor
@@ -289,8 +310,11 @@ function toggleList(editor: Editor, listName: ListName) {
 }
 
 function changeIndent(editor: Editor, direction: "increase" | "decrease") {
-  const itemName = editor.isActive("taskList") ? "taskItem" : "listItem";
-  const itemType = editor.schema.nodes[itemName];
+  const view = getReadyEditorView(editor);
+  if (!view) return;
+
+  const itemName = activeListName(editor) === "taskList" ? "taskItem" : "listItem";
+  const itemType = view.state.schema.nodes[itemName];
   if (!itemType) return;
 
   const command = direction === "increase" ? sinkListItem(itemType) : liftListItem(itemType);
@@ -298,6 +322,7 @@ function changeIndent(editor: Editor, direction: "increase" | "decrease") {
 }
 
 function cycleTextAlignment(editor: Editor) {
+  if (!getReadyEditorView(editor)) return;
   const nodeName = editor.isActive("heading") ? "heading" : "paragraph";
   const current = editor.getAttributes(nodeName).textAlign as string | undefined;
   const alignments = ["left", "center", "right", "justify"];
@@ -307,6 +332,8 @@ function cycleTextAlignment(editor: Editor) {
 }
 
 function applyLink(editor: Editor) {
+  const view = getReadyEditorView(editor);
+  if (!view) return;
   const currentHref = editor.getAttributes("link").href as string | null | undefined;
   const entered = window.prompt("Enter a link URL", currentHref ?? "https://");
   if (entered === null) return;
@@ -334,7 +361,7 @@ function applyLink(editor: Editor) {
     return;
   }
 
-  if (editor.state.selection.empty) {
+  if (view.state.selection.empty) {
     editor
       .chain()
       .focus()
@@ -350,6 +377,7 @@ function applyLink(editor: Editor) {
 }
 
 function clearFormatting(editor: Editor) {
+  if (!getReadyEditorView(editor)) return;
   editor
     .chain()
     .focus()
@@ -456,10 +484,12 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
     const attachAnnotationListener = () => {
       // In Tiptap 3, accessing editor.view before the EditorView is created
       // throws. The create event fires once the view becomes available.
-      if (editor.isDestroyed || !editor.isInitialized || annotationDom) return;
+      if (annotationDom) return;
+      const view = getReadyEditorView(editor);
+      if (!view) return;
 
       try {
-        annotationDom = editor.view.dom;
+        annotationDom = view.dom;
         annotationDom.addEventListener("click", onAnnotationClick);
       } catch {
         // The editor may still be mounting; the create event will retry.
@@ -500,6 +530,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
     };
   }, [editor]);
 
+  const editorReady = getReadyEditorView(editor) !== null;
   const hasList = state.activeList !== null;
   const alignment = state.alignment;
 
@@ -526,12 +557,12 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
 
   const applyHighlightColor = (color: string) => {
     setHighlightColor(color);
-    if (!editor || editor.isDestroyed) return;
+    if (!getReadyEditorView(editor)) return;
     editor.chain().focus().setMark("highlight", { color }).run();
   };
 
   const toggleHighlight = () => {
-    if (!editor || editor.isDestroyed) return;
+    if (!getReadyEditorView(editor)) return;
     if (editor.isActive("highlight")) {
       editor.chain().focus().unsetMark("highlight").run();
     } else {
@@ -540,16 +571,17 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
   };
 
   const toggleHighlightPicker = () => {
-    if (!editor || editor.isDestroyed) return;
+    if (!getReadyEditorView(editor)) return;
     const existing = editor.getAttributes("highlight").color;
     if (typeof existing === "string" && existing.trim()) setHighlightColor(existing);
     setHighlightPickerOpen((open) => !open);
   };
 
   const openCommentPanel = () => {
-    if (!editor) return;
-    const selection = editor.state.selection;
-    const selectedText = editor.state.doc.textBetween(selection.from, selection.to, " ").trim();
+    const view = getReadyEditorView(editor);
+    if (!view) return;
+    const { selection, doc } = view.state;
+    const selectedText = doc.textBetween(selection.from, selection.to, " ").trim();
 
     setActiveCommentSelection(
       !selection.empty && selectedText.length > 0
@@ -564,9 +596,18 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
 
   const saveNewComment = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const view = getReadyEditorView(editor);
     const activeRange = commentSelectionRef.current;
-    if (!editor || !activeRange || !commentDraft.trim()) return;
-    const markType = editor.schema.marks.comment;
+    if (!view || !activeRange || !commentDraft.trim()) return;
+    const { state } = view;
+    if (
+      !Number.isInteger(activeRange.from) ||
+      !Number.isInteger(activeRange.to) ||
+      activeRange.from < 0 ||
+      activeRange.to <= activeRange.from ||
+      activeRange.to > state.doc.content.size
+    ) return;
+    const markType = state.schema.marks.comment;
     if (!markType) return;
 
     const commentId = crypto.randomUUID();
@@ -578,10 +619,8 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
       replies: [],
       resolved: false,
     });
-    editor.view.dispatch(
-      editor.state.tr.addMark(activeRange.from, activeRange.to, mark),
-    );
-    editor.view.focus();
+    view.dispatch(state.tr.addMark(activeRange.from, activeRange.to, mark));
+    view.focus();
     setSelectedCommentKey("id:" + commentId);
     setCommentDraft("");
     setActiveCommentSelection(null);
@@ -590,13 +629,23 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
 
   const saveEditedComment = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!editor || !editingCommentKey || !commentDraft.trim()) return;
+    const view = getReadyEditorView(editor);
+    if (!view || !editingCommentKey || !commentDraft.trim()) return;
     const thread = commentThreads.find((item) => item.key === editingCommentKey);
-    const markType = editor.schema.marks.comment;
+    const { state } = view;
+    const markType = state.schema.marks.comment;
     if (!thread || !markType) return;
+    const validRanges = thread.ranges.filter((range) =>
+      Number.isInteger(range.from) &&
+      Number.isInteger(range.to) &&
+      range.from >= 0 &&
+      range.to > range.from &&
+      range.to <= state.doc.content.size
+    );
+    if (validRanges.length === 0) return;
 
     const commentId = thread.commentId ?? crypto.randomUUID();
-    let transaction = editor.state.tr;
+    let transaction = state.tr;
     const mark = markType.create({
       commentId,
       comment: commentDraft.trim(),
@@ -606,28 +655,39 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
       resolved: thread.resolved,
     });
 
-    for (const range of thread.ranges) {
+    for (const range of validRanges) {
       transaction = transaction.removeMark(range.from, range.to, markType);
       transaction = transaction.addMark(range.from, range.to, mark);
     }
 
-    editor.view.dispatch(transaction);
-    editor.view.focus();
+    view.dispatch(transaction);
+    view.focus();
     setEditingCommentKey(null);
     setSelectedCommentKey("id:" + commentId);
     setCommentDraft("");
   };
 
   const removeComment = (thread: CommentThread) => {
-    if (!editor) return;
-    const markType = editor.schema.marks.comment;
+    const view = getReadyEditorView(editor);
+    if (!view) return;
+    const { state } = view;
+    const markType = state.schema.marks.comment;
     if (!markType) return;
 
-    let transaction = editor.state.tr;
-    for (const range of thread.ranges) {
+    const validRanges = thread.ranges.filter((range) =>
+      Number.isInteger(range.from) &&
+      Number.isInteger(range.to) &&
+      range.from >= 0 &&
+      range.to > range.from &&
+      range.to <= state.doc.content.size
+    );
+    if (validRanges.length === 0) return;
+
+    let transaction = state.tr;
+    for (const range of validRanges) {
       transaction = transaction.removeMark(range.from, range.to, markType);
     }
-    editor.view.dispatch(transaction);
+    view.dispatch(transaction);
     setEditingCommentKey(null);
     setSelectedCommentKey((current) => current === thread.key ? null : current);
     setCommentDraft("");
@@ -642,8 +702,10 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
     thread: CommentThread,
     patch: Partial<Pick<CommentThread, "replies" | "resolved">>,
   ) => {
-    if (!editor || editor.isDestroyed) return;
-    const markType = editor.schema.marks.comment;
+    const view = getReadyEditorView(editor);
+    if (!view) return;
+    const { state } = view;
+    const markType = state.schema.marks.comment;
     if (!markType) return;
 
     const commentId = thread.commentId ?? crypto.randomUUID();
@@ -656,12 +718,21 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
       resolved: patch.resolved ?? thread.resolved,
     });
 
-    let transaction = editor.state.tr;
-    for (const range of thread.ranges) {
+    const validRanges = thread.ranges.filter((range) =>
+      Number.isInteger(range.from) &&
+      Number.isInteger(range.to) &&
+      range.from >= 0 &&
+      range.to > range.from &&
+      range.to <= state.doc.content.size
+    );
+    if (validRanges.length === 0) return;
+
+    let transaction = state.tr;
+    for (const range of validRanges) {
       transaction = transaction.removeMark(range.from, range.to, markType);
       transaction = transaction.addMark(range.from, range.to, mark);
     }
-    editor.view.dispatch(transaction);
+    view.dispatch(transaction);
     setSelectedCommentKey("id:" + commentId);
   };
 
@@ -701,13 +772,16 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
     const updatePositions = () => {
       if (editor.isDestroyed || !editor.isInitialized) return;
 
+      const view = getReadyEditorView(editor);
+      if (!view) return;
+
       const hostRect = host.getBoundingClientRect();
       const anchors = commentThreads.map((thread) => {
         let top = 0;
         try {
           const firstRange = thread.ranges[0];
           if (firstRange) {
-            top = Math.max(0, editor.view.coordsAtPos(firstRange.from).top - hostRect.top);
+            top = Math.max(0, view.coordsAtPos(firstRange.from).top - hostRect.top);
           }
         } catch {
           // A stale position during an editor transaction is recalculated on
@@ -722,13 +796,13 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
           try {
             composerTop = Math.max(
               0,
-              editor.view.coordsAtPos(commentSelection.from).top - hostRect.top,
+              view.coordsAtPos(commentSelection.from).top - hostRect.top,
             );
           } catch {
-            composerTop = Math.max(0, editor.view.dom.getBoundingClientRect().top - hostRect.top);
+            composerTop = Math.max(0, view.dom.getBoundingClientRect().top - hostRect.top);
           }
         } else {
-          composerTop = Math.max(0, editor.view.dom.getBoundingClientRect().top - hostRect.top);
+          composerTop = Math.max(0, view.dom.getBoundingClientRect().top - hostRect.top);
         }
         anchors.push({ key: "__composer", top: composerTop });
       }
@@ -745,7 +819,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
         occupiedUntil = top + height + 12;
       }
 
-      const editorBottom = editor.view.dom.getBoundingClientRect().bottom;
+      const editorBottom = view.dom.getBoundingClientRect().bottom;
       const bodyHeight = Math.max(0, editorBottom - hostRect.top);
       const nextHeight = Math.max(bodyHeight, occupiedUntil + 20);
       setCommentOffsets((current) => {
@@ -759,16 +833,25 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
       setCommentRailHeight((current) => Math.abs(current - nextHeight) < 1 ? current : nextHeight);
     };
 
-    updatePositions();
     const observer = new ResizeObserver(updatePositions);
     observer.observe(host);
-    try {
-      observer.observe(editor.view.dom);
-    } catch {
-      // The editor view can be between mount and teardown.
-    }
+
+    const observeEditorView = () => {
+      const view = getReadyEditorView(editor);
+      if (!view) return;
+      try {
+        observer.observe(view.dom);
+      } catch {
+        // The editor view may be detached while a note is being replaced.
+      }
+      updatePositions();
+    };
+
+    editor.on("create", observeEditorView);
+    observeEditorView();
     window.addEventListener("resize", updatePositions);
     return () => {
+      editor.off("create", observeEditorView);
       observer.disconnect();
       window.removeEventListener("resize", updatePositions);
     };
@@ -783,8 +866,9 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
   ]);
 
   const openMathEditor = () => {
-    if (!editor) return;
-    const selection = editor.state.selection;
+    const view = getReadyEditorView(editor);
+    if (!view) return;
+    const selection = view.state.selection;
     const isExistingNode =
       selection instanceof NodeSelection &&
       selection.node.type.name === "mathExpression";
@@ -806,15 +890,24 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
 
   const saveMathExpression = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!editor || !mathTarget || !mathDraft.trim()) return;
-    const nodeType = editor.schema.nodes.mathExpression;
+    const view = getReadyEditorView(editor);
+    if (!view || !mathTarget || !mathDraft.trim()) return;
+    const { state } = view;
+    const nodeType = state.schema.nodes.mathExpression;
     if (!nodeType) return;
 
     const latex = mathDraft.trim();
-    let transaction = editor.state.tr;
+    if (
+      !Number.isInteger(mathTarget.from) ||
+      !Number.isInteger(mathTarget.to) ||
+      mathTarget.from < 0 ||
+      mathTarget.to < mathTarget.from ||
+      mathTarget.to > state.doc.content.size
+    ) return;
+    let transaction = state.tr;
 
     if (mathTarget.isExistingNode) {
-      const currentNode = editor.state.doc.nodeAt(mathTarget.from);
+      const currentNode = state.doc.nodeAt(mathTarget.from);
       if (!currentNode || currentNode.type !== nodeType) return;
       transaction = transaction.setNodeMarkup(mathTarget.from, nodeType, {
         ...currentNode.attrs,
@@ -828,8 +921,8 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
       );
     }
 
-    editor.view.dispatch(transaction.scrollIntoView());
-    editor.view.focus();
+    view.dispatch(transaction.scrollIntoView());
+    view.focus();
     setMathOpen(false);
     setMathTarget(null);
   };
@@ -840,7 +933,12 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
   };
 
   return (
-    <div className="editing-toolbar" role="toolbar" aria-label="Note editing toolbar">
+    <div
+      className="editing-toolbar"
+      role="toolbar"
+      aria-label="Note editing toolbar"
+      aria-orientation="horizontal"
+    >
       <div className="editing-toolbar__tools">
         <div className="editing-toolbar__group" aria-label="History">
           <ToolButton
@@ -848,14 +946,20 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             shortcut="Ctrl/Cmd + Z"
             icon={<Undo2 size={19} />}
             disabled={!editor || !state.canUndo}
-            onClick={() => editor?.chain().focus().undo().run()}
+            onClick={() => {
+              if (!getReadyEditorView(editor)) return;
+              editor.chain().focus().undo().run();
+            }}
           />
           <ToolButton
             label="Redo"
             shortcut="Ctrl/Cmd + Shift + Z"
             icon={<Redo2 size={19} />}
             disabled={!editor || !state.canRedo}
-            onClick={() => editor?.chain().focus().redo().run()}
+            onClick={() => {
+              if (!getReadyEditorView(editor)) return;
+              editor.chain().focus().redo().run();
+            }}
           />
         </div>
 
@@ -866,9 +970,9 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             label="Heading 1"
             icon={<Heading1 size={19} />}
             active={state.heading1}
-            disabled={!editor}
+            disabled={!editorReady}
             onClick={() => {
-              if (!editor) return;
+              if (!getReadyEditorView(editor)) return;
               const chain = editor.chain().focus();
               if (editor.isActive("heading", { level: 1 })) {
                 chain.setNode("paragraph").run();
@@ -882,31 +986,43 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             shortcut="Ctrl/Cmd + B"
             icon={<Bold size={19} />}
             active={state.bold}
-            disabled={!editor}
-            onClick={() => editor?.chain().focus().toggleBold().run()}
+            disabled={!editorReady}
+            onClick={() => {
+              if (!getReadyEditorView(editor)) return;
+              editor.chain().focus().toggleBold().run();
+            }}
           />
           <ToolButton
             label="Italic"
             shortcut="Ctrl/Cmd + I"
             icon={<Italic size={19} />}
             active={state.italic}
-            disabled={!editor}
-            onClick={() => editor?.chain().focus().toggleMark("italic").run()}
+            disabled={!editorReady}
+            onClick={() => {
+              if (!getReadyEditorView(editor)) return;
+              editor.chain().focus().toggleMark("italic").run();
+            }}
           />
           <ToolButton
             label="Underline"
             shortcut="Ctrl/Cmd + U"
             icon={<UnderlineIcon size={19} />}
             active={state.underline}
-            disabled={!editor}
-            onClick={() => editor?.chain().focus().toggleMark("underline").run()}
+            disabled={!editorReady}
+            onClick={() => {
+              if (!getReadyEditorView(editor)) return;
+              editor.chain().focus().toggleMark("underline").run();
+            }}
           />
           <ToolButton
             label="Strikethrough"
             icon={<Strikethrough size={19} />}
             active={state.strike}
-            disabled={!editor}
-            onClick={() => editor?.chain().focus().toggleMark("strike").run()}
+            disabled={!editorReady}
+            onClick={() => {
+              if (!getReadyEditorView(editor)) return;
+              editor.chain().focus().toggleMark("strike").run();
+            }}
           />
           <span className="editing-toolbar__separator" aria-hidden="true" />
           <div className="editing-toolbar__highlight-control" ref={highlightControlRef}>
@@ -914,7 +1030,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
               label="Highlight"
               icon={<Highlighter size={18} />}
               active={state.highlight || highlightPickerOpen}
-              disabled={!editor}
+              disabled={!editorReady}
               onClick={toggleHighlight}
             />
             <button
@@ -923,7 +1039,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
               aria-label="Choose highlight color"
               aria-expanded={highlightPickerOpen}
               title="Choose highlight color"
-              disabled={!editor}
+              disabled={!editorReady}
               onMouseDown={(event) => event.preventDefault()}
               onClick={toggleHighlightPicker}
             >
@@ -946,7 +1062,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
               label="Comments"
               icon={<MessageSquare size={18} />}
               active={state.comment || commentOpen}
-              disabled={!editor}
+              disabled={!editorReady}
               onClick={openCommentPanel}
             />
           </div>
@@ -959,8 +1075,11 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             label="Quote"
             icon={<Quote size={19} />}
             active={state.blockquote}
-            disabled={!editor}
-            onClick={() => editor?.chain().focus().toggleWrap("blockquote").run()}
+            disabled={!editorReady}
+            onClick={() => {
+              if (!getReadyEditorView(editor)) return;
+              editor.chain().focus().toggleWrap("blockquote").run();
+            }}
           />
           <ToolButton
             label={"Text alignment: " + state.alignment}
@@ -971,21 +1090,21 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
               <AlignLeft size={19} />
             }
             active={alignment !== "left"}
-            disabled={!editor}
+            disabled={!editorReady}
             onClick={() => editor && cycleTextAlignment(editor)}
           />
           <ToolButton
             label="Bulleted list"
             icon={<List size={19} />}
             active={state.bulletList}
-            disabled={!editor}
+            disabled={!editorReady}
             onClick={() => editor && toggleList(editor, "bulletList")}
           />
           <ToolButton
             label="Numbered list"
             icon={<ListOrdered size={19} />}
             active={state.orderedList}
-            disabled={!editor}
+            disabled={!editorReady}
             onClick={() => editor && toggleList(editor, "orderedList")}
           />
           <ToolButton
@@ -1004,7 +1123,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             label="Checklist"
             icon={<ListChecks size={19} />}
             active={state.taskList}
-            disabled={!editor}
+            disabled={!editorReady}
             onClick={() => editor && toggleList(editor, "taskList")}
           />
         </div>
@@ -1016,26 +1135,29 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             label="Link"
             icon={<Link size={18} />}
             active={state.link}
-            disabled={!editor}
+            disabled={!editorReady}
             onClick={() => editor && applyLink(editor)}
           />
           <ToolButton
             label="Inline code"
             icon={<Braces size={19} />}
             active={state.code}
-            disabled={!editor}
-            onClick={() => editor?.chain().focus().toggleMark("code").run()}
+            disabled={!editorReady}
+            onClick={() => {
+              if (!getReadyEditorView(editor)) return;
+              editor.chain().focus().toggleMark("code").run();
+            }}
           />
           <ToolButton
             label="Math expression"
             icon={<Sigma size={19} />}
-            disabled={!editor}
+            disabled={!editorReady}
             onClick={openMathEditor}
           />
           <ToolButton
             label="Clear formatting"
             icon={<Eraser size={19} />}
-            disabled={!editor}
+            disabled={!editorReady}
             onClick={() => editor && clearFormatting(editor)}
           />
         </div>
