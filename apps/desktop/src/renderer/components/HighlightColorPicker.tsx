@@ -241,10 +241,12 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
 
   const addCustomColor = () => {
     const hex = toHex(color);
-    setCustomSwatches((current) => {
-      const remaining = current.filter((item) => item !== hex);
-      return [hex, ...remaining].slice(0, CUSTOM_SWATCH_LIMIT);
-    });
+    if (!PRESET_SWATCHES.includes(hex)) {
+      setCustomSwatches((current) => {
+        const remaining = current.filter((item) => item !== hex);
+        return [hex, ...remaining].slice(0, CUSTOM_SWATCH_LIMIT);
+      });
+    }
     onChange(toCssColor(color));
     setIsAddingColor(false);
   };
