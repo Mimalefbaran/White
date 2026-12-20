@@ -621,6 +621,14 @@ try {
     await headingButton.click();
     assert.equal(await win.locator(".note-body h6").count(), 1);
     assert.match(await icon.getAttribute("class") ?? "", /lucide-heading-6/);
+
+    // Add a second heading so the active rail indicator can be checked as it moves.
+    await win.locator(".note-body").click();
+    await win.keyboard.press("ControlOrMeta+End");
+    await win.keyboard.press("Enter");
+    await headingButton.click();
+    await win.keyboard.type("Second section");
+    assert.equal(await win.locator(".note-body h6").count(), 2);
   });
 
   await step("table of contents follows headings and navigates to the matching section", async () => {
@@ -632,11 +640,51 @@ try {
       return element instanceof HTMLElement && getComputedStyle(element).display !== "none";
     });
 
-    const link = toc.locator(".note-toc__link").first();
+    const sticky = await toc.evaluate((element) => ({
+      position: getComputedStyle(element).position,
+      alignSelf: getComputedStyle(element).alignSelf,
+    }));
+    assert.equal(sticky.position, "sticky");
+    assert.equal(sticky.alignSelf, "start");
+
+    const indicator = toc.locator(".note-toc__indicator");
+    assert.equal(await indicator.count(), 1);
+    const indicatorMotion = await indicator.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { property: style.transitionProperty, duration: style.transitionDuration };
+    });
+    assert.match(indicatorMotion.property, /transform/);
+    assert.ok(parseFloat(indicatorMotion.duration) > 0);
+
+    const links = toc.locator(".note-toc__link");
+    assert.equal(await links.count(), 2);
+    const link = links.first();
     const headingText = (await heading.textContent() ?? "").trim();
     assert.equal((await link.textContent() ?? "").trim(), headingText);
     assert.equal(await link.getAttribute("aria-current"), "location");
 
+    const noteBody = win.locator(".note-body");
+    await noteBody.evaluate((element) => { element.style.minHeight = "1400px"; });
+    await win.locator(".main").evaluate((element) => { element.scrollTop = 300; });
+    await win.waitForFunction(() => {
+      const tocElement = document.querySelector(".note-toc");
+      const mainElement = document.querySelector(".main");
+      if (!(tocElement instanceof HTMLElement) || !(mainElement instanceof HTMLElement)) return false;
+      const expectedTop = mainElement.getBoundingClientRect().top + 86;
+      return Math.abs(tocElement.getBoundingClientRect().top - expectedTop) < 2;
+    });
+
+    await links.nth(1).click();
+    await win.waitForFunction(() => {
+      const marker = document.querySelector(".note-toc__indicator");
+      if (!(marker instanceof HTMLElement)) return false;
+      const transform = getComputedStyle(marker).transform;
+      const translateY = transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42;
+      return Math.abs(translateY - 38) < 1;
+    });
+
+    await noteBody.evaluate((element) => { element.style.minHeight = ""; });
+    await win.locator(".main").evaluate((element) => { element.scrollTop = 0; });
     await link.click();
     await win.waitForFunction(() => {
       const target = document.querySelector(".note-body h6");
@@ -663,7 +711,7 @@ try {
     const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
     assert.equal(await headingButton.getAttribute("aria-label"), "Heading 6");
     assert.match(await headingButton.locator("svg").getAttribute("class") ?? "", /lucide-heading-6/);
-    assert.equal(await win.locator(".note-body h6").count(), 1);
+    assert.equal(await win.locator(".note-body h6").count(), 2);
     const body = await win.textContent(".note-body");
     assert.ok(body.includes("EDIT-1") && body.includes("EDIT-2"));
     assert.equal(await win.locator(".note-body hr").count(), 1);

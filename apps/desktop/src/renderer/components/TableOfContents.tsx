@@ -114,10 +114,20 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
     setActiveHeadingId(heading.id);
   };
 
+  const activeHeadingIndex = Math.max(
+    0,
+    headings.findIndex((heading) => heading.id === activeHeadingId),
+  );
+
   return (
     <aside className="note-toc">
       <nav className="note-toc__nav" aria-label="Table of contents">
         <ol className="note-toc__list">
+          <span
+            className="note-toc__indicator"
+            aria-hidden="true"
+            style={{ transform: `translateY(${activeHeadingIndex * 38}px)` }}
+          />
           {headings.map((heading) => (
             <li className="note-toc__item" key={heading.id}>
               <button
