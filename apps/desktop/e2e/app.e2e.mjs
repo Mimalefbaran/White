@@ -544,6 +544,26 @@ try {
     assert.equal(await win.locator(".note-comments__reply p").textContent(), "Thanks for reviewing.");
   });
 
+  await step("heading control remembers the last selected size and applies it on the next click", async () => {
+    const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
+    const icon = headingButton.locator("svg");
+
+    assert.match(await icon.getAttribute("class") ?? "", /lucide-letter-h/);
+    await headingButton.click({ button: "right" });
+    await win.getByRole("menuitemradio", { name: "H6" }).click();
+
+    assert.match(await icon.getAttribute("class") ?? "", /lucide-heading-6/);
+    assert.equal(await win.locator(".note-body h6").count(), 1);
+    assert.equal(await headingButton.getAttribute("aria-label"), "Heading 6");
+
+    // The main toolbar button toggles the remembered H6 style off and back on.
+    await headingButton.click();
+    assert.equal(await win.locator(".note-body h6").count(), 0);
+    await headingButton.click();
+    assert.equal(await win.locator(".note-body h6").count(), 1);
+    assert.match(await icon.getAttribute("class") ?? "", /lucide-heading-6/);
+  });
+
   await step("autosave, then a final edit is flushed when the window closes", async () => {
     await win.waitForTimeout(1500);
     await win.locator(".note-body").click();
@@ -558,6 +578,10 @@ try {
 
   await step("everything is still there after a restart", async () => {
     assert.equal(await win.inputValue(".note-title"), "Persisted title");
+    const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
+    assert.equal(await headingButton.getAttribute("aria-label"), "Heading 6");
+    assert.match(await headingButton.locator("svg").getAttribute("class") ?? "", /lucide-heading-6/);
+    assert.equal(await win.locator(".note-body h6").count(), 1);
     const body = await win.textContent(".note-body");
     assert.ok(body.includes("EDIT-1") && body.includes("EDIT-2"));
     assert.equal(await win.locator(".note-body hr").count(), 1);

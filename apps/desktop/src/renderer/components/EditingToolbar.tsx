@@ -14,6 +14,12 @@ import {
   Eraser,
   Highlighter,
   Heading1,
+  Heading2,
+  Heading3,
+  Heading4,
+  Heading5,
+  Heading6,
+  LetterH,
   Italic,
   Link,
   List,
@@ -47,6 +53,26 @@ type ListName = "bulletList" | "orderedList" | "taskList";
 type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 const LIST_NAMES: ListName[] = ["bulletList", "orderedList", "taskList"];
 const HEADING_LEVELS: HeadingLevel[] = [1, 2, 3, 4, 5, 6];
+const HEADING_LEVEL_STORAGE_KEY = "white:editing-toolbar:last-heading-level:v1";
+const HEADING_ICONS = [Heading1, Heading2, Heading3, Heading4, Heading5, Heading6] as const;
+
+function readLastHeadingLevel(): HeadingLevel | null {
+  if (typeof window === "undefined") return null;
+
+  try {
+    const saved = Number(window.localStorage.getItem(HEADING_LEVEL_STORAGE_KEY));
+    return HEADING_LEVELS.includes(saved as HeadingLevel)
+      ? saved as HeadingLevel
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function HeadingToolbarIcon({ level }: { level: HeadingLevel | null }) {
+  const Icon = level === null ? LetterH : HEADING_ICONS[level - 1] ?? LetterH;
+  return <Icon size={19} />;
+}
 
 interface EditingToolbarProps {
   editor: Editor | null;
@@ -72,7 +98,6 @@ interface MathTarget {
 }
 
 const EMPTY_TOOLBAR_STATE = {
-  heading1: false,
   headingLevel: null as number | null,
   dropCap: false,
   bold: false,
@@ -382,6 +407,15 @@ export function EditingToolbar({
   const commentCardRefs = useRef(new Map<string, HTMLElement>());
   const [headingMenuOpen, setHeadingMenuOpen] = useState(false);
   const headingControlRef = useRef<HTMLDivElement | null>(null);
+  const [lastHeadingLevel, setLastHeadingLevel] = useState<HeadingLevel | null>(readLastHeadingLevel);
+  const rememberHeadingLevel = (level: HeadingLevel) => {
+    setLastHeadingLevel(level);
+    try {
+      window.localStorage.setItem(HEADING_LEVEL_STORAGE_KEY, String(level));
+    } catch {
+      // The toolbar still remembers the level for this session if storage is unavailable.
+    }
+  };
   const [highlightPickerOpen, setHighlightPickerOpen] = useState(false);
   const [highlightColor, setHighlightColor] = useState("rgba(204, 169, 79, 0.38)");
   const highlightControlRef = useRef<HTMLDivElement | null>(null);
@@ -392,7 +426,6 @@ export function EditingToolbar({
   const state = useEditorState({
     editor,
     selector: ({ editor: currentEditor }) => ({
-      heading1: Boolean(currentEditor?.isActive("heading", { level: 1 })),
       headingLevel: currentEditor?.isActive("heading")
         ? Number(currentEditor.getAttributes("heading").level ?? 1)
         : null,
@@ -967,9 +1000,9 @@ export function EditingToolbar({
         <div className="editing-toolbar__group" aria-label="Text formatting">
           <div className="editing-toolbar__heading-control" ref={headingControlRef}>
             <ToolButton
-              label="Heading 1"
-              icon={<Heading1 size={19} />}
-              active={state.heading1}
+              label={lastHeadingLevel === null ? "Heading size" : `Heading ${lastHeadingLevel}`}
+              icon={<HeadingToolbarIcon level={lastHeadingLevel} />}
+              active={state.headingLevel !== null}
               disabled={!editorReady}
               hasPopup="menu"
               expanded={headingMenuOpen}
@@ -982,11 +1015,13 @@ export function EditingToolbar({
               onClick={() => {
                 setHeadingMenuOpen(false);
                 if (!editor || !getReadyEditorView(editor)) return;
+                const level = lastHeadingLevel ?? 1;
+                rememberHeadingLevel(level);
                 const chain = editor.chain().focus();
-                if (editor.isActive("heading", { level: 1 })) {
+                if (editor.isActive("heading", { level })) {
                   chain.setNode("paragraph").run();
                 } else {
-                  chain.setNode("heading", { level: 1 }).run();
+                  chain.setNode("heading", { level }).run();
                 }
               }}
             />
@@ -1001,12 +1036,13 @@ export function EditingToolbar({
                     key={level}
                     type="button"
                     role="menuitemradio"
-                    aria-checked={state.headingLevel === level}
-                    className={state.headingLevel === level ? "is-selected" : ""}
+                    aria-checked={lastHeadingLevel === level}
+                    className={lastHeadingLevel === level ? "is-selected" : ""}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => {
                       if (!editor || !getReadyEditorView(editor)) return;
                       applyHeadingLevel(editor, level);
+                      rememberHeadingLevel(level);
                       setHeadingMenuOpen(false);
                     }}
                   >
