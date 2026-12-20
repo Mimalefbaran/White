@@ -1012,8 +1012,8 @@
   z-index: 80;
   top: calc(100% + 8px);
   left: -8px;
-  width: min(426px, calc(100vw - 24px));
-  max-height: min(86dvh, 820px);
+  width: min(360px, calc(100vw - 24px));
+  max-height: min(78dvh, 640px);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1033,13 +1033,90 @@
   text-align: left;
 }
 
+.highlight-picker__swatches {
+  padding: 14px 15px 16px;
+}
+
+.highlight-picker__swatches h3 {
+  margin: 0 0 13px;
+  color: #ededed;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.highlight-picker__swatches-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.highlight-picker__swatch,
+.highlight-picker__add-color {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: border-color 100ms ease, transform 100ms ease, box-shadow 100ms ease, background-color 100ms ease;
+}
+
+.highlight-picker__swatch {
+  border: 2px solid rgba(255, 255, 255, 0.17);
+  background-clip: padding-box;
+}
+
+.highlight-picker__swatch:hover {
+  border-color: #e1e1e1;
+  transform: translateY(-1px);
+}
+
+.highlight-picker__swatch.is-selected {
+  border-color: #fff;
+  box-shadow: 0 0 0 1px #777, inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+}
+
+.highlight-picker__add-color {
+  flex-direction: column;
+  gap: 2px;
+  border: 1px dashed #484848;
+  color: #8d8d8d;
+  background: transparent;
+}
+
+.highlight-picker__add-color > span:first-child {
+  font-size: 25px;
+  font-weight: 300;
+  line-height: 1;
+}
+
+.highlight-picker__add-color > span:last-child {
+  font-size: 9px;
+  line-height: 1.1;
+}
+
+.highlight-picker__add-color:hover,
+.highlight-picker__add-color.is-open {
+  border-color: #aaa;
+  color: #e5e5e5;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.highlight-picker__custom-editor {
+  padding: 12px 14px 13px;
+  border-bottom: 1px solid #292929;
+  background: #0b0b0b;
+}
+
 .highlight-picker__field {
   position: relative;
   width: 100%;
-  aspect-ratio: 1.04 / 1;
-  max-height: min(43dvh, 400px);
-  min-height: 190px;
+  height: clamp(165px, 30vh, 230px);
   overflow: hidden;
+  border-radius: 3px;
   cursor: crosshair;
   touch-action: none;
   user-select: none;
@@ -1072,8 +1149,7 @@
 }
 
 .highlight-picker__hue-row {
-  padding: 8px 0 10px;
-  background: #080808;
+  padding: 10px 0 8px;
 }
 
 .highlight-picker__hue {
@@ -1081,7 +1157,7 @@
   width: 100%;
   height: 18px;
   margin: 0;
-  border-radius: 0;
+  border-radius: 10px;
   appearance: none;
   -webkit-appearance: none;
   cursor: pointer;
@@ -1098,8 +1174,8 @@
 }
 
 .highlight-picker__hue::-webkit-slider-thumb {
-  width: 15px;
-  height: 25px;
+  width: 16px;
+  height: 24px;
   border: 3px solid #fff;
   border-radius: 7px;
   appearance: none;
@@ -1109,36 +1185,30 @@
 }
 
 .highlight-picker__hue::-moz-range-thumb {
-  width: 9px;
-  height: 19px;
+  width: 10px;
+  height: 18px;
   border: 3px solid #fff;
   border-radius: 7px;
   background: transparent;
   box-shadow: 0 1px 5px rgba(0, 0, 0, 0.6);
 }
 
-.highlight-picker__hex-row {
+.highlight-picker__custom-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 58px;
-  gap: 12px;
-  padding: 5px 16px 10px;
-}
-
-.highlight-picker__hex-row > label {
-  color: #ededed;
-  font-size: 13px;
-  font-weight: 500;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 3px;
 }
 
 .highlight-picker__hex-input-wrap {
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: 128px;
-  min-width: 128px;
-  height: 40px;
+  gap: 9px;
+  width: 132px;
+  min-width: 132px;
+  height: 38px;
   padding: 4px;
   border: 1px solid #303030;
   border-radius: 5px;
@@ -1147,8 +1217,8 @@
 
 .highlight-picker__hex-preview {
   flex: none;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border-radius: 3px;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
@@ -1162,96 +1232,61 @@
   color: #ededed;
   background: transparent;
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   text-transform: uppercase;
 }
 
-.highlight-picker__swatches {
-  padding: 9px 16px 18px;
-}
-
-.highlight-picker__swatches h3 {
-  margin: 0 0 14px;
-  color: #ededed;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.highlight-picker__swatches-grid {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.highlight-picker__swatch {
+.highlight-picker__custom-actions {
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 100%;
-  aspect-ratio: 1;
-  min-width: 0;
-  padding: 0;
-  border: 2px solid #454545;
+  gap: 7px;
+  margin-left: auto;
+}
+
+.highlight-picker__custom-actions button {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid #414141;
   border-radius: 5px;
-  background-clip: padding-box;
+  color: #eee;
+  background: #252525;
+  font: inherit;
+  font-size: 10px;
   cursor: pointer;
-  transition: border-color 100ms ease, transform 100ms ease, box-shadow 100ms ease;
 }
 
-.highlight-picker__swatch:hover {
-  border-color: #bcbcbc;
-  transform: translateY(-1px);
+.highlight-picker__custom-actions button:hover {
+  border-color: #777;
+  background: #303030;
 }
 
-.highlight-picker__swatch.is-selected {
-  border-color: #514cff;
-  box-shadow: 0 0 0 1px #514cff;
-}
-
-.highlight-picker__swatch--empty {
-  border: 1px dashed #414141;
-  border-radius: 4px;
-  color: #555;
-  background: transparent;
-}
-
-.highlight-picker__swatch--empty span {
-  font-size: 28px;
-  font-weight: 300;
-  line-height: 1;
-}
-
-.highlight-picker__swatch--empty:hover {
-  border-color: #858585;
+.highlight-picker__custom-actions button.is-secondary {
   color: #aaa;
-  background: rgba(255, 255, 255, 0.025);
+  background: transparent;
 }
 
 @media (max-width: 600px) {
   .editing-toolbar__highlight-popover {
     left: -72px;
-    width: min(426px, calc(100vw - 20px));
-    max-height: min(86dvh, 720px);
-  }
-
-  .highlight-picker__field {
-    aspect-ratio: 1.04 / 1;
-    max-height: min(42dvh, 340px);
-    min-height: 160px;
+    width: min(360px, calc(100vw - 20px));
+    max-height: min(82dvh, 660px);
   }
 
   .highlight-picker__swatches {
-    padding: 8px 12px 14px;
+    padding: 12px 12px 14px;
   }
 
   .highlight-picker__swatches-grid {
-    gap: 9px;
+    gap: 8px;
   }
 
-  .highlight-picker__hex-row {
-    min-height: 52px;
-    padding-inline: 12px;
+  .highlight-picker__custom-editor {
+    padding: 10px 11px 11px;
+  }
+
+  .highlight-picker__field {
+    height: clamp(150px, 29vh, 205px);
   }
 }
 
