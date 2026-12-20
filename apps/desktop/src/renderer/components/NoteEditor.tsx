@@ -201,6 +201,9 @@ const Heading = TiptapNode.create({
     { tag: "h1", attrs: { level: 1 } },
     { tag: "h2", attrs: { level: 2 } },
     { tag: "h3", attrs: { level: 3 } },
+    { tag: "h4", attrs: { level: 4 } },
+    { tag: "h5", attrs: { level: 5 } },
+    { tag: "h6", attrs: { level: 6 } },
   ],
   renderHTML: ({ node, HTMLAttributes }) => [
     "h" + String(node.attrs.level),

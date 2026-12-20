@@ -240,7 +240,10 @@
 /* ---------- Rich-text blocks added with the toolbar ---------- */
 .note-body h1,
 .note-body h2,
-.note-body h3 {
+.note-body h3,
+.note-body h4,
+.note-body h5,
+.note-body h6 {
   margin: 16px 0 8px;
   color: var(--fg);
   font-weight: 700;
@@ -257,7 +260,19 @@
 }
 
 .note-body h3 {
-  font-size: 16px;
+  font-size: 17px;
+}
+
+.note-body h4 {
+  font-size: 15px;
+}
+
+.note-body h5 {
+  font-size: 14px;
+}
+
+.note-body h6 {
+  font-size: 13px;
 }
 
 .note-body blockquote {
@@ -1112,13 +1127,79 @@
 }
 
 
-/* ---------- Highlighter color picker ---------- */
-.editing-toolbar__highlight-control {
+/* ---------- Heading and highlighter menus ---------- */
+.editing-toolbar__heading-control {
   position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
+}
+
+.editing-toolbar__heading-menu {
+  position: absolute;
+  z-index: 90;
+  top: calc(100% + 8px);
+  left: 50%;
+  display: grid;
+  width: 124px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 7px;
+  transform: translateX(-50%);
+  border: 1px solid #333;
+  border-radius: 4px;
+  background: #080808;
+  color: #e7e7e7;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.58);
+}
+
+.editing-toolbar__heading-menu::before {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 28px;
+  height: 2px;
+  background: #fff;
+  content: "";
+  transform: translateX(-50%);
+}
+
+.editing-toolbar__heading-menu button {
+  display: inline-flex;
+  min-width: 0;
+  height: 29px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  color: #a9a9a9;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.editing-toolbar__heading-menu button:hover,
+.editing-toolbar__heading-menu button.is-selected {
+  color: #fff;
+  background: #242424;
+}
+
+.editing-toolbar__heading-menu button:focus-visible {
+  outline: 1px solid #888;
+  outline-offset: -2px;
+}
+
+.editing-toolbar__highlight-control {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
   gap: 2px;
+}
+
+.editing-toolbar__highlight-picker-control {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
 }
 
 .editing-toolbar__highlight-dropdown {
@@ -1150,17 +1231,33 @@
   position: absolute;
   z-index: 80;
   top: calc(100% + 8px);
-  left: -8px;
+  left: 50%;
   width: 212px;
   max-width: calc(100vw - 24px);
   height: 343px;
   max-height: 343px;
-  overflow: hidden;
+  overflow: visible;
+  transform: translateX(-50%);
   border: 1px solid #333;
   border-radius: 0;
   background: #000;
   color: #e7e7e7;
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.62);
+}
+
+.editing-toolbar__highlight-popover::before {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 28px;
+  height: 2px;
+  background: #fff;
+  content: "";
+  transform: translateX(-50%);
+}
+
+.editing-toolbar__highlight-popover[hidden] {
+  display: none;
 }
 
 .highlight-picker {
@@ -1367,13 +1464,6 @@
   outline: 1px solid #d6d6d6;
   outline-offset: 2px;
 }
-
-@media (max-width: 600px) {
-  .editing-toolbar__highlight-popover {
-    left: -72px;
-  }
-}
-
 
 @media (prefers-reduced-motion: reduce) {
   .note-comments__avatar.is-arriving {

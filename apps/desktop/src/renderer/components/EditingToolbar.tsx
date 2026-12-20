@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
@@ -26,6 +26,7 @@ import {
   Redo2,
   Sigma,
   Strikethrough,
+  TextInitial,
   Underline as UnderlineIcon,
   Undo2,
   X,
@@ -43,7 +44,9 @@ import {
 } from "./comment-threads";
 
 type ListName = "bulletList" | "orderedList" | "taskList";
+type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 const LIST_NAMES: ListName[] = ["bulletList", "orderedList", "taskList"];
+const HEADING_LEVELS: HeadingLevel[] = [1, 2, 3, 4, 5, 6];
 
 interface EditingToolbarProps {
   editor: Editor | null;
@@ -56,6 +59,9 @@ interface ToolButtonProps {
   active?: boolean;
   disabled?: boolean;
   shortcut?: string;
+  hasPopup?: "menu";
+  expanded?: boolean;
+  onContextMenu?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
 }
 
 interface MathTarget {
@@ -66,6 +72,8 @@ interface MathTarget {
 
 const EMPTY_TOOLBAR_STATE = {
   heading1: false,
+  headingLevel: null as number | null,
+  paragraph: false,
   bold: false,
   italic: false,
   underline: false,
@@ -91,6 +99,9 @@ function ToolButton({
   active,
   disabled = false,
   shortcut,
+  hasPopup,
+  expanded,
+  onContextMenu,
 }: ToolButtonProps) {
   return (
     <button
@@ -98,10 +109,12 @@ function ToolButton({
       className={active ? "editing-toolbar__button is-active" : "editing-toolbar__button"}
       aria-label={label}
       {...(active !== undefined ? { "aria-pressed": active } : {})}
+      {...(hasPopup ? { "aria-haspopup": hasPopup, "aria-expanded": Boolean(expanded) } : {})}
       title={shortcut ? label + " (" + shortcut + ")" : label}
       disabled={disabled}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
+      onContextMenu={onContextMenu}
     >
       {icon}
     </button>
@@ -207,6 +220,11 @@ function changeIndent(editor: Editor, direction: "increase" | "decrease") {
   editor.chain().focus().command(({ state, dispatch }) => command(state, dispatch)).run();
 }
 
+function applyHeadingLevel(editor: Editor, level: HeadingLevel) {
+  if (!getReadyEditorView(editor)) return;
+  editor.chain().focus().setNode("heading", { level }).run();
+}
+
 function cycleTextAlignment(editor: Editor) {
   if (!editor || !getReadyEditorView(editor)) return;
   const nodeName = editor.isActive("heading") ? "heading" : "paragraph";
@@ -304,6 +322,8 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
   const [commentRailHeight, setCommentRailHeight] = useState(0);
   const commentRailRef = useRef<HTMLDivElement | null>(null);
   const commentCardRefs = useRef(new Map<string, HTMLElement>());
+  const [headingMenuOpen, setHeadingMenuOpen] = useState(false);
+  const headingControlRef = useRef<HTMLDivElement | null>(null);
   const [highlightPickerOpen, setHighlightPickerOpen] = useState(false);
   const [highlightColor, setHighlightColor] = useState("rgba(204, 169, 79, 0.38)");
   const highlightControlRef = useRef<HTMLDivElement | null>(null);
@@ -315,6 +335,10 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
     editor,
     selector: ({ editor: currentEditor }) => ({
       heading1: Boolean(currentEditor?.isActive("heading", { level: 1 })),
+      headingLevel: currentEditor?.isActive("heading")
+        ? Number(currentEditor.getAttributes("heading").level ?? 1)
+        : null,
+      paragraph: Boolean(currentEditor?.isActive("paragraph")),
       bold: Boolean(currentEditor?.isActive("bold")),
       italic: Boolean(currentEditor?.isActive("italic")),
       underline: Boolean(currentEditor?.isActive("underline")),
@@ -443,6 +467,27 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [highlightPickerOpen]);
+
+  useEffect(() => {
+    if (!headingMenuOpen) return;
+
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && !headingControlRef.current?.contains(target)) {
+        setHeadingMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setHeadingMenuOpen(false);
+    };
+
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [headingMenuOpen]);
 
   const applyHighlightColor = (color: string) => {
     setHighlightColor(color);
@@ -854,19 +899,65 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
         <span className="editing-toolbar__separator" />
 
         <div className="editing-toolbar__group" aria-label="Text formatting">
+          <div className="editing-toolbar__heading-control" ref={headingControlRef}>
+            <ToolButton
+              label="Heading 1"
+              icon={<Heading1 size={19} />}
+              active={state.heading1}
+              disabled={!editorReady}
+              hasPopup="menu"
+              expanded={headingMenuOpen}
+              onContextMenu={(event) => {
+                if (!editorReady) return;
+                event.preventDefault();
+                setHighlightPickerOpen(false);
+                setHeadingMenuOpen(true);
+              }}
+              onClick={() => {
+                setHeadingMenuOpen(false);
+                if (!editor || !getReadyEditorView(editor)) return;
+                const chain = editor.chain().focus();
+                if (editor.isActive("heading", { level: 1 })) {
+                  chain.setNode("paragraph").run();
+                } else {
+                  chain.setNode("heading", { level: 1 }).run();
+                }
+              }}
+            />
+            {headingMenuOpen && (
+              <div
+                className="editing-toolbar__heading-menu"
+                role="menu"
+                aria-label="Heading size"
+              >
+                {HEADING_LEVELS.map((level) => (
+                  <button
+                    key={level}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={state.headingLevel === level}
+                    className={state.headingLevel === level ? "is-selected" : ""}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      if (!editor || !getReadyEditorView(editor)) return;
+                      applyHeadingLevel(editor, level);
+                      setHeadingMenuOpen(false);
+                    }}
+                  >
+                    H{level}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <ToolButton
-            label="Heading 1"
-            icon={<Heading1 size={19} />}
-            active={state.heading1}
+            label="Normal text"
+            icon={<TextInitial size={19} />}
+            active={state.paragraph}
             disabled={!editorReady}
             onClick={() => {
               if (!editor || !getReadyEditorView(editor)) return;
-              const chain = editor.chain().focus();
-              if (editor.isActive("heading", { level: 1 })) {
-                chain.setNode("paragraph").run();
-              } else {
-                chain.setNode("heading", { level: 1 }).run();
-              }
+              editor.chain().focus().setNode("paragraph").run();
             }}
           />
           <ToolButton
@@ -913,7 +1004,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             }}
           />
           <span className="editing-toolbar__separator" aria-hidden="true" />
-          <div className="editing-toolbar__highlight-control" ref={highlightControlRef}>
+          <div className="editing-toolbar__highlight-control">
             <ToolButton
               label="Highlight"
               icon={<Highlighter size={18} />}
@@ -921,27 +1012,29 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
               disabled={!editorReady}
               onClick={toggleHighlight}
             />
-            <button
-              type="button"
-              className="editing-toolbar__highlight-dropdown"
-              aria-label="Choose highlight color"
-              aria-expanded={highlightPickerOpen}
-              title="Choose highlight color"
-              disabled={!editorReady}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={toggleHighlightPicker}
-            >
-              <ChevronDown size={18} strokeWidth={2} aria-hidden="true" />
-            </button>
-            <div
-              className="editing-toolbar__highlight-popover"
-              hidden={!highlightPickerOpen}
-              aria-hidden={!highlightPickerOpen}
-            >
-              <HighlightColorPicker
-                value={highlightColor}
-                onChange={applyHighlightColor}
-              />
+            <div className="editing-toolbar__highlight-picker-control" ref={highlightControlRef}>
+              <button
+                type="button"
+                className="editing-toolbar__highlight-dropdown"
+                aria-label="Choose highlight color"
+                aria-expanded={highlightPickerOpen}
+                title="Choose highlight color"
+                disabled={!editorReady}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={toggleHighlightPicker}
+              >
+                <ChevronDown size={18} strokeWidth={2} aria-hidden="true" />
+              </button>
+              <div
+                className="editing-toolbar__highlight-popover"
+                hidden={!highlightPickerOpen}
+                aria-hidden={!highlightPickerOpen}
+              >
+                <HighlightColorPicker
+                  value={highlightColor}
+                  onChange={applyHighlightColor}
+                />
+              </div>
             </div>
           </div>
           <span className="editing-toolbar__separator" aria-hidden="true" />
