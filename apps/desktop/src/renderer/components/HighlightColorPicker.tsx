@@ -1,3 +1,4 @@
+import { Plus } from "lucide-react";
 import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 interface HslColor {
@@ -19,22 +20,17 @@ interface HighlightColorPickerProps {
 }
 
 const CUSTOM_SWATCH_STORAGE_KEY = "white:highlight-custom-swatches:v1";
-const CUSTOM_SWATCH_LIMIT = 12;
+const CUSTOM_SWATCH_LIMIT = 18;
+const TOTAL_SWATCH_SLOTS = 24;
 
-// Light, readable colors chosen specifically for text highlighting.
+// Six soft primary hues chosen to work well as text highlights.
 const PRESET_SWATCHES = [
-  "#FFE08A",
-  "#FFC078",
-  "#FF9A8B",
-  "#F28CB9",
-  "#D7A7FA",
-  "#B6A8FF",
-  "#91B5FF",
-  "#83D4F5",
-  "#80D9D0",
-  "#91D69A",
-  "#C7DF82",
-  "#F0C9A6",
+  "#FF9A8B", // Red
+  "#FFC078", // Orange
+  "#FFE08A", // Yellow
+  "#91D69A", // Green
+  "#91B5FF", // Blue
+  "#D7A7FA", // Purple
 ];
 
 const LEGACY_PRESET_SWATCHES = [
@@ -243,8 +239,8 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
     const hex = toHex(color);
     if (!PRESET_SWATCHES.includes(hex)) {
       setCustomSwatches((current) => {
-        const remaining = current.filter((item) => item !== hex);
-        return [hex, ...remaining].slice(0, CUSTOM_SWATCH_LIMIT);
+        if (current.includes(hex)) return current;
+        return [...current, hex].slice(0, CUSTOM_SWATCH_LIMIT);
       });
     }
     onChange(toCssColor(color));
@@ -335,9 +331,9 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
       )}
 
       <div className="highlight-picker__swatches">
-        <h3>Highlight colors</h3>
+        <h3>Swatches</h3>
         <div className="highlight-picker__swatches-grid">
-          {[...PRESET_SWATCHES, ...customSwatches].map((swatch) => (
+          {PRESET_SWATCHES.concat(customSwatches).map((swatch) => (
             <button
               key={swatch}
               type="button"
@@ -353,19 +349,21 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
               onClick={() => selectSwatch(swatch)}
             />
           ))}
-          <button
-            type="button"
-            className={
-              isAddingColor
-                ? "highlight-picker__add-color is-open"
-                : "highlight-picker__add-color"
-            }
-            aria-expanded={isAddingColor}
-            onClick={() => isAddingColor ? cancelCustomColor() : openCustomColor()}
-          >
-            <span aria-hidden="true">{isAddingColor ? "−" : "+"}</span>
-            <span>{isAddingColor ? "Close" : "Add color"}</span>
-          </button>
+          {Array.from(
+            { length: Math.max(0, TOTAL_SWATCH_SLOTS - PRESET_SWATCHES.length - customSwatches.length) },
+            (_, index) => (
+              <button
+                key={`empty-${index}`}
+                type="button"
+                className="highlight-picker__swatch highlight-picker__swatch--empty"
+                aria-label="Add a custom highlight color"
+                title="Add a custom color"
+                onClick={openCustomColor}
+              >
+                <Plus size={24} strokeWidth={1.5} aria-hidden="true" />
+              </button>
+            ),
+          )}
         </div>
       </div>
     </section>
