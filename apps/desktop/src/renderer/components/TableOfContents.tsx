@@ -59,9 +59,9 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
     };
 
     updateHeadings();
-    editor.on("transaction", updateHeadings);
+    editor.on("update", updateHeadings);
     return () => {
-      editor.off("transaction", updateHeadings);
+      editor.off("update", updateHeadings);
     };
   }, [editor]);
 
