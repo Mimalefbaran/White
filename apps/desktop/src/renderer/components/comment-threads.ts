@@ -59,7 +59,7 @@ export function formatReplyTime(value: string): string {
 }
 
 export function initialsFor(name: string): string {
-  return name.trim().split(/\\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase() || "U";
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase() || "U";
 }
 
 /**
