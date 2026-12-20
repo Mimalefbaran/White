@@ -22,7 +22,6 @@ import {
   ListOrdered,
   ListPlus,
   MessageSquare,
-  MoreVertical,
   Quote,
   Redo2,
   Sigma,
@@ -34,6 +33,14 @@ import {
 import { liftListItem, sinkListItem, wrapInList } from "@tiptap/pm/schema-list";
 import { MathPreview } from "./MathExpression";
 import { HighlightColorPicker } from "./HighlightColorPicker";
+import {
+  formatReplyTime,
+  initialsFor,
+  readCommentThreads,
+  type CommentRange,
+  type CommentReply,
+  type CommentThread,
+} from "./comment-threads";
 
 type ListName = "bulletList" | "orderedList" | "taskList";
 const LIST_NAMES: ListName[] = ["bulletList", "orderedList", "taskList"];
@@ -49,30 +56,6 @@ interface ToolButtonProps {
   active?: boolean;
   disabled?: boolean;
   shortcut?: string;
-}
-
-interface CommentRange {
-  from: number;
-  to: number;
-}
-
-interface CommentReply {
-  id: string;
-  author: string;
-  createdAt: string;
-  text: string;
-}
-
-interface CommentThread {
-  key: string;
-  commentId: string | null;
-  text: string;
-  author: string;
-  createdAt: string;
-  replies: CommentReply[];
-  resolved: boolean;
-  excerpt: string;
-  ranges: CommentRange[];
 }
 
 interface MathTarget {
@@ -145,103 +128,6 @@ function activeListName(editor: Editor): ListName | null {
     if ((LIST_NAMES as string[]).includes(name)) return name as ListName;
   }
   return null;
-}
-
-function readCommentReplies(value: unknown): CommentReply[] {
-  if (!Array.isArray(value)) return [];
-
-  return value.flatMap((entry): CommentReply[] => {
-    if (!entry || typeof entry !== "object") return [];
-    const reply = entry as Record<string, unknown>;
-    if (
-      typeof reply.id !== "string" ||
-      typeof reply.author !== "string" ||
-      typeof reply.text !== "string" ||
-      typeof reply.createdAt !== "string" ||
-      !reply.text.trim()
-    ) return [];
-
-    return [{
-      id: reply.id,
-      author: reply.author,
-      createdAt: reply.createdAt,
-      text: reply.text,
-    }];
-  });
-}
-
-function formatReplyTime(value: string): string {
-  const date = new Date(value);
-  if (!value || Number.isNaN(date.getTime())) return "Just now";
-  return new Intl.DateTimeFormat(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(date);
-}
-
-function initialsFor(name: string): string {
-  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase() || "U";
-}
-
-function readCommentThreads(editor: Editor): CommentThread[] {
-  const threads = new Map<string, CommentThread>();
-
-  // The editor can be in the middle of teardown while React effects are
-  // cleaning up. Never inspect a destroyed editor or an unavailable document.
-  if (!editor || editor.isDestroyed) return [];
-
-  const doc = editor.state?.doc;
-  const commentMark = editor.schema?.marks?.comment;
-  if (!doc || typeof doc.descendants !== "function" || !commentMark) return [];
-
-  try {
-    doc.descendants((node, position) => {
-      // ProseMirror normally supplies a Node here, but guard the runtime
-      // boundary as persisted documents and editor teardown can be transient.
-      if (node == null || typeof node !== "object") return;
-
-      const marks = node.marks;
-      if (!node.isText || typeof node.text !== "string" || node.text.length === 0) return;
-      if (!Array.isArray(marks) || marks.length === 0) return;
-
-      for (const mark of marks) {
-        if (!mark || mark.type !== commentMark || !mark.attrs) continue;
-        const text = String(mark.attrs.comment ?? "").trim();
-        if (!text) continue;
-
-        const commentId =
-          typeof mark.attrs.commentId === "string" && mark.attrs.commentId.length > 0
-            ? mark.attrs.commentId
-            : null;
-        const key = commentId ? "id:" + commentId : "legacy:" + text;
-        let thread = threads.get(key);
-
-        if (!thread) {
-          thread = {
-            key,
-            commentId,
-            text,
-            author: typeof mark.attrs.author === "string" ? mark.attrs.author : "You",
-            createdAt: typeof mark.attrs.createdAt === "string" ? mark.attrs.createdAt : "",
-            replies: readCommentReplies(mark.attrs.replies),
-            resolved: Boolean(mark.attrs.resolved),
-            excerpt: "",
-            ranges: [],
-          };
-          threads.set(key, thread);
-        }
-
-        thread.excerpt += node.text;
-        thread.ranges.push({ from: position, to: position + node.nodeSize });
-      }
-    });
-  } catch (error) {
-    // A malformed/transient document must not take down the whole toolbar.
-    console.error("[EditingToolbar] Failed to read comment threads:", error);
-    return [];
-  }
-
-  return Array.from(threads.values());
 }
 
 function toggleList(editor: Editor, listName: ListName) {
@@ -498,8 +384,11 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
     };
 
     const onTransaction = ({ transaction }: { transaction: Transaction }) => {
-      refresh();
+      // Selection-only transactions are frequent (cursor movement, toolbar
+      // focus, etc.) and cannot change comment marks or their stored ranges.
+      // Avoid traversing the entire document unless its content actually changed.
       if (!transaction.docChanged) return;
+      refresh();
 
       const current = commentSelectionRef.current;
       if (!current) return;
@@ -862,7 +751,6 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
     commentSelection,
     editingCommentKey,
     commentDraft,
-    commentOffsets,
   ]);
 
   const openMathEditor = () => {
@@ -1161,18 +1049,6 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             onClick={() => editor && clearFormatting(editor)}
           />
         </div>
-      </div>
-
-      <div className="editing-toolbar__more">
-        <button
-          type="button"
-          className="editing-toolbar__button editing-toolbar__button--placeholder"
-          aria-label="More editing actions"
-          title="More editing actions (not configured yet)"
-          disabled
-        >
-          <MoreVertical size={18} />
-        </button>
       </div>
 
       {editor && document.getElementById("note-comments-sidebar") && createPortal(

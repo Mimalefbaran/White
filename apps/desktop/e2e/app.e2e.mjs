@@ -80,6 +80,7 @@ try {
     });
 
     assert.ok(gaps.groupGaps.length > 0);
+    assert.equal(await win.getByRole("button", { name: "More editing actions" }).count(), 0);
     assert.ok(
       gaps.groupGaps.every((gap) => gap === gaps.outerGap),
       `Expected every toolbar group gap to match ${gaps.outerGap}, received ${gaps.groupGaps.join(", ")}`,

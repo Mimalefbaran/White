@@ -174,7 +174,6 @@
   color: var(--fg-muted);
 }
 
-.editing-toolbar__more,
 .editing-toolbar__group {
   display: flex;
   flex: none;
@@ -235,12 +234,6 @@
 .editing-toolbar__button:focus-visible {
   outline: 1px solid #777;
   outline-offset: -2px;
-}
-
-.editing-toolbar__more {
-  position: relative;
-  justify-content: flex-end;
-  width: 36px;
 }
 
 
@@ -522,11 +515,6 @@
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 
-.editing-toolbar__button--placeholder:disabled {
-  opacity: 0.62;
-  cursor: default;
-}
-
 @media (max-width: 900px) {
   .editing-toolbar {
     padding-inline: 5px;
@@ -548,10 +536,6 @@
 
   .editing-toolbar__separator {
     margin-inline: 1px;
-  }
-
-  .editing-toolbar__more {
-    width: 30px;
   }
 }
 
