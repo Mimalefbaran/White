@@ -469,11 +469,19 @@ const TaskItem = TiptapNode.create({
         openMenu();
       };
 
+      const onControlPointerDown = (event: PointerEvent) => {
+        // Keep ProseMirror's editor-level pointer handler from moving the
+        // text selection when a checklist control is being activated.
+        // Do not preventDefault here so the native click event still fires.
+        event.stopPropagation();
+      };
+
       const onControlMouseDown = (event: MouseEvent) => {
         event.preventDefault();
         event.stopPropagation();
       };
 
+      checkbox.addEventListener("pointerdown", onControlPointerDown);
       checkbox.addEventListener("mousedown", onControlMouseDown);
       checkbox.addEventListener("click", onCheckboxClick);
       checkbox.addEventListener("contextmenu", onCheckboxContextMenu);
@@ -496,6 +504,7 @@ const TaskItem = TiptapNode.create({
         label.textContent = TASK_CHECK_STYLE_LABELS[style];
 
         option.append(preview, label);
+        option.addEventListener("pointerdown", onControlPointerDown);
         option.addEventListener("mousedown", onControlMouseDown);
         option.addEventListener("click", (event) => {
           event.preventDefault();
@@ -523,12 +532,14 @@ const TaskItem = TiptapNode.create({
         },
         destroy() {
           closeMenu();
+          checkbox.removeEventListener("pointerdown", onControlPointerDown);
           checkbox.removeEventListener("mousedown", onControlMouseDown);
           checkbox.removeEventListener("click", onCheckboxClick);
           checkbox.removeEventListener("contextmenu", onCheckboxContextMenu);
           checkbox.removeEventListener("keydown", onCheckboxKeyDown);
           menu.removeEventListener("keydown", onMenuKeyDown);
           for (const option of styleButtons.values()) {
+            option.removeEventListener("pointerdown", onControlPointerDown);
             option.removeEventListener("mousedown", onControlMouseDown);
           }
         },
