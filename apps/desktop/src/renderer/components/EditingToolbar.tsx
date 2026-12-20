@@ -73,7 +73,7 @@ interface MathTarget {
 const EMPTY_TOOLBAR_STATE = {
   heading1: false,
   headingLevel: null as number | null,
-  paragraph: false,
+  dropCap: false,
   bold: false,
   italic: false,
   underline: false,
@@ -220,6 +220,60 @@ function changeIndent(editor: Editor, direction: "increase" | "decrease") {
   editor.chain().focus().command(({ state, dispatch }) => command(state, dispatch)).run();
 }
 
+interface DropCapRange {
+  from: number;
+  to: number;
+  active: boolean;
+}
+
+function firstLetterInCurrentParagraph(editor: Editor): DropCapRange | null {
+  const view = getReadyEditorView(editor);
+  if (!view) return null;
+
+  const { $from } = view.state.selection;
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const paragraph = $from.node(depth);
+    if (paragraph.type.name !== "paragraph") continue;
+
+    const paragraphStart = $from.before(depth);
+    let result: DropCapRange | null = null;
+    paragraph.descendants((node, offset) => {
+      if (result || !node.isText || !node.text) return;
+
+      const firstText = /\S/u.exec(node.text);
+      if (!firstText) return;
+
+      const character = Array.from(node.text.slice(firstText.index))[0];
+      if (!character) return;
+      const from = paragraphStart + 1 + offset + firstText.index;
+      result = {
+        from,
+        to: from + character.length,
+        active: node.marks.some((mark) => mark.type.name === "dropCap"),
+      };
+    });
+    return result;
+  }
+
+  return null;
+}
+
+function toggleDropCap(editor: Editor) {
+  const view = getReadyEditorView(editor);
+  if (!view) return;
+
+  const range = firstLetterInCurrentParagraph(editor);
+  const markType = view.state.schema.marks.dropCap;
+  if (!range || !markType) return;
+
+  const transaction = range.active
+    ? view.state.tr.removeMark(range.from, range.to, markType)
+    : view.state.tr.addMark(range.from, range.to, markType.create());
+
+  view.dispatch(transaction.scrollIntoView());
+  view.focus();
+}
+
 function applyHeadingLevel(editor: Editor, level: HeadingLevel) {
   if (!getReadyEditorView(editor)) return;
   editor.chain().focus().setNode("heading", { level }).run();
@@ -338,7 +392,9 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
       headingLevel: currentEditor?.isActive("heading")
         ? Number(currentEditor.getAttributes("heading").level ?? 1)
         : null,
-      paragraph: Boolean(currentEditor?.isActive("paragraph")),
+      dropCap: currentEditor
+        ? Boolean(firstLetterInCurrentParagraph(currentEditor)?.active)
+        : false,
       bold: Boolean(currentEditor?.isActive("bold")),
       italic: Boolean(currentEditor?.isActive("italic")),
       underline: Boolean(currentEditor?.isActive("underline")),
@@ -950,16 +1006,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
               </div>
             )}
           </div>
-          <ToolButton
-            label="Normal text"
-            icon={<TextInitial size={19} />}
-            active={state.paragraph}
-            disabled={!editorReady}
-            onClick={() => {
-              if (!editor || !getReadyEditorView(editor)) return;
-              editor.chain().focus().setNode("paragraph").run();
-            }}
-          />
+
           <ToolButton
             label="Bold"
             shortcut="Ctrl/Cmd + B"
@@ -1073,6 +1120,13 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             active={alignment !== "left"}
             disabled={!editorReady}
             onClick={() => editor && cycleTextAlignment(editor)}
+          />
+          <ToolButton
+            label="Drop cap"
+            icon={<TextInitial size={19} />}
+            active={state.dropCap}
+            disabled={!editorReady}
+            onClick={() => editor && toggleDropCap(editor)}
           />
           <ToolButton
             label="Bulleted list"

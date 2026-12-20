@@ -183,6 +183,20 @@ const MathMark = Mark.create({
   ],
 });
 
+const DropCapMark = Mark.create({
+  name: "dropCap",
+  inclusive: false,
+  parseHTML: () => [{ tag: "span[data-drop-cap='true']" }],
+  renderHTML: ({ HTMLAttributes }) => [
+    "span",
+    mergeAttributes(HTMLAttributes, {
+      "data-drop-cap": "true",
+      class: "note-drop-cap",
+    }),
+    0,
+  ],
+});
+
 const Heading = TiptapNode.create({
   name: "heading",
   group: "block",
@@ -656,6 +670,7 @@ export function NoteEditor({ initialDoc, onChange, onEditorReady }: NoteEditorPr
       MathExpression,
       InlineCodeMark,
       MathMark,
+      DropCapMark,
       TextAlignment,
       HorizontalRule,
       UndoRedo,

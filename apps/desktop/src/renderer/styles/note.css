@@ -498,6 +498,16 @@
   background: rgba(204, 169, 79, 0.38);
 }
 
+.note-body .note-drop-cap {
+  float: left;
+  float: inline-start;
+  margin: 0.03em 0.12em 0 0;
+  color: inherit;
+  font-size: 4em;
+  font-weight: 700;
+  line-height: 0.9;
+}
+
 .note-body .note-comment {
   border-bottom: 1px solid #d2c15c;
   background: rgba(210, 193, 92, 0.055);
@@ -1383,12 +1393,12 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  padding: 8px 12px 8px;
+  padding: 8px 13px 10px;
 }
 
 .highlight-picker__swatches h3 {
   flex: none;
-  margin: 0 0 7px;
+  margin: 0 0 10px;
   color: #929292;
   font-size: 13px;
   font-weight: 400;
@@ -1433,7 +1443,7 @@
   align-items: center;
   justify-content: flex-end;
   margin-top: auto;
-  padding-top: 4px;
+  padding-top: 6px;
 }
 
 .highlight-picker__add-color {
@@ -1442,6 +1452,7 @@
   justify-content: flex-end;
   gap: 7px;
   min-height: 20px;
+  margin: 0;
   padding: 0 1px;
   border: 0;
   color: #929292;

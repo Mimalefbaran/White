@@ -355,7 +355,7 @@ try {
 
     await win.getByRole("button", { name: "Choose highlight color" }).click();
     const swatches = win.locator(".highlight-picker__swatch");
-    assert.equal(await swatches.count(), 24);
+    assert.equal(await swatches.count(), 16);
     const previousColor = await swatches.first().evaluate((element) =>
       getComputedStyle(element).backgroundColor,
     );
@@ -366,7 +366,7 @@ try {
       "Choose a color to replace",
     );
     await swatches.first().click();
-    assert.equal(await swatches.count(), 24);
+    assert.equal(await swatches.count(), 16);
     assert.equal(
       await win.locator(".highlight-picker__swatches h3").textContent(),
       "Color palette",
@@ -376,6 +376,37 @@ try {
     );
     assert.notEqual(replacementColor, previousColor);
     assert.equal(await win.locator(".note-body mark.note-highlight").count(), 1);
+  });
+
+  await step("Drop cap enlarges the first letter of the current paragraph and toggles off", async () => {
+    const firstLetter = await win.locator(".note-body p").first().evaluate((paragraph) => {
+      const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+      let textNode = walker.nextNode();
+      while (textNode && !textNode.textContent?.trim()) textNode = walker.nextNode();
+      if (!(textNode instanceof Text)) throw new Error("The paragraph has no text to decorate");
+
+      const text = textNode.textContent ?? "";
+      const offset = text.search(/\S/u);
+      const letter = Array.from(text.slice(offset))[0];
+      if (!letter) throw new Error("The paragraph has no leading letter");
+
+      const range = document.createRange();
+      range.setStart(textNode, offset);
+      range.setEnd(textNode, offset + letter.length);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      return letter;
+    });
+
+    const dropCapButton = win.getByRole("button", { name: "Drop cap" });
+    await dropCapButton.click();
+    const decoratedLetter = win.locator(".note-body p .note-drop-cap").first();
+    assert.equal(await decoratedLetter.count(), 1);
+    assert.equal(await decoratedLetter.textContent(), firstLetter);
+
+    await dropCapButton.click();
+    assert.equal(await win.locator(".note-body .note-drop-cap").count(), 0);
   });
 
   await step("comments track edits, preserve threads when clearing formatting, and persist replies; LaTeX equations can be inserted and updated", async () => {
