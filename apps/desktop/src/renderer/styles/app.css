@@ -404,6 +404,17 @@
   opacity: 1;
 }
 
+/*
+ * Keep the expanded breadcrumb path behind toolbar controls. The path is an
+ * overlay that can extend across the toolbar; without its own lower stacking
+ * context it intercepts pointer events on buttons beneath it as soon as it
+ * becomes hovered.
+ */
+.editor-toolbar-row .editing-toolbar {
+  position: relative;
+  z-index: 4;
+}
+
 .editor-toolbar-row .breadcrumb__path .breadcrumb__crumb {
   flex: 0 1 auto;
   min-width: 0;
