@@ -67,6 +67,50 @@ try {
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
   });
 
+  await step("breadcrumb path only appears when it fits before toolbar controls", async () => {
+    const row = win.locator(".editor-toolbar-row");
+    const breadcrumb = win.locator(".breadcrumb");
+    const path = win.locator(".breadcrumb__path");
+
+    // A narrow toolbar must keep the breadcrumb path completely hidden.
+    await row.evaluate((element) => {
+      element.style.width = "600px";
+    });
+    await win.waitForFunction(() =>
+      !document.querySelector(".breadcrumb")?.classList.contains("breadcrumb--path-available"),
+    );
+    await breadcrumb.hover();
+    assert.equal(
+      await path.evaluate((element) => getComputedStyle(element).visibility),
+      "hidden",
+    );
+
+    // With ample room, the full path may appear, but it must stop before the first tool.
+    await row.evaluate((element) => {
+      element.style.width = "2200px";
+    });
+    await win.waitForFunction(() =>
+      document.querySelector(".breadcrumb")?.classList.contains("breadcrumb--path-available"),
+    );
+    await breadcrumb.hover();
+    await win.waitForFunction(() =>
+      getComputedStyle(document.querySelector(".breadcrumb__path")).visibility === "visible",
+    );
+
+    const pathBounds = await path.boundingBox();
+    const firstButtonBounds = await win.locator(".editing-toolbar__tools .editing-toolbar__button").first().boundingBox();
+    assert.ok(pathBounds && firstButtonBounds);
+    assert.ok(
+      pathBounds.x + pathBounds.width <= firstButtonBounds.x,
+      "The expanded breadcrumb path ends before the first toolbar button",
+    );
+
+    // Restore the natural application width for the remaining end-to-end checks.
+    await row.evaluate((element) => {
+      element.style.width = "100%";
+    });
+  });
+
   await step("comment sidebar is hidden until a thread or composer needs it", async () => {
     const sidebar = win.locator(".note-comments-slot");
     const layout = win.locator(".note-layout");

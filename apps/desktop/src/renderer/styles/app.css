@@ -389,37 +389,27 @@
   display: flex;
   align-items: center;
   width: max-content;
-  max-width: calc(48vw - 80px);
   height: 46px;
   padding-right: 12px;
   overflow: hidden;
   background: var(--bg);
   opacity: 0;
-  pointer-events: auto;
+  visibility: hidden;
+  pointer-events: none;
   transition: opacity 120ms ease;
 }
 
-.editor-toolbar-row .breadcrumb:hover .breadcrumb__path,
-.editor-toolbar-row .breadcrumb:focus-within .breadcrumb__path {
+.editor-toolbar-row .breadcrumb--path-available:hover .breadcrumb__path,
+.editor-toolbar-row .breadcrumb--path-available:focus-within .breadcrumb__path {
   opacity: 1;
-}
-
-/*
- * Keep the expanded breadcrumb path behind toolbar controls. The path is an
- * overlay that can extend across the toolbar; without its own lower stacking
- * context it intercepts pointer events on buttons beneath it as soon as it
- * becomes hovered.
- */
-.editor-toolbar-row .editing-toolbar {
-  position: relative;
-  z-index: 4;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 .editor-toolbar-row .breadcrumb__path .breadcrumb__crumb {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: 0 0 auto;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .breadcrumb {
@@ -465,10 +455,6 @@
   margin-left: 9.5px;
 }
 @media (max-width: 900px) {
-  .editor-toolbar-row .breadcrumb__path {
-    max-width: calc(48vw - 80px);
-  }
-
   .editing-toolbar__tools {
     justify-content: flex-start;
     overflow-x: auto;
