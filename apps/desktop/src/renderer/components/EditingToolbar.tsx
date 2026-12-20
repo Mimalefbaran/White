@@ -564,7 +564,8 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
 
   const saveNewComment = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!editor || !commentSelection || !commentDraft.trim()) return;
+    const activeRange = commentSelectionRef.current;
+    if (!editor || !activeRange || !commentDraft.trim()) return;
     const markType = editor.schema.marks.comment;
     if (!markType) return;
 
@@ -578,7 +579,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
       resolved: false,
     });
     editor.view.dispatch(
-      editor.state.tr.addMark(commentSelection.from, commentSelection.to, mark),
+      editor.state.tr.addMark(activeRange.from, activeRange.to, mark),
     );
     editor.view.focus();
     setSelectedCommentKey("id:" + commentId);
