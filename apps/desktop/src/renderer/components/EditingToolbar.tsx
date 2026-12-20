@@ -322,7 +322,7 @@ function changeIndent(editor: Editor, direction: "increase" | "decrease") {
 }
 
 function cycleTextAlignment(editor: Editor) {
-  if (!getReadyEditorView(editor)) return;
+  if (!editor || !getReadyEditorView(editor)) return;
   const nodeName = editor.isActive("heading") ? "heading" : "paragraph";
   const current = editor.getAttributes(nodeName).textAlign as string | undefined;
   const alignments = ["left", "center", "right", "justify"];
@@ -377,7 +377,7 @@ function applyLink(editor: Editor) {
 }
 
 function clearFormatting(editor: Editor) {
-  if (!getReadyEditorView(editor)) return;
+  if (!editor || !getReadyEditorView(editor)) return;
   editor
     .chain()
     .focus()
@@ -557,12 +557,12 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
 
   const applyHighlightColor = (color: string) => {
     setHighlightColor(color);
-    if (!getReadyEditorView(editor)) return;
+    if (!editor || !getReadyEditorView(editor)) return;
     editor.chain().focus().setMark("highlight", { color }).run();
   };
 
   const toggleHighlight = () => {
-    if (!getReadyEditorView(editor)) return;
+    if (!editor || !getReadyEditorView(editor)) return;
     if (editor.isActive("highlight")) {
       editor.chain().focus().unsetMark("highlight").run();
     } else {
@@ -571,7 +571,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
   };
 
   const toggleHighlightPicker = () => {
-    if (!getReadyEditorView(editor)) return;
+    if (!editor || !getReadyEditorView(editor)) return;
     const existing = editor.getAttributes("highlight").color;
     if (typeof existing === "string" && existing.trim()) setHighlightColor(existing);
     setHighlightPickerOpen((open) => !open);
@@ -947,7 +947,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             icon={<Undo2 size={19} />}
             disabled={!editor || !state.canUndo}
             onClick={() => {
-              if (!getReadyEditorView(editor)) return;
+              if (!editor || !getReadyEditorView(editor)) return;
               editor.chain().focus().undo().run();
             }}
           />
@@ -957,7 +957,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             icon={<Redo2 size={19} />}
             disabled={!editor || !state.canRedo}
             onClick={() => {
-              if (!getReadyEditorView(editor)) return;
+              if (!editor || !getReadyEditorView(editor)) return;
               editor.chain().focus().redo().run();
             }}
           />
@@ -972,7 +972,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             active={state.heading1}
             disabled={!editorReady}
             onClick={() => {
-              if (!getReadyEditorView(editor)) return;
+              if (!editor || !getReadyEditorView(editor)) return;
               const chain = editor.chain().focus();
               if (editor.isActive("heading", { level: 1 })) {
                 chain.setNode("paragraph").run();
@@ -988,7 +988,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             active={state.bold}
             disabled={!editorReady}
             onClick={() => {
-              if (!getReadyEditorView(editor)) return;
+              if (!editor || !getReadyEditorView(editor)) return;
               editor.chain().focus().toggleBold().run();
             }}
           />
@@ -999,7 +999,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             active={state.italic}
             disabled={!editorReady}
             onClick={() => {
-              if (!getReadyEditorView(editor)) return;
+              if (!editor || !getReadyEditorView(editor)) return;
               editor.chain().focus().toggleMark("italic").run();
             }}
           />
@@ -1010,7 +1010,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             active={state.underline}
             disabled={!editorReady}
             onClick={() => {
-              if (!getReadyEditorView(editor)) return;
+              if (!editor || !getReadyEditorView(editor)) return;
               editor.chain().focus().toggleMark("underline").run();
             }}
           />
@@ -1020,7 +1020,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             active={state.strike}
             disabled={!editorReady}
             onClick={() => {
-              if (!getReadyEditorView(editor)) return;
+              if (!editor || !getReadyEditorView(editor)) return;
               editor.chain().focus().toggleMark("strike").run();
             }}
           />
@@ -1077,7 +1077,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             active={state.blockquote}
             disabled={!editorReady}
             onClick={() => {
-              if (!getReadyEditorView(editor)) return;
+              if (!editor || !getReadyEditorView(editor)) return;
               editor.chain().focus().toggleWrap("blockquote").run();
             }}
           />
@@ -1144,7 +1144,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
             active={state.code}
             disabled={!editorReady}
             onClick={() => {
-              if (!getReadyEditorView(editor)) return;
+              if (!editor || !getReadyEditorView(editor)) return;
               editor.chain().focus().toggleMark("code").run();
             }}
           />
