@@ -341,7 +341,7 @@ try {
     assert.equal(await win.locator(".note-body mark.note-highlight").count(), 1);
   });
 
-  await step("comments track text edits, survive clear formatting, and support replies; LaTeX equations can be inserted and updated", async () => {
+  await step("comments track edits, preserve threads when clearing formatting, and persist replies; LaTeX equations can be inserted and updated", async () => {
     await win.locator(".note-body").evaluate((body) => {
       const text = body.querySelector("strong")?.firstChild;
       if (!(text instanceof Text)) throw new Error("The initial bold text is missing");
@@ -376,23 +376,21 @@ try {
     assert.equal(await win.locator(".note-body .note-comment").count(), 1);
     assert.equal(await win.locator(".note-body .note-comment").textContent(), "Lorem");
     assert.equal(await win.locator(".note-body strong").textContent(), "XLorem Ipsum");
+    assert.equal(await win.locator(".note-comments__root-text").textContent(), "Check this phrase.");
 
-    // Close the composer, then open the saved thread from its text annotation.
-    await win.getByRole("button", { name: "Close comments" }).click();
-    await win.locator(".note-body .note-comment").click();
-    assert.equal(await win.locator(".editing-toolbar__comment-text").textContent(), "Check this phrase.");
-    await win.getByRole("button", { name: "Edit" }).click();
-    await win.locator("#edit-comment-text").fill("Reviewed phrase.");
-    await win.getByRole("button", { name: "Save changes" }).click();
-    assert.equal(await win.locator(".editing-toolbar__comment-text").textContent(), "Reviewed phrase.");
-    await win.getByRole("button", { name: "Delete" }).click();
+    // Edit and delete through the actual comment-card controls.
+    const firstComment = win.locator(".note-comments__card").first();
+    await firstComment.getByRole("button", { name: "Edit" }).click();
+    await win.locator(".note-comments__composer--editing textarea").fill("Reviewed phrase.");
+    await firstComment.getByRole("button", { name: "Save" }).click();
+    assert.equal(await win.locator(".note-comments__root-text").textContent(), "Reviewed phrase.");
+    await firstComment.getByRole("button", { name: "Delete" }).click();
     assert.equal(await win.locator(".note-body .note-comment").count(), 0);
-    await win.getByRole("button", { name: "Close comments" }).click();
 
-    // Add a new thread after removing the previous annotation.
+    // Add a new thread to the original five letters after the inserted X.
     await win.locator(".note-body").evaluate((body) => {
       const text = body.querySelector("strong")?.firstChild;
-      if (!(text instanceof Text)) throw new Error("The initial bold text is missing");
+      if (!(text instanceof Text)) throw new Error("The edited bold text is missing");
       const range = document.createRange();
       range.setStart(text, 1);
       range.setEnd(text, 6);
@@ -403,10 +401,17 @@ try {
     await win.getByRole("button", { name: "Comments" }).click();
     await win.locator("#new-comment-text").fill("Final comment.");
     await win.getByRole("button", { name: "Add comment" }).click();
-    assert.equal(await win.locator(".note-body .note-comment").count(), 1);
-    await win.getByRole("button", { name: "Close comments" }).click();
+    assert.equal(await win.locator(".note-comments__root-text").textContent(), "Final comment.");
 
-    // Insert a formula with a live MathML preview.
+    const reply = win.getByRole("textbox", { name: "Reply to comment: Final comment." });
+    await reply.fill("Thanks for reviewing.");
+    await win.getByRole("button", { name: "Reply" }).click();
+    assert.equal(await win.locator(".note-comments__reply p").textContent(), "Thanks for reviewing.");
+
+    // Put the insertion point at the end so Math inserts a new inline node
+    // instead of replacing the commented text selection.
+    await win.locator(".note-body").click();
+    await win.keyboard.press("ControlOrMeta+End");
     await win.getByRole("button", { name: "Math expression" }).click();
     await win.locator("#math-latex-input").fill("\\frac{x_1}{\\sqrt{y}}");
     assert.equal(await win.locator(".math-dialog__preview math").count(), 1);
@@ -422,8 +427,11 @@ try {
     assert.equal(await win.locator(".note-body .note-math").getAttribute("data-latex"), "E=mc^2");
 
     // Clear ordinary styling on the annotated text without deleting its
-    // comment mark or the thread that owns it.
-    await win.locator(".note-body .note-comment").evaluate((annotation) => {
+    // comment mark or the thread/replies attached to it.
+    await win.locator(".note-body").evaluate((body) => {
+      const annotation = body.querySelector(".note-comment");
+      if (!annotation) throw new Error("The final comment annotation is missing");
+      body.focus();
       const range = document.createRange();
       range.selectNodeContents(annotation);
       const selection = window.getSelection();
@@ -433,6 +441,7 @@ try {
     await win.getByRole("button", { name: "Clear formatting" }).click();
     assert.equal(await win.locator(".note-body .note-comment").count(), 1);
     assert.equal(await win.locator(".note-body .note-comment").textContent(), "Lorem");
+    assert.equal(await win.locator(".note-comments__reply p").textContent(), "Thanks for reviewing.");
   });
 
   await step("autosave, then a final edit is flushed when the window closes", async () => {
@@ -452,7 +461,8 @@ try {
     assert.equal(await win.locator(".note-body hr").count(), 1);
     assert.equal(await win.locator(".note-body .note-comment").count(), 1);
     await win.locator(".note-body .note-comment").click();
-    assert.equal(await win.locator(".editing-toolbar__comment-text").textContent(), "Final comment.");
+    assert.equal(await win.locator(".note-comments__root-text").textContent(), "Final comment.");
+    assert.equal(await win.locator(".note-comments__reply p").textContent(), "Thanks for reviewing.");
     assert.equal(await win.locator(".note-body .note-math").getAttribute("data-latex"), "E=mc^2");
     const persistedCheckbox = win.locator(".task-list__checkbox").last();
     assert.equal(await persistedCheckbox.getAttribute("data-check-style"), "check");

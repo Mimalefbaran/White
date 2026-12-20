@@ -24,7 +24,7 @@ pnpm build && pnpm test:e2e   # the real app end to end (11 checks)
 
 The Electron binary is downloaded automatically during `pnpm install` by the
 desktop package's `postinstall` script. This is a setup-time download; the
-application itself does not make network requests.
+Renderer network requests are blocked. Explicitly activated external links are validated by Electron and handed to the operating system.
 
 Unit, contract and architecture-boundary tests cover the domain, adapters, core and desktop packages.
 There are also 11 end-to-end checks on the real app, including checklist state/style persistence,
