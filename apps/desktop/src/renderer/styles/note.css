@@ -1233,7 +1233,7 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 2px;
+  gap: var(--editing-toolbar-item-gap);
 }
 
 .editing-toolbar__highlight-picker-control {
