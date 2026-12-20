@@ -1,7 +1,4 @@
 import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Pipette } from "lucide-react";
-
-type ColorFormat = "HSL" | "HEX" | "RGB";
 
 interface HslColor {
   h: number;
@@ -21,6 +18,19 @@ interface HighlightColorPickerProps {
   onChange: (color: string) => void;
 }
 
+const SWATCH_STORAGE_KEY = "white:highlight-swatches:v1";
+const SWATCH_LIMIT = 24;
+const DEFAULT_SWATCHES: Array<string | null> = [
+  "#1708FF",
+  "#000000",
+  "#FFFFFF",
+  "#FFC400",
+  "#FF4B00",
+  "#E100F4",
+  "#00DDEB",
+  ...Array.from({ length: SWATCH_LIMIT - 7 }, () => null),
+];
+
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, Number.isFinite(value) ? value : min));
 
@@ -28,7 +38,7 @@ function hslToRgb({ h, s, l }: HslColor): RgbColor {
   const saturation = s / 100;
   const lightness = l / 100;
   const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
-  const hue = ((h % 360) + 360) % 360 / 60;
+  const hue = (((h % 360) + 360) % 360) / 60;
   const x = chroma * (1 - Math.abs((hue % 2) - 1));
   let red = 0;
   let green = 0;
@@ -88,7 +98,7 @@ function rgbToHsl({ r, g, b }: RgbColor, a = 1): HslColor {
 }
 
 function parseColor(value: string): HslColor {
-  const hex = value.match(/^#([\da-f]{3}|[\da-f]{6})$/i);
+  const hex = value.match(/^#([\\da-f]{3}|[\\da-f]{6})$/i);
   const hexValue = hex?.[1];
   if (hexValue) {
     const digits = hexValue.length === 3
@@ -101,7 +111,7 @@ function parseColor(value: string): HslColor {
     });
   }
 
-  const rgba = value.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+)%?)?\s*\)$/i);
+  const rgba = value.match(/^rgba?\\(\\s*([\\d.]+)[,\\s]+([\\d.]+)[,\\s]+([\\d.]+)(?:\\s*[,/]\\s*([\\d.]+)%?)?\\s*\\)$/i);
   if (rgba) {
     const alphaText = rgba[4];
     const alpha = alphaText === undefined
@@ -127,76 +137,40 @@ function toCssColor(color: HslColor): string {
   return `rgba(${r}, ${g}, ${b}, ${Number(color.a.toFixed(2))})`;
 }
 
-function relativeLuminance({ r, g, b }: RgbColor): number {
-  const channel = (value: number) => {
-    const normalized = value / 255;
-    return normalized <= 0.04045
-      ? normalized / 12.92
-      : Math.pow((normalized + 0.055) / 1.055, 2.4);
-  };
-  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-}
-
-function contrastRatio(first: number, second: number): number {
-  const lighter = Math.max(first, second);
-  const darker = Math.min(first, second);
-  return (lighter + 0.05) / (darker + 0.05);
-}
-
-function bestContrast(color: HslColor) {
-  // The desktop note surface is near-black; calculate the visible color after
-  // its transparency has been composited over that surface.
-  const rgb = hslToRgb(color);
-  const background = {
-    r: Math.round(rgb.r * color.a + 9 * (1 - color.a)),
-    g: Math.round(rgb.g * color.a + 9 * (1 - color.a)),
-    b: Math.round(rgb.b * color.a + 9 * (1 - color.a)),
-  };
-  const foreground = relativeLuminance(background);
-  const white = contrastRatio(1, foreground);
-  const black = contrastRatio(foreground, 0);
-  return white >= black
-    ? { ratio: white, text: "#FFFFFF" }
-    : { ratio: black, text: "#000000" };
-}
-
-function ColorNumber({
-  label,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <label className="highlight-picker__channel" title={label}>
-      <input
-        aria-label={label}
-        type="number"
-        min={min}
-        max={max}
-        value={value}
-        onChange={(event) => onChange(clamp(Number(event.target.value), min, max))}
-      />
-    </label>
-  );
+function readSavedSwatches(): Array<string | null> {
+  if (typeof window === "undefined") return DEFAULT_SWATCHES;
+  try {
+    const raw = window.localStorage.getItem(SWATCH_STORAGE_KEY);
+    if (!raw) return DEFAULT_SWATCHES;
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_SWATCHES;
+    const normalized = parsed.slice(0, SWATCH_LIMIT).map((value): string | null =>
+      typeof value === "string" && /^#[\\da-f]{6}$/i.test(value) ? value.toUpperCase() : null,
+    );
+    return [...normalized, ...Array.from({ length: SWATCH_LIMIT - normalized.length }, () => null)];
+  } catch {
+    return DEFAULT_SWATCHES;
+  }
 }
 
 export function HighlightColorPicker({ value, onChange }: HighlightColorPickerProps) {
   const [color, setColor] = useState<HslColor>(() => parseColor(value));
-  const [format, setFormat] = useState<ColorFormat>("HSL");
-  const eyeDropper = (window as Window & {
-    EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> };
-  }).EyeDropper;
+  const [hexDraft, setHexDraft] = useState(() => toHex(parseColor(value)));
+  const [swatches, setSwatches] = useState<Array<string | null>>(readSavedSwatches);
 
   useEffect(() => {
-    setColor(parseColor(value));
+    const next = parseColor(value);
+    setColor(next);
+    setHexDraft(toHex(next));
   }, [value]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SWATCH_STORAGE_KEY, JSON.stringify(swatches));
+    } catch {
+      // The picker remains usable when local preference storage is unavailable.
+    }
+  }, [swatches]);
 
   const update = (next: HslColor) => {
     const normalized = {
@@ -206,6 +180,8 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
       a: clamp(next.a, 0, 1),
     };
     setColor(normalized);
+    const hex = toHex(normalized);
+    setHexDraft(hex);
     onChange(toCssColor(normalized));
   };
 
@@ -219,20 +195,13 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
     });
   };
 
-  const pickScreenColor = () => {
-    if (!eyeDropper) return;
-    // EyeDropper opens Chromium's native screen sampler, not a second color
-    // selection dialog. Escape cancels without changing the current color.
-    const sampler = new eyeDropper();
-    void sampler
-      .open()
-      .then((result) => update({ ...parseColor(result.sRGBHex), a: color.a }))
-      .catch(() => undefined);
+  const selectSwatch = (swatch: string) => {
+    update({ ...parseColor(swatch), a: color.a });
   };
 
-  const rgb = hslToRgb(color);
-  const contrast = bestContrast(color);
-  const opaqueHex = toHex({ ...color, a: 1 });
+  const saveSwatch = (index: number) => {
+    setSwatches((current) => current.map((swatch, slot) => slot === index ? toHex(color) : swatch));
+  };
 
   return (
     <section
@@ -240,8 +209,6 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
       aria-label="Highlight color picker"
       onMouseDown={(event) => event.stopPropagation()}
     >
-      <header className="highlight-picker__header">Solid Fill</header>
-
       <div
         className="highlight-picker__field"
         style={{ backgroundColor: `hsl(${color.h} 100% 50%)` }}
@@ -274,110 +241,78 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
         />
       </div>
 
-      <div className="highlight-picker__controls">
-        <button
-          type="button"
-          className="highlight-picker__eyedropper"
-          title={eyeDropper ? "Pick a color from the screen" : "Screen color sampling is not available"}
-          aria-label="Pick a color from the screen"
-          aria-disabled={!eyeDropper}
-          disabled={!eyeDropper}
-          onClick={pickScreenColor}
-        >
-          <Pipette size={22} />
-        </button>
-        <div className="highlight-picker__sliders">
-          <input
-            className="highlight-picker__hue"
-            type="range"
-            min="0"
-            max="360"
-            value={color.h}
-            aria-label="Hue"
-            onChange={(event) => update({ ...color, h: Number(event.target.value) })}
+      <div className="highlight-picker__hue-row">
+        <input
+          className="highlight-picker__hue"
+          type="range"
+          min="0"
+          max="359"
+          value={color.h}
+          aria-label="Hue"
+          onChange={(event) => update({ ...color, h: Number(event.target.value) })}
+        />
+      </div>
+
+      <div className="highlight-picker__hex-row">
+        <label htmlFor="highlight-picker-hex">Hex</label>
+        <div className="highlight-picker__hex-input-wrap">
+          <span
+            className="highlight-picker__hex-preview"
+            style={{ backgroundColor: toCssColor(color) }}
           />
           <input
-            className="highlight-picker__opacity"
-            type="range"
-            min="0"
-            max="100"
-            value={Math.round(color.a * 100)}
-            aria-label="Opacity"
-            style={{ backgroundImage: `linear-gradient(to right, transparent, ${opaqueHex}), repeating-conic-gradient(#888 0% 25%, #222 0% 50%)` }}
-            onChange={(event) => update({ ...color, a: Number(event.target.value) / 100 })}
+            id="highlight-picker-hex"
+            className="highlight-picker__hex-input"
+            value={hexDraft}
+            spellCheck={false}
+            maxLength={7}
+            aria-label="Hex color"
+            onChange={(event) => {
+              const next = event.target.value.toUpperCase();
+              setHexDraft(next);
+              if (/^#[\\da-f]{6}$/i.test(next)) {
+                update({ ...parseColor(next), a: color.a });
+              }
+            }}
+            onBlur={() => setHexDraft(toHex(color))}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.currentTarget.blur();
+              }
+            }}
           />
-        </div>
-
-        <div className="highlight-picker__values">
-          <select
-            value={format}
-            aria-label="Color format"
-            onChange={(event) => setFormat(event.target.value as ColorFormat)}
-          >
-            <option value="HSL">HSL</option>
-            <option value="HEX">HEX</option>
-            <option value="RGB">RGB</option>
-          </select>
-
-          {format === "HSL" && (
-            <>
-              <ColorNumber label="H" value={color.h} min={0} max={360} onChange={(h) => update({ ...color, h })} />
-              <ColorNumber label="S" value={color.s} min={0} max={100} onChange={(s) => update({ ...color, s })} />
-              <ColorNumber label="L" value={color.l} min={0} max={100} onChange={(l) => update({ ...color, l })} />
-            </>
-          )}
-
-          {format === "RGB" && (
-            <>
-              <ColorNumber label="R" value={rgb.r} min={0} max={255} onChange={(r) => update({ ...rgbToHsl({ ...rgb, r }, color.a), a: color.a })} />
-              <ColorNumber label="G" value={rgb.g} min={0} max={255} onChange={(g) => update({ ...rgbToHsl({ ...rgb, g }, color.a), a: color.a })} />
-              <ColorNumber label="B" value={rgb.b} min={0} max={255} onChange={(b) => update({ ...rgbToHsl({ ...rgb, b }, color.a), a: color.a })} />
-            </>
-          )}
-
-          {format === "HEX" && (
-            <label className="highlight-picker__hex">
-              <span>HEX</span>
-              <input
-                aria-label="Hex color"
-                value={opaqueHex}
-                onChange={(event) => {
-                  const parsed = event.target.value.trim();
-                  if (/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(parsed)) {
-                    update({ ...parseColor(parsed), a: color.a });
-                  }
-                }}
-              />
-            </label>
-          )}
-
-          <label className="highlight-picker__alpha" title="Opacity">
-            <input
-              type="number"
-              min="0"
-              max="100"
-              value={Math.round(color.a * 100)}
-              aria-label="Opacity percentage"
-              onChange={(event) => update({ ...color, a: Number(event.target.value) / 100 })}
-            />
-            <span>%</span>
-          </label>
         </div>
       </div>
 
-      <footer className="highlight-picker__contrast">
-        <span className="highlight-picker__sample" style={{ backgroundColor: toCssColor(color), color: contrast.text }}>A</span>
-        <div className="highlight-picker__contrast-copy">
-          <span>Contrast Ratio</span>
-          <strong>{contrast.ratio.toFixed(2)}</strong>
+      <div className="highlight-picker__swatches">
+        <h3>Swatches</h3>
+        <div className="highlight-picker__swatches-grid">
+          {swatches.map((swatch, index) => (
+            swatch ? (
+              <button
+                key={index}
+                type="button"
+                className="highlight-picker__swatch"
+                style={{ backgroundColor: swatch }}
+                aria-label={`Use color swatch ${swatch}`}
+                title={swatch}
+                onClick={() => selectSwatch(swatch)}
+              />
+            ) : (
+              <button
+                key={index}
+                type="button"
+                className="highlight-picker__swatch highlight-picker__swatch--empty"
+                aria-label="Save current color to swatches"
+                title="Save current color"
+                onClick={() => saveSwatch(index)}
+              >
+                <span aria-hidden="true">+</span>
+              </button>
+            )
+          ))}
         </div>
-        <span className={contrast.ratio >= 4.5 ? "highlight-picker__badge is-pass" : "highlight-picker__badge"}>
-          {contrast.ratio >= 4.5 ? "✓ AA" : "× AA"}
-        </span>
-        <span className={contrast.ratio >= 7 ? "highlight-picker__badge is-pass" : "highlight-picker__badge"}>
-          {contrast.ratio >= 7 ? "✓ AAA" : "× AAA"}
-        </span>
-      </footer>
+      </div>
     </section>
   );
 }
