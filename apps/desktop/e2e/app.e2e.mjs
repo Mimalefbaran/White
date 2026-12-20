@@ -373,10 +373,10 @@ try {
 
     await win.getByRole("button", { name: "Comments" }).click();
 
-    // Reposition the caret through a real click and keyboard command. The
-    // saved comment range must move with the original text rather than annotate X.
-    await boldText.click({ position: { x: 1, y: 7 } });
-    await win.keyboard.press("Home");
+    // The composer auto-focuses its textarea. Focus the editable surface
+    // again and collapse the preserved selection to the start of the line.
+    // The saved comment range must move with the original text, not annotate X.
+    await win.locator(".note-body").press("Home");
     await win.keyboard.type("X");
     assert.match(await win.locator(".note-body strong").textContent(), /^XLorem/);
 
