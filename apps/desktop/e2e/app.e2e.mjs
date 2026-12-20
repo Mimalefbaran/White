@@ -628,6 +628,10 @@ try {
     await win.keyboard.press("Enter");
     await headingButton.click();
     await win.keyboard.type("Second section");
+    await win.keyboard.press("Enter");
+    await win.keyboard.type(
+      "This paragraph explains the second section and its main idea. It gives the reader a concise overview of the topic.",
+    );
     assert.equal(await win.locator(".note-body h6").count(), 2);
   });
 
@@ -682,6 +686,17 @@ try {
       const translateY = transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42;
       return Math.abs(translateY - 38) < 1;
     });
+
+    await links.nth(1).dblclick();
+    const summary = toc.locator(".note-toc__summary");
+    assert.equal(await summary.count(), 1);
+    assert.equal(await summary.locator(".note-toc__summary-title").textContent(), "Summary");
+    assert.match(
+      await summary.locator(".note-toc__summary-text").textContent() ?? "",
+      /This paragraph explains the second section/,
+    );
+    await summary.getByRole("button", { name: "Close summary" }).click();
+    assert.equal(await toc.locator(".note-toc__summary").count(), 0);
 
     await noteBody.evaluate((element) => { element.style.minHeight = ""; });
     await win.locator(".main").evaluate((element) => { element.scrollTop = 0; });

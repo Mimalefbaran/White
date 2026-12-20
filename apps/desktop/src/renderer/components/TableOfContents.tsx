@@ -12,6 +12,79 @@ interface TableOfContentsProps {
   editor: Editor | null;
 }
 
+function summarizeText(text: string): string {
+  const normalized = text.replace(/\\s+/gu, " ").trim();
+  if (!normalized) return "";
+
+  const sentences = (normalized.match(/[^.!?؟]+(?:[.!?؟]+|$)/gu) ?? [normalized])
+    .map((sentence) => sentence.trim())
+    .filter(Boolean);
+
+  let selected: string[];
+  if (sentences.length <= 2) {
+    selected = sentences;
+  } else {
+    const stopWords = new Set([
+      "the", "and", "for", "are", "but", "not", "you", "all", "any", "can",
+      "had", "her", "was", "one", "our", "out", "this", "that", "with", "from",
+      "have", "has", "its", "into", "than", "then", "them", "they", "their",
+    ]);
+    const frequencies = new Map<string, number>();
+    const sentenceWords = sentences.map((sentence) =>
+      sentence.toLocaleLowerCase().match(/[\\p{L}\\p{N}]{3,}/gu) ?? [],
+    );
+
+    for (const words of sentenceWords) {
+      for (const word of words) {
+        if (!stopWords.has(word)) frequencies.set(word, (frequencies.get(word) ?? 0) + 1);
+      }
+    }
+
+    selected = sentences
+      .map((sentence, index) => {
+        const words = sentenceWords[index].filter((word) => !stopWords.has(word));
+        const score = words.reduce((sum, word) => sum + (frequencies.get(word) ?? 0), 0);
+        return { sentence, index, score: score / Math.sqrt(Math.max(1, words.length)) };
+      })
+      .sort((a, b) => b.score - a.score || a.index - b.index)
+      .slice(0, 2)
+      .sort((a, b) => a.index - b.index)
+      .map(({ sentence }) => sentence);
+  }
+
+  const summary = selected.join(" ");
+  if (summary.length <= 320) return summary;
+  const shortened = summary.slice(0, 317);
+  const lastSpace = shortened.lastIndexOf(" ");
+  return `${shortened.slice(0, lastSpace > 220 ? lastSpace : 317).trimEnd()}…`;
+}
+
+function summarizeHeading(
+  editor: Editor,
+  heading: TableOfContentsHeading,
+): string {
+  const paragraphs: string[] = [];
+  let insideSection = false;
+
+  editor.state.doc.forEach((node, pos) => {
+    if (node.type.name === "heading") {
+      if (pos === heading.pos) insideSection = true;
+      else if (insideSection) insideSection = false;
+      return;
+    }
+
+    if (!insideSection) return;
+    if (!["paragraph", "blockquote", "bulletList", "orderedList", "taskList"].includes(node.type.name)) {
+      return;
+    }
+
+    const text = node.textContent.replace(/\\s+/gu, " ").trim();
+    if (text) paragraphs.push(text);
+  });
+
+  return summarizeText(paragraphs.join(" "));
+}
+
 function readHeadings(editor: Editor): TableOfContentsHeading[] {
   const headings: TableOfContentsHeading[] = [];
 
@@ -40,6 +113,7 @@ function readHeadings(editor: Editor): TableOfContentsHeading[] {
 export function TableOfContents({ editor }: TableOfContentsProps) {
   const [headings, setHeadings] = useState<TableOfContentsHeading[]>([]);
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
+  const [summaryHeadingId, setSummaryHeadingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) {
@@ -51,6 +125,9 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
     const updateHeadings = () => {
       const nextHeadings = readHeadings(editor);
       setHeadings(nextHeadings);
+      setSummaryHeadingId((current) =>
+        nextHeadings.some((heading) => heading.id === current) ? current : null,
+      );
       setActiveHeadingId((current) =>
         nextHeadings.some((heading) => heading.id === current)
           ? current
@@ -118,6 +195,8 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
     0,
     headings.findIndex((heading) => heading.id === activeHeadingId),
   );
+  const summaryHeading = headings.find((heading) => heading.id === summaryHeadingId) ?? null;
+  const summary = summaryHeading && editor ? summarizeHeading(editor, summaryHeading) : "";
 
   return (
     <aside className="note-toc">
@@ -136,7 +215,9 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
                 data-level={heading.level}
                 aria-current={activeHeadingId === heading.id ? "location" : undefined}
                 onClick={() => navigateToHeading(heading)}
-                title={heading.label}
+                onDoubleClick={() => setSummaryHeadingId(heading.id)}
+                aria-expanded={summaryHeadingId === heading.id}
+                title="Double-click to show a summary"
                 dir="auto"
               >
                 {heading.label}
@@ -145,6 +226,25 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
           ))}
         </ol>
       </nav>
+      {summaryHeading && (
+        <section className="note-toc__summary" aria-label={`Summary: ${summaryHeading.label}`}>
+          <div className="note-toc__summary-header">
+            <span className="note-toc__summary-title">Summary</span>
+            <button
+              type="button"
+              className="note-toc__summary-close"
+              aria-label="Close summary"
+              onClick={() => setSummaryHeadingId(null)}
+            >
+              ×
+            </button>
+          </div>
+          <p className="note-toc__summary-heading" dir="auto">{summaryHeading.label}</p>
+          <p className="note-toc__summary-text" dir="auto">
+            {summary || "No paragraph under this heading yet."}
+          </p>
+        </section>
+      )}
     </aside>
   );
 }

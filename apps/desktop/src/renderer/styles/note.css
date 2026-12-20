@@ -130,6 +130,81 @@
   outline-offset: -2px;
 }
 
+.note-toc__summary {
+  margin-top: 18px;
+  padding: 12px;
+  border: 1px solid #303030;
+  border-radius: 5px;
+  background: #0b0b0b;
+  color: var(--fg);
+  animation: note-toc-summary-in 150ms ease-out both;
+}
+
+.note-toc__summary-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.note-toc__summary-title {
+  color: var(--fg-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.note-toc__summary-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  color: var(--fg-muted);
+  background: transparent;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.note-toc__summary-close:hover {
+  color: var(--fg);
+  background: #242424;
+}
+
+.note-toc__summary-heading {
+  margin: 10px 0 6px;
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.note-toc__summary-text {
+  margin: 0;
+  color: #b7b7b7;
+  font-size: 12px;
+  line-height: 1.55;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+@keyframes note-toc-summary-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note-toc__summary {
+    animation: none;
+  }
+}
+
 .note-comments-slot {
   position: relative;
   min-width: 0;
