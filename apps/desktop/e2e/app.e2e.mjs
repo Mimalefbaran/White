@@ -22,7 +22,9 @@ if (!existsSync(join(appDir, "out", "main", "index.js"))) {
   throw new Error("Build the app first: pnpm build");
 }
 const dataDir = mkdtempSync(join(tmpdir(), "kos-e2e-"));
-const sandboxArgs = typeof process.getuid === "function" && process.getuid() === 0 ? ["--no-sandbox"] : [];
+const sandboxArgs = process.env.CI === "true" || (typeof process.getuid === "function" && process.getuid() === 0)
+  ? ["--no-sandbox"]
+  : [];
 
 const launch = () =>
   electron.launch({
