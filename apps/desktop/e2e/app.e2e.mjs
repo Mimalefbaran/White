@@ -288,8 +288,19 @@ try {
       await win.getByRole("menuitemradio", { name: "Square" }).isVisible(),
       true,
     );
-    // Pointer selection should work as well as keyboard navigation.
-    await win.getByRole("menuitemradio", { name: "Square" }).click();
+    // Use real pointer coordinates: selecting a style closes the menu and
+    // may remove its DOM node as part of the same editor transaction, so a
+    // locator action would retry against an element that correctly disappeared.
+    const squareOption = win.getByRole("menuitemradio", { name: "Square" });
+    const squareBounds = await squareOption.boundingBox();
+    assert.ok(squareBounds, "The Square menu option has a visible hit target");
+    await win.mouse.click(
+      squareBounds.x + squareBounds.width / 2,
+      squareBounds.y + squareBounds.height / 2,
+    );
+    await win.waitForFunction(
+      () => document.querySelector(".task-list__checkbox")?.getAttribute("data-check-style") === "square",
+    );
     assert.equal(await checkbox.getAttribute("data-check-style"), "square");
 
     await checkbox.focus();
