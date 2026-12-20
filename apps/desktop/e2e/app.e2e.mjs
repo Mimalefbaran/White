@@ -262,7 +262,7 @@ try {
     await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.type(" EDIT-1");
     assert.equal(await win.textContent(".tab--active .tab__label"), "Persisted title");
-    const crumbs = await win.$eval(".breadcrumb__crumb", (els) => els.map((e) => e.textContent));
+    const crumbs = await win.$$eval(".breadcrumb__crumb", (els) => els.map((e) => e.textContent));
     assert.deepEqual(crumbs, ["Folder Name", "Persisted title"]);
   });
 

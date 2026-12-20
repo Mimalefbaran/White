@@ -26,8 +26,8 @@ The Electron binary is downloaded automatically during `pnpm install` by the
 desktop package's `postinstall` script. This is a setup-time download; the
 application itself does not make network requests.
 
-Tests: 74 unit/contract/boundary tests (domain 29, adapters 21, core 17, desktop 7)
-plus 11 end-to-end checks on the real app, including checklist state/style persistence,
+Unit, contract and architecture-boundary tests cover the domain, adapters, core and desktop packages.
+There are also 11 end-to-end checks on the real app, including checklist state/style persistence,
 highlight palette replacement, comment anchoring and preservation, math editing, sandboxing,
 network lockdown, autosave, flush on close and restart persistence.
 
