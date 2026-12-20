@@ -258,7 +258,7 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
         <div className="highlight-picker__hex-input-wrap">
           <span
             className="highlight-picker__hex-preview"
-            style={{ backgroundColor: toCssColor(color) }}
+            style={{ backgroundColor: toHex(color) }}
           />
           <input
             id="highlight-picker-hex"
