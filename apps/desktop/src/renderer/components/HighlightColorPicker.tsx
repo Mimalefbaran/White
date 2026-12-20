@@ -20,12 +20,12 @@ interface HighlightColorPickerProps {
 }
 
 const CUSTOM_SWATCH_STORAGE_KEY = "white:highlight-custom-swatches:v1";
-const TOTAL_SWATCH_SLOTS = 24;
+const LEGACY_SWATCH_SLOTS = 24;
+const TOTAL_SWATCH_SLOTS = 16;
 
-// A compact 3 × 8 palette, arranged by hue family to mirror the supplied design.
+// Two rows of eight colors, matching the compact pink-and-blue palette.
 const DEFAULT_SWATCHES = [
   "#F7C8D1", "#F19BAC", "#E96F91", "#D94B7F", "#C52969", "#A91562", "#850D60", "#65094F",
-  "#D7F8DB", "#A8F0B0", "#76D989", "#4CCB71", "#1FA85C", "#11884F", "#0E704D", "#075641",
   "#D3F2F9", "#A4E2F3", "#79C9EA", "#56B4E4", "#2597DC", "#1A78C5", "#135DA8", "#0D4385",
 ];
 
@@ -150,15 +150,18 @@ function readSavedPalette(): string[] {
       typeof item === "string" && /^#[\da-f]{6}$/i.test(item),
     ).map((item) => item.toUpperCase());
 
-    // Older versions stored only custom swatches. Keep those colors in the
-    // final palette slots while filling the remaining slots with defaults.
-    if (savedColors.length >= TOTAL_SWATCH_SLOTS) {
-      return savedColors.slice(0, TOTAL_SWATCH_SLOTS);
-    }
-    return [
-      ...DEFAULT_SWATCHES.slice(0, TOTAL_SWATCH_SLOTS - savedColors.length),
-      ...savedColors,
-    ];
+    // Migrate the former 24-slot palette without showing its removed green row.
+    // The old layout was pink (0–7), green (8–15), then blue (16–23).
+    // For older saves containing only custom swatches, those colors occupied
+    // the final slots; preserve custom colors that map to the visible rows.
+    const palette = [...DEFAULT_SWATCHES];
+    const legacyStart = Math.max(0, LEGACY_SWATCH_SLOTS - savedColors.length);
+    savedColors.slice(0, LEGACY_SWATCH_SLOTS).forEach((swatch, index) => {
+      const legacySlot = legacyStart + index;
+      if (legacySlot < 8) palette[legacySlot] = swatch;
+      else if (legacySlot >= 16) palette[legacySlot - 8] = swatch;
+    });
+    return palette;
   } catch {
     return [...DEFAULT_SWATCHES];
   }
@@ -176,7 +179,7 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
 
   useEffect(() => {
     try {
-      // Persist exactly 24 slots; custom colors replace a chosen palette color.
+      // Persist exactly 16 slots; custom colors replace a chosen palette color.
       window.localStorage.setItem(CUSTOM_SWATCH_STORAGE_KEY, JSON.stringify(paletteSwatches));
     } catch {
       // The palette remains usable when local preference storage is unavailable.

@@ -1402,30 +1402,29 @@
 }
 
 .highlight-picker__swatch {
+  box-sizing: border-box;
   display: block;
   width: 100%;
   min-width: 0;
   min-height: 0;
   padding: 0;
   aspect-ratio: 1;
-  border: 0;
+  border: 1.5px solid transparent;
   border-radius: 50%;
   background-clip: padding-box;
   cursor: pointer;
-  transition: transform 100ms ease, box-shadow 100ms ease, filter 100ms ease;
+  transition: transform 120ms ease, border-color 120ms ease, filter 120ms ease;
 }
 
 .highlight-picker__swatch:hover {
+  position: relative;
+  z-index: 1;
   filter: brightness(1.06);
-  transform: translateY(-1px);
+  transform: scale(1.14);
 }
 
 .highlight-picker__swatch.is-selected {
-  box-shadow: 0 0 0 1.5px #fff;
-}
-
-.highlight-picker.is-replacing .highlight-picker__swatch:hover {
-  box-shadow: 0 0 0 1.5px #fff;
+  border-color: #fff;
 }
 
 .highlight-picker__custom-actions {
