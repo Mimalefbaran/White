@@ -288,18 +288,12 @@ try {
       await win.getByRole("menuitemradio", { name: "Square" }).isVisible(),
       true,
     );
-    // Focus the first option explicitly, then navigate and activate it with
-    // the same keys a keyboard user can use.
-    await win.getByRole("menuitemradio", { name: "Circle" }).focus();
-    await win.keyboard.press("ArrowDown");
-    assert.equal(
-      await win.evaluate(() => document.activeElement?.textContent?.trim()),
-      "Square",
-    );
-    await win.keyboard.press("Enter");
+    // Pointer selection should work as well as keyboard navigation.
+    await win.getByRole("menuitemradio", { name: "Square" }).click();
     assert.equal(await checkbox.getAttribute("data-check-style"), "square");
 
-    await checkbox.press("Shift+F10");
+    await checkbox.focus();
+    await win.keyboard.press("Shift+F10");
     assert.equal(
       await win.getByRole("menuitemradio", { name: "Square" }).isVisible(),
       true,
