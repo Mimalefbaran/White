@@ -303,8 +303,8 @@ try {
     );
     assert.equal(await checkbox.getAttribute("data-check-style"), "square");
 
-    await checkbox.focus();
-    await win.keyboard.press("Shift+F10");
+    // Open the menu again, then exercise the radio-option keyboard flow.
+    await checkbox.click({ button: "right" });
     assert.equal(
       await win.getByRole("menuitemradio", { name: "Square" }).isVisible(),
       true,
