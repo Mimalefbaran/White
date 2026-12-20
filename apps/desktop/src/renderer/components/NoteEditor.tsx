@@ -253,6 +253,19 @@ const OrderedList = TiptapNode.create({
   ],
 });
 
+const TASK_CHECK_STYLES = ["circle", "square", "check"] as const;
+type TaskCheckStyle = (typeof TASK_CHECK_STYLES)[number];
+
+const TASK_CHECK_STYLE_LABELS: Record<TaskCheckStyle, string> = {
+  circle: "Circle",
+  square: "Square",
+  check: "Checkmark",
+};
+
+function isTaskCheckStyle(value: unknown): value is TaskCheckStyle {
+  return typeof value === "string" && TASK_CHECK_STYLES.includes(value as TaskCheckStyle);
+}
+
 const TaskItem = TiptapNode.create({
   name: "taskItem",
   content: "paragraph block*",
@@ -264,6 +277,18 @@ const TaskItem = TiptapNode.create({
         parseHTML: (element) => element.getAttribute("data-checked") === "true",
         renderHTML: (attributes) => ({ "data-checked": String(Boolean(attributes.checked)) }),
       },
+      checkStyle: {
+        default: "circle",
+        parseHTML: (element) => {
+          const value = element.getAttribute("data-check-style");
+          return isTaskCheckStyle(value) ? value : "circle";
+        },
+        renderHTML: (attributes) => ({
+          "data-check-style": isTaskCheckStyle(attributes.checkStyle)
+            ? attributes.checkStyle
+            : "circle",
+        }),
+      },
     };
   },
   parseHTML: () => [{ tag: "li[data-type='taskItem']" }],
@@ -272,46 +297,164 @@ const TaskItem = TiptapNode.create({
     mergeAttributes(HTMLAttributes, {
       "data-type": "taskItem",
       "data-checked": String(Boolean(node.attrs.checked)),
+      "data-check-style": isTaskCheckStyle(node.attrs.checkStyle)
+        ? node.attrs.checkStyle
+        : "circle",
     }),
     0,
   ],
   addNodeView() {
     return ({ node, editor, getPos }) => {
       let currentNode = node;
+      let menuOpen = false;
+
       const dom = document.createElement("li");
       dom.className = "task-list__item";
 
-      const checkbox = document.createElement("input");
-      checkbox.type = "checkbox";
+      const markerWrap = document.createElement("span");
+      markerWrap.className = "task-list__marker-wrap";
+      markerWrap.contentEditable = "false";
+
+      const checkbox = document.createElement("button");
+      checkbox.type = "button";
       checkbox.className = "task-list__checkbox";
-      checkbox.setAttribute("aria-label", "Toggle task completion");
+      checkbox.setAttribute("role", "checkbox");
       checkbox.contentEditable = "false";
 
       const contentDOM = document.createElement("div");
       contentDOM.className = "task-list__content";
 
-      const syncCheckedState = () => {
-        const checked = Boolean(currentNode.attrs.checked);
-        checkbox.checked = checked;
-        dom.dataset.checked = String(checked);
-      };
+      const menu = document.createElement("div");
+      menu.className = "task-list__style-menu";
+      menu.setAttribute("role", "menu");
+      menu.setAttribute("aria-label", "Checklist style");
+      menu.hidden = true;
+      menu.contentEditable = "false";
 
-      const onCheckboxChange = () => {
-        const position = typeof getPos === "function" ? getPos() : undefined;
-        if (typeof position !== "number") return;
+      const styleButtons = new Map<TaskCheckStyle, HTMLButtonElement>();
 
-        const nextAttrs = {
-          ...currentNode.attrs,
-          checked: checkbox.checked,
-        };
+      const setNodeAttributes = (attributes: Record<string, unknown>) => {
+        let position: number | undefined;
+        try {
+          const currentPosition = getPos();
+          if (typeof currentPosition === "number") position = currentPosition;
+        } catch {
+          return;
+        }
+        if (typeof position !== "number" || editor.isDestroyed) return;
+
         editor.view.dispatch(
-          editor.state.tr.setNodeMarkup(position, currentNode.type, nextAttrs),
+          editor.state.tr.setNodeMarkup(position, currentNode.type, {
+            ...currentNode.attrs,
+            ...attributes,
+          }),
         );
       };
 
-      checkbox.addEventListener("change", onCheckboxChange);
-      dom.append(checkbox, contentDOM);
-      syncCheckedState();
+      const closeMenu = () => {
+        if (!menuOpen) return;
+        menuOpen = false;
+        menu.hidden = true;
+        checkbox.setAttribute("aria-expanded", "false");
+        document.removeEventListener("pointerdown", onDocumentPointerDown, true);
+        document.removeEventListener("keydown", onDocumentKeyDown, true);
+      };
+
+      const onDocumentPointerDown = (event: PointerEvent) => {
+        if (event.target instanceof Node && !dom.contains(event.target)) closeMenu();
+      };
+
+      const onDocumentKeyDown = (event: KeyboardEvent) => {
+        if (event.key === "Escape") {
+          closeMenu();
+          checkbox.focus();
+        }
+      };
+
+      const openMenu = () => {
+        if (menuOpen) return;
+        menuOpen = true;
+        menu.hidden = false;
+        checkbox.setAttribute("aria-expanded", "true");
+        document.addEventListener("pointerdown", onDocumentPointerDown, true);
+        document.addEventListener("keydown", onDocumentKeyDown, true);
+      };
+
+      const syncState = () => {
+        const checked = Boolean(currentNode.attrs.checked);
+        const style = isTaskCheckStyle(currentNode.attrs.checkStyle)
+          ? currentNode.attrs.checkStyle
+          : "circle";
+
+        dom.dataset.checked = String(checked);
+        dom.dataset.checkStyle = style;
+        checkbox.dataset.checked = String(checked);
+        checkbox.dataset.checkStyle = style;
+        checkbox.setAttribute("aria-checked", String(checked));
+        checkbox.setAttribute(
+          "aria-label",
+          checked ? "Mark task as not done" : "Mark task as done",
+        );
+
+        for (const [styleName, button] of styleButtons) {
+          const selected = styleName === style;
+          button.setAttribute("aria-checked", String(selected));
+          button.classList.toggle("is-active", selected);
+        }
+      };
+
+      const onCheckboxClick = (event: MouseEvent) => {
+        event.preventDefault();
+        event.stopPropagation();
+        setNodeAttributes({ checked: !Boolean(currentNode.attrs.checked) });
+      };
+
+      const onCheckboxContextMenu = (event: MouseEvent) => {
+        event.preventDefault();
+        event.stopPropagation();
+        openMenu();
+      };
+
+      const onControlMouseDown = (event: MouseEvent) => {
+        event.preventDefault();
+        event.stopPropagation();
+      };
+
+      checkbox.addEventListener("mousedown", onControlMouseDown);
+      checkbox.addEventListener("click", onCheckboxClick);
+      checkbox.addEventListener("contextmenu", onCheckboxContextMenu);
+
+      for (const style of TASK_CHECK_STYLES) {
+        const option = document.createElement("button");
+        option.type = "button";
+        option.className = "task-list__style-option";
+        option.setAttribute("role", "menuitemradio");
+        option.setAttribute("aria-checked", "false");
+
+        const preview = document.createElement("span");
+        preview.className = "task-list__style-preview";
+        preview.dataset.checkStyle = style;
+        preview.setAttribute("aria-hidden", "true");
+
+        const label = document.createElement("span");
+        label.textContent = TASK_CHECK_STYLE_LABELS[style];
+
+        option.append(preview, label);
+        option.addEventListener("mousedown", onControlMouseDown);
+        option.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          setNodeAttributes({ checkStyle: style });
+          closeMenu();
+          checkbox.focus();
+        });
+        styleButtons.set(style, option);
+        menu.append(option);
+      }
+
+      markerWrap.append(checkbox, menu);
+      dom.append(markerWrap, contentDOM);
+      syncState();
 
       return {
         dom,
@@ -319,17 +462,22 @@ const TaskItem = TiptapNode.create({
         update(updatedNode) {
           if (updatedNode.type !== currentNode.type) return false;
           currentNode = updatedNode;
-          syncCheckedState();
+          syncState();
           return true;
         },
         destroy() {
-          checkbox.removeEventListener("change", onCheckboxChange);
+          closeMenu();
+          checkbox.removeEventListener("mousedown", onControlMouseDown);
+          checkbox.removeEventListener("click", onCheckboxClick);
+          checkbox.removeEventListener("contextmenu", onCheckboxContextMenu);
+          for (const option of styleButtons.values()) {
+            option.removeEventListener("mousedown", onControlMouseDown);
+          }
         },
       };
     };
   },
 });
-
 const TaskList = TiptapNode.create({
   name: "taskList",
   group: "block",
