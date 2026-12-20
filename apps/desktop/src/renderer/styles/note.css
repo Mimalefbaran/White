@@ -589,24 +589,11 @@
   content: "";
   position: absolute;
   top: 18px;
-  bottom: 14px;
+  bottom: 0;
   left: 11.5px;
   width: 1px;
   background: #c8b85b;
   opacity: 0.9;
-}
-
-.note-comments__card::after {
-  content: "";
-  position: absolute;
-  z-index: 1;
-  bottom: 10px;
-  left: 8px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #d8d45c;
-  box-shadow: 0 0 0 2px var(--bg);
 }
 
 .note-comments__thread-header {
