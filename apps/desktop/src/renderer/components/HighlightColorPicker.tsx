@@ -212,7 +212,9 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
 
   const replacePaletteColor = (index: number) => {
     if (!isReplacingColor) {
-      selectPaletteColor(paletteSwatches[index]);
+      const swatch = paletteSwatches[index];
+      if (!swatch) return;
+      selectPaletteColor(swatch);
       return;
     }
 
