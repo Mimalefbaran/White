@@ -337,6 +337,22 @@ const TaskItem = TiptapNode.create({
 
       const styleButtons = new Map<TaskCheckStyle, HTMLButtonElement>();
 
+      const positionMenu = () => {
+        if (!menu.isConnected) return;
+        const checkboxRect = checkbox.getBoundingClientRect();
+        const menuRect = menu.getBoundingClientRect();
+        const preferredTop = checkboxRect.bottom + 4;
+        const top = preferredTop + menuRect.height <= window.innerHeight - 8
+          ? preferredTop
+          : Math.max(8, checkboxRect.top - menuRect.height - 4);
+        const left = Math.min(
+          Math.max(8, checkboxRect.left),
+          Math.max(8, window.innerWidth - menuRect.width - 8),
+        );
+        menu.style.top = `${top}px`;
+        menu.style.left = `${left}px`;
+      };
+
       const setNodeAttributes = (attributes: Record<string, unknown>) => {
         let position: number | undefined;
         try {
@@ -359,13 +375,21 @@ const TaskItem = TiptapNode.create({
         if (!menuOpen) return;
         menuOpen = false;
         menu.hidden = true;
+        menu.remove();
         checkbox.setAttribute("aria-expanded", "false");
         document.removeEventListener("pointerdown", onDocumentPointerDown, true);
         document.removeEventListener("keydown", onDocumentKeyDown, true);
+        window.removeEventListener("resize", positionMenu);
+        window.removeEventListener("scroll", positionMenu, true);
       };
 
       const onDocumentPointerDown = (event: PointerEvent) => {
-        if (event.target instanceof Node && !dom.contains(event.target)) closeMenu();
+        const target = event.target;
+        if (
+          target instanceof Node &&
+          !dom.contains(target) &&
+          !menu.contains(target)
+        ) closeMenu();
       };
 
       const onDocumentKeyDown = (event: KeyboardEvent) => {
@@ -426,10 +450,16 @@ const TaskItem = TiptapNode.create({
       const openMenu = () => {
         if (menuOpen) return;
         menuOpen = true;
+        // Render outside ProseMirror's editable DOM so menu interactions never
+        // change the text selection or cause the task item's NodeView to redraw.
+        document.body.append(menu);
         menu.hidden = false;
+        positionMenu();
         checkbox.setAttribute("aria-expanded", "true");
         document.addEventListener("pointerdown", onDocumentPointerDown, true);
         document.addEventListener("keydown", onDocumentKeyDown, true);
+        window.addEventListener("resize", positionMenu);
+        window.addEventListener("scroll", positionMenu, true);
         focusSelectedMenuOption();
       };
 
@@ -517,7 +547,7 @@ const TaskItem = TiptapNode.create({
         menu.append(option);
       }
 
-      markerWrap.append(checkbox, menu);
+      markerWrap.append(checkbox);
       dom.append(markerWrap, contentDOM);
       syncState();
 
