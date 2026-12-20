@@ -446,6 +446,8 @@ try {
 
   await step("autosave, then a final edit is flushed when the window closes", async () => {
     await win.waitForTimeout(1500);
+    await win.locator(".note-body").click();
+    await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.type(" EDIT-2");
     await app.close();
   });
