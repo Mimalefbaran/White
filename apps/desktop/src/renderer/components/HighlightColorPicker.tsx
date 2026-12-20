@@ -20,27 +20,13 @@ interface HighlightColorPickerProps {
 }
 
 const CUSTOM_SWATCH_STORAGE_KEY = "white:highlight-custom-swatches:v1";
-const CUSTOM_SWATCH_LIMIT = 18;
 const TOTAL_SWATCH_SLOTS = 24;
 
-// Six soft primary hues chosen to work well as text highlights.
-const PRESET_SWATCHES = [
-  "#FF9A8B", // Red
-  "#FFC078", // Orange
-  "#FFE08A", // Yellow
-  "#91D69A", // Green
-  "#91B5FF", // Blue
-  "#D7A7FA", // Purple
-];
-
-const LEGACY_PRESET_SWATCHES = [
-  "#1708FF",
-  "#000000",
-  "#FFFFFF",
-  "#FFC400",
-  "#FF4B00",
-  "#E100F4",
-  "#00DDEB",
+// A compact 3 × 8 palette, arranged by hue family to mirror the supplied design.
+const DEFAULT_SWATCHES = [
+  "#F7C8D1", "#F19BAC", "#E96F91", "#D94B7F", "#C52969", "#A91562", "#850D60", "#65094F",
+  "#D7F8DB", "#A8F0B0", "#76D989", "#4CCB71", "#1FA85C", "#11884F", "#0E704D", "#075641",
+  "#D3F2F9", "#A4E2F3", "#79C9EA", "#56B4E4", "#2597DC", "#1A78C5", "#135DA8", "#0D4385",
 ];
 
 const clamp = (value: number, min: number, max: number) =>
@@ -89,7 +75,7 @@ function rgbToHsl({ r, g, b }: RgbColor, a = 1): HslColor {
   const green = g / 255;
   const blue = b / 255;
   const max = Math.max(red, green, blue);
-  const min = Math.min(red, green, blue);
+  const min = Math.min(red, green);
   const delta = max - min;
   let h = 0;
 
@@ -149,58 +135,61 @@ function toCssColor(color: HslColor): string {
   return `rgba(${r}, ${g}, ${b}, ${Number(color.a.toFixed(2))})`;
 }
 
-function readSavedCustomSwatches(): string[] {
-  if (typeof window === "undefined") return [];
+function readSavedPalette(): string[] {
+  if (typeof window === "undefined") return [...DEFAULT_SWATCHES];
+
   try {
-    // Migrate custom colors from the previous 24-slot palette.
     const raw = window.localStorage.getItem(CUSTOM_SWATCH_STORAGE_KEY)
       ?? window.localStorage.getItem("white:highlight-swatches:v1");
-    if (!raw) return [];
+    if (!raw) return [...DEFAULT_SWATCHES];
 
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
+    if (!Array.isArray(parsed)) return [...DEFAULT_SWATCHES];
 
-    const excluded = new Set([...PRESET_SWATCHES, ...LEGACY_PRESET_SWATCHES]);
-    const colors = parsed.filter((item): item is string =>
+    const savedColors = parsed.filter((item): item is string =>
       typeof item === "string" && /^#[\da-f]{6}$/i.test(item),
     ).map((item) => item.toUpperCase());
 
-    return [...new Set(colors.filter((item) => !excluded.has(item)))].slice(0, CUSTOM_SWATCH_LIMIT);
+    // Older versions stored only custom swatches. Keep those colors in the
+    // final palette slots while filling the remaining slots with defaults.
+    if (savedColors.length >= TOTAL_SWATCH_SLOTS) {
+      return savedColors.slice(0, TOTAL_SWATCH_SLOTS);
+    }
+    return [
+      ...DEFAULT_SWATCHES.slice(0, TOTAL_SWATCH_SLOTS - savedColors.length),
+      ...savedColors,
+    ];
   } catch {
-    return [];
+    return [...DEFAULT_SWATCHES];
   }
 }
 
 export function HighlightColorPicker({ value, onChange }: HighlightColorPickerProps) {
   const [color, setColor] = useState<HslColor>(() => parseColor(value));
-  const [hexDraft, setHexDraft] = useState(() => toHex(parseColor(value)));
-  const [customSwatches, setCustomSwatches] = useState<string[]>(readSavedCustomSwatches);
-  const [isAddingColor, setIsAddingColor] = useState(false);
+  const [paletteSwatches, setPaletteSwatches] = useState<string[]>(readSavedPalette);
+  const [isReplacingColor, setIsReplacingColor] = useState(false);
 
   useEffect(() => {
-    if (isAddingColor) return;
-    const next = parseColor(value);
-    setColor(next);
-    setHexDraft(toHex(next));
-  }, [value, isAddingColor]);
+    if (isReplacingColor) return;
+    setColor(parseColor(value));
+  }, [value, isReplacingColor]);
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(CUSTOM_SWATCH_STORAGE_KEY, JSON.stringify(customSwatches));
+      // Persist exactly 24 slots; custom colors replace a chosen palette color.
+      window.localStorage.setItem(CUSTOM_SWATCH_STORAGE_KEY, JSON.stringify(paletteSwatches));
     } catch {
       // The palette remains usable when local preference storage is unavailable.
     }
-  }, [customSwatches]);
+  }, [paletteSwatches]);
 
   const updateDraft = (next: HslColor) => {
-    const normalized = {
+    setColor({
       h: clamp(Math.round(next.h), 0, 359),
       s: clamp(Math.round(next.s), 0, 100),
       l: clamp(Math.round(next.l), 0, 100),
       a: clamp(next.a, 0, 1),
-    };
-    setColor(normalized);
-    setHexDraft(toHex(normalized));
+    });
   };
 
   const updateFromPointer = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -213,160 +202,120 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
     });
   };
 
-  const selectSwatch = (swatch: string) => {
+  const selectPaletteColor = (swatch: string) => {
+    if (isReplacingColor) return;
+
     const selected = { ...parseColor(swatch), a: color.a };
     setColor(selected);
-    setHexDraft(toHex(selected));
     onChange(toCssColor(selected));
-    setIsAddingColor(false);
   };
 
-  const openCustomColor = () => {
-    const current = parseColor(value);
-    setColor(current);
-    setHexDraft(toHex(current));
-    setIsAddingColor(true);
-  };
-
-  const cancelCustomColor = () => {
-    const current = parseColor(value);
-    setColor(current);
-    setHexDraft(toHex(current));
-    setIsAddingColor(false);
-  };
-
-  const addCustomColor = () => {
-    const hex = toHex(color);
-    if (!PRESET_SWATCHES.includes(hex)) {
-      setCustomSwatches((current) => {
-        if (current.includes(hex)) return current;
-        return [...current, hex].slice(0, CUSTOM_SWATCH_LIMIT);
-      });
+  const replacePaletteColor = (index: number) => {
+    if (!isReplacingColor) {
+      selectPaletteColor(paletteSwatches[index]);
+      return;
     }
+
+    const replacement = toHex(color);
+    setPaletteSwatches((current) =>
+      current.map((swatch, swatchIndex) => swatchIndex === index ? replacement : swatch),
+    );
     onChange(toCssColor(color));
-    setIsAddingColor(false);
+    setIsReplacingColor(false);
   };
 
   return (
     <section
-      className="highlight-picker"
+      className={isReplacingColor ? "highlight-picker is-replacing" : "highlight-picker"}
       aria-label="Highlight color palette"
       onMouseDown={(event) => event.stopPropagation()}
     >
-      {isAddingColor && (
-        <div className="highlight-picker__custom-editor">
-          <div
-            className="highlight-picker__field"
-            style={{ backgroundColor: `hsl(${color.h} 100% 50%)` }}
-            onPointerDown={(event) => {
-              event.currentTarget.setPointerCapture(event.pointerId);
-              updateFromPointer(event);
-            }}
-            onPointerMove={(event) => {
-              if (event.buttons === 1) updateFromPointer(event);
-            }}
-            role="slider"
-            aria-label="Saturation and lightness"
-            aria-valuetext={`Saturation ${color.s}%, lightness ${color.l}%`}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            tabIndex={0}
-            onKeyDown={(event) => {
-              const step = event.shiftKey ? 10 : 1;
-              if (event.key === "ArrowRight") updateDraft({ ...color, s: color.s + step });
-              else if (event.key === "ArrowLeft") updateDraft({ ...color, s: color.s - step });
-              else if (event.key === "ArrowUp") updateDraft({ ...color, l: color.l + step });
-              else if (event.key === "ArrowDown") updateDraft({ ...color, l: color.l - step });
-            }}
-          >
-            <span className="highlight-picker__field-white" />
-            <span className="highlight-picker__field-black" />
-            <span
-              className="highlight-picker__handle"
-              style={{ left: `${color.s}%`, top: `${100 - color.l}%` }}
-            />
-          </div>
-
-          <div className="highlight-picker__hue-row">
-            <input
-              className="highlight-picker__hue"
-              type="range"
-              min="0"
-              max="359"
-              value={color.h}
-              aria-label="Hue"
-              onChange={(event) => updateDraft({ ...color, h: Number(event.target.value) })}
-            />
-          </div>
-
-          <div className="highlight-picker__custom-footer">
-            <div className="highlight-picker__hex-row">
-              <span className="highlight-picker__hex-label">Hex</span>
-              <label className="highlight-picker__hex-input-wrap">
-                <span className="highlight-picker__hex-preview" style={{ backgroundColor: toHex(color) }} />
-                <input
-                className="highlight-picker__hex-input"
-                value={hexDraft}
-                spellCheck={false}
-                maxLength={7}
-                aria-label="Hex color"
-                onChange={(event) => {
-                  const next = event.target.value.toUpperCase();
-                  setHexDraft(next);
-                  if (/^#[\da-f]{6}$/i.test(next)) {
-                    updateDraft({ ...parseColor(next), a: color.a });
-                  }
-                }}
-                onBlur={() => setHexDraft(toHex(color))}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") addCustomColor();
-                  if (event.key === "Escape") cancelCustomColor();
-                }}
-                />
-              </label>
-            </div>
-            <div className="highlight-picker__custom-actions">
-              <button type="button" className="is-secondary" onClick={cancelCustomColor}>Cancel</button>
-              <button type="button" onClick={addCustomColor}>Add color</button>
-            </div>
-          </div>
+      <div className="highlight-picker__custom-editor">
+        <div
+          className="highlight-picker__field"
+          style={{ backgroundColor: `hsl(${color.h} 100% 50%)` }}
+          onPointerDown={(event) => {
+            event.currentTarget.setPointerCapture(event.pointerId);
+            updateFromPointer(event);
+          }}
+          onPointerMove={(event) => {
+            if (event.buttons === 1) updateFromPointer(event);
+          }}
+          role="slider"
+          aria-label="Saturation and lightness"
+          aria-valuetext={`Saturation ${color.s}%, lightness ${color.l}%`}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          tabIndex={0}
+          onKeyDown={(event) => {
+            const step = event.shiftKey ? 10 : 1;
+            if (event.key === "ArrowRight") updateDraft({ ...color, s: color.s + step });
+            else if (event.key === "ArrowLeft") updateDraft({ ...color, s: color.s - step });
+            else if (event.key === "ArrowUp") updateDraft({ ...color, l: color.l + step });
+            else if (event.key === "ArrowDown") updateDraft({ ...color, l: color.l - step });
+          }}
+        >
+          <span className="highlight-picker__field-white" />
+          <span className="highlight-picker__field-black" />
+          <span
+            className="highlight-picker__handle"
+            style={{ left: `${color.s}%`, top: `${100 - color.l}%` }}
+          />
         </div>
-      )}
+
+        <div className="highlight-picker__hue-row">
+          <input
+            className="highlight-picker__hue"
+            type="range"
+            min="0"
+            max="359"
+            value={color.h}
+            aria-label="Hue"
+            onChange={(event) => updateDraft({ ...color, h: Number(event.target.value) })}
+          />
+        </div>
+      </div>
 
       <div className="highlight-picker__swatches">
-        <h3>Swatches</h3>
+        <h3 aria-live="polite">
+          {isReplacingColor ? "Choose a color to replace" : "Color palette"}
+        </h3>
         <div className="highlight-picker__swatches-grid">
-          {PRESET_SWATCHES.concat(customSwatches).map((swatch) => (
-            <button
-              key={swatch}
-              type="button"
-              className={
-                swatch === toHex(color)
-                  ? "highlight-picker__swatch is-selected"
-                  : "highlight-picker__swatch"
-              }
-              style={{ backgroundColor: swatch }}
-              aria-label={`Use highlight color ${swatch}`}
-              aria-pressed={swatch === toHex(color)}
-              title={swatch}
-              onClick={() => selectSwatch(swatch)}
-            />
-          ))}
-          {Array.from(
-            { length: Math.max(0, TOTAL_SWATCH_SLOTS - PRESET_SWATCHES.length - customSwatches.length) },
-            (_, index) => (
+          {paletteSwatches.map((swatch, index) => {
+            const selected = swatch === toHex(color);
+            return (
               <button
-                key={`empty-${index}`}
+                key={index}
                 type="button"
-                className="highlight-picker__swatch highlight-picker__swatch--empty"
-                aria-label="Add a custom highlight color"
-                title="Add a custom color"
-                onClick={openCustomColor}
-              >
-                <Plus size={24} strokeWidth={1.5} aria-hidden="true" />
-              </button>
-            ),
-          )}
+                className={
+                  selected
+                    ? "highlight-picker__swatch is-selected"
+                    : "highlight-picker__swatch"
+                }
+                style={{ backgroundColor: swatch }}
+                aria-label={
+                  isReplacingColor
+                    ? `Replace ${swatch} with ${toHex(color)}`
+                    : `Use highlight color ${swatch}`
+                }
+                aria-pressed={selected}
+                title={isReplacingColor ? `Replace ${swatch}` : swatch}
+                onClick={() => replacePaletteColor(index)}
+              />
+            );
+          })}
+        </div>
+
+        <div className="highlight-picker__custom-actions">
+          <button
+            type="button"
+            className="highlight-picker__add-color"
+            aria-pressed={isReplacingColor}
+            onClick={() => setIsReplacingColor((current) => !current)}
+          >
+            {isReplacingColor ? null : <Plus size={16} strokeWidth={1.5} aria-hidden="true" />}
+            {isReplacingColor ? "Cancel" : "Add color"}
+          </button>
         </div>
       </div>
     </section>
