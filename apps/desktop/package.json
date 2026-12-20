@@ -5,7 +5,7 @@
   "description": "AI Knowledge OS: desktop shell (Electron) and React UI",
   "main": "./out/main/index.js",
   "scripts": {
-    "postinstall": "electron --version",
+    "postinstall": "electron --no-sandbox --version",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
