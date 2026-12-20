@@ -98,7 +98,7 @@ function rgbToHsl({ r, g, b }: RgbColor, a = 1): HslColor {
 }
 
 function parseColor(value: string): HslColor {
-  const hex = value.match(/^#([\\da-f]{3}|[\\da-f]{6})$/i);
+  const hex = value.match(/^#([\da-f]{3}|[\da-f]{6})$/i);
   const hexValue = hex?.[1];
   if (hexValue) {
     const digits = hexValue.length === 3
@@ -111,7 +111,7 @@ function parseColor(value: string): HslColor {
     });
   }
 
-  const rgba = value.match(/^rgba?\\(\\s*([\\d.]+)[,\\s]+([\\d.]+)[,\\s]+([\\d.]+)(?:\\s*[,/]\\s*([\\d.]+)%?)?\\s*\\)$/i);
+  const rgba = value.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+)%?)?\s*\)$/i);
   if (rgba) {
     const alphaText = rgba[4];
     const alpha = alphaText === undefined
@@ -145,7 +145,7 @@ function readSavedSwatches(): Array<string | null> {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return DEFAULT_SWATCHES;
     const normalized = parsed.slice(0, SWATCH_LIMIT).map((value): string | null =>
-      typeof value === "string" && /^#[\\da-f]{6}$/i.test(value) ? value.toUpperCase() : null,
+      typeof value === "string" && /^#[\da-f]{6}$/i.test(value) ? value.toUpperCase() : null,
     );
     return [...normalized, ...Array.from({ length: SWATCH_LIMIT - normalized.length }, () => null)];
   } catch {
@@ -270,7 +270,7 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
             onChange={(event) => {
               const next = event.target.value.toUpperCase();
               setHexDraft(next);
-              if (/^#[\\da-f]{6}$/i.test(next)) {
+              if (/^#[\da-f]{6}$/i.test(next)) {
                 update({ ...parseColor(next), a: color.a });
               }
             }}
@@ -292,7 +292,11 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
               <button
                 key={index}
                 type="button"
-                className="highlight-picker__swatch"
+                className={
+                  swatch === toHex(color)
+                    ? "highlight-picker__swatch is-selected"
+                    : "highlight-picker__swatch"
+                }
                 style={{ backgroundColor: swatch }}
                 aria-label={`Use color swatch ${swatch}`}
                 title={swatch}
