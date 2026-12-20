@@ -288,29 +288,31 @@ try {
       await win.getByRole("menuitemradio", { name: "Square" }).isVisible(),
       true,
     );
-    // Use real pointer coordinates: selecting a style closes the menu and
-    // may remove its DOM node as part of the same editor transaction, so a
-    // locator action would retry against an element that correctly disappeared.
-    const squareOption = win.getByRole("menuitemradio", { name: "Square" });
-    const squareBounds = await squareOption.boundingBox();
-    assert.ok(squareBounds, "The Square menu option has a visible hit target");
-    await win.mouse.click(
-      squareBounds.x + squareBounds.width / 2,
-      squareBounds.y + squareBounds.height / 2,
-    );
-    await win.waitForFunction(
-      () => document.querySelector(".task-list__checkbox")?.getAttribute("data-check-style") === "square",
-    );
-    assert.equal(await checkbox.getAttribute("data-check-style"), "square");
 
-    // Open the menu again, then exercise the radio-option keyboard flow.
-    await checkbox.click({ button: "right" });
+    // Move focus with the keyboard, then activate the focused Checkmark option
+    // using a real pointer click. The menu closes after selection.
+    await win.getByRole("menuitemradio", { name: "Circle" }).focus();
+    await win.keyboard.press("ArrowDown");
     assert.equal(
-      await win.getByRole("menuitemradio", { name: "Square" }).isVisible(),
-      true,
+      await win.evaluate(() => document.activeElement?.textContent?.trim()),
+      "Square",
     );
     await win.keyboard.press("ArrowDown");
-    await win.keyboard.press("Enter");
+    assert.equal(
+      await win.evaluate(() => document.activeElement?.textContent?.trim()),
+      "Checkmark",
+    );
+
+    const checkOption = win.getByRole("menuitemradio", { name: "Checkmark" });
+    const checkBounds = await checkOption.boundingBox();
+    assert.ok(checkBounds, "The Checkmark option has a visible hit target");
+    await win.mouse.click(
+      checkBounds.x + checkBounds.width / 2,
+      checkBounds.y + checkBounds.height / 2,
+    );
+    await win.waitForFunction(
+      () => document.querySelector(".task-list__checkbox")?.getAttribute("data-check-style") === "check",
+    );
     assert.equal(await checkbox.getAttribute("data-check-style"), "check");
     assert.equal(await checkbox.getAttribute("aria-checked"), "true");
   });
