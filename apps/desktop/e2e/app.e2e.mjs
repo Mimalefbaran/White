@@ -288,9 +288,14 @@ try {
       await win.getByRole("menuitemradio", { name: "Square" }).isVisible(),
       true,
     );
-    // The menu keeps focus within its radio options; use the documented
-    // keyboard navigation to avoid relying on a mouse target inside the editor.
+    // Focus the first option explicitly, then navigate and activate it with
+    // the same keys a keyboard user can use.
+    await win.getByRole("menuitemradio", { name: "Circle" }).focus();
     await win.keyboard.press("ArrowDown");
+    assert.equal(
+      await win.evaluate(() => document.activeElement?.textContent?.trim()),
+      "Square",
+    );
     await win.keyboard.press("Enter");
     assert.equal(await checkbox.getAttribute("data-check-style"), "square");
 
