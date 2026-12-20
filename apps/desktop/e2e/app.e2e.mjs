@@ -262,11 +262,86 @@ try {
     await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.type(" EDIT-1");
     assert.equal(await win.textContent(".tab--active .tab__label"), "Persisted title");
-    const crumbs = await win.$$eval(".breadcrumb__crumb", (els) => els.map((e) => e.textContent));
+    const crumbs = await win.$eval(".breadcrumb__crumb", (els) => els.map((e) => e.textContent));
     assert.deepEqual(crumbs, ["Folder Name", "Persisted title"]);
   });
 
-  await step("comments can be anchored and edited; LaTeX equations can be inserted and updated", async () => {
+  await step("checklists toggle with a click and expose keyboard-accessible styles", async () => {
+    await win.locator(".note-body").click();
+    await win.keyboard.press("ControlOrMeta+End");
+    await win.keyboard.press("Enter");
+    await win.getByRole("button", { name: "Checklist" }).click();
+    await win.keyboard.type("Checklist regression");
+
+    const checkbox = win.locator(".task-list__checkbox").last();
+    assert.equal(await checkbox.getAttribute("data-check-style"), "circle");
+    assert.equal(await checkbox.getAttribute("aria-checked"), "false");
+    assert.equal(await checkbox.getAttribute("aria-haspopup"), "menu");
+
+    await checkbox.click();
+    assert.equal(await checkbox.getAttribute("aria-checked"), "true");
+
+    await checkbox.click({ button: "right" });
+    assert.equal(
+      await win.getByRole("menuitemradio", { name: "Square" }).isVisible(),
+      true,
+    );
+    await win.getByRole("menuitemradio", { name: "Square" }).click();
+    assert.equal(await checkbox.getAttribute("data-check-style"), "square");
+
+    await checkbox.press("Shift+F10");
+    assert.equal(
+      await win.getByRole("menuitemradio", { name: "Square" }).isVisible(),
+      true,
+    );
+    await win.keyboard.press("ArrowDown");
+    await win.keyboard.press("Enter");
+    assert.equal(await checkbox.getAttribute("data-check-style"), "check");
+    assert.equal(await checkbox.getAttribute("aria-checked"), "true");
+  });
+
+  await step("highlight palette replaces a swatch without growing the palette", async () => {
+    await win.locator(".note-body").evaluate((body) => {
+      const text = body.querySelector("strong")?.nextSibling;
+      if (!(text instanceof Text)) throw new Error("The unbolded note text is missing");
+      const range = document.createRange();
+      range.setStart(text, 1);
+      range.setEnd(text, 6);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+
+    await win.getByRole("button", { name: "Highlight" }).click();
+    assert.equal(await win.locator(".note-body mark.note-highlight").count(), 1);
+    assert.equal(await win.locator(".note-body mark.note-highlight").textContent(), "is si");
+
+    await win.getByRole("button", { name: "Choose highlight color" }).click();
+    const swatches = win.locator(".highlight-picker__swatch");
+    assert.equal(await swatches.count(), 24);
+    const previousColor = await swatches.first().evaluate((element) =>
+      getComputedStyle(element).backgroundColor,
+    );
+
+    await win.getByRole("button", { name: "Add color" }).click();
+    assert.equal(
+      await win.locator(".highlight-picker__swatches h3").textContent(),
+      "Choose a color to replace",
+    );
+    await swatches.first().click();
+    assert.equal(await swatches.count(), 24);
+    assert.equal(
+      await win.locator(".highlight-picker__swatches h3").textContent(),
+      "Color palette",
+    );
+    const replacementColor = await swatches.first().evaluate((element) =>
+      getComputedStyle(element).backgroundColor,
+    );
+    assert.notEqual(replacementColor, previousColor);
+    assert.equal(await win.locator(".note-body mark.note-highlight").count(), 1);
+  });
+
+  await step("comments track text edits, survive clear formatting, and support replies; LaTeX equations can be inserted and updated", async () => {
     await win.locator(".note-body").evaluate((body) => {
       const text = body.querySelector("strong")?.firstChild;
       if (!(text instanceof Text)) throw new Error("The initial bold text is missing");
@@ -279,10 +354,28 @@ try {
     });
 
     await win.getByRole("button", { name: "Comments" }).click();
+
+    // Insert at the start after the composer opens. The saved comment range
+    // must move with the original selected text rather than annotate the new X.
+    await win.locator(".note-body").evaluate((body) => {
+      const text = body.querySelector("strong")?.firstChild;
+      if (!(text instanceof Text)) throw new Error("The selected bold text is missing");
+      body.focus();
+      const range = document.createRange();
+      range.setStart(text, 0);
+      range.collapse(true);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    await win.keyboard.type("X");
+    assert.match(await win.locator(".note-body strong").textContent(), /^XLorem/);
+
     await win.locator("#new-comment-text").fill("Check this phrase.");
     await win.getByRole("button", { name: "Add comment" }).click();
     assert.equal(await win.locator(".note-body .note-comment").count(), 1);
     assert.equal(await win.locator(".note-body .note-comment").textContent(), "Lorem");
+    assert.equal(await win.locator(".note-body strong").textContent(), "XLorem Ipsum");
 
     // Close the composer, then open the saved thread from its text annotation.
     await win.getByRole("button", { name: "Close comments" }).click();
@@ -301,8 +394,8 @@ try {
       const text = body.querySelector("strong")?.firstChild;
       if (!(text instanceof Text)) throw new Error("The initial bold text is missing");
       const range = document.createRange();
-      range.setStart(text, 0);
-      range.setEnd(text, 5);
+      range.setStart(text, 1);
+      range.setEnd(text, 6);
       const selection = window.getSelection();
       selection?.removeAllRanges();
       selection?.addRange(range);
@@ -327,6 +420,19 @@ try {
     await win.locator("#math-latex-input").fill("E=mc^2");
     await win.getByRole("button", { name: "Update equation" }).click();
     assert.equal(await win.locator(".note-body .note-math").getAttribute("data-latex"), "E=mc^2");
+
+    // Clear ordinary styling on the annotated text without deleting its
+    // comment mark or the thread that owns it.
+    await win.locator(".note-body .note-comment").evaluate((annotation) => {
+      const range = document.createRange();
+      range.selectNodeContents(annotation);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    await win.getByRole("button", { name: "Clear formatting" }).click();
+    assert.equal(await win.locator(".note-body .note-comment").count(), 1);
+    assert.equal(await win.locator(".note-body .note-comment").textContent(), "Lorem");
   });
 
   await step("autosave, then a final edit is flushed when the window closes", async () => {
@@ -348,6 +454,9 @@ try {
     await win.locator(".note-body .note-comment").click();
     assert.equal(await win.locator(".editing-toolbar__comment-text").textContent(), "Final comment.");
     assert.equal(await win.locator(".note-body .note-math").getAttribute("data-latex"), "E=mc^2");
+    const persistedCheckbox = win.locator(".task-list__checkbox").last();
+    assert.equal(await persistedCheckbox.getAttribute("data-check-style"), "check");
+    assert.equal(await persistedCheckbox.getAttribute("aria-checked"), "true");
   });
 
   await app.close();
