@@ -239,7 +239,7 @@ try {
     assert.equal(info.require, "undefined");
   });
 
-  await step("nothing can leave the device", async () => {
+  await step("renderer fetch requests are blocked by the network lockdown", async () => {
     const result = await win.evaluate(async () => {
       const out = {};
       for (const url of ["https://example.com/", "http://127.0.0.1:9/"]) {
