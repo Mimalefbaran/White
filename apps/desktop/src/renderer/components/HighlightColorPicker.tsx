@@ -300,9 +300,11 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
           </div>
 
           <div className="highlight-picker__custom-footer">
-            <label className="highlight-picker__hex-input-wrap">
-              <span className="highlight-picker__hex-preview" style={{ backgroundColor: toHex(color) }} />
-              <input
+            <div className="highlight-picker__hex-row">
+              <span className="highlight-picker__hex-label">Hex</span>
+              <label className="highlight-picker__hex-input-wrap">
+                <span className="highlight-picker__hex-preview" style={{ backgroundColor: toHex(color) }} />
+                <input
                 className="highlight-picker__hex-input"
                 value={hexDraft}
                 spellCheck={false}
@@ -320,8 +322,9 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
                   if (event.key === "Enter") addCustomColor();
                   if (event.key === "Escape") cancelCustomColor();
                 }}
-              />
-            </label>
+                />
+              </label>
+            </div>
             <div className="highlight-picker__custom-actions">
               <button type="button" className="is-secondary" onClick={cancelCustomColor}>Cancel</button>
               <button type="button" onClick={addCustomColor}>Add color</button>
