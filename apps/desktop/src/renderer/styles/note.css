@@ -128,6 +128,8 @@
 }
 
 .note-body {
+  box-sizing: border-box;
+  min-height: 70vh;
   outline: none;
   color: var(--fg);
   font-size: 12px;
