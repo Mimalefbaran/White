@@ -67,6 +67,8 @@ const HighlightMark = Mark.create({
 
 const CommentMark = Mark.create({
   name: "comment",
+  // Typing immediately beside an annotation should not silently extend it.
+  inclusive: false,
   addAttributes() {
     return {
       comment: {
@@ -441,6 +443,7 @@ const TaskItem = TiptapNode.create({
           "aria-label",
           checked ? "Mark task as not done" : "Mark task as done",
         );
+        checkbox.title = "Click to toggle; right-click for checklist styles";
 
         for (const [styleName, button] of styleButtons) {
           const selected = styleName === style;
