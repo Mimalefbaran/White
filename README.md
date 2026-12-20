@@ -26,10 +26,10 @@ The first `pnpm dev` / `pnpm start` downloads the Electron binary (developer too
 the app itself uses the network only for the opt-in hover translation, see
 [Live PDF translation](#live-pdf-translation)).
 
-Tests: 167 unit/contract/boundary tests (domain 29, adapters 21, core 17, desktop 100)
-plus 17 end-to-end checks on the real app: designed first screen, sandbox, no network,
+Tests: 176 unit/contract/boundary tests (domain 29, adapters 21, core 17, desktop 109)
+plus 18 end-to-end checks on the real app: designed first screen, sandbox, no network,
 edit, autosave, flush on close, restart persistence, the PDF reader, OCR of a scanned
-PDF (English and Persian) and sentence hover translation.
+PDF (English and Persian), sentence hover translation and annotation storage reliability.
 
 Data lives in the OS user-data folder under `workspace/core.db`
 (set `KOS_USER_DATA=<dir>` to use another folder, e.g. a throw-away one).
@@ -72,8 +72,14 @@ Highlight, area, underline, strike-through, sticky-note, text-label, and
 internal page-link tools create page-positioned overlays. Annotations are saved
 locally in browser storage under a SHA-256 fingerprint of the PDF bytes, so they
 remain attached to the same document even if its filename changes. Malformed or
-unavailable local storage is handled without preventing the PDF from opening;
-annotations are not embedded into the original PDF file. Search extracts text from every page with PDF.js, reports all matching pages,
+unavailable local storage never prevents the PDF from opening, and it is never
+silent: when annotations cannot be saved (storage full or unavailable, or a record
+that is too long) a warning stays on screen while the marks remain visible, and
+saving resumes by itself once it works again. Opening a PDF never rewrites its
+stored annotations, and if they cannot be read at all new marks are not saved over
+them. Marks made from a selection quote a 240-character excerpt (one mark per
+selected line); typed notes are limited to 5,000 characters. Annotations are not
+embedded into the original PDF file. Search extracts text from every page with PDF.js, reports all matching pages,
 and supports cycling through those results. The Annotations panel lists saved
 marks by page, lets the reader jump back to each mark, and supports removing
 individual annotations. Scanned PDFs without a text layer are recognized locally,

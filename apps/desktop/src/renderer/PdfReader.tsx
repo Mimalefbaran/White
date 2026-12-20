@@ -11,7 +11,10 @@ import { GlobalWorkerOptions, getDocument, TextLayer, type PDFDocumentProxy } fr
 import "pdfjs-dist/web/pdf_viewer.css";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import "./styles/pdf.css";
-import { createPdfAnnotationStorageKey, readPdfAnnotations, writePdfAnnotations } from "./pdfAnnotations";
+import {
+  ANNOTATIONS_UNREADABLE_NOTICE, MAX_NOTE_LENGTH, createPdfAnnotationStorageKey, describeAnnotationSaveIssue,
+  excerptOf, loadPdfAnnotations, writePdfAnnotations,
+} from "./pdfAnnotations";
 import { describeIpcError } from "./ipcErrors";
 import { MAX_HOVER_TEXT, joinerBetween, sentenceAt, type HoverSegment } from "./pdfHoverText";
 import {
@@ -376,6 +379,11 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   const [timerSeconds, setTimerSeconds] = useState<number | null>(null);
   const [annotations, setAnnotations] = useState<PdfAnnotation[]>([]);
   const [annotationStorageKey, setAnnotationStorageKey] = useState<string | null>(null);
+  /** False when this PDF's saved annotations could not be read: never write over what we could not see. */
+  const [annotationsWritable, setAnnotationsWritable] = useState(true);
+  const [annotationNotice, setAnnotationNotice] = useState<string | null>(null);
+  /** The array that was loaded from storage; saving waits until the reader changes it. */
+  const loadedAnnotationsRef = useRef<readonly unknown[] | null>(null);
   const [annotationDraft, setAnnotationDraft] = useState<AnnotationDraft | null>(null);
   const [annotationText, setAnnotationText] = useState("");
   const pointerOrigin = useRef<{ x: number; y: number } | null>(null);
@@ -542,9 +550,18 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
       const header = new TextDecoder("latin1").decode(buffer.slice(0, Math.min(1024, buffer.byteLength)));
       if (!header.includes("%PDF-")) throw new Error("The selected file is not a valid PDF.");
 
+      // Fingerprint first: the document, its annotations and its storage key then switch together.
+      const storageKey = await createPdfAnnotationStorageKey(buffer);
+      if (requestId !== pdfLoadRequestRef.current) return;
+
       const previousTask = pdfLoadingTaskRef.current;
       pdfLoadingTaskRef.current = null;
       setPdfDocument(null);
+      // The previous document is gone: so are its marks, any half-made one and any storage warning.
+      loadedAnnotationsRef.current = null;
+      setAnnotations([]);
+      setAnnotationDraft(null);
+      setAnnotationNotice(null);
       if (previousTask) await previousTask.destroy();
       if (requestId !== pdfLoadRequestRef.current) return;
 
@@ -559,14 +576,17 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
         return;
       }
 
+      // No await from here on: React applies all of this in one render.
+      const loadedAnnotations = loadPdfAnnotations(window.localStorage, storageKey);
+      loadedAnnotationsRef.current = loadedAnnotations.annotations;
       setPdfDocument(nextDocument);
       setFileName(file.name);
       setLoadedFile(file);
       setSaveStatus(null);
       setPage(1);
-      const storageKey = await createPdfAnnotationStorageKey(buffer);
-      if (requestId !== pdfLoadRequestRef.current) return;
-      setAnnotations(readPdfAnnotations(window.localStorage, storageKey));
+      setAnnotations(loadedAnnotations.annotations);
+      setAnnotationsWritable(loadedAnnotations.readable);
+      setAnnotationNotice(loadedAnnotations.readable ? null : ANNOTATIONS_UNREADABLE_NOTICE);
       setAnnotationStorageKey(storageKey);
       setAnnotationDraft(null);
     } catch (error) {
@@ -582,9 +602,11 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   };
 
   useEffect(() => {
-    if (!annotationStorageKey) return;
-    writePdfAnnotations(window.localStorage, annotationStorageKey, annotations);
-  }, [annotations, annotationStorageKey]);
+    if (!annotationStorageKey || !annotationsWritable) return;
+    // Opening a PDF must never rewrite its stored annotations: wait for a real edit.
+    if (annotations === loadedAnnotationsRef.current) return;
+    setAnnotationNotice(describeAnnotationSaveIssue(writePdfAnnotations(window.localStorage, annotationStorageKey, annotations)));
+  }, [annotations, annotationStorageKey, annotationsWritable]);
 
   useEffect(() => {
     if (!initialFile || initialFileRef.current === initialFile) return;
@@ -1038,7 +1060,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
     event.preventDefault();
     if (!annotationDraft || !annotationText.trim()) return;
     setAnnotations((current) => [...current, {
-      ...annotationDraft, id: crypto.randomUUID(), content: annotationText.trim(),
+      ...annotationDraft, id: crypto.randomUUID(), content: annotationText.trim().slice(0, MAX_NOTE_LENGTH),
     }]);
     setAnnotationDraft(null);
     setAnnotationText("");
@@ -1114,7 +1136,8 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
       page: contextMenu.page,
       kind,
       ...rect,
-      content: contextMenu.text,
+      // One mark per selected line: quote a short excerpt, not the whole selection each time.
+      content: excerptOf(contextMenu.text),
     }));
     setAnnotations((current) => [...current, ...marks]);
     window.getSelection()?.removeAllRanges();
@@ -1448,7 +1471,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
                   <form className="pdf-annotation-editor"
                     style={{ left: Math.min(annotationDraft.left, 58) + "%", top: Math.min(annotationDraft.top, 82) + "%" }}
                     onSubmit={saveTextAnnotation} onPointerDown={(event) => event.stopPropagation()}>
-                    <input autoFocus value={annotationText} onChange={(event) => setAnnotationText(event.target.value)}
+                    <input autoFocus value={annotationText} maxLength={MAX_NOTE_LENGTH} onChange={(event) => setAnnotationText(event.target.value)}
                       placeholder={annotationDraft.kind === "comment" ? "Write a comment…" : "Add text…"}
                       aria-label={annotationDraft.kind === "comment" ? "Comment text" : "Annotation text"} />
                     <button type="submit" disabled={!annotationText.trim()}>Add</button>
@@ -1693,6 +1716,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
       {isSavingFile && <div className="pdf-file-status" role="status">Saving PDF…</div>}
       {saveStatus && <div className="pdf-file-status" role="status">{saveStatus}</div>}
       {fileError && <div className="pdf-file-error" role="alert">{fileError}</div>}
+      {annotationNotice && <div className="pdf-save-warning" role="alert">{annotationNotice}</div>}
       <input
         ref={fileInput}
         className="pdf-file-input"

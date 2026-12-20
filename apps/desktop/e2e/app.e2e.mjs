@@ -574,6 +574,117 @@ try {
     await win.waitForSelector(".note-body", { timeout: 10_000 });
   });
 
+  await step("annotations are saved reliably: failures are reported, opening never rewrites, documents never mix", async () => {
+    const PREFIX = "kos:pdf-annotations:v1:";
+    const keys = () => win.evaluate((prefix) => Object.keys(localStorage).filter((key) => key.startsWith(prefix)).sort(), PREFIX);
+    const raw = (key) => win.evaluate((k) => localStorage.getItem(k), key);
+    const storedCount = async (key) => JSON.parse(await raw(key)).length;
+    const overlay = win.locator(".pdf-annotation-overlay");
+    const marks = () => overlay.locator(".pdf-annotation-area").count();
+    const warning = win.locator(".pdf-save-warning");
+    let opened = 0;
+    const openPdf = async (buffer, label) => {
+      const name = `${label}-${++opened}.pdf`;
+      await win.setInputFiles(".pdf-file-input", { name, mimeType: "application/pdf", buffer });
+      await win.locator(".pdf-breadcrumb span").filter({ hasText: name }).waitFor({ timeout: 15_000 });
+      await win.waitForFunction(() => document.querySelector(".pdf-page-canvas")?.getAttribute("data-rendered-page") === "1");
+    };
+    const addArea = async (offset) => {
+      await win.click('button[aria-label="Area selection"]');
+      const box = await overlay.boundingBox();
+      await win.mouse.move(box.x + 60 + offset, box.y + 330);
+      await win.mouse.down();
+      await win.mouse.move(box.x + 120 + offset, box.y + 390);
+      await win.mouse.up();
+    };
+
+    await win.click(".tabs__new");
+    await win.waitForSelector(".pdf-app", { timeout: 10_000 });
+    await win.evaluate((prefix) => { for (const key of Object.keys(localStorage)) if (key.startsWith(prefix)) localStorage.removeItem(key); }, PREFIX);
+    await openPdf(createTwoPagePdf(), "doc-a");
+    await addArea(0);
+    const [keyA] = await keys();
+    assert.equal(await storedCount(keyA), 1, "a normal edit is stored");
+    assert.equal(await warning.count(), 0);
+
+    // 1) A full storage is reported, nothing is lost on screen, and saving recovers by itself.
+    await win.evaluate(() => {
+      window.__origSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (String(key).startsWith("kos:pdf-annotations:")) throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+        return window.__origSetItem.call(this, key, value);
+      };
+    });
+    await addArea(80);
+    await warning.waitFor();
+    assert.match(await warning.textContent(), /local storage is full/);
+    assert.equal(await marks(), 2, "the mark stays visible even though it could not be saved");
+    assert.equal(await storedCount(keyA), 1, "storage still holds the last good state");
+    await win.evaluate(() => { Storage.prototype.setItem = window.__origSetItem; });
+    await addArea(160);
+    await warning.waitFor({ state: "detached" });
+    assert.equal(await storedCount(keyA), 3, "the next successful save includes the mark that failed earlier");
+
+    // 2) Merely opening a document must not rewrite what is stored for it (here: unreadable-to-us data).
+    const corrupt = '[{"id":"future","kind":"hologram"}, "newer-app-data"';
+    await win.evaluate(([key, value]) => localStorage.setItem(key, value), [keyA, corrupt]);
+    await openPdf(createTwoPagePdf(), "doc-a");
+    assert.equal(await raw(keyA), corrupt, "opening leaves stored data untouched");
+    assert.equal(await warning.count(), 0);
+    assert.equal(await marks(), 0);
+    await addArea(0);
+    assert.equal(await storedCount(keyA), 1, "the first real edit replaces the unusable entry");
+    await addArea(80);
+    assert.equal(await storedCount(keyA), 2);
+
+    // 3) If storage cannot be read at all, new marks are not saved over data we could not see.
+    const intact = await raw(keyA);
+    await win.evaluate(() => {
+      window.__origGetItem = Storage.prototype.getItem;
+      Storage.prototype.getItem = function (key) {
+        if (String(key).startsWith("kos:pdf-annotations:")) throw new DOMException("denied", "SecurityError");
+        return window.__origGetItem.call(this, key);
+      };
+    });
+    await openPdf(createTwoPagePdf(), "doc-a");
+    await warning.waitFor();
+    assert.match(await warning.textContent(), /could not be read/);
+    await addArea(0);
+    await win.evaluate(() => { Storage.prototype.getItem = window.__origGetItem; });
+    assert.equal(await raw(keyA), intact, "unreadable data is never overwritten");
+    await openPdf(createTwoPagePdf(), "doc-a");
+    assert.equal(await warning.count(), 0, "a fresh open with working storage clears the warning");
+    assert.equal(await marks(), 2, "and the preserved annotations are all still there");
+
+    // 4) Switching documents is atomic: while the new file is being fingerprinted the old
+    //    document and its marks stay put, and afterwards nothing leaks between the two.
+    await win.evaluate(() => {
+      const original = crypto.subtle.digest.bind(crypto.subtle);
+      window.__origDigest = original;
+      crypto.subtle.digest = async (...args) => { await new Promise((resolve) => setTimeout(resolve, 2500)); return original(...args); };
+    });
+    const nameB = "doc-b-switch.pdf";
+    await win.setInputFiles(".pdf-file-input", { name: nameB, mimeType: "application/pdf", buffer: createWrappedSentencePdf() });
+    await win.waitForTimeout(900);
+    assert.equal((await win.locator(".pdf-page-total").textContent()).trim(), "of 2", "the old document stays until the new one is ready");
+    assert.equal(await marks(), 2);
+    await win.locator(".pdf-breadcrumb span").filter({ hasText: nameB }).waitFor({ timeout: 15_000 });
+    await win.evaluate(() => { delete crypto.subtle.digest; });
+    await win.waitForFunction(() => document.querySelector(".pdf-page-canvas")?.getAttribute("data-rendered-page") === "1");
+    assert.equal((await win.locator(".pdf-page-total").textContent()).trim(), "of 1");
+    assert.equal(await marks(), 0, "the first document's marks do not appear on the second");
+    assert.equal(await (await keys()).length, 1, "opening the second document created no storage entry");
+    await addArea(0);
+    const afterB = await keys();
+    assert.equal(afterB.length, 2);
+    const keyB = afterB.find((key) => key !== keyA);
+    assert.equal(await storedCount(keyB), 1);
+    assert.equal(await raw(keyA), intact, "the first document's annotations were not touched");
+
+    await win.click('button[aria-label="Back to notes"]');
+    await win.waitForSelector(".note-body", { timeout: 10_000 });
+  });
+
   await step("window content is 1280x800", async () => {
     assert.deepEqual(await win.evaluate(() => [innerWidth, innerHeight]), [1280, 800]);
   });
