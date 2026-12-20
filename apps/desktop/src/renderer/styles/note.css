@@ -30,6 +30,101 @@
   min-width: 0;
 }
 
+/* ---------- Automatic note table of contents ---------- */
+.note-toc {
+  display: none;
+  min-width: 0;
+  padding-top: 122px;
+}
+
+.note-toc__nav {
+  position: sticky;
+  top: 86px;
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.note-toc__nav::-webkit-scrollbar {
+  display: none;
+}
+
+.note-toc__list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note-toc__list::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: #292929;
+}
+
+.note-toc__item {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.note-toc__link {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 7px 12px 7px 30px;
+  border: 0;
+  color: var(--fg-muted);
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.note-toc__link[data-level="1"] {
+  font-size: 20px;
+  line-height: 26px;
+}
+
+.note-toc__link::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: transparent;
+}
+
+.note-toc__link[aria-current="location"] {
+  color: var(--fg);
+}
+
+.note-toc__link[aria-current="location"]::before {
+  background: var(--fg);
+}
+
+.note-toc__link:hover {
+  color: var(--fg);
+}
+
+.note-toc__link:focus-visible {
+  outline: 1px solid #777;
+  outline-offset: -2px;
+}
+
 .note-comments-slot {
   position: relative;
   min-width: 0;
@@ -1104,6 +1199,39 @@
   .note-layout {
     position: relative;
     display: block;
+  }
+
+  .note-toc {
+    display: block;
+  }
+
+  .note-layout:has(.note-toc) {
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) minmax(0, 840px);
+    column-gap: 24px;
+    align-items: start;
+  }
+
+  .note-layout:has(.note-toc) .note-content {
+    width: 100%;
+    margin: 0;
+  }
+
+  .note-layout.has-comments:has(.note-toc) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 477px) minmax(240px, 300px);
+    column-gap: 24px;
+  }
+
+  .note-layout.has-comments:has(.note-toc) .note-content {
+    width: 100%;
+  }
+
+  .note-layout.has-comments:has(.note-toc) .note-comments-slot {
+    position: relative;
+    top: auto;
+    left: auto;
+    width: 100%;
+    margin: 0;
   }
 
   .note-content {

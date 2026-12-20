@@ -63,6 +63,7 @@ try {
     );
 
     assert.match(await win.textContent(".note-body"), /^Lorem Ipsum is simply dummy text/);
+    assert.equal(await win.locator(".note-toc").count(), 0);
     assert.equal(await win.locator(".note-body hr").count(), 1);
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
   });
@@ -620,6 +621,29 @@ try {
     await headingButton.click();
     assert.equal(await win.locator(".note-body h6").count(), 1);
     assert.match(await icon.getAttribute("class") ?? "", /lucide-heading-6/);
+  });
+
+  await step("table of contents follows headings and navigates to the matching section", async () => {
+    const toc = win.locator(".note-toc");
+    const heading = win.locator(".note-body h6").first();
+
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".note-toc");
+      return element instanceof HTMLElement && getComputedStyle(element).display !== "none";
+    });
+
+    const link = toc.locator(".note-toc__link").first();
+    const headingText = (await heading.textContent() ?? "").trim();
+    assert.equal((await link.textContent() ?? "").trim(), headingText);
+    assert.equal(await link.getAttribute("aria-current"), "location");
+
+    await link.click();
+    await win.waitForFunction(() => {
+      const target = document.querySelector(".note-body h6");
+      if (!(target instanceof HTMLElement)) return false;
+      const { top } = target.getBoundingClientRect();
+      return top >= 46 && top < innerHeight - 46;
+    });
   });
 
   await step("autosave, then a final edit is flushed when the window closes", async () => {

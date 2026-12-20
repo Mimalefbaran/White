@@ -3,6 +3,7 @@ import type { Editor } from "@tiptap/core";
 import { Breadcrumb } from "./components/Breadcrumb";
 import { EditingToolbar } from "./components/EditingToolbar";
 import { NoteEditor } from "./components/NoteEditor";
+import { TableOfContents } from "./components/TableOfContents";
 import { NoteHeader } from "./components/NoteHeader";
 import { LeftRail, RightRail } from "./components/Rails";
 import { RightSidebarToggle, SidebarToggle, TabStrip } from "./components/TopBar";
@@ -54,6 +55,7 @@ export function App() {
         <div className="page">
           <article className="note">
             <div className={commentsVisible ? "note-layout has-comments" : "note-layout"}>
+              <TableOfContents editor={editor} />
               <div className="note-content">
                 <NoteHeader
                   title={title}
