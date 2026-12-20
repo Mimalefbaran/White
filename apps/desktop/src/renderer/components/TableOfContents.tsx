@@ -13,7 +13,7 @@ interface TableOfContentsProps {
 }
 
 function summarizeText(text: string): string {
-  const normalized = text.replace(/\\s+/gu, " ").trim();
+  const normalized = text.replace(/\s+/gu, " ").trim();
   if (!normalized) return "";
 
   const sentences = (normalized.match(/[^.!?؟]+(?:[.!?؟]+|$)/gu) ?? [normalized])
@@ -31,7 +31,7 @@ function summarizeText(text: string): string {
     ]);
     const frequencies = new Map<string, number>();
     const sentenceWords = sentences.map((sentence) =>
-      sentence.toLocaleLowerCase().match(/[\\p{L}\\p{N}]{3,}/gu) ?? [],
+      sentence.toLocaleLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [],
     );
 
     for (const words of sentenceWords) {
@@ -78,7 +78,7 @@ function summarizeHeading(
       return;
     }
 
-    const text = node.textContent.replace(/\\s+/gu, " ").trim();
+    const text = node.textContent.replace(/\s+/gu, " ").trim();
     if (text) paragraphs.push(text);
   });
 
