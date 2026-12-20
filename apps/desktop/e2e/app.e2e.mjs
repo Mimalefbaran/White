@@ -67,6 +67,34 @@ try {
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
   });
 
+  await step("comment sidebar is hidden until a thread or composer needs it", async () => {
+    const sidebar = win.locator(".note-comments-slot");
+    const layout = win.locator(".note-layout");
+
+    assert.equal(await sidebar.evaluate((element) => element.hidden), true);
+    assert.equal(await layout.evaluate((element) => element.classList.contains("has-comments")), false);
+
+    await win.getByRole("button", { name: "Comments" }).click();
+    await win.waitForFunction(() => {
+      const rail = document.querySelector(".note-comments-slot");
+      return rail instanceof HTMLElement &&
+        !rail.hidden &&
+        Boolean(document.querySelector(".note-comments__composer"));
+    });
+    assert.equal(await win.locator(".note-comments__composer").count(), 1);
+    assert.equal(await layout.evaluate((element) => element.classList.contains("has-comments")), true);
+
+    await win.locator(".note-comments__composer").getByRole("button", { name: "Close" }).click();
+    await win.waitForFunction(() => {
+      const rail = document.querySelector(".note-comments-slot");
+      const noteLayout = document.querySelector(".note-layout");
+      return rail instanceof HTMLElement &&
+        rail.hidden &&
+        noteLayout instanceof HTMLElement &&
+        !noteLayout.classList.contains("has-comments");
+    });
+  });
+
   await step("editing toolbar separator spacing is consistent across groups", async () => {
     const gaps = await win.evaluate(() => {
       const tools = document.querySelector(".editing-toolbar__tools");
@@ -446,6 +474,14 @@ try {
     assert.equal(await win.locator(".note-comments__root-text").textContent(), "Reviewed phrase.");
     await firstComment.getByRole("button", { name: "Delete" }).click();
     assert.equal(await win.locator(".note-body .note-comment").count(), 0);
+    await win.waitForFunction(() => {
+      const rail = document.querySelector(".note-comments-slot");
+      const layout = document.querySelector(".note-layout");
+      return rail instanceof HTMLElement &&
+        rail.hidden &&
+        layout instanceof HTMLElement &&
+        !layout.classList.contains("has-comments");
+    });
 
     // Add a new thread to the original five letters after the inserted X.
     await win.locator(".note-body").evaluate((body) => {
@@ -462,6 +498,10 @@ try {
     await win.locator("#new-comment-text").fill("Final comment.");
     await win.getByRole("button", { name: "Add comment" }).click();
     assert.equal(await win.locator(".note-comments__root-text").textContent(), "Final comment.");
+    await win.waitForFunction(() => {
+      const rail = document.querySelector(".note-comments-slot");
+      return rail instanceof HTMLElement && !rail.hidden;
+    });
 
     const reply = win.getByRole("textbox", { name: "Reply to comment: Final comment." });
     await reply.fill("Thanks for reviewing.");

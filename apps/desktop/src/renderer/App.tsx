@@ -15,12 +15,20 @@ export function App() {
     noteId: string | null;
     editor: Editor | null;
   }>({ noteId: null, editor: null });
+  const [commentSidebar, setCommentSidebar] = useState<{
+    noteId: string | null;
+    visible: boolean;
+  }>({ noteId: null, visible: false });
   const onEditorReady = useCallback((instance: Editor | null) => {
     setEditorBinding({ noteId: note?.id ?? null, editor: instance });
+  }, [note?.id]);
+  const onCommentsVisibilityChange = useCallback((visible: boolean) => {
+    setCommentSidebar({ noteId: note?.id ?? null, visible });
   }, [note?.id]);
   if (!note) return null;
 
   const editor = editorBinding.noteId === note.id ? editorBinding.editor : null;
+  const commentsVisible = commentSidebar.noteId === note.id && commentSidebar.visible;
   const label = title.trim() === "" ? UNTITLED : title;
 
   return (
@@ -37,11 +45,15 @@ export function App() {
       <main className="main">
         <div className="editor-toolbar-row">
           <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
-          <EditingToolbar key={note.id} editor={editor} />
+          <EditingToolbar
+            key={note.id}
+            editor={editor}
+            onCommentsVisibilityChange={onCommentsVisibilityChange}
+          />
         </div>
         <div className="page">
           <article className="note">
-            <div className="note-layout">
+            <div className={commentsVisible ? "note-layout has-comments" : "note-layout"}>
               <div className="note-content">
                 <NoteHeader
                   title={title}
@@ -60,6 +72,8 @@ export function App() {
                 id="note-comments-sidebar"
                 className="note-comments-slot"
                 aria-label="Comments beside note text"
+                aria-hidden={!commentsVisible}
+                hidden={!commentsVisible}
               />
             </div>
           </article>

@@ -16,8 +16,13 @@
 
 .note-layout {
   display: grid;
-  grid-template-columns: minmax(0, 477px) minmax(240px, 300px);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
+  column-gap: 0;
+}
+
+.note-layout.has-comments {
+  grid-template-columns: minmax(0, 477px) minmax(240px, 300px);
   column-gap: 32px;
 }
 
@@ -31,14 +36,7 @@
   width: 100%;
 }
 
-/* Keep the writing column full-width until a comment thread or its
-   first-comment composer is actually present in the side rail. */
-.note-layout:not(:has(.note-comments__card, .note-comments__composer)) {
-  grid-template-columns: minmax(0, 1fr);
-  column-gap: 0;
-}
-
-.note-layout:not(:has(.note-comments__card, .note-comments__composer)) .note-comments-slot {
+.note-comments-slot[hidden] {
   display: none;
 }
 
@@ -1094,7 +1092,7 @@
 }
 
 @media (max-width: 900px) {
-  .note-layout {
+  .note-layout.has-comments {
     grid-template-columns: minmax(0, 1fr) 250px;
     column-gap: 22px;
   }

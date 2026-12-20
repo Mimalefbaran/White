@@ -50,6 +50,7 @@ const HEADING_LEVELS: HeadingLevel[] = [1, 2, 3, 4, 5, 6];
 
 interface EditingToolbarProps {
   editor: Editor | null;
+  onCommentsVisibilityChange: (visible: boolean) => void;
 }
 
 interface ToolButtonProps {
@@ -358,7 +359,10 @@ function clearFormatting(editor: Editor) {
     .run();
 }
 
-export function EditingToolbar({ editor }: EditingToolbarProps) {
+export function EditingToolbar({
+  editor,
+  onCommentsVisibilityChange,
+}: EditingToolbarProps) {
   const [commentOpen, setCommentOpen] = useState(false);
   const [commentSelection, setCommentSelection] = useState<CommentRange | null>(null);
   const commentSelectionRef = useRef<CommentRange | null>(null);
@@ -417,6 +421,12 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
         : "left",
     }),
   }) ?? EMPTY_TOOLBAR_STATE;
+
+  const commentsVisible = commentOpen || commentThreads.length > 0;
+
+  useEffect(() => {
+    onCommentsVisibilityChange(commentsVisible);
+  }, [commentsVisible, onCommentsVisibilityChange]);
 
   useEffect(() => {
     if (!editor) {
@@ -1198,7 +1208,7 @@ export function EditingToolbar({ editor }: EditingToolbarProps) {
         </div>
       </div>
 
-      {editor && document.getElementById("note-comments-sidebar") && createPortal(
+      {editor && commentsVisible && document.getElementById("note-comments-sidebar") && createPortal(
         <div
           className="note-comments"
           ref={commentRailRef}
