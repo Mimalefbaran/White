@@ -67,6 +67,25 @@ try {
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
   });
 
+  await step("editing toolbar separator spacing is consistent across groups", async () => {
+    const gaps = await win.evaluate(() => {
+      const tools = document.querySelector(".editing-toolbar__tools");
+      if (!tools) throw new Error("The editing toolbar is missing");
+      const outerGap = getComputedStyle(tools).columnGap;
+      const groupGaps = Array.from(
+        tools.querySelectorAll(".editing-toolbar__group"),
+        (group) => getComputedStyle(group).columnGap,
+      );
+      return { outerGap, groupGaps };
+    });
+
+    assert.ok(gaps.groupGaps.length > 0);
+    assert.ok(
+      gaps.groupGaps.every((gap) => gap === gaps.outerGap),
+      `Expected every toolbar group gap to match ${gaps.outerGap}, received ${gaps.groupGaps.join(", ")}`,
+    );
+  });
+
   await step("tab groups can be created, styled, resized, reordered and ungrouped", async () => {
     const noteTab = win.locator('[data-tab-id="note"]');
     const calendarTab = win.locator('[data-tab-id="calendar"]');
