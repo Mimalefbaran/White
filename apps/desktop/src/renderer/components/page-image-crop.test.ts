@@ -49,7 +49,8 @@ describe("page image crop geometry", () => {
       { x: 0, y: 100, zoom: 1 }, { x: 100, y: 100, zoom: 1 },
       { x: 50, y: 50, zoom: 1 }, { x: 0, y: 100, zoom: 0.4 },
     ];
-    for (const [naturalWidth, naturalHeight] of [[1600, 900], [900, 1600], [1200, 1200]]) {
+    const dimensions: Array<[number, number]> = [[1600, 900], [900, 1600], [1200, 1200]];
+    for (const [naturalWidth, naturalHeight] of dimensions) {
       for (const crop of positions) {
         const layout = calculateCropImageLayout(480, 480, naturalWidth, naturalHeight, crop);
         expect(layout.left).toBeLessThanOrEqual(0.001);
