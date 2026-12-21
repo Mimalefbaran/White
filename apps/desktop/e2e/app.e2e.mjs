@@ -437,6 +437,49 @@ try {
     await win.mouse.up();
     const afterMove = await image.boundingBox();
     assert.ok(afterMove && afterMove.x > beforeMove.x + 30 && afterMove.y > beforeMove.y + 18);
+
+    const page = win.locator(".page");
+    const main = win.locator(".main");
+    const pageBounds = await page.boundingBox();
+    const mainBounds = await main.boundingBox();
+    assert.ok(pageBounds && mainBounds);
+
+    // Attempt to drag beyond the upper-left edge. The image must stay reachable.
+    const current = await image.boundingBox();
+    assert.ok(current);
+    await win.mouse.move(current.x + current.width / 2, current.y + current.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(current.x - 1500, current.y - 1500, { steps: 8 });
+    await win.mouse.up();
+    const atTopLeft = await image.boundingBox();
+    assert.ok(atTopLeft);
+    assert.ok(atTopLeft.x >= mainBounds.x - 1, "the image must not cross main's left edge");
+    assert.ok(atTopLeft.y >= pageBounds.y - 1, "the image must not cross the page's top edge");
+
+    // Attempt to drag beyond the lower-right edge of the current scrollable page.
+    await win.mouse.move(atTopLeft.x + atTopLeft.width / 2, atTopLeft.y + atTopLeft.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(atTopLeft.x + atTopLeft.width / 2 + 3000,
+      atTopLeft.y + atTopLeft.height / 2 + 3000, { steps: 8 });
+    await win.mouse.up();
+    const atBottomRight = await image.boundingBox();
+    const expandedPage = await page.boundingBox();
+    const contentWidth = await main.evaluate((element) => element.clientWidth);
+    const pageHeight = await page.evaluate((element) => element.clientHeight);
+    assert.ok(atBottomRight && expandedPage);
+    assert.ok(atBottomRight.x + atBottomRight.width <= mainBounds.x + contentWidth + 1,
+      "the image must not cross main's right edge");
+    assert.ok(atBottomRight.y + atBottomRight.height <= expandedPage.y + pageHeight + 1,
+      "the image must not cross the page's bottom edge");
+
+    // Return to a safe visible position for the following crop-mode checks.
+    await win.mouse.move(atBottomRight.x + atBottomRight.width / 2, atBottomRight.y + atBottomRight.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(atBottomRight.x + atBottomRight.width / 2 + 40,
+      atBottomRight.y + atBottomRight.height / 2 - 80, { steps: 4 });
+    await win.mouse.up();
+    const restoredPosition = await image.boundingBox();
+    assert.ok(restoredPosition && restoredPosition.x > 30 && restoredPosition.y > 60);
   });
 
   await step("double-click crop mode shows guides and supports pan and zoom", async () => {

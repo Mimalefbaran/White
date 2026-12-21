@@ -1,5 +1,6 @@
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
 import type { NotePageImage, NotePageImageCrop } from "@kos/domain";
+import { calculatePageImageBounds, type PageImageBounds } from "./page-image-bounds";
 
 type ResizeHandle =
   | "top" | "right" | "bottom" | "left"
@@ -14,6 +15,7 @@ interface PointerOrigin {
   image: NotePageImage;
   panX: number;
   panY: number;
+  bounds: PageImageBounds | null;
 }
 
 interface PageImageElementProps {
@@ -32,6 +34,30 @@ const MAX_SIZE = 8192;
 const MIN_CROP_ZOOM = 1.2;
 const MAX_CROP_ZOOM = 3;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+function getImageBounds(element: HTMLElement, image: NotePageImage): PageImageBounds {
+  const page = element.closest<HTMLElement>(".page");
+  const main = element.closest<HTMLElement>(".main");
+  if (!page || !main) {
+    return {
+      minX: 0,
+      maxX: Math.max(0, (page?.clientWidth ?? image.width) - image.width),
+      minY: 0,
+      maxY: Math.max(0, (page?.clientHeight ?? image.height) - image.height),
+    };
+  }
+
+  const pageRect = page.getBoundingClientRect();
+  const mainRect = main.getBoundingClientRect();
+  return calculatePageImageBounds(image.width, image.height, {
+    pageLeft: pageRect.left,
+    pageWidth: page.clientWidth,
+    pageHeight: page.clientHeight,
+    mainLeft: mainRect.left,
+    mainClientLeft: main.clientLeft,
+    mainClientWidth: main.clientWidth,
+  });
+}
 
 function cropPanLimits(
   frameWidth: number,
@@ -124,6 +150,7 @@ export function PageImageElement({
       image: startImage,
       panX: pan.x,
       panY: pan.y,
+      bounds: kind === "crop" ? null : getImageBounds(event.currentTarget, startImage),
     };
     setDragging(true);
   };
@@ -137,7 +164,12 @@ export function PageImageElement({
     const original = origin.image;
 
     if (origin.kind === "move") {
-      onChange({ ...original, x: original.x + dx, y: original.y + dy });
+      const bounds = origin.bounds ?? getImageBounds(event.currentTarget, original);
+      onChange({
+        ...original,
+        x: clamp(original.x + dx, bounds.minX, bounds.maxX),
+        y: clamp(original.y + dy, bounds.minY, bounds.maxY),
+      });
       return;
     }
 
@@ -160,26 +192,31 @@ export function PageImageElement({
 
     const handle = origin.kind;
     const isCorner = handle.includes("-");
+    const bounds = origin.bounds ?? getImageBounds(event.currentTarget, original);
+    const pageRight = bounds.maxX + original.width;
+    const pageBottom = bounds.maxY + original.height;
     let width = original.width;
     let height = original.height;
     let x = original.x;
     let y = original.y;
 
     if (!isCorner) {
-      if (handle === "left" || handle === "right") {
-        width = Math.round(clamp(
-          original.width + (handle === "right" ? dx : -dx),
-          MIN_SIZE,
-          MAX_SIZE,
-        ));
-        if (handle === "left") x += original.width - width;
+      if (handle === "right") {
+        const maxWidth = Math.max(MIN_SIZE, Math.min(MAX_SIZE, pageRight - original.x));
+        width = Math.round(clamp(original.width + dx, MIN_SIZE, maxWidth));
+      } else if (handle === "left") {
+        const fixedRight = original.x + original.width;
+        x = clamp(original.x + dx, bounds.minX, fixedRight - MIN_SIZE);
+        x = Math.max(x, fixedRight - MAX_SIZE);
+        width = Math.round(fixedRight - x);
+      } else if (handle === "bottom") {
+        const maxHeight = Math.max(MIN_SIZE, Math.min(MAX_SIZE, pageBottom - original.y));
+        height = Math.round(clamp(original.height + dy, MIN_SIZE, maxHeight));
       } else {
-        height = Math.round(clamp(
-          original.height + (handle === "bottom" ? dy : -dy),
-          MIN_SIZE,
-          MAX_SIZE,
-        ));
-        if (handle === "top") y += original.height - height;
+        const fixedBottom = original.y + original.height;
+        y = clamp(original.y + dy, bounds.minY, fixedBottom - MIN_SIZE);
+        y = Math.max(y, fixedBottom - MAX_SIZE);
+        height = Math.round(fixedBottom - y);
       }
       onChange({ ...original, x, y, width, height });
       return;
@@ -189,15 +226,25 @@ export function PageImageElement({
     const isTop = handle.startsWith("top");
     const signedX = isLeft ? -dx / original.width : dx / original.width;
     const signedY = isTop ? -dy / original.height : dy / original.height;
-    const scale = clamp(
-      1 + (signedX + signedY) / 2,
-      Math.max(MIN_SIZE / original.width, MIN_SIZE / original.height),
-      Math.min(MAX_SIZE / original.width, MAX_SIZE / original.height),
-    );
+    const minScale = Math.max(MIN_SIZE / original.width, MIN_SIZE / original.height);
+    const availableWidth = isLeft
+      ? original.x + original.width - bounds.minX
+      : pageRight - original.x;
+    const availableHeight = isTop
+      ? original.y + original.height - bounds.minY
+      : pageBottom - original.y;
+    const maxScale = Math.max(minScale, Math.min(
+      MAX_SIZE / original.width,
+      MAX_SIZE / original.height,
+      availableWidth / original.width,
+      availableHeight / original.height,
+    ));
+    const scale = clamp(1 + (signedX + signedY) / 2, minScale, maxScale);
+
     width = Math.round(original.width * scale);
     height = Math.round(original.height * scale);
-    if (isLeft) x += original.width - width;
-    if (isTop) y += original.height - height;
+    if (isLeft) x = original.x + original.width - width;
+    if (isTop) y = original.y + original.height - height;
 
     onChange({ ...original, x, y, width, height });
   };

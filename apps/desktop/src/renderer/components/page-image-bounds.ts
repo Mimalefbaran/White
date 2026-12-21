@@ -1,0 +1,41 @@
+export interface PageImageBoundsInput {
+  pageLeft: number;
+  pageWidth: number;
+  pageHeight: number;
+  mainLeft: number;
+  mainClientLeft: number;
+  mainClientWidth: number;
+}
+
+export interface PageImageBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+/**
+ * Returns the image frame limits in .page coordinates.
+ * X is constrained by the visible .main client area; Y is constrained by
+ * the scrollable page content so images can still be placed below the fold.
+ */
+export function calculatePageImageBounds(
+  imageWidth: number,
+  imageHeight: number,
+  input: PageImageBoundsInput,
+): PageImageBounds {
+  const mainContentLeft = input.mainLeft + input.mainClientLeft;
+  const mainContentRight = mainContentLeft + input.mainClientWidth;
+  const minX = Math.max(0, mainContentLeft - input.pageLeft);
+  const maxRight = Math.min(
+    input.pageWidth,
+    mainContentRight - input.pageLeft,
+  );
+
+  return {
+    minX,
+    maxX: Math.max(minX, maxRight - imageWidth),
+    minY: 0,
+    maxY: Math.max(0, input.pageHeight - imageHeight),
+  };
+}

@@ -79,8 +79,14 @@ export function App() {
           id: newPageImageId(),
           src: item.src,
           alt: item.alt,
-          x: Math.max(0, dropX - width / 2 + index * 24),
-          y: Math.max(0, dropY - height / 2 + index * 24),
+          x: Math.min(
+            Math.max(0, page.clientWidth - width),
+            Math.max(0, dropX - width / 2 + index * 24),
+          ),
+          y: Math.min(
+            Math.max(0, page.clientHeight - height),
+            Math.max(0, dropY - height / 2 + index * 24),
+          ),
           width: Math.round(width),
           height: Math.round(height),
         };
