@@ -311,7 +311,7 @@ try {
   await step("two staggered page images wrap only their own vertical intervals", async () => {
     // The second image is right-aligned and starts lower than the first one.
     // Its float shape must not shorten the first paragraph's opening lines.
-    await dropOnePixelImage(win, 840, 760);
+    await dropOnePixelImage(win, 940, 760);
     await win.waitForFunction(() =>
       document.querySelectorAll(".note-body__image-exclusion").length === 2
     );
