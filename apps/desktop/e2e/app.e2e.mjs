@@ -538,6 +538,44 @@ try {
     assert.equal(scrollAfterZoom, scrollBeforeZoom,
       "the same wheel gesture must not scroll the main text pane");
 
+    // Preserve the crop zoom while changing the frame height from the bottom.
+    await image.dblclick();
+    assert.equal(await image.evaluate((element) => element.classList.contains("page-image--cropping")), false);
+    const bottomGrip = image.locator('[data-resize="bottom"]');
+    const bottomGripBounds = await bottomGrip.boundingBox();
+    assert.ok(bottomGripBounds);
+    await win.mouse.move(bottomGripBounds.x + bottomGripBounds.width / 2, bottomGripBounds.y + bottomGripBounds.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(bottomGripBounds.x + bottomGripBounds.width / 2, bottomGripBounds.y + bottomGripBounds.height / 2 + 100, { steps: 5 });
+    await win.mouse.up();
+
+    const resizedCoverage = await image.evaluate((frame) => {
+      const content = frame.querySelector(".page-image__content");
+      if (!content) throw new Error("Image content is missing");
+      const f = frame.getBoundingClientRect();
+      const i = content.getBoundingClientRect();
+      return { frame: [f.left, f.top, f.right, f.bottom], image: [i.left, i.top, i.right, i.bottom] };
+    });
+    assert.ok(resizedCoverage.image[0] <= resizedCoverage.frame[0] + 1);
+    assert.ok(resizedCoverage.image[1] <= resizedCoverage.frame[1] + 1);
+    assert.ok(resizedCoverage.image[2] >= resizedCoverage.frame[2] - 1);
+    assert.ok(resizedCoverage.image[3] >= resizedCoverage.frame[3] - 1, "bottom resizing must not reveal the #111 background");
+
+    // Zoom all the way out at an extreme crop position; the frame stays covered.
+    await image.dblclick();
+    for (let index = 0; index < 6; index += 1) await win.mouse.wheel(0, 120);
+    const zoomOutCoverage = await image.evaluate((frame) => {
+      const content = frame.querySelector(".page-image__content");
+      if (!content) throw new Error("Image content is missing");
+      const f = frame.getBoundingClientRect();
+      const i = content.getBoundingClientRect();
+      return { frame: [f.left, f.top, f.right, f.bottom], image: [i.left, i.top, i.right, i.bottom], transform: getComputedStyle(content).transform };
+    });
+    assert.ok(zoomOutCoverage.image[0] <= zoomOutCoverage.frame[0] + 1);
+    assert.ok(zoomOutCoverage.image[1] <= zoomOutCoverage.frame[1] + 1);
+    assert.ok(zoomOutCoverage.image[2] >= zoomOutCoverage.frame[2] - 1);
+    assert.ok(zoomOutCoverage.image[3] >= zoomOutCoverage.frame[3] - 1, "zooming out must not reveal the #111 background");
+
     await image.dblclick();
     assert.equal(await image.evaluate((element) => element.classList.contains("page-image--cropping")), false);
     assert.equal(await image.locator(".page-image__guides").count(), 0);
