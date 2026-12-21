@@ -306,7 +306,7 @@ export function PageImageElement({
     return () => {
       element.removeEventListener("wheel", handleNativeWheel, true);
     };
-  }, [cropping, image, crop, onChange]);
+  }, [cropping, image, crop, onChange, naturalSize]);
 
   const sourceWidth = naturalSize.width || image.width;
   const sourceHeight = naturalSize.height || image.height;
