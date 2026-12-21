@@ -993,3 +993,23 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
   line-height: 1;
   cursor: pointer;
 }
+
+
+/* ---------- Magazine-style text flow around free page images ---------- */
+/* The page images remain independently draggable absolute elements. These
+   invisible float shapes reserve their actual frames in the editable prose. */
+.note-editor {
+  display: flow-root;
+}
+
+.note-editor__exclusion {
+  display: block;
+  overflow: visible;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  pointer-events: none;
+  user-select: none;
+  visibility: hidden;
+  shape-margin: 0;
+}

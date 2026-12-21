@@ -179,7 +179,14 @@ export function App() {
                 folderNoteLabel={DESIGN_FIXTURE.folderNoteLabel}
                 tagLabel={DESIGN_FIXTURE.tagLabel}
               />
-              <NoteEditor key={note.id} initialDoc={note.doc} onChange={setDoc} />
+              <NoteEditor
+                key={note.id}
+                initialDoc={note.doc}
+                images={images}
+                pageRef={pageRef}
+                layoutVersion={title}
+                onChange={setDoc}
+              />
             </div>
           </article>
         </div>

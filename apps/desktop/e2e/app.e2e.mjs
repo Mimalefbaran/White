@@ -308,6 +308,46 @@ try {
     assert.ok(geometry.handles.every((handle) => handle.display !== "none" && Number(handle.opacity) > 0));
   });
 
+  await step("note text flows around overlapping page images", async () => {
+    await win.waitForFunction(() =>
+      document.querySelectorAll(".note-editor__exclusion").length === 1
+    );
+    const layout = await win.evaluate(() => {
+      const image = document.querySelector(".page-image");
+      const editor = document.querySelector(".note-editor");
+      const body = document.querySelector(".note-body");
+      if (!image || !editor || !body) throw new Error("The image or editable note body is missing");
+
+      const imageRect = image.getBoundingClientRect();
+      const editorRect = editor.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(body);
+      const textRects = Array.from(range.getClientRects()).filter((rect) =>
+        rect.width > 0 && rect.height > 0
+      );
+      const overlaps = textRects.filter((rect) =>
+        rect.right > imageRect.left + 1 &&
+        rect.left < imageRect.right - 1 &&
+        rect.bottom > imageRect.top + 1 &&
+        rect.top < imageRect.bottom - 1
+      );
+
+      return {
+        textLineCount: textRects.length,
+        overlapCount: overlaps.length,
+        horizontalIntersection: imageRect.right > editorRect.left &&
+          imageRect.left < editorRect.right,
+        verticalIntersection: imageRect.bottom > editorRect.top,
+      };
+    });
+
+    assert.ok(layout.horizontalIntersection && layout.verticalIntersection,
+      "the test image must overlap the text column");
+    assert.ok(layout.textLineCount > 0, "the note should contain measurable text lines");
+    assert.equal(layout.overlapCount, 0,
+      "no rendered text line should cross the image frame");
+  });
+
   await step("side grips resize on one axis and corner grips resize proportionally", async () => {
     const image = win.locator(".page-image");
     const beforeResize = await image.boundingBox();
