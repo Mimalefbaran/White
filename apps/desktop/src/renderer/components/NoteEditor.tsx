@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { Document } from "@tiptap/extension-document";
 import { Paragraph } from "@tiptap/extension-paragraph";
@@ -110,7 +110,7 @@ export function NoteEditor({ initialDoc, images, pageRef, layoutVersion, onChang
             marginLeft: 0,
             marginRight: 0,
             marginBottom: 0,
-            shapeOutside: wrap.shapeOutside,
+            shapeOutside: wrap.shapeOutside as CSSProperties["shapeOutside"],
           }}
         />
       ))}

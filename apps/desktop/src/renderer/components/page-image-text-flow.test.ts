@@ -89,6 +89,6 @@ describe("calculatePageImageTextWraps", () => {
     );
 
     expect(wrap?.marginTop).toBe(-98);
-    expect(wrap.height).toBe(256);
+    expect(wrap?.height).toBe(256);
   });
 });

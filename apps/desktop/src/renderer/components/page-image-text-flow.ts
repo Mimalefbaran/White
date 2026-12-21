@@ -33,7 +33,6 @@ export function calculatePageImageTextWraps(
   gap = DEFAULT_TEXT_GAP,
 ): PageImageTextWrap[] {
   const textRight = text.left + text.width;
-  const textBottom = text.top + text.height;
   const textCenter = text.left + text.width / 2;
 
   if (text.width <= 0 || gap < 0) return [];
