@@ -310,7 +310,7 @@ try {
 
   await step("note text flows around overlapping page images", async () => {
     await win.waitForFunction(() =>
-      document.querySelectorAll(".note-editor__exclusion").length === 1
+      document.querySelectorAll(".note-body__image-exclusion").length === 1
     );
     const layout = await win.evaluate(() => {
       const image = document.querySelector(".page-image");
@@ -320,6 +320,15 @@ try {
 
       const imageRect = image.getBoundingClientRect();
       const editorRect = editor.getBoundingClientRect();
+      const exclusion = body.querySelector(".note-body__image-exclusion");
+      if (!exclusion || exclusion.parentElement !== body) {
+        throw new Error("The image float must be inside the editable ProseMirror root");
+      }
+      const firstTextLine = (() => {
+        const range = document.createRange();
+        range.selectNodeContents(body);
+        return Array.from(range.getClientRects()).find((rect) => rect.width > 0 && rect.height > 0);
+      })();
       const range = document.createRange();
       range.selectNodeContents(body);
       const textRects = Array.from(range.getClientRects()).filter((rect) =>
@@ -335,6 +344,8 @@ try {
       return {
         textLineCount: textRects.length,
         overlapCount: overlaps.length,
+        firstLineLeft: firstTextLine?.left ?? 0,
+        imageRight: imageRect.right,
         horizontalIntersection: imageRect.right > editorRect.left &&
           imageRect.left < editorRect.right,
         verticalIntersection: imageRect.bottom > editorRect.top,
@@ -344,6 +355,8 @@ try {
     assert.ok(layout.horizontalIntersection && layout.verticalIntersection,
       "the test image must overlap the text column");
     assert.ok(layout.textLineCount > 0, "the note should contain measurable text lines");
+    assert.ok(layout.firstLineLeft >= layout.imageRight,
+      "the first text line must start after the image, not underneath it");
     assert.equal(layout.overlapCount, 0,
       "no rendered text line should cross the image frame");
   });

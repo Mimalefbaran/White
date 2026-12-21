@@ -19,12 +19,9 @@ export interface PageImageTextWrap {
 const DEFAULT_TEXT_GAP = 18;
 
 /**
- * Converts page-relative image frames into invisible float exclusions for the
- * note's editable text column. The inset shape reserves only the image area,
- * so text can use the free space on either side of an image like a magazine.
- *
- * Images below the currently rendered text are intentionally retained: as the
- * user writes more, the text will flow around them when it reaches that point.
+ * Converts page-relative image frames into CSS float exclusions positioned
+ * inside the actual ProseMirror root. The float's shape includes the optical
+ * gap, rather than trimming that gap away with shape-outside insets.
  */
 export function calculatePageImageTextWraps(
   images: readonly NotePageImage[],
@@ -48,50 +45,49 @@ export function calculatePageImageTextWraps(
       const overlapRight = Math.min(textRight, imageRight);
       const overlapWidth = overlapRight - overlapLeft;
 
-      // No horizontal intersection, or the whole frame ends before the text.
       if (overlapWidth <= 0 || imageBottom <= text.top) return null;
 
       const side = (overlapLeft + overlapRight) / 2 <= textCenter ? "left" : "right";
-      const topMargin = imageTop - text.top - gap;
-      const floatHeight = image.height + gap * 2;
+      const marginTop = imageTop - text.top - gap;
+      const height = image.height + gap * 2;
 
-      // A nearly full-width image should behave like an editorial full-bleed
-      // break instead of squeezing the remaining text into an unreadable sliver.
+      // Treat near-full-width images as full-bleed editorial breaks.
       if (overlapWidth >= text.width - gap * 2) {
         return {
           id: image.id,
           side: "left",
           width: text.width,
-          height: floatHeight,
-          marginTop: topMargin,
-          shapeOutside: "inset(" + gap + "px 0px " + gap + "px 0px)",
+          height,
+          marginTop,
+          shapeOutside: "inset(0px)",
         };
       }
 
       if (side === "left") {
-        const leftInset = overlapLeft - text.left;
-        const width = Math.min(text.width, imageRight - text.left + gap);
-        const rightInset = Math.max(0, width - leftInset - overlapWidth);
+        // The float is anchored to the text column's left edge. Its shape
+        // starts gap pixels before the image and ends gap pixels after it.
+        const width = Math.min(text.width, overlapRight - text.left + gap);
+        const leftInset = Math.max(0, overlapLeft - text.left - gap);
         return {
           id: image.id,
           side,
           width,
-          height: floatHeight,
-          marginTop: topMargin,
-          shapeOutside: "inset(" + gap + "px " + rightInset + "px " + gap + "px " + leftInset + "px)",
+          height,
+          marginTop,
+          shapeOutside: "inset(0px 0px 0px " + leftInset + "px)",
         };
       }
 
-      const width = Math.min(text.width, textRight - imageLeft + gap);
-      const leftInset = Math.max(0, width - (textRight - overlapLeft));
-      const rightInset = textRight - overlapRight;
+      // Mirror the same geometry for a right-aligned image.
+      const width = Math.min(text.width, textRight - overlapLeft + gap);
+      const rightInset = Math.max(0, textRight - overlapRight - gap);
       return {
         id: image.id,
         side,
         width,
-        height: floatHeight,
-        marginTop: topMargin,
-        shapeOutside: "inset(" + gap + "px " + rightInset + "px " + gap + "px " + leftInset + "px)",
+        height,
+        marginTop,
+        shapeOutside: "inset(0px " + rightInset + "px 0px 0px)",
       };
     })
     .filter((wrap): wrap is PageImageTextWrap => wrap !== null)

@@ -19,7 +19,7 @@ function image(overrides: Partial<NotePageImage> = {}): NotePageImage {
 }
 
 describe("calculatePageImageTextWraps", () => {
-  it("maps a page image to the intersecting side of the text column", () => {
+  it("positions the first text line beside a left-side image and preserves its exact height", () => {
     const [wrap] = calculatePageImageTextWraps([image()], page, text);
 
     expect(wrap).toEqual({
@@ -28,7 +28,7 @@ describe("calculatePageImageTextWraps", () => {
       width: 158,
       height: 296,
       marginTop: 12,
-      shapeOutside: "inset(18px 18px 18px 0px)",
+      shapeOutside: "inset(0px 0px 0px 0px)",
     });
   });
 
@@ -43,7 +43,19 @@ describe("calculatePageImageTextWraps", () => {
     expect(wrap?.width).toBe(118);
     expect(wrap?.height).toBe(296);
     expect(wrap?.marginTop).toBe(12);
-    expect(wrap?.shapeOutside).toBe("inset(18px 0px 18px 18px)");
+    expect(wrap?.shapeOutside).toBe("inset(0px 0px 0px 0px)");
+  });
+
+  it("keeps an image's actual horizontal position inside the wider text column", () => {
+    const [wrap] = calculatePageImageTextWraps(
+      [image({ x: 220 })],
+      page,
+      text,
+    );
+
+    expect(wrap?.side).toBe("left");
+    expect(wrap?.width).toBe(218);
+    expect(wrap?.shapeOutside).toBe("inset(0px 0px 0px 2px)");
   });
 
   it("ignores images that do not intersect the text column", () => {
@@ -67,7 +79,21 @@ describe("calculatePageImageTextWraps", () => {
     expect(wrap?.width).toBe(400);
     expect(wrap?.height).toBe(336);
     expect(wrap?.marginTop).toBe(-118);
-    expect(wrap?.shapeOutside).toBe("inset(18px 0px 18px 0px)");
+    expect(wrap?.shapeOutside).toBe("inset(0px)");
+  });
+
+  it("makes the vertical exclusion track the image dimensions", () => {
+    const [shortWrap, tallWrap] = calculatePageImageTextWraps(
+      [
+        image({ id: "short", height: 120 }),
+        image({ id: "tall", x: 700, height: 420 }),
+      ],
+      page,
+      text,
+    );
+
+    expect(shortWrap?.height).toBe(156);
+    expect(tallWrap?.height).toBe(456);
   });
 
   it("keeps exclusions for images below the current text height", () => {

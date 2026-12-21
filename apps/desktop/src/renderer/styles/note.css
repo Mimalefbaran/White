@@ -16,6 +16,11 @@
   padding: 110px 0 120px 20px;
 }
 
+/* Wider editorial measure: leaves room for the prose to flow beside images. */
+.page > .note {
+  width: min(760px, 100%);
+}
+
 /* ---------- Per-note banners ---------- */
 .note-banner {
   position: relative;
@@ -996,13 +1001,8 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
 
 
 /* ---------- Magazine-style text flow around free page images ---------- */
-/* The page images remain independently draggable absolute elements. These
-   invisible float shapes reserve their actual frames in the editable prose. */
-.note-editor {
-  display: flow-root;
-}
-
-.note-editor__exclusion {
+/* ProseMirror widget floats live inside .note-body so its first line wraps too. */
+.note-body__image-exclusion {
   display: block;
   overflow: visible;
   border: 0;
@@ -1011,5 +1011,4 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
   pointer-events: none;
   user-select: none;
   visibility: hidden;
-  shape-margin: 0;
 }
