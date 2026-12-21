@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import type { NotePageImage, NotePageImageCrop } from "@kos/domain";
 import { calculatePageImageBounds, type PageImageBounds } from "./page-image-bounds";
+import { calculateCropPanLimits, cropTransform, normalizeImageCrop } from "./page-image-crop";
 
 type ResizeHandle =
   | "top" | "right" | "bottom" | "left"
@@ -61,33 +62,6 @@ function getImageBounds(element: HTMLElement, image: NotePageImage): PageImageBo
   });
 }
 
-function cropPanLimits(
-  frameWidth: number,
-  frameHeight: number,
-  naturalWidth: number,
-  naturalHeight: number,
-  zoom: number,
-) {
-  const fitScale = Math.max(frameWidth / naturalWidth, frameHeight / naturalHeight);
-  const renderedWidth = naturalWidth * fitScale * zoom;
-  const renderedHeight = naturalHeight * fitScale * zoom;
-  return {
-    x: Math.max(0, (renderedWidth - frameWidth) / 2),
-    y: Math.max(0, (renderedHeight - frameHeight) / 2),
-  };
-}
-
-function cropTransform(
-  image: NotePageImage,
-  crop: NotePageImageCrop,
-  naturalWidth: number,
-  naturalHeight: number,
-) {
-  const pan = cropPanLimits(image.width, image.height, naturalWidth, naturalHeight, crop.zoom);
-  const offsetX = ((50 - crop.x) / 50) * pan.x;
-  const offsetY = ((50 - crop.y) / 50) * pan.y;
-  return `translate3d(${offsetX}px, ${offsetY}px, 0) scale(${crop.zoom})`;
-}
 
 /**
  * A page image is an independent frame positioned in div.page. A normal drag
@@ -107,8 +81,7 @@ export function PageImageElement({
   const rootRef = useRef<HTMLDivElement>(null);
   const pointerOrigin = useRef<PointerOrigin | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [naturalSize, setNaturalSize] = useState({ width: image.width, height: image.height });
-  const crop = image.crop ?? DEFAULT_CROP;
+  const crop = normalizeImageCrop(image.crop ?? DEFAULT_CROP);
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
@@ -125,20 +98,14 @@ export function PageImageElement({
     let pan = { x: 0, y: 0 };
 
     if (kind === "crop") {
-      pan = cropPanLimits(
-        image.width,
-        image.height,
-        naturalSize.width,
-        naturalSize.height,
-        crop.zoom,
-      );
+      pan = calculateCropPanLimits(image.width, image.height, crop.zoom);
 
       // A frame with no overflow cannot be panned without exposing empty space.
       // Add a little headroom on entry to crop dragging, so both axes can move.
       if (pan.x < 1 || pan.y < 1) {
         const zoom = Math.max(crop.zoom, MIN_CROP_ZOOM);
         startImage.crop = { ...crop, zoom };
-        pan = cropPanLimits(image.width, image.height, naturalSize.width, naturalSize.height, zoom);
+        pan = calculateCropPanLimits(image.width, image.height, zoom);
         onChange(startImage);
       }
     }
@@ -328,7 +295,7 @@ export function PageImageElement({
   }, [cropping, image, crop, onChange]);
 
   const imageStyle = {
-    transform: cropTransform(image, crop, naturalSize.width, naturalSize.height),
+    transform: cropTransform(image.width, image.height, crop),
   };
 
   return (
@@ -365,12 +332,6 @@ export function PageImageElement({
         src={image.src}
         alt={image.alt}
         draggable={false}
-        onLoad={(event) => {
-          const target = event.currentTarget;
-          if (target.naturalWidth > 0 && target.naturalHeight > 0) {
-            setNaturalSize({ width: target.naturalWidth, height: target.naturalHeight });
-          }
-        }}
         style={imageStyle}
       />
       {selected && cropping && <span className="page-image__guides" aria-hidden="true" />}
