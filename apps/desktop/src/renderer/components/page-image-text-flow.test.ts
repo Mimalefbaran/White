@@ -27,9 +27,23 @@ describe("calculatePageImageTextWraps", () => {
       side: "left",
       width: 158,
       height: 296,
-      marginTop: 2,
+      marginTop: 12,
       shapeOutside: "inset(18px 18px 18px 0px)",
     });
+  });
+
+  it("wraps a right-aligned image from the opposite edge", () => {
+    const [wrap] = calculatePageImageTextWraps(
+      [image({ x: 500 })],
+      page,
+      text,
+    );
+
+    expect(wrap?.side).toBe("right");
+    expect(wrap?.width).toBe(118);
+    expect(wrap?.height).toBe(296);
+    expect(wrap?.marginTop).toBe(12);
+    expect(wrap?.shapeOutside).toBe("inset(18px 0px 18px 18px)");
   });
 
   it("ignores images that do not intersect the text column", () => {
@@ -49,11 +63,11 @@ describe("calculatePageImageTextWraps", () => {
       text,
     );
 
-    expect(wrap.side).toBe("left");
-    expect(wrap.width).toBe(400);
-    expect(wrap.height).toBe(336);
-    expect(wrap.marginTop).toBe(-118);
-    expect(wrap.shapeOutside).toBe("inset(18px 0px 18px 0px)");
+    expect(wrap?.side).toBe("left");
+    expect(wrap?.width).toBe(400);
+    expect(wrap?.height).toBe(336);
+    expect(wrap?.marginTop).toBe(-118);
+    expect(wrap?.shapeOutside).toBe("inset(18px 0px 18px 0px)");
   });
 
   it("keeps exclusions for images below the current text height", () => {
@@ -63,8 +77,8 @@ describe("calculatePageImageTextWraps", () => {
       { ...text, height: 20 },
     );
 
-    expect(wrap.id).toBe("image-1");
-    expect(wrap.marginTop).toBe(482);
+    expect(wrap?.id).toBe("image-1");
+    expect(wrap?.marginTop).toBe(482);
   });
 
   it("can wrap around images that begin above the editor but extend into it", () => {
@@ -74,7 +88,7 @@ describe("calculatePageImageTextWraps", () => {
       text,
     );
 
-    expect(wrap.marginTop).toBe(-108);
+    expect(wrap?.marginTop).toBe(-98);
     expect(wrap.height).toBe(256);
   });
 });
