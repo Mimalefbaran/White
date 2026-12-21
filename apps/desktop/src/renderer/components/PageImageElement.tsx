@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import type { NotePageImage, NotePageImageCrop } from "@kos/domain";
 import { calculatePageImageBounds, type PageImageBounds } from "./page-image-bounds";
-import { calculateCropPanLimits, cropTransform, normalizeImageCrop } from "./page-image-crop";
+import { calculateCropImageLayout, calculateCropPanLimits, normalizeImageCrop } from "./page-image-crop";
 
 type ResizeHandle =
   | "top" | "right" | "bottom" | "left"
@@ -81,6 +81,7 @@ export function PageImageElement({
   const rootRef = useRef<HTMLDivElement>(null);
   const pointerOrigin = useRef<PointerOrigin | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
   const crop = normalizeImageCrop(image.crop ?? DEFAULT_CROP);
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -98,14 +99,17 @@ export function PageImageElement({
     let pan = { x: 0, y: 0 };
 
     if (kind === "crop") {
-      pan = calculateCropPanLimits(image.width, image.height, crop.zoom);
+      const source = event.currentTarget.querySelector('img');
+      const naturalWidth = source?.naturalWidth || naturalSize.width || image.width;
+      const naturalHeight = source?.naturalHeight || naturalSize.height || image.height;
+      pan = calculateCropPanLimits(image.width, image.height, naturalWidth, naturalHeight, crop.zoom);
 
       // A frame with no overflow cannot be panned without exposing empty space.
       // Add a little headroom on entry to crop dragging, so both axes can move.
       if (pan.x < 1 || pan.y < 1) {
         const zoom = Math.max(crop.zoom, MIN_CROP_ZOOM);
         startImage.crop = { ...crop, zoom };
-        pan = calculateCropPanLimits(image.width, image.height, zoom);
+        pan = calculateCropPanLimits(image.width, image.height, naturalWidth, naturalHeight, zoom);
         onChange(startImage);
       }
     }
@@ -275,11 +279,21 @@ export function PageImageElement({
       event.stopPropagation();
 
       const delta = event.deltaY < 0 ? 0.1 : -0.1;
+      const nextZoom = Math.round(clamp(crop.zoom + delta, 1, MAX_CROP_ZOOM) * 100) / 100;
+      const source = element.querySelector('img');
+      const naturalWidth = source?.naturalWidth || naturalSize.width || image.width;
+      const naturalHeight = source?.naturalHeight || naturalSize.height || image.height;
+      const previousPan = calculateCropPanLimits(image.width, image.height, naturalWidth, naturalHeight, crop.zoom);
+      const nextPan = calculateCropPanLimits(image.width, image.height, naturalWidth, naturalHeight, nextZoom);
+      const preservePan = (value: number, previous: number, next: number) =>
+        previous > 0 ? 50 + ((value - 50) * previous) / Math.max(next, 1) : 50;
       onChange({
         ...image,
         crop: {
           ...crop,
-          zoom: Math.round(clamp(crop.zoom + delta, 1, MAX_CROP_ZOOM) * 100) / 100,
+          x: clamp(preservePan(crop.x, previousPan.x, nextPan.x), 0, 100),
+          y: clamp(preservePan(crop.y, previousPan.y, nextPan.y), 0, 100),
+          zoom: nextZoom,
         },
       });
     };
@@ -294,8 +308,21 @@ export function PageImageElement({
     };
   }, [cropping, image, crop, onChange]);
 
+  const sourceWidth = naturalSize.width || image.width;
+  const sourceHeight = naturalSize.height || image.height;
+  const imageLayout = calculateCropImageLayout(
+    image.width, image.height, sourceWidth, sourceHeight, crop,
+  );
   const imageStyle = {
-    transform: cropTransform(image.width, image.height, crop),
+    position: 'absolute' as const,
+    width: imageLayout.width,
+    height: imageLayout.height,
+    left: imageLayout.left,
+    top: imageLayout.top,
+    maxWidth: 'none',
+    maxHeight: 'none',
+    objectFit: 'fill' as const,
+    transform: 'none',
   };
 
   return (
@@ -332,6 +359,12 @@ export function PageImageElement({
         src={image.src}
         alt={image.alt}
         draggable={false}
+        onLoad={(event) => {
+          const target = event.currentTarget;
+          if (target.naturalWidth > 0 && target.naturalHeight > 0) {
+            setNaturalSize({ width: target.naturalWidth, height: target.naturalHeight });
+          }
+        }}
         style={imageStyle}
       />
       {selected && cropping && <span className="page-image__guides" aria-hidden="true" />}
