@@ -181,6 +181,8 @@ export function App() {
             <div className="note-content">
               <NoteHeader
                 title={title}
+                images={images}
+                pageRef={pageRef}
                 onTitleChange={setTitle}
                 folderNoteLabel={DESIGN_FIXTURE.folderNoteLabel}
                 tagLabel={DESIGN_FIXTURE.tagLabel}
