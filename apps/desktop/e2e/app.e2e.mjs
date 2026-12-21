@@ -59,6 +59,34 @@ const dropOnePixelImage = async (win, x = 240, y = 320) => {
   }, pngBase64);
 };
 
+const dropLandscapeImage = async (win, x = 700, y = 235) => {
+  await win.locator(".page").evaluate((page, position) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1600;
+    canvas.height = 900;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not create the landscape fixture');
+    context.fillStyle = '#345';
+    context.fillRect(0, 0, 1600, 900);
+    context.fillStyle = '#f80';
+    context.fillRect(0, 0, 400, 900);
+    context.fillStyle = '#0af';
+    context.fillRect(1200, 0, 400, 900);
+    const base64 = canvas.toDataURL('image/png').split(',')[1];
+    const binary = atob(base64);
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    const file = new File([bytes], 'landscape-test.png', { type: 'image/png' });
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    const bounds = page.getBoundingClientRect();
+    page.dispatchEvent(new DragEvent('drop', {
+      bubbles: true, cancelable: true, dataTransfer: transfer,
+      clientX: bounds.left + position.x,
+      clientY: bounds.top + position.y,
+    }));
+  }, { x, y });
+};
+
 try {
   let app = await launch();
   let win = await app.firstWindow();
@@ -581,6 +609,53 @@ try {
     assert.equal(await image.locator(".page-image__guides").count(), 0);
     assert.equal(await image.locator(".page-image__corner").count(), 4);
     assert.equal(await image.locator(".page-image__handle").count(), 4);
+    // A landscape source inside a square frame must pan across the full original photo.
+    await dropLandscapeImage(win, 700, 235);
+    await win.waitForFunction(() => document.querySelectorAll('.page-image').length === 2);
+    const landscape = win.locator('.page-image').nth(1);
+    const initialLandscape = await landscape.boundingBox();
+    assert.ok(initialLandscape);
+    const bottomResize = landscape.locator('[data-resize="bottom"]');
+    const resizeGrip = await bottomResize.boundingBox();
+    assert.ok(resizeGrip);
+    const targetHeight = initialLandscape.width;
+    await win.mouse.move(resizeGrip.x + resizeGrip.width / 2, resizeGrip.y + resizeGrip.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(resizeGrip.x + resizeGrip.width / 2, resizeGrip.y + resizeGrip.height / 2 + targetHeight - initialLandscape.height, { steps: 6 });
+    await win.mouse.up();
+    const squareFrame = await landscape.boundingBox();
+    assert.ok(squareFrame && Math.abs(squareFrame.width - squareFrame.height) < 3, 'the landscape image frame should be square');
+    await landscape.dblclick();
+
+    const panAndMeasure = async (dx, dy) => {
+      const bounds = await landscape.boundingBox();
+      assert.ok(bounds);
+      await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+      await win.mouse.down();
+      await win.mouse.move(bounds.x + bounds.width / 2 + dx, bounds.y + bounds.height / 2 + dy, { steps: 8 });
+      await win.mouse.up();
+      return landscape.evaluate((frame) => {
+        const content = frame.querySelector('.page-image__content');
+        const f = frame.getBoundingClientRect();
+        const i = content.getBoundingClientRect();
+        return { frame: [f.left, f.top, f.right, f.bottom], image: [i.left, i.top, i.right, i.bottom] };
+      });
+    };
+
+    const landscapeLeft = await panAndMeasure(900, 0);
+    assert.ok(Math.abs(landscapeLeft.image[0] - landscapeLeft.frame[0]) < 2, 'landscape photo must reach its left edge');
+    const landscapeRight = await panAndMeasure(-1800, 0);
+    assert.ok(Math.abs(landscapeRight.image[2] - landscapeRight.frame[2]) < 2, 'landscape photo must reach its right edge');
+    const landscapeTop = await panAndMeasure(0, 1800);
+    assert.ok(Math.abs(landscapeTop.image[1] - landscapeTop.frame[1]) < 2, 'zoomed landscape photo must reach its top edge');
+    const landscapeBottom = await panAndMeasure(0, -3600);
+    assert.ok(Math.abs(landscapeBottom.image[3] - landscapeBottom.frame[3]) < 2, 'zoomed landscape photo must reach its bottom edge');
+
+    await landscape.dblclick();
+    await landscape.click();
+    await landscape.press('Delete');
+    await win.waitForFunction(() => document.querySelectorAll('.page-image').length === 1);
+
     await win.waitForTimeout(1200);
     await app.close();
   });
