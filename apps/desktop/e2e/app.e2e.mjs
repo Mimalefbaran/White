@@ -306,6 +306,32 @@ try {
     assert.equal(geometry.width, 480);
     assert.equal(geometry.height, 480);
     assert.ok(geometry.handles.every((handle) => handle.display !== "none" && Number(handle.opacity) > 0));
+
+    const headerFlow = await win.evaluate(() => {
+      const header = document.querySelector(".note-header");
+      const image = document.querySelector(".page-image");
+      if (!header || !image) throw new Error("Header or page image is missing");
+      const headerRect = header.getBoundingClientRect();
+      const imageRect = image.getBoundingClientRect();
+      const verticalOverlap = headerRect.bottom > imageRect.top && headerRect.top < imageRect.bottom;
+      const horizontalGap = Math.max(
+        imageRect.left - headerRect.right,
+        headerRect.left - imageRect.right,
+      );
+      return {
+        verticalOverlap,
+        horizontalGap,
+        headerWidth: headerRect.width,
+        parentWidth: header.parentElement.getBoundingClientRect().width,
+        headerTop: headerRect.top,
+        imageBottom: imageRect.bottom,
+      };
+    });
+    assert.ok(
+      !headerFlow.verticalOverlap || headerFlow.horizontalGap >= 17 ||
+        headerFlow.headerTop >= headerFlow.imageBottom + 17,
+      "the header must use the clear side lane or move below the image",
+    );
   });
 
   await step("two staggered page images wrap only their own vertical intervals", async () => {

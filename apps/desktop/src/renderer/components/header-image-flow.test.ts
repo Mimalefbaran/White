@@ -38,10 +38,10 @@ describe("calculateHeaderFlowLayout", () => {
       page,
       header,
     )).toEqual({
-      left: 0,
-      width: 418,
+      left: 118,
+      width: 642,
       topOffset: 0,
-      titleFontSize: 36,
+      titleFontSize: 44,
     });
   });
 
@@ -53,16 +53,16 @@ describe("calculateHeaderFlowLayout", () => {
     );
 
     expect(layout.left).toBe(0);
-    expect(layout.width).toBe(182);
-    expect(layout.topOffset).toBe(278);
-    expect(layout.titleFontSize).toBe(48);
+    expect(layout.width).toBe(382);
+    expect(layout.topOffset).toBe(0);
+    expect(layout.titleFontSize).toBe(34);
   });
 
   it("moves the header below images when both sides are blocked", () => {
     const layout = calculateHeaderFlowLayout(
       [
-        image({ id: "left", x: 0, y: 100, width: 250, height: 260 }),
-        image({ id: "right", x: 600, y: 130, width: 260, height: 300 }),
+        image({ id: "left", x: -100, y: 100, width: 400, height: 260 }),
+        image({ id: "right", x: 550, y: 130, width: 260, height: 300 }),
       ],
       page,
       header,
@@ -70,7 +70,7 @@ describe("calculateHeaderFlowLayout", () => {
 
     expect(layout.left).toBe(0);
     expect(layout.width).toBe(760);
-    expect(layout.topOffset).toBe(378);
+    expect(layout.topOffset).toBe(298);
     expect(layout.titleFontSize).toBe(48);
   });
 
