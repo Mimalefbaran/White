@@ -9,44 +9,51 @@ export function normalizeImageCrop(crop: NotePageImageCrop): NotePageImageCrop {
   return {
     x: clamp(Number.isFinite(crop.x) ? crop.x : 50, 0, 100),
     y: clamp(Number.isFinite(crop.y) ? crop.y : 50, 0, 100),
-    // Persisted values from older versions must never zoom below cover scale.
-    zoom: clamp(
-      Number.isFinite(crop.zoom) ? crop.zoom : MIN_IMAGE_CROP_ZOOM,
-      MIN_IMAGE_CROP_ZOOM,
-      MAX_IMAGE_CROP_ZOOM,
-    ),
+    zoom: clamp(Number.isFinite(crop.zoom) ? crop.zoom : MIN_IMAGE_CROP_ZOOM, MIN_IMAGE_CROP_ZOOM, MAX_IMAGE_CROP_ZOOM),
   };
 }
 
-/**
- * The transformed img element already matches the frame's aspect ratio and
- * uses object-fit: cover. Its safe pan range is therefore half the overflow
- * of the transformed frame, not the natural source-image dimensions.
- */
+export interface CropImageLayout {
+  width: number;
+  height: number;
+  left: number;
+  top: number;
+  panX: number;
+  panY: number;
+}
+
+function getCoverSize(frameWidth: number, frameHeight: number, naturalWidth: number, naturalHeight: number, zoom: number) {
+  const safeWidth = Math.max(1, naturalWidth);
+  const safeHeight = Math.max(1, naturalHeight);
+  const coverScale = Math.max(frameWidth / safeWidth, frameHeight / safeHeight);
+  return { width: safeWidth * coverScale * zoom, height: safeHeight * coverScale * zoom };
+}
+
+/** Compute crop pan from the actual source-image overflow after object-fit: cover. */
 export function calculateCropPanLimits(
-  frameWidth: number,
-  frameHeight: number,
-  zoom: number,
+  frameWidth: number, frameHeight: number, naturalWidth: number, naturalHeight: number, zoom: number,
 ): { x: number; y: number } {
-  const safeZoom = clamp(
-    Number.isFinite(zoom) ? zoom : MIN_IMAGE_CROP_ZOOM,
-    MIN_IMAGE_CROP_ZOOM,
-    MAX_IMAGE_CROP_ZOOM,
-  );
-  return {
-    x: Math.max(0, (frameWidth * safeZoom - frameWidth) / 2),
-    y: Math.max(0, (frameHeight * safeZoom - frameHeight) / 2),
-  };
+  const safeZoom = clamp(Number.isFinite(zoom) ? zoom : MIN_IMAGE_CROP_ZOOM, MIN_IMAGE_CROP_ZOOM, MAX_IMAGE_CROP_ZOOM);
+  const rendered = getCoverSize(frameWidth, frameHeight, naturalWidth, naturalHeight, safeZoom);
+  return { x: Math.max(0, (rendered.width - frameWidth) / 2), y: Math.max(0, (rendered.height - frameHeight) / 2) };
 }
 
-export function cropTransform(
-  frameWidth: number,
-  frameHeight: number,
-  crop: NotePageImageCrop,
-): string {
+/** Return a naturally-proportioned image size and its offset inside the crop frame. */
+export function calculateCropImageLayout(
+  frameWidth: number, frameHeight: number, naturalWidth: number, naturalHeight: number, crop: NotePageImageCrop,
+): CropImageLayout {
   const normalized = normalizeImageCrop(crop);
-  const pan = calculateCropPanLimits(frameWidth, frameHeight, normalized.zoom);
-  const offsetX = ((50 - normalized.x) / 50) * pan.x;
-  const offsetY = ((50 - normalized.y) / 50) * pan.y;
-  return 'translate3d(' + offsetX + 'px, ' + offsetY + 'px, 0) scale(' + normalized.zoom + ')';
+  const rendered = getCoverSize(frameWidth, frameHeight, naturalWidth, naturalHeight, normalized.zoom);
+  const panX = Math.max(0, (rendered.width - frameWidth) / 2);
+  const panY = Math.max(0, (rendered.height - frameHeight) / 2);
+  const offsetX = ((50 - normalized.x) / 50) * panX;
+  const offsetY = ((50 - normalized.y) / 50) * panY;
+  return {
+    width: rendered.width,
+    height: rendered.height,
+    left: (frameWidth - rendered.width) / 2 + offsetX,
+    top: (frameHeight - rendered.height) / 2 + offsetY,
+    panX,
+    panY,
+  };
 }

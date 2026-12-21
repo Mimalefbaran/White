@@ -1,53 +1,62 @@
 import { describe, expect, it } from "vitest";
 import type { NotePageImageCrop } from "@kos/domain";
-import { calculateCropPanLimits, cropTransform, normalizeImageCrop } from './page-image-crop';
+import { calculateCropImageLayout, calculateCropPanLimits, normalizeImageCrop } from './page-image-crop';
 
 describe("page image crop geometry", () => {
-  it("uses the resized frame dimensions to calculate safe pan", () => {
-    expect(calculateCropPanLimits(480, 320, 1.2)).toEqual({ x: 48, y: 32 });
-    expect(calculateCropPanLimits(480, 700, 1.2)).toEqual({ x: 48, y: 70 });
+  it("uses the real cover overflow for a landscape source in a square frame", () => {
+    const pan = calculateCropPanLimits(480, 480, 1600, 900, 1);
+    expect(pan.x).toBeCloseTo(186.6667, 3);
+    expect(pan.y).toBe(0);
   });
 
-  it("has no pan room at cover scale or for an invalid zoom-out value", () => {
-    expect(calculateCropPanLimits(480, 320, 1)).toEqual({ x: 0, y: 0 });
-    expect(calculateCropPanLimits(480, 320, 0.6)).toEqual({ x: 0, y: 0 });
+  it("uses the real cover overflow for a portrait source in a square frame", () => {
+    const pan = calculateCropPanLimits(480, 480, 900, 1600, 1);
+    expect(pan.x).toBe(0);
+    expect(pan.y).toBeCloseTo(186.6667, 3);
   });
 
-  it("normalizes persisted crop values so an image can never scale below its frame", () => {
-    expect(normalizeImageCrop({ x: 0, y: 100, zoom: 0.4 })).toEqual({
-      x: 0, y: 100, zoom: 1,
-    });
+  it("supports movement in each axis where a rectangular image has overflow", () => {
+    const landscape = calculateCropPanLimits(480, 480, 1600, 900, 1.2);
+    const portrait = calculateCropPanLimits(480, 480, 900, 1600, 1.2);
+    expect(landscape.x).toBeGreaterThan(0);
+    expect(landscape.y).toBeGreaterThan(0);
+    expect(portrait.x).toBeGreaterThan(0);
+    expect(portrait.y).toBeGreaterThan(0);
   });
 
-  it("keeps every frame edge covered at all crop positions", () => {
+  it("normalizes invalid persisted zoom to cover scale", () => {
+    expect(normalizeImageCrop({ x: 0, y: 100, zoom: 0.4 })).toEqual({ x: 0, y: 100, zoom: 1 });
+  });
+
+  it("lets a landscape source reach both horizontal edges of a square frame", () => {
+    const left = calculateCropImageLayout(480, 480, 1600, 900, { x: 0, y: 50, zoom: 1 });
+    const right = calculateCropImageLayout(480, 480, 1600, 900, { x: 100, y: 50, zoom: 1 });
+    expect(left.left).toBeCloseTo(0, 6);
+    expect(right.left + right.width).toBeCloseTo(480, 6);
+    expect(left.width).toBeGreaterThan(480);
+  });
+
+  it("lets a portrait source reach both vertical edges of a square frame", () => {
+    const top = calculateCropImageLayout(480, 480, 900, 1600, { x: 50, y: 0, zoom: 1 });
+    const bottom = calculateCropImageLayout(480, 480, 900, 1600, { x: 50, y: 100, zoom: 1 });
+    expect(top.top).toBeCloseTo(0, 6);
+    expect(bottom.top + bottom.height).toBeCloseTo(480, 6);
+  });
+
+  it("keeps all four frame edges covered at crop corners", () => {
     const positions: NotePageImageCrop[] = [
-      { x: 0, y: 0, zoom: 1.2 },
-      { x: 100, y: 0, zoom: 1.2 },
-      { x: 0, y: 100, zoom: 1.2 },
-      { x: 100, y: 100, zoom: 1.2 },
-      { x: 50, y: 50, zoom: 1 },
-      { x: 0, y: 100, zoom: 0.4 },
+      { x: 0, y: 0, zoom: 1 }, { x: 100, y: 0, zoom: 1 },
+      { x: 0, y: 100, zoom: 1 }, { x: 100, y: 100, zoom: 1 },
+      { x: 50, y: 50, zoom: 1 }, { x: 0, y: 100, zoom: 0.4 },
     ];
-
-    for (const crop of positions) {
-      const normalized = normalizeImageCrop(crop);
-      const pan = calculateCropPanLimits(480, 320, normalized.zoom);
-      const transform = cropTransform(480, 320, crop);
-      const scale = normalized.zoom;
-      const offsetX = ((50 - normalized.x) / 50) * pan.x;
-      const offsetY = ((50 - normalized.y) / 50) * pan.y;
-      const left = (480 - 480 * scale) / 2 + offsetX;
-      const top = (320 - 320 * scale) / 2 + offsetY;
-      const right = left + 480 * scale;
-      const bottom = top + 320 * scale;
-
-      expect(transform).toContain('scale(' + scale + ')');
-      expect(left).toBeLessThanOrEqual(0.001);
-      expect(top).toBeLessThanOrEqual(0.001);
-      expect(right).toBeGreaterThanOrEqual(479.999);
-      expect(bottom).toBeGreaterThanOrEqual(319.999);
-      expect(Math.abs(offsetX)).toBeLessThanOrEqual(pan.x + 0.001);
-      expect(Math.abs(offsetY)).toBeLessThanOrEqual(pan.y + 0.001);
+    for (const [naturalWidth, naturalHeight] of [[1600, 900], [900, 1600], [1200, 1200]]) {
+      for (const crop of positions) {
+        const layout = calculateCropImageLayout(480, 480, naturalWidth, naturalHeight, crop);
+        expect(layout.left).toBeLessThanOrEqual(0.001);
+        expect(layout.top).toBeLessThanOrEqual(0.001);
+        expect(layout.left + layout.width).toBeGreaterThanOrEqual(479.999);
+        expect(layout.top + layout.height).toBeGreaterThanOrEqual(479.999);
+      }
     }
   });
 });
