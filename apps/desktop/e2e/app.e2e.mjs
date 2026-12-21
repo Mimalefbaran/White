@@ -603,6 +603,8 @@ try {
     assert.ok(zoomOutCoverage.image[1] <= zoomOutCoverage.frame[1] + 1);
     assert.ok(zoomOutCoverage.image[2] >= zoomOutCoverage.frame[2] - 1);
     assert.ok(zoomOutCoverage.image[3] >= zoomOutCoverage.frame[3] - 1, "zooming out must not reveal the #111 background");
+    // Restore a known persisted zoom level after verifying the minimum zoom.
+    for (let index = 0; index < 3; index += 1) await win.mouse.wheel(0, -100);
 
     await image.dblclick();
     assert.equal(await image.evaluate((element) => element.classList.contains("page-image--cropping")), false);
@@ -667,21 +669,31 @@ try {
   await step("position, dimensions and crop survive an application restart", async () => {
     const image = win.locator(".page-image");
     await image.waitFor({ timeout: 10_000 });
-    const restored = await image.evaluate((element) => ({
-      left: element.style.left,
-      top: element.style.top,
-      width: element.style.width,
-      height: element.style.height,
-      objectPosition: element.querySelector("img").style.objectPosition,
-      transform: element.querySelector("img").style.transform,
-    }));
+    const restored = await image.evaluate((element) => {
+      const content = element.querySelector("img");
+      return {
+        left: element.style.left,
+        top: element.style.top,
+        width: element.style.width,
+        height: element.style.height,
+        imageLeft: content.style.left,
+        imageTop: content.style.top,
+        imageWidth: content.style.width,
+        imageHeight: content.style.height,
+        imageTransform: content.style.transform,
+        objectPosition: content.style.objectPosition,
+      };
+    });
     assert.ok(Number.parseFloat(restored.left) > 30);
     assert.ok(Number.parseFloat(restored.top) > 60);
     assert.ok(Number.parseFloat(restored.width) > 520);
     assert.ok(Number.parseFloat(restored.height) > 520);
+    assert.ok(Number.parseFloat(restored.imageWidth) > Number.parseFloat(restored.width));
+    assert.ok(Number.parseFloat(restored.imageHeight) > Number.parseFloat(restored.height));
+    assert.ok(Number.isFinite(Number.parseFloat(restored.imageLeft)));
+    assert.ok(Number.isFinite(Number.parseFloat(restored.imageTop)));
     assert.equal(restored.objectPosition, "");
-    assert.ok(restored.transform.includes("translate3d("));
-    assert.ok(restored.transform.includes("scale(1.3)"));
+    assert.equal(restored.imageTransform, "none");
   });
 
   await step("window content is 1280x800", async () => {
