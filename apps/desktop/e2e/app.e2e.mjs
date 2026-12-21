@@ -335,7 +335,10 @@ try {
       const textRects = Array.from(range.getClientRects()).filter((rect) =>
         rect.width > 0 && rect.height > 0
       );
-      const firstTextLine = textRects[0];
+      const firstLineTop = textRects[0]?.top;
+      const firstLineRects = firstLineTop === undefined
+        ? []
+        : textRects.filter((rect) => Math.abs(rect.top - firstLineTop) < 1);
       const overlaps = textRects.filter((rect) =>
         [firstRect, secondRect].some((imageRect) =>
           rect.right > imageRect.left + 1 &&
@@ -348,9 +351,9 @@ try {
       return {
         textLineCount: textRects.length,
         overlapCount: overlaps.length,
-        firstLineLeft: firstTextLine?.left ?? 0,
-        firstLineRight: firstTextLine?.right ?? 0,
-        firstLineBottom: firstTextLine?.bottom ?? 0,
+        firstLineLeft: firstLineRects.length ? Math.min(...firstLineRects.map((rect) => rect.left)) : 0,
+        firstLineRight: firstLineRects.length ? Math.max(...firstLineRects.map((rect) => rect.right)) : 0,
+        firstLineBottom: firstLineRects.length ? Math.max(...firstLineRects.map((rect) => rect.bottom)) : 0,
         firstImageRight: firstRect.right,
         secondImageLeft: secondRect.left,
         secondImageTop: secondRect.top,
