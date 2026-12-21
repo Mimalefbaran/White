@@ -1393,15 +1393,17 @@
 }
 
 .highlight-picker__hue::-webkit-slider-runnable-track {
-  height: 9px;
+  height: 14px;
   border: 0;
   background: transparent;
+  z-index: 3;
 }
 
 .highlight-picker__hue::-moz-range-track {
-  height: 9px;
+  height: 14px;
   border: 0;
   background: transparent;
+  z-index: 3;
 }
 
 .highlight-picker__hue::-webkit-slider-thumb {
