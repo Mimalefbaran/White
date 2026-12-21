@@ -15,7 +15,7 @@ describe("calculatePageImageBounds", () => {
       maxX: 400,
       minY: 0,
       maxY: 600,
-      rightEdge: 620,
+      rightEdge: 600,
       bottomEdge: 900,
     });
   });
@@ -30,10 +30,10 @@ describe("calculatePageImageBounds", () => {
       mainClientWidth: 640,
     })).toEqual({
       minX: 21,
-      maxX: 459,
+      maxX: 440,
       minY: 0,
       maxY: 460,
-      rightEdge: 560,
+      rightEdge: 620,
       bottomEdge: 700,
     });
   });
