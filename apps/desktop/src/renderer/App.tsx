@@ -68,7 +68,8 @@ export function App() {
 
       const added = prepared.map((item, index): NotePageImage => {
         const ratio = item.naturalHeight / Math.max(1, item.naturalWidth);
-        let width = PAGE_IMAGE_DEFAULT_WIDTH;
+        const availablePageWidth = Math.max(32, page.clientWidth || PAGE_IMAGE_DEFAULT_WIDTH);
+        let width = Math.min(PAGE_IMAGE_DEFAULT_WIDTH, availablePageWidth);
         let height = width * ratio;
         if (height > 8192) {
           height = 8192;
