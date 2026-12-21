@@ -1,8 +1,10 @@
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
 import type { NotePageImage, NotePageImageCrop } from "@kos/domain";
 
-type ResizeEdge = "top" | "right" | "bottom" | "left";
-type DragKind = "move" | "crop" | ResizeEdge;
+type ResizeHandle =
+  | "top" | "right" | "bottom" | "left"
+  | "top-left" | "top-right" | "bottom-right" | "bottom-left";
+type DragKind = "move" | "crop" | ResizeHandle;
 
 interface PointerOrigin {
   pointerId: number;
@@ -10,6 +12,8 @@ interface PointerOrigin {
   clientX: number;
   clientY: number;
   image: NotePageImage;
+  panX: number;
+  panY: number;
 }
 
 interface PageImageElementProps {
@@ -25,12 +29,43 @@ interface PageImageElementProps {
 const DEFAULT_CROP: NotePageImageCrop = { x: 50, y: 50, zoom: 1 };
 const MIN_SIZE = 32;
 const MAX_SIZE = 8192;
+const MIN_CROP_ZOOM = 1.2;
+const MAX_CROP_ZOOM = 3;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+function cropPanLimits(
+  frameWidth: number,
+  frameHeight: number,
+  naturalWidth: number,
+  naturalHeight: number,
+  zoom: number,
+) {
+  const fitScale = Math.max(frameWidth / naturalWidth, frameHeight / naturalHeight);
+  const renderedWidth = naturalWidth * fitScale * zoom;
+  const renderedHeight = naturalHeight * fitScale * zoom;
+  return {
+    x: Math.max(0, (renderedWidth - frameWidth) / 2),
+    y: Math.max(0, (renderedHeight - frameHeight) / 2),
+  };
+}
+
+function cropTransform(
+  image: NotePageImage,
+  crop: NotePageImageCrop,
+  naturalWidth: number,
+  naturalHeight: number,
+) {
+  const pan = cropPanLimits(image.width, image.height, naturalWidth, naturalHeight, crop.zoom);
+  const offsetX = ((50 - crop.x) / 50) * pan.x;
+  const offsetY = ((50 - crop.y) / 50) * pan.y;
+  return `translate3d(${offsetX}px, ${offsetY}px, 0) scale(${crop.zoom})`;
+}
 
 /**
  * A page image is an independent frame positioned in div.page. A normal drag
- * moves the frame; its four edge grips resize it proportionally. Double-click
- * enters crop mode, where dragging pans the image inside the unchanged frame.
+ * moves the frame. The four side handles resize only their own axis; the four
+ * corner handles resize proportionally. Double-click enters crop mode, where
+ * dragging pans the image inside the unchanged frame.
  */
 export function PageImageElement({
   image,
@@ -44,25 +79,51 @@ export function PageImageElement({
   const rootRef = useRef<HTMLDivElement>(null);
   const pointerOrigin = useRef<PointerOrigin | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [naturalSize, setNaturalSize] = useState({ width: image.width, height: image.height });
   const crop = image.crop ?? DEFAULT_CROP;
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
-    const edge = target.closest<HTMLElement>("[data-resize]")?.dataset.resize as ResizeEdge | undefined;
-    const kind: DragKind = cropping ? "crop" : edge ?? "move";
+    const resizeHandle = target.closest<HTMLElement>("[data-resize]")?.dataset.resize as ResizeHandle | undefined;
+    const kind: DragKind = cropping ? "crop" : resizeHandle ?? "move";
 
     event.preventDefault();
     event.stopPropagation();
     onSelect();
     event.currentTarget.focus();
+
+    const startImage: NotePageImage = { ...image, crop: { ...crop } };
+    let pan = { x: 0, y: 0 };
+
+    if (kind === "crop") {
+      pan = cropPanLimits(
+        image.width,
+        image.height,
+        naturalSize.width,
+        naturalSize.height,
+        crop.zoom,
+      );
+
+      // A frame with no overflow cannot be panned without exposing empty space.
+      // Add a little headroom on entry to crop dragging, so both axes can move.
+      if (pan.x < 1 || pan.y < 1) {
+        const zoom = Math.max(crop.zoom, MIN_CROP_ZOOM);
+        startImage.crop = { ...crop, zoom };
+        pan = cropPanLimits(image.width, image.height, naturalSize.width, naturalSize.height, zoom);
+        onChange(startImage);
+      }
+    }
+
     event.currentTarget.setPointerCapture(event.pointerId);
     pointerOrigin.current = {
       pointerId: event.pointerId,
       kind,
       clientX: event.clientX,
       clientY: event.clientY,
-      image: { ...image, crop: { ...crop } },
+      image: startImage,
+      panX: pan.x,
+      panY: pan.y,
     };
     setDragging(true);
   };
@@ -86,33 +147,57 @@ export function PageImageElement({
         ...original,
         crop: {
           ...initialCrop,
-          x: clamp(initialCrop.x - (dx / Math.max(1, original.width)) * 50, 0, 100),
-          y: clamp(initialCrop.y - (dy / Math.max(1, original.height)) * 50, 0, 100),
+          x: origin.panX > 0
+            ? clamp(initialCrop.x - (dx * 50) / origin.panX, 0, 100)
+            : initialCrop.x,
+          y: origin.panY > 0
+            ? clamp(initialCrop.y - (dy * 50) / origin.panY, 0, 100)
+            : initialCrop.y,
         },
       });
       return;
     }
 
-    let scale = origin.kind === "top"
-      ? 1 - dy / original.height
-      : origin.kind === "bottom"
-        ? 1 + dy / original.height
-        : origin.kind === "left"
-          ? 1 - dx / original.width
-          : 1 + dx / original.width;
-    const minScale = Math.max(MIN_SIZE / original.width, MIN_SIZE / original.height);
-    const maxScale = Math.min(MAX_SIZE / original.width, MAX_SIZE / original.height);
-    scale = clamp(scale, minScale, maxScale);
-
-    const width = Math.round(original.width * scale);
-    const height = Math.round(original.height * scale);
+    const handle = origin.kind;
+    const isCorner = handle.includes("-");
+    let width = original.width;
+    let height = original.height;
     let x = original.x;
     let y = original.y;
 
-    if (origin.kind === "left") x += original.width - width;
-    if (origin.kind === "top") y += original.height - height;
-    if (origin.kind === "top" || origin.kind === "bottom") x += (original.width - width) / 2;
-    if (origin.kind === "left" || origin.kind === "right") y += (original.height - height) / 2;
+    if (!isCorner) {
+      if (handle === "left" || handle === "right") {
+        width = Math.round(clamp(
+          original.width + (handle === "right" ? dx : -dx),
+          MIN_SIZE,
+          MAX_SIZE,
+        ));
+        if (handle === "left") x += original.width - width;
+      } else {
+        height = Math.round(clamp(
+          original.height + (handle === "bottom" ? dy : -dy),
+          MIN_SIZE,
+          MAX_SIZE,
+        ));
+        if (handle === "top") y += original.height - height;
+      }
+      onChange({ ...original, x, y, width, height });
+      return;
+    }
+
+    const isLeft = handle.endsWith("left");
+    const isTop = handle.startsWith("top");
+    const signedX = isLeft ? -dx / original.width : dx / original.width;
+    const signedY = isTop ? -dy / original.height : dy / original.height;
+    const scale = clamp(
+      1 + (signedX + signedY) / 2,
+      Math.max(MIN_SIZE / original.width, MIN_SIZE / original.height),
+      Math.min(MAX_SIZE / original.width, MAX_SIZE / original.height),
+    );
+    width = Math.round(original.width * scale);
+    height = Math.round(original.height * scale);
+    if (isLeft) x += original.width - width;
+    if (isTop) y += original.height - height;
 
     onChange({ ...original, x, y, width, height });
   };
@@ -140,7 +225,7 @@ export function PageImageElement({
     const delta = event.deltaY < 0 ? 0.1 : -0.1;
     onChange({
       ...image,
-      crop: { ...crop, zoom: Math.round(clamp(crop.zoom + delta, 1, 3) * 100) / 100 },
+      crop: { ...crop, zoom: Math.round(clamp(crop.zoom + delta, 1, MAX_CROP_ZOOM) * 100) / 100 },
     });
   };
 
@@ -166,10 +251,14 @@ export function PageImageElement({
       const delta = event.key === "-" ? -0.1 : 0.1;
       onChange({
         ...image,
-        crop: { ...crop, zoom: Math.round(clamp(crop.zoom + delta, 1, 3) * 100) / 100 },
+        crop: { ...crop, zoom: Math.round(clamp(crop.zoom + delta, 1, MAX_CROP_ZOOM) * 100) / 100 },
       });
       event.preventDefault();
     }
+  };
+
+  const imageStyle = {
+    transform: cropTransform(image, crop, naturalSize.width, naturalSize.height),
   };
 
   return (
@@ -207,18 +296,25 @@ export function PageImageElement({
         src={image.src}
         alt={image.alt}
         draggable={false}
-        style={{
-          objectPosition: crop.x + "% " + crop.y + "%",
-          transform: "scale(" + crop.zoom + ")",
+        onLoad={(event) => {
+          const target = event.currentTarget;
+          if (target.naturalWidth > 0 && target.naturalHeight > 0) {
+            setNaturalSize({ width: target.naturalWidth, height: target.naturalHeight });
+          }
         }}
+        style={imageStyle}
       />
       {selected && cropping && <span className="page-image__guides" aria-hidden="true" />}
       {selected && !cropping && (
         <>
-          <button type="button" className="page-image__handle page-image__handle--top" data-resize="top" aria-label="Resize image from top" tabIndex={-1} />
-          <button type="button" className="page-image__handle page-image__handle--right" data-resize="right" aria-label="Resize image from right" tabIndex={-1} />
-          <button type="button" className="page-image__handle page-image__handle--bottom" data-resize="bottom" aria-label="Resize image from bottom" tabIndex={-1} />
-          <button type="button" className="page-image__handle page-image__handle--left" data-resize="left" aria-label="Resize image from left" tabIndex={-1} />
+          <button type="button" className="page-image__handle page-image__handle--top" data-resize="top" aria-label="Resize image height from top" tabIndex={-1} />
+          <button type="button" className="page-image__handle page-image__handle--right" data-resize="right" aria-label="Resize image width from right" tabIndex={-1} />
+          <button type="button" className="page-image__handle page-image__handle--bottom" data-resize="bottom" aria-label="Resize image height from bottom" tabIndex={-1} />
+          <button type="button" className="page-image__handle page-image__handle--left" data-resize="left" aria-label="Resize image width from left" tabIndex={-1} />
+          <button type="button" className="page-image__corner page-image__corner--top-left" data-resize="top-left" aria-label="Resize image proportionally from top left" tabIndex={-1} />
+          <button type="button" className="page-image__corner page-image__corner--top-right" data-resize="top-right" aria-label="Resize image proportionally from top right" tabIndex={-1} />
+          <button type="button" className="page-image__corner page-image__corner--bottom-right" data-resize="bottom-right" aria-label="Resize image proportionally from bottom right" tabIndex={-1} />
+          <button type="button" className="page-image__corner page-image__corner--bottom-left" data-resize="bottom-left" aria-label="Resize image proportionally from bottom left" tabIndex={-1} />
         </>
       )}
     </div>

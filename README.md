@@ -39,7 +39,7 @@ On a fresh install the app opens on the note shown in the design.
 |---|---|
 | **UI** | The screen in `Note.png`: top bar (sidebar toggle, search, tabs, new-tab, tab list, right-sidebar toggle), left and right rails, breadcrumb, Add Icon, title, property chips, New Property, rich-text body with a horizontal rule. |
 | **Tab groups** | All tabs start independent; no groups are created for a fresh session. Dropping one independent tab on the middle 52% of another creates a group; the first/last 24% reorder before/after. Dropping on a group header moves a tab into it, while dropping a grouped tab into unused strip space or outside tab/group targets ungroups it. Groups can be collapsed, resized, renamed, recoloured, and ungrouped. |
-| **Page images** | Drop image files from Windows Explorer directly onto `div.page`. Each image is an independent, freely positioned element with four minimal resize grips, drag-to-move, double-click crop mode, guides, pan and zoom. Images are rasterised locally to bounded WebP data URLs and saved with the note. |
+| **Page images** | Drop image files from Windows Explorer directly onto `div.page`. Each image is an independent, freely positioned element with four single-axis side grips and four L-shaped proportional corner grips, drag-to-move, double-click crop mode, guides, two-axis pan and zoom. Images are rasterised locally to bounded WebP data URLs and saved with the note. |
 
 | **Editing** | Editable title and body (paragraphs, **bold** with Ctrl/Cmd+B or `**x**`, `---` rule, undo/redo). The tab label and breadcrumb follow the title. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
@@ -51,7 +51,7 @@ On a fresh install the app opens on the note shown in the design.
 
 Drop one or more supported image files (PNG, JPEG, WebP, GIF or AVIF) from Windows Explorer onto any point inside `div.page`. Each dropped image is prepared locally as bounded WebP data and placed around the drop point while retaining its source aspect ratio.
 
-Select an image to reveal four small white resize grips centred on its edges. Drag the image itself to move it around the page; drag a grip to resize the frame proportionally. Double-click the image to enter crop mode: the frame stays in place, thirds guides appear, and dragging pans the image inside the frame. Use the mouse wheel to zoom while cropping, double-click again or press Escape to leave crop mode. Delete/Backspace removes the selected image.
+Select an image to reveal four small white side grips and four white L-shaped corner grips. The left/right side grips change width only; the top/bottom grips change height only. Drag a corner grip to resize the frame proportionally. Drag the image itself to move it around the page. Double-click the image to enter crop mode: the frame stays in place, thirds guides appear, and dragging pans the image inside the frame (a small zoom is added automatically when needed to make both axes movable). Use the mouse wheel to zoom while cropping, double-click again or press Escape to leave crop mode. Delete/Backspace removes the selected image.
 
 Position, dimensions and crop state are part of the note's immutable version and are restored on restart. Existing notes that still contain a legacy horizontal or vertical banner are migrated to an ordinary page image the first time the note is opened and saved; no image is discarded.
 

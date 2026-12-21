@@ -794,7 +794,8 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
   will-change: transform, object-position;
 }
 
-.page-image__handle {
+.page-image__handle,
+.page-image__corner {
   position: absolute;
   z-index: 2;
   display: block;
@@ -804,11 +805,14 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
   min-width: 0;
   min-height: 0;
   border: 0;
-  border-radius: 999px;
   background: #fff;
   box-shadow: 0 1px 5px rgb(0 0 0 / 82%);
   opacity: 0.96;
   transition: opacity 100ms ease, transform 100ms ease;
+}
+
+.page-image__handle {
+  border-radius: 999px;
 }
 
 .page-image__handle--top,
@@ -843,7 +847,101 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
   right: 0;
 }
 
-.page-image__handle:hover {
+/* Four compact L-shaped corner grips provide proportional diagonal resizing. */
+.page-image__corner {
+  width: 22px;
+  height: 22px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.page-image__corner::before,
+.page-image__corner::after {
+  position: absolute;
+  display: block;
+  content: "";
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 82%);
+}
+
+.page-image__corner::before {
+  width: 13px;
+  height: 4px;
+}
+
+.page-image__corner::after {
+  width: 4px;
+  height: 13px;
+}
+
+.page-image__corner--top-left {
+  top: 0;
+  left: 0;
+  cursor: nwse-resize;
+}
+
+.page-image__corner--top-left::before {
+  top: 0;
+  left: 0;
+}
+
+.page-image__corner--top-left::after {
+  top: 0;
+  left: 0;
+}
+
+.page-image__corner--top-right {
+  top: 0;
+  right: 0;
+  cursor: nesw-resize;
+}
+
+.page-image__corner--top-right::before {
+  top: 0;
+  right: 0;
+}
+
+.page-image__corner--top-right::after {
+  top: 0;
+  right: 0;
+}
+
+.page-image__corner--bottom-right {
+  right: 0;
+  bottom: 0;
+  cursor: nwse-resize;
+}
+
+.page-image__corner--bottom-right::before {
+  right: 0;
+  bottom: 0;
+}
+
+.page-image__corner--bottom-right::after {
+  right: 0;
+  bottom: 0;
+}
+
+.page-image__corner--bottom-left {
+  bottom: 0;
+  left: 0;
+  cursor: nesw-resize;
+}
+
+.page-image__corner--bottom-left::before {
+  bottom: 0;
+  left: 0;
+}
+
+.page-image__corner--bottom-left::after {
+  bottom: 0;
+  left: 0;
+}
+
+.page-image__handle:hover,
+.page-image__corner:hover {
   opacity: 1;
   transform: scale(1.12);
 }

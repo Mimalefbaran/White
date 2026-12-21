@@ -289,6 +289,8 @@ try {
     await image.waitFor();
     assert.equal(await image.getAttribute("aria-roledescription"), "movable image");
     assert.equal(await image.locator(".page-image__handle").count(), 4);
+    assert.equal(await image.locator(".page-image__corner").count(), 4);
+    assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 8);
     const geometry = await image.evaluate((element) => ({
       left: Number.parseFloat(element.style.left),
       top: Number.parseFloat(element.style.top),
@@ -306,7 +308,7 @@ try {
     assert.ok(geometry.handles.every((handle) => handle.display !== "none" && Number(handle.opacity) > 0));
   });
 
-  await step("the selected image moves and its four grips resize it proportionally", async () => {
+  await step("side grips resize on one axis and corner grips resize proportionally", async () => {
     const image = win.locator(".page-image");
     const beforeResize = await image.boundingBox();
     assert.ok(beforeResize);
@@ -320,7 +322,40 @@ try {
 
     const afterResize = await image.boundingBox();
     assert.ok(afterResize && afterResize.width > beforeResize.width + 40);
-    assert.ok(Math.abs(afterResize.width / afterResize.height - beforeResize.width / beforeResize.height) < 0.01);
+    assert.equal(Math.round(afterResize.height), Math.round(beforeResize.height),
+      "the right-side grip changes width only");
+
+    const beforeHeightResize = await image.boundingBox();
+    assert.ok(beforeHeightResize);
+    const topHandle = image.locator('[data-resize="top"]');
+    const topBounds = await topHandle.boundingBox();
+    assert.ok(topBounds);
+    await win.mouse.move(topBounds.x + topBounds.width / 2, topBounds.y + topBounds.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(topBounds.x + topBounds.width / 2, topBounds.y + topBounds.height / 2 - 42, { steps: 5 });
+    await win.mouse.up();
+    const afterHeightResize = await image.boundingBox();
+    assert.ok(afterHeightResize && afterHeightResize.height > beforeHeightResize.height + 30);
+    assert.equal(Math.round(afterHeightResize.width), Math.round(beforeHeightResize.width),
+      "the top grip changes height only");
+
+    const beforeCornerResize = await image.boundingBox();
+    assert.ok(beforeCornerResize);
+    const corner = image.locator('[data-resize="bottom-right"]');
+    const cornerBounds = await corner.boundingBox();
+    assert.ok(cornerBounds);
+    await win.mouse.move(cornerBounds.x + cornerBounds.width / 2, cornerBounds.y + cornerBounds.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(cornerBounds.x + cornerBounds.width / 2 + 34,
+      cornerBounds.y + cornerBounds.height / 2 + 24, { steps: 5 });
+    await win.mouse.up();
+    const afterCornerResize = await image.boundingBox();
+    assert.ok(afterCornerResize && afterCornerResize.width > beforeCornerResize.width + 10);
+    assert.ok(afterCornerResize.height > beforeCornerResize.height + 10);
+    assert.ok(Math.abs(
+      afterCornerResize.width / afterCornerResize.height -
+      beforeCornerResize.width / beforeCornerResize.height
+    ) < 0.01, "corner grips preserve the image frame aspect ratio");
 
     const beforeMove = await image.boundingBox();
     assert.ok(beforeMove);
@@ -338,7 +373,7 @@ try {
     await image.waitFor({ state: "visible" });
     assert.equal(await image.evaluate((element) => element.classList.contains("page-image--cropping")), true);
     assert.equal(await image.locator(".page-image__guides").count(), 1);
-    const before = await image.locator("img").evaluate((element) => element.style.objectPosition);
+    const before = await image.locator("img").evaluate((element) => element.style.transform);
 
     const bounds = await image.boundingBox();
     assert.ok(bounds);
@@ -346,17 +381,19 @@ try {
     await win.mouse.down();
     await win.mouse.move(bounds.x + bounds.width / 2 + 28, bounds.y + bounds.height / 2 + 18, { steps: 4 });
     await win.mouse.up();
-    const after = await image.locator("img").evaluate((element) => element.style.objectPosition);
-    assert.notEqual(after, before);
+    const after = await image.locator("img").evaluate((element) => element.style.transform);
+    assert.notEqual(after, before, "dragging inside crop guides visibly pans the image");
+    assert.ok(after.includes("scale(1.2)"), "the editor adds panning room when the image initially fills the frame");
 
     await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
     await win.mouse.wheel(0, -100);
     const zoom = await image.locator("img").evaluate((element) => element.style.transform);
-    assert.equal(zoom, "scale(1.1)");
+    assert.ok(zoom.includes("scale(1.3)"));
 
     await image.dblclick();
     assert.equal(await image.evaluate((element) => element.classList.contains("page-image--cropping")), false);
     assert.equal(await image.locator(".page-image__guides").count(), 0);
+    assert.equal(await image.locator(".page-image__corner").count(), 4);
     assert.equal(await image.locator(".page-image__handle").count(), 4);
     await win.waitForTimeout(1200);
     await app.close();
@@ -381,8 +418,9 @@ try {
     assert.ok(Number.parseFloat(restored.top) > 60);
     assert.ok(Number.parseFloat(restored.width) > 520);
     assert.ok(Number.parseFloat(restored.height) > 520);
-    assert.notEqual(restored.objectPosition, "50% 50%");
-    assert.equal(restored.transform, "scale(1.1)");
+    assert.equal(restored.objectPosition, "");
+    assert.ok(restored.transform.includes("translate3d("));
+    assert.ok(restored.transform.includes("scale(1.3)"));
   });
 
   await step("window content is 1280x800", async () => {
