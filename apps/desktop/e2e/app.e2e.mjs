@@ -501,9 +501,16 @@ try {
     assert.ok(after.includes("scale(1.2)"), "the editor adds panning room when the image initially fills the frame");
 
     await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    const main = win.locator(".main");
+    const scrollBeforeZoom = await main.evaluate((element) => element.scrollTop);
+    const zoomBeforeWheel = await image.locator("img").evaluate((element) => element.style.transform);
     await win.mouse.wheel(0, -100);
     const zoom = await image.locator("img").evaluate((element) => element.style.transform);
+    const scrollAfterZoom = await main.evaluate((element) => element.scrollTop);
+    assert.notEqual(zoom, zoomBeforeWheel, "the wheel must zoom the image in crop mode");
     assert.ok(zoom.includes("scale(1.3)"));
+    assert.equal(scrollAfterZoom, scrollBeforeZoom,
+      "the same wheel gesture must not scroll the main text pane");
 
     await image.dblclick();
     assert.equal(await image.evaluate((element) => element.classList.contains("page-image--cropping")), false);

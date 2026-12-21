@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import type { NotePageImage, NotePageImageCrop } from "@kos/domain";
 import { calculatePageImageBounds, type PageImageBounds } from "./page-image-bounds";
 
@@ -268,15 +268,6 @@ export function PageImageElement({
     onCropToggle();
   };
 
-  const handleWheel = (event: WheelEvent<HTMLDivElement>) => {
-    if (!cropping) return;
-    event.preventDefault();
-    const delta = event.deltaY < 0 ? 0.1 : -0.1;
-    onChange({
-      ...image,
-      crop: { ...crop, zoom: Math.round(clamp(crop.zoom + delta, 1, MAX_CROP_ZOOM) * 100) / 100 },
-    });
-  };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape" && cropping) {
@@ -305,6 +296,37 @@ export function PageImageElement({
       event.preventDefault();
     }
   };
+
+  useEffect(() => {
+    const element = rootRef.current;
+    if (!element || !cropping) return;
+
+    const handleNativeWheel = (event: globalThis.WheelEvent) => {
+      // Crop zoom owns the wheel while the guide frame is active. Prevent the
+      // event before it reaches .main so one gesture cannot zoom and scroll.
+      if (!event.cancelable) return;
+      event.preventDefault();
+      event.stopPropagation();
+
+      const delta = event.deltaY < 0 ? 0.1 : -0.1;
+      onChange({
+        ...image,
+        crop: {
+          ...crop,
+          zoom: Math.round(clamp(crop.zoom + delta, 1, MAX_CROP_ZOOM) * 100) / 100,
+        },
+      });
+    };
+
+    element.addEventListener("wheel", handleNativeWheel, {
+      capture: true,
+      passive: false,
+    });
+
+    return () => {
+      element.removeEventListener("wheel", handleNativeWheel, true);
+    };
+  }, [cropping, image, crop, onChange]);
 
   const imageStyle = {
     transform: cropTransform(image, crop, naturalSize.width, naturalSize.height),
@@ -336,7 +358,6 @@ export function PageImageElement({
       onPointerCancel={finishPointer}
       onLostPointerCapture={() => { pointerOrigin.current = null; setDragging(false); }}
       onDoubleClick={handleDoubleClick}
-      onWheel={handleWheel}
       onKeyDown={handleKeyDown}
       onClick={(event) => { event.stopPropagation(); onSelect(); }}
     >
