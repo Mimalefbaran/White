@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { canonicalJson } from "./canonical.js";
 import { emptyDoc, ensureBlockIds, hashNoteBody, isNoteBody, parseNoteBody, type NoteBanner, type PMNode } from "./note.js";
+import type { NotePageImage } from "./page-image.js";
 
 const doc: PMNode = {
   type: "doc",
@@ -191,5 +192,33 @@ describe("note body", () => {
     expect(parseNoteBody(bodyRef).title).toBe("T");
     expect(isNoteBody({ schema: 2, title: "T", doc })).toBe(false);
     expect(() => parseNoteBody('{"schema":1}')).toThrow();
+  });
+});
+
+
+const pageImage: NotePageImage = {
+  id: "image-01",
+  src: "data:image/webp;base64,AA==",
+  alt: "portrait.webp",
+  x: 84,
+  y: 126,
+  width: 480,
+  height: 720,
+  crop: { x: 38, y: 61, zoom: 1.6 },
+};
+
+describe("free page images", () => {
+  it("round-trips free position, frame size and crop with the note body", () => {
+    const result = hashNoteBody({ schema: 1, title: "T", doc, images: [pageImage] });
+    expect(parseNoteBody(result.bodyRef).images).toEqual([pageImage]);
+    expect(isNoteBody({ schema: 1, title: "T", doc, images: [pageImage] })).toBe(true);
+    expect(result.contentHash).not.toBe(hashNoteBody({ schema: 1, title: "T", doc }).contentHash);
+  });
+
+  it("rejects unsafe image payloads, invalid geometry and duplicate ids", () => {
+    expect(isNoteBody({ schema: 1, title: "T", doc, images: [{ ...pageImage, src: "https://example.com/a.webp" }] })).toBe(false);
+    expect(isNoteBody({ schema: 1, title: "T", doc, images: [{ ...pageImage, width: 12 }] })).toBe(false);
+    expect(isNoteBody({ schema: 1, title: "T", doc, images: [{ ...pageImage, crop: { x: 101, y: 50, zoom: 1 } }] })).toBe(false);
+    expect(isNoteBody({ schema: 1, title: "T", doc, images: [pageImage, pageImage] })).toBe(false);
   });
 });

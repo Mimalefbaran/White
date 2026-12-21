@@ -2,12 +2,14 @@ import {
   ensureBlockIds,
   hashNoteBody,
   isNoteBanner,
+  isNotePageImageArray,
   isPMNode,
   parseNoteBody,
   NOTE_BODY_SCHEMA,
   type DomainEvent,
   type NoteBanner,
   type NoteBody,
+  type NotePageImage,
   type PMNode,
 } from "@kos/domain";
 import type { ServiceContext } from "./context.js";
@@ -16,7 +18,9 @@ export interface NoteInput {
   title: string;
   /** A ProseMirror `doc` node. */
   doc: PMNode;
-  /** Optional banner metadata and locally rasterised image data. */
+  /** Freely positioned, locally rasterised page images. */
+  images?: NotePageImage[];
+  /** Legacy cover metadata accepted for existing persisted notes. */
   banner?: NoteBanner;
 }
 
@@ -25,6 +29,8 @@ export interface NoteView {
   workspaceId: string;
   title: string;
   doc: PMNode;
+  images: NotePageImage[];
+  /** Legacy cover metadata, exposed only so the renderer can migrate it. */
   banner?: NoteBanner;
   versionId: string;
   contentHash: string;
@@ -95,6 +101,7 @@ export class CaptureService {
       workspaceId: item.workspaceId,
       title: body.title,
       doc: body.doc,
+      images: body.images ?? [],
       ...(body.banner ? { banner: body.banner } : {}),
       versionId: head.id,
       contentHash: head.contentHash,
@@ -118,10 +125,12 @@ export class CaptureService {
     }
     if (!isPMNode(input.doc) || input.doc.type !== "doc") throw new Error("Invalid note document");
     if (input.banner !== undefined && !isNoteBanner(input.banner)) throw new Error("Invalid note banner");
+    if (input.images !== undefined && !isNotePageImageArray(input.images)) throw new Error("Invalid note page images");
     return {
       schema: NOTE_BODY_SCHEMA,
       title: input.title,
       doc: ensureBlockIds(input.doc, () => this.ctx.ids.newId()),
+      ...(input.images && input.images.length > 0 ? { images: input.images } : {}),
       ...(input.banner ? { banner: input.banner } : {}),
     };
   }

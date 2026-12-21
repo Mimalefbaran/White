@@ -17,6 +17,7 @@ function openNote(core: Core): NoteDto {
     id: note.id,
     title: note.title,
     doc: note.doc,
+    images: note.images,
     ...(note.banner ? { banner: note.banner } : {}),
   };
 }
@@ -42,6 +43,7 @@ export function registerNoteIpc(core: Core, trustedContents: () => WebContents |
     const { changed } = core.capture.saveNote(req.id, {
       title: req.title,
       doc: req.doc,
+      ...(req.images ? { images: req.images } : {}),
       ...(req.banner ? { banner: req.banner } : {}),
     });
     return { changed };

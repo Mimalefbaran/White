@@ -19,16 +19,15 @@ pnpm dev            # development (hot reload)
 pnpm build && pnpm start   # production build, run locally
 pnpm typecheck      # all packages
 pnpm test           # unit + contract + architecture-boundary tests
-pnpm build && pnpm test:e2e   # the real app end to end (8 checks)
+pnpm build && pnpm test:e2e   # the real app end to end
 ```
 
 The Electron binary is downloaded automatically during `pnpm install` by the
 desktop package's `postinstall` script. This is a setup-time download; the
 application itself does not make network requests.
 
-Tests: 81 unit/contract/boundary tests (domain 34, adapters 21, core 18, desktop 8)
-plus 22 end-to-end checks on the real app, including tab groups, horizontal and vertical
-banners, repositioning, persistence, sandboxing, and restart recovery.
+The test suites cover domain validation, persistence, Electron IPC, tab groups, page-image
+placement and editing, sandboxing, and restart recovery.
 
 Data lives in the OS user-data folder under `workspace/core.db`
 (set `KOS_USER_DATA=<dir>` to use another folder, e.g. a throw-away one).
@@ -38,9 +37,9 @@ On a fresh install the app opens on the note shown in the design.
 
 | Area | What exists |
 |---|---|
-| **UI** | The screen in `Note.png`: top bar (sidebar toggle, search, tabs, new-tab, tab list, right-sidebar toggle), left and right rails, breadcrumb, Add Icon / Add Banner, title, property chips, New Property, rich-text body with a horizontal rule. |
+| **UI** | The screen in `Note.png`: top bar (sidebar toggle, search, tabs, new-tab, tab list, right-sidebar toggle), left and right rails, breadcrumb, Add Icon, title, property chips, New Property, rich-text body with a horizontal rule. |
 | **Tab groups** | All tabs start independent; no groups are created for a fresh session. Dropping one independent tab on the middle 52% of another creates a group; the first/last 24% reorder before/after. Dropping on a group header moves a tab into it, while dropping a grouped tab into unused strip space or outside tab/group targets ungroups it. Groups can be collapsed, resized, renamed, recoloured, and ungrouped. |
-| **Note banners** | Notes support horizontal banners and vertical banners on either side. Images are prepared locally as bounded WebP data URLs; layout, side, custom frame dimensions, and crop/reposition settings are saved with the note. |
+| **Page images** | Drop image files from Windows Explorer directly onto `div.page`. Each image is an independent, freely positioned element with four minimal resize grips, drag-to-move, double-click crop mode, guides, pan and zoom. Images are rasterised locally to bounded WebP data URLs and saved with the note. |
 
 | **Editing** | Editable title and body (paragraphs, **bold** with Ctrl/Cmd+B or `**x**`, `---` rule, undo/redo). The tab label and breadcrumb follow the title. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
@@ -48,11 +47,13 @@ On a fresh install the app opens on the note shown in the design.
 | **Privacy posture** | Renderer is sandboxed (`contextIsolation`, no Node, typed bridge only), strict CSP (`connect-src 'none'`), egress gateway with a default-deny policy and a local audit log, all permissions refused, downloads and window creation blocked. The app makes no network request. |
 
 
-## Note banners
+## Free page images
 
-Choose **Horizontal Banner** or **Vertical Banner** from the note header's **Add Banner** menu. Supported image files are decoded and rasterised locally to WebP before being stored with the note; no remote image URL is loaded. A horizontal banner participates in the note's page flow. A vertical banner stays fixed at the left or right edge while the breadcrumb and note column make room for it.
+Drop one or more supported image files (PNG, JPEG, WebP, GIF or AVIF) from Windows Explorer onto any point inside `div.page`. Each dropped image is prepared locally as bounded WebP data and placed around the drop point while retaining its source aspect ratio.
 
-Use **Customize Banner → Reposition Banner** to edit the image directly in its frame. Drag to pan on both axes, use the mouse wheel to zoom, switch between horizontal and vertical layouts, and choose the side for a vertical banner. While **Customize Banner** is open, hover over the edge facing the note to reveal a resize handle: drag the lower edge of a horizontal banner to change its height, or the inner edge of a vertical banner to change its width. Both dimensions can also be adjusted with the keyboard and are saved with the note. Applying the image position saves the crop and layout as part of the note's next immutable version.
+Select an image to reveal four small white resize grips centred on its edges. Drag the image itself to move it around the page; drag a grip to resize the frame proportionally. Double-click the image to enter crop mode: the frame stays in place, thirds guides appear, and dragging pans the image inside the frame. Use the mouse wheel to zoom while cropping, double-click again or press Escape to leave crop mode. Delete/Backspace removes the selected image.
+
+Position, dimensions and crop state are part of the note's immutable version and are restored on restart. Existing notes that still contain a legacy horizontal or vertical banner are migrated to an ordinary page image the first time the note is opened and saved; no image is discarded.
 
 ## How it follows the architecture
 

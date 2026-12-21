@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { fold, isUuidV7, type NoteBanner, type PMNode } from "@kos/domain";
+import { fold, isUuidV7, type NoteBanner, type NotePageImage, type PMNode } from "@kos/domain";
 import { fakeClock, openReplica } from "./test-helpers.js";
 
 const doc = (text: string): PMNode => ({
@@ -73,6 +73,33 @@ describe("CaptureService", () => {
     expect(removed.changed).toBe(true);
     expect(removed.note.banner).toBeUndefined();
     expect(storage.listVersions(n.id)).toHaveLength(3);
+  });
+
+
+  it("persists independent page images and updates their position, size and crop", () => {
+    const { core, storage } = openReplica();
+    const image: NotePageImage = {
+      id: "page-image-1",
+      src: "data:image/webp;base64,AA==",
+      alt: "portrait.webp",
+      x: 40,
+      y: 72,
+      width: 480,
+      height: 720,
+      crop: { x: 50, y: 50, zoom: 1 },
+    };
+    const note = core.capture.createNote({ title: "T", doc: doc("a"), images: [image] });
+    expect(note.images).toEqual([image]);
+
+    const moved = { ...image, x: 128, y: 96, width: 520, height: 780, crop: { x: 36, y: 64, zoom: 1.4 } };
+    const saved = core.capture.saveNote(note.id, { title: "T", doc: note.doc, images: [moved] });
+    expect(saved.changed).toBe(true);
+    expect(core.capture.getNote(note.id)?.images).toEqual([moved]);
+
+    const removed = core.capture.saveNote(note.id, { title: "T", doc: note.doc, images: [] });
+    expect(removed.changed).toBe(true);
+    expect(core.capture.getNote(note.id)?.images).toEqual([]);
+    expect(storage.listVersions(note.id)).toHaveLength(3);
   });
 
   it("appends an immutable version, linked to its parent, when the title or body changes", () => {

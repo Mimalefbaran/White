@@ -1,4 +1,5 @@
 import { canonicalJson, type Json } from "./canonical.js";
+import { isNotePageImageArray, type NotePageImage } from "./page-image.js";
 import { blake3Hex } from "./hash.js";
 
 /**
@@ -57,7 +58,9 @@ export interface NoteBody {
   title: string;
   /** A ProseMirror `doc` node. */
   doc: PMNode;
-  /** Optional per-note banner. Absent on existing notes for backwards compatibility. */
+  /** Freely positioned images inside div.page. */
+  images?: NotePageImage[];
+  /** Legacy cover metadata, read only for migration of existing notes. */
   banner?: NoteBanner;
 }
 
@@ -141,6 +144,7 @@ export function isNoteBody(value: unknown): value is NoteBody {
     typeof b["title"] === "string" &&
     isPMNode(b["doc"]) &&
     (b["doc"] as PMNode).type === "doc" &&
+    (b["images"] === undefined || isNotePageImageArray(b["images"])) &&
     (b["banner"] === undefined || isNoteBanner(b["banner"]))
   );
 }

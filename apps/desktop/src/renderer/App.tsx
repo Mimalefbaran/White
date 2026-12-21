@@ -1,251 +1,123 @@
-import {
-  useRef,
-  useState,
-  type CSSProperties,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
-} from "react";
-import type { NoteBanner } from "@kos/domain";
-import {
-  NOTE_BANNER_MAX_HORIZONTAL_HEIGHT,
-  NOTE_BANNER_MAX_VERTICAL_WIDTH,
-  NOTE_BANNER_MIN_HORIZONTAL_HEIGHT,
-  NOTE_BANNER_MIN_VERTICAL_WIDTH,
-} from "@kos/domain";
-import { X } from "lucide-react";
+import { useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import type { NotePageImage } from "@kos/domain";
+import { createUuidV7Generator, MAX_NOTE_PAGE_IMAGES } from "@kos/domain";
 import { Breadcrumb } from "./components/Breadcrumb";
-import { BannerFrameImage } from "./components/BannerFrameImage";
-import { Glyph } from "./components/Glyph";
 import { NoteEditor } from "./components/NoteEditor";
 import { NoteHeader } from "./components/NoteHeader";
+import { PageImageElement } from "./components/PageImageElement";
+import { preparePageImage } from "./components/preparePageImage";
 import { LeftRail, RightRail } from "./components/Rails";
 import { RightSidebarToggle, SidebarToggle, TabStrip } from "./components/TopBar";
 import { DESIGN_FIXTURE, UNTITLED } from "./design";
 import { useNote } from "./useNote";
 
-const DEFAULT_HORIZONTAL_HEIGHT = 250;
-const RESIZE_KEY_STEP = 8;
-const RESIZE_KEY_LARGE_STEP = 32;
-
-interface BannerResizeState {
-  pointerId: number;
-  layout: NoteBanner["layout"];
-  side: NonNullable<NoteBanner["side"]>;
-  startCoordinate: number;
-  startSize: number;
-  banner: NoteBanner;
-}
-
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-
-function defaultVerticalBannerWidth(): number {
-  if (window.innerWidth <= 560) return 120;
-  if (window.innerWidth <= 900) return Math.min(200, Math.max(160, window.innerWidth * 0.22));
-  return 233;
-}
-
-function bannerSize(banner: NoteBanner): number {
-  return banner.layout === "horizontal"
-    ? banner.height ?? DEFAULT_HORIZONTAL_HEIGHT
-    : banner.width ?? defaultVerticalBannerWidth();
-}
-
-function bannerSizeLimits(layout: NoteBanner["layout"]): { min: number; max: number } {
-  if (layout === "horizontal") {
-    return {
-      min: NOTE_BANNER_MIN_HORIZONTAL_HEIGHT,
-      max: Math.max(
-        NOTE_BANNER_MIN_HORIZONTAL_HEIGHT,
-        Math.min(NOTE_BANNER_MAX_HORIZONTAL_HEIGHT, window.innerHeight - 120),
-      ),
-    };
-  }
-
-  return {
-    min: NOTE_BANNER_MIN_VERTICAL_WIDTH,
-    max: Math.max(
-      NOTE_BANNER_MIN_VERTICAL_WIDTH,
-      Math.min(NOTE_BANNER_MAX_VERTICAL_WIDTH, window.innerWidth - 560),
-    ),
-  };
-}
+const PAGE_IMAGE_DEFAULT_WIDTH = 480;
+const newPageImageId = createUuidV7Generator({
+  nowMs: () => Date.now(),
+  randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+});
 
 export function App() {
-  const { note, title, banner, setTitle, setDoc, setBanner } = useNote();
-  const [bannerPreview, setBannerPreview] = useState<typeof banner>(null);
-  const [bannerCustomizeMode, setBannerCustomizeMode] = useState(false);
-  const [bannerResizing, setBannerResizing] = useState(false);
-  const [bannerResizePreview, setBannerResizePreview] = useState<number | null>(null);
-  const bannerResizeRef = useRef<BannerResizeState | null>(null);
-  const bannerResizeValueRef = useRef<number | null>(null);
+  const { note, title, images, setTitle, setDoc, setImages } = useNote();
+  const pageRef = useRef<HTMLDivElement>(null);
+  const imagesRef = useRef<NotePageImage[]>([]);
+  const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
+  const [croppingImageId, setCroppingImageId] = useState<string | null>(null);
+  const [dragActive, setDragActive] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
+  imagesRef.current = images;
 
   if (!note) return null;
 
-  const baseDisplayedBanner = bannerPreview ?? banner;
-  const displayedBanner = baseDisplayedBanner && bannerResizePreview !== null
-    ? baseDisplayedBanner.layout === "horizontal"
-      ? { ...baseDisplayedBanner, height: bannerResizePreview }
-      : { ...baseDisplayedBanner, width: bannerResizePreview }
-    : baseDisplayedBanner;
-
   const label = title.trim() === "" ? UNTITLED : title;
-  const mainBannerClass = displayedBanner
-    ? " main--banner-" + displayedBanner.layout + (displayedBanner.layout === "vertical" && displayedBanner.side === "right" ? " main--banner-right" : "")
-    : "";
-  const noteBannerClass = displayedBanner ? " note--banner-" + displayedBanner.layout : "";
-  const mainStyle = {
-    ...(displayedBanner?.height === undefined
-      ? {}
-      : { "--note-banner-horizontal-height": displayedBanner.height + "px" }),
-    ...(displayedBanner?.width === undefined
-      ? {}
-      : { "--note-banner-vertical-width": displayedBanner.width + "px" }),
-  } as CSSProperties;
 
-  const removeBannerButton = (
-    <button
-      type="button"
-      className="note-banner__remove"
-      aria-label="Remove banner"
-      title="Remove banner"
-      onClick={() => {
-        setBanner(null);
-        setBannerCustomizeMode(false);
-      }}
-    >
-      <Glyph icon={X} size={16} stroke={1.5} />
-    </button>
-  );
+  const updateImage = (next: NotePageImage) => {
+    const updated = imagesRef.current.map((image) => image.id === next.id ? next : image);
+    imagesRef.current = updated;
+    setImages(updated);
+  };
 
-  const onBannerResizePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!bannerCustomizeMode || !banner || event.button !== 0) return;
+  const removeImage = (id: string) => {
+    const updated = imagesRef.current.filter((image) => image.id !== id);
+    imagesRef.current = updated;
+    setImages(updated);
+    if (selectedImageId === id) setSelectedImageId(null);
+    if (croppingImageId === id) setCroppingImageId(null);
+  };
+
+  const importDroppedFiles = async (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
-    event.stopPropagation();
+    setDragActive(false);
+    setImageError(null);
 
-    const size = bannerSize(banner);
-    bannerResizeRef.current = {
-      pointerId: event.pointerId,
-      layout: banner.layout,
-      side: banner.side ?? "left",
-      startCoordinate: banner.layout === "horizontal" ? event.clientY : event.clientX,
-      startSize: size,
-      banner,
-    };
-    bannerResizeValueRef.current = size;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setBannerResizePreview(size);
-    setBannerResizing(true);
-  };
+    const files = Array.from(event.dataTransfer.files);
+    if (files.length === 0) return;
 
-  const onBannerResizePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = bannerResizeRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
+    const page = pageRef.current;
+    if (!page) return;
+    const pageRect = page.getBoundingClientRect();
+    const dropX = event.clientX - pageRect.left;
+    const dropY = event.clientY - pageRect.top;
 
-    const pointerDelta = drag.layout === "horizontal"
-      ? event.clientY - drag.startCoordinate
-      : drag.side === "right"
-        ? drag.startCoordinate - event.clientX
-        : event.clientX - drag.startCoordinate;
-    const limits = bannerSizeLimits(drag.layout);
-    const nextSize = Math.round(clamp(drag.startSize + pointerDelta, limits.min, limits.max));
-    bannerResizeValueRef.current = nextSize;
-    setBannerResizePreview(nextSize);
-  };
+    try {
+      const prepared = await Promise.all(files.map(preparePageImage));
+      const current = imagesRef.current;
+      if (current.length + prepared.length > MAX_NOTE_PAGE_IMAGES) {
+        throw new Error("A note can contain up to " + MAX_NOTE_PAGE_IMAGES + " page images.");
+      }
 
-  const finishBannerResize = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = bannerResizeRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-
-    const size = bannerResizeValueRef.current ?? drag.startSize;
-    bannerResizeRef.current = null;
-    bannerResizeValueRef.current = null;
-    setBanner(drag.layout === "horizontal"
-      ? { ...drag.banner, height: size }
-      : { ...drag.banner, width: size });
-    setBannerResizePreview(null);
-    setBannerResizing(false);
-  };
-
-  const cancelBannerResize = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (bannerResizeRef.current?.pointerId !== event.pointerId) return;
-    bannerResizeRef.current = null;
-    bannerResizeValueRef.current = null;
-    setBannerResizePreview(null);
-    setBannerResizing(false);
-  };
-
-  const onBannerResizeKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (!bannerCustomizeMode || !banner) return;
-
-    const limits = bannerSizeLimits(banner.layout);
-    const currentSize = bannerResizeValueRef.current ?? bannerSize(banner);
-    const step = event.shiftKey ? RESIZE_KEY_LARGE_STEP : RESIZE_KEY_STEP;
-    let nextSize: number;
-
-    if (event.key === "Home") {
-      nextSize = limits.min;
-    } else if (event.key === "End") {
-      nextSize = limits.max;
-    } else if (banner.layout === "horizontal" && event.key === "ArrowDown") {
-      nextSize = currentSize + step;
-    } else if (banner.layout === "horizontal" && event.key === "ArrowUp") {
-      nextSize = currentSize - step;
-    } else if (banner.layout === "vertical" && event.key === (banner.side === "right" ? "ArrowLeft" : "ArrowRight")) {
-      nextSize = currentSize + step;
-    } else if (banner.layout === "vertical" && event.key === (banner.side === "right" ? "ArrowRight" : "ArrowLeft")) {
-      nextSize = currentSize - step;
-    } else {
-      return;
-    }
-
-    event.preventDefault();
-    const boundedSize = Math.round(clamp(nextSize, limits.min, limits.max));
-    setBanner(banner.layout === "horizontal"
-      ? { ...banner, height: boundedSize }
-      : { ...banner, width: boundedSize });
-    setBannerResizePreview(null);
-    bannerResizeValueRef.current = null;
-  };
-
-  const renderResizeHandle = (target: NoteBanner) => {
-    if (!bannerCustomizeMode) return null;
-    const limits = bannerSizeLimits(target.layout);
-    const value = bannerSize(target);
-    const side = target.side ?? "left";
-
-    return (
-      <div
-        className={
-          "note-banner__resize-handle note-banner__resize-handle--" +
-          target.layout +
-          (target.layout === "vertical" ? " note-banner__resize-handle--" + side : "") +
-          (bannerResizing ? " note-banner__resize-handle--resizing" : "")
+      const added = prepared.map((item, index): NotePageImage => {
+        const ratio = item.naturalHeight / Math.max(1, item.naturalWidth);
+        let width = PAGE_IMAGE_DEFAULT_WIDTH;
+        let height = width * ratio;
+        if (height > 8192) {
+          height = 8192;
+          width = height / ratio;
         }
-        role="separator"
-        aria-label={target.layout === "horizontal" ? "Resize banner height" : "Resize banner width"}
-        aria-orientation={target.layout === "horizontal" ? "horizontal" : "vertical"}
-        aria-valuemin={limits.min}
-        aria-valuemax={limits.max}
-        aria-valuenow={Math.round(value)}
-        aria-valuetext={Math.round(value) + " pixels"}
-        tabIndex={0}
-        data-banner-resize-handle={target.layout}
-        onPointerDown={onBannerResizePointerDown}
-        onPointerMove={onBannerResizePointerMove}
-        onPointerUp={finishBannerResize}
-        onPointerCancel={cancelBannerResize}
-        onLostPointerCapture={cancelBannerResize}
-        onKeyDown={onBannerResizeKeyDown}
-      />
-    );
+
+        return {
+          id: newPageImageId(),
+          src: item.src,
+          alt: item.alt,
+          x: Math.max(0, dropX - width / 2 + index * 24),
+          y: Math.max(0, dropY - height / 2 + index * 24),
+          width: Math.round(width),
+          height: Math.round(height),
+        };
+      });
+
+      const next = [...current, ...added];
+      imagesRef.current = next;
+      setImages(next);
+      setSelectedImageId(added[0]?.id ?? null);
+      setCroppingImageId(null);
+    } catch (error) {
+      setImageError(error instanceof Error ? error.message : "Could not import this image.");
+    }
+  };
+
+  const handlePageDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (!Array.from(event.dataTransfer.types).includes("Files")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    setDragActive(true);
+  };
+
+  const handlePageKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    if (target.closest("input, textarea, [contenteditable='true']")) return;
+
+    if (event.key === "Escape") {
+      if (croppingImageId) setCroppingImageId(null);
+      else setSelectedImageId(null);
+    } else if ((event.key === "Delete" || event.key === "Backspace") && selectedImageId) {
+      event.preventDefault();
+      removeImage(selectedImageId);
+    }
   };
 
   return (
-    <div className={[
-      "app",
-      bannerCustomizeMode ? "app--banner-customize" : "",
-      bannerResizing ? "app--banner-resizing" : "",
-    ].filter(Boolean).join(" ")}>
+    <div className="app">
       <SidebarToggle />
       <TabStrip noteLabel={label} otherTabs={DESIGN_FIXTURE.otherTabs} />
       <RightSidebarToggle />
@@ -255,39 +127,57 @@ export function App() {
       <div className="line line--h" />
 
       <LeftRail />
-      <main className={"main" + mainBannerClass} style={mainStyle}>
-        {displayedBanner?.layout === "vertical" && (
-          <div
-            className={"note-banner note-banner--fixed note-banner--vertical" + (displayedBanner.side === "right" ? " note-banner--right" : "")}
-            data-banner-layout={displayedBanner.layout}
-            data-banner-side={displayedBanner.side ?? "left"}
-          >
-            <BannerFrameImage banner={displayedBanner} />
-            {renderResizeHandle(displayedBanner)}
-            {removeBannerButton}
-          </div>
-        )}
+      <main className="main">
         <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
-        <div className="page">
-          {displayedBanner?.layout === "horizontal" && (
-            <div className="note-banner note-banner--horizontal" data-banner-layout={displayedBanner.layout}>
-              <BannerFrameImage banner={displayedBanner} />
-              {renderResizeHandle(displayedBanner)}
-              {removeBannerButton}
-            </div>
+        <div
+          className={"page" + (dragActive ? " page--drag-active" : "")}
+          ref={pageRef}
+          data-page-image-count={images.length}
+          style={{ minHeight: Math.max(640, ...images.map((image) => image.y + image.height + 140)) }}
+          aria-label="Note page. Drop image files here to add them."
+          onDragEnter={handlePageDragOver}
+          onDragOver={handlePageDragOver}
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragActive(false);
+          }}
+          onDrop={importDroppedFiles}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setSelectedImageId(null);
+              setCroppingImageId(null);
+            }
+          }}
+          onKeyDown={handlePageKeyDown}
+        >
+          {images.map((image) => (
+            <PageImageElement
+              key={image.id}
+              image={image}
+              selected={selectedImageId === image.id}
+              cropping={croppingImageId === image.id}
+              onSelect={() => setSelectedImageId(image.id)}
+              onChange={updateImage}
+              onCropToggle={() => setCroppingImageId((current) => current === image.id ? null : image.id)}
+              onRemove={() => removeImage(image.id)}
+            />
+          ))}
+
+          {imageError && (
+            <p className="page-image-error" role="alert">
+              {imageError}
+              <button type="button" aria-label="Dismiss image error" onClick={() => setImageError(null)}>
+                ×
+              </button>
+            </p>
           )}
-          <article className={"note" + noteBannerClass}>
+
+          <article className="note">
             <div className="note-content">
               <NoteHeader
                 title={title}
                 onTitleChange={setTitle}
                 folderNoteLabel={DESIGN_FIXTURE.folderNoteLabel}
                 tagLabel={DESIGN_FIXTURE.tagLabel}
-                banner={banner}
-                onBannerSelect={setBanner}
-                onBannerReposition={setBanner}
-                onBannerPreview={setBannerPreview}
-                onCustomizeModeChange={setBannerCustomizeMode}
               />
               <NoteEditor key={note.id} initialDoc={note.doc} onChange={setDoc} />
             </div>

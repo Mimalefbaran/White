@@ -39,61 +39,26 @@ const step = async (name, fn) => {
 };
 
 
-const onePixelPng = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII=",
-  "base64",
-);
+const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII=";
 
-const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
-  let crc = value;
-  for (let bit = 0; bit < 8; bit += 1) crc = (crc & 1) ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
-  return crc >>> 0;
-});
-
-const crc32 = (buffer) => {
-  let crc = 0xffffffff;
-  for (const byte of buffer) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
-  return (crc ^ 0xffffffff) >>> 0;
+const dropOnePixelImage = async (win) => {
+  await win.locator(".page").evaluate((page, base64) => {
+    const binary = atob(base64);
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    const file = new File([bytes], "page-image.png", { type: "image/png" });
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    const bounds = page.getBoundingClientRect();
+    page.dispatchEvent(new DragEvent("drop", {
+      bubbles: true,
+      cancelable: true,
+      dataTransfer: transfer,
+      clientX: bounds.left + 240,
+      clientY: bounds.top + 320,
+    }));
+  }, pngBase64);
 };
 
-const makePngLargerThan20MiB = () => {
-  const text = Buffer.concat([Buffer.from("Banner fixture\\0"), Buffer.alloc(20 * 1024 * 1024, 65)]);
-  const type = Buffer.from("tEXt");
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(text.length);
-  const checksum = Buffer.alloc(4);
-  checksum.writeUInt32BE(crc32(Buffer.concat([type, text])));
-  const textChunk = Buffer.concat([length, type, text, checksum]);
-
-  // PNG signature (8 bytes) + IHDR chunk (25 bytes), then a valid ancillary chunk.
-  return Buffer.concat([onePixelPng.subarray(0, 33), textChunk, onePixelPng.subarray(33)]);
-};
-
-const openBannerMenu = async (win) => {
-  await win.locator(".note-banner-picker button.note-action").click();
-};
-
-const addBanner = async (win, layout, name) => {
-  const existingBanner = win.locator(".note-banner");
-  const currentLayout = (await existingBanner.count()) > 0
-    ? await existingBanner.getAttribute("data-banner-layout")
-    : null;
-  if (currentLayout && currentLayout !== layout) {
-    await win.click('button[aria-label="Remove banner"]');
-  }
-  await openBannerMenu(win);
-  if (await win.locator('button[data-banner-layout="' + layout + '"]').count()) {
-    await win.click('button[data-banner-layout="' + layout + '"]');
-  } else {
-    await win.click('button[data-banner-action="change"]');
-  }
-  await win.locator(".note-banner-file").setInputFiles({
-    name,
-    mimeType: "image/png",
-    buffer: onePixelPng,
-  });
-  await win.waitForSelector(".note-banner--" + layout + " img", { timeout: 10_000 });
-};
 try {
   let app = await launch();
   let win = await app.firstWindow();
@@ -120,7 +85,8 @@ try {
     assert.equal(await win.locator(".note-body hr").count(), 1);
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
     assert.equal(await win.locator(".note-banner").count(), 0);
-    assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Add Banner");
+    assert.equal(await win.locator(".note-banner-picker").count(), 0);
+    assert.deepEqual(await win.locator(".note-header__actions .note-action").allTextContents(), ["Add Icon"]);
   });
 
   await step("tab groups can be created, styled, resized, reordered and ungrouped", async () => {
@@ -282,28 +248,21 @@ try {
     assert.equal(await win.locator(".tabs > .tab").count(), 3);
   });
 
-  await step("a banner can be added and exposed through Customize Banner", async () => {
-    await addBanner(win, "horizontal", "horizontal.png");
-    assert.equal(await win.locator(".note-banner").count(), 1);
-    assert.equal(await win.locator(".note-banner").getAttribute("data-banner-layout"), "horizontal");
-    assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Customize Banner");
-    await openBannerMenu(win);
-    assert.equal(await win.locator('button[data-banner-action="change"]').textContent(), "Change Banner");
-    assert.equal(await win.locator('button[data-banner-action="reposition"]').textContent(), "Reposition Banner");
-    await openBannerMenu(win); // close the menu without opening the native file chooser
+  await step("traditional cover controls are removed", async () => {
+    assert.equal(await win.locator(".note-banner").count(), 0);
+    assert.equal(await win.locator(".note-banner-picker").count(), 0);
+    assert.deepEqual(await win.locator(".note-header__actions .note-action").allTextContents(), ["Add Icon"]);
   });
 
-  await step("the note pane scrolls vertically with horizontal banners", async () => {
+  await step("the note pane still scrolls vertically without a cover layout", async () => {
     const scrollState = await win.locator(".main").evaluate((main) => {
       const page = main.querySelector(".page");
       const breadcrumb = main.querySelector(".breadcrumb");
       if (!page || !breadcrumb) throw new Error("The note page or breadcrumb is missing");
-
       const previousMinHeight = page.style.minHeight;
       page.style.minHeight = "1400px";
       main.scrollTop = 0;
       main.scrollTop = 600;
-
       const mainBounds = main.getBoundingClientRect();
       const breadcrumbBounds = breadcrumb.getBoundingClientRect();
       const state = {
@@ -313,171 +272,117 @@ try {
         scrollTop: main.scrollTop,
         breadcrumbOffset: Math.round(breadcrumbBounds.top - mainBounds.top),
       };
-
       page.style.minHeight = previousMinHeight;
       main.scrollTop = 0;
       return state;
     });
-
-    assert.equal(scrollState.overflowY, "auto", "the note pane must expose vertical scrolling");
-    assert.ok(scrollState.scrollHeight > scrollState.clientHeight, "long note content should overflow the pane");
-    assert.ok(scrollState.scrollTop > 0, "the note pane should accept vertical scroll input");
-    assert.equal(scrollState.breadcrumbOffset, 0, "the breadcrumb should remain pinned while scrolling");
-
-    const bannerGeometry = await win.locator(".note-banner--horizontal").evaluate((banner) => {
-      const bannerRect = banner.getBoundingClientRect();
-      const breadcrumbRect = document.querySelector(".breadcrumb").getBoundingClientRect();
-      return {
-        position: getComputedStyle(banner).position,
-        top: bannerRect.top,
-        breadcrumbBottom: breadcrumbRect.bottom,
-      };
-    });
-    assert.equal(bannerGeometry.position, "relative");
-    assert.ok(bannerGeometry.top >= bannerGeometry.breadcrumbBottom, "horizontal banner should start below the breadcrumb");
-
-    await win.click('button[aria-label="Remove banner"]');
-    await win.waitForSelector(".note-banner", { state: "detached" });
-    await addBanner(win, "horizontal", "horizontal-restored.png");
+    assert.equal(scrollState.overflowY, "auto");
+    assert.ok(scrollState.scrollHeight > scrollState.clientHeight);
+    assert.ok(scrollState.scrollTop > 0);
+    assert.equal(scrollState.breadcrumbOffset, 0);
   });
 
-  await step("source images larger than 20 MiB are compressed instead of rejected", async () => {
-    await openBannerMenu(win);
-    await win.click('button[data-banner-action="change"]');
-    const largeImage = makePngLargerThan20MiB();
-    assert.ok(largeImage.byteLength > 20 * 1024 * 1024);
-
-    await win.locator(".note-banner-file").setInputFiles({
-      name: "large-source.png",
-      mimeType: "image/png",
-      buffer: largeImage,
-    });
-
-    await win.waitForFunction(() => {
-      const image = document.querySelector(".note-banner--horizontal img");
-      return image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0;
-    }, null, { timeout: 20_000 });
-    assert.equal(await win.locator(".note-banner-error").count(), 0);
-
-    const storedSourceLength = await win.locator(".note-banner--horizontal img").getAttribute("src").then((src) => src?.length ?? 0);
-    assert.ok(storedSourceLength > 0 && storedSourceLength <= 3_800_000);
+  await step("a Windows-style image drop creates an independent page image", async () => {
+    await dropOnePixelImage(win);
+    await win.waitForSelector(".page-image", { timeout: 10_000 });
+    const image = win.locator(".page-image");
+    await image.waitFor();
+    assert.equal(await image.getAttribute("aria-roledescription"), "movable image");
+    assert.equal(await image.locator(".page-image__handle").count(), 4);
+    const geometry = await image.evaluate((element) => ({
+      left: Number.parseFloat(element.style.left),
+      top: Number.parseFloat(element.style.top),
+      width: Number.parseFloat(element.style.width),
+      height: Number.parseFloat(element.style.height),
+      handles: Array.from(element.querySelectorAll(".page-image__handle")).map((handle) => ({
+        display: getComputedStyle(handle).display,
+        opacity: getComputedStyle(handle).opacity,
+      })),
+    }));
+    assert.equal(geometry.left, 0);
+    assert.equal(geometry.top, 80);
+    assert.equal(geometry.width, 480);
+    assert.equal(geometry.height, 480);
+    assert.ok(geometry.handles.every((handle) => handle.display !== "none" && Number(handle.opacity) > 0));
   });
 
-  await step("Customize Banner resizes a horizontal banner from its lower edge", async () => {
-    await win.click(".note-banner-picker button.note-action");
-    const banner = win.locator(".note-banner--horizontal");
-    const handle = win.locator('.note-banner__resize-handle[data-banner-resize-handle="horizontal"]');
-    await handle.waitFor();
-
-    const before = await banner.evaluate((element) => element.getBoundingClientRect().height);
-    const bounds = await handle.boundingBox();
-    assert.ok(bounds);
-    assert.ok(bounds.height >= 20, "the horizontal resize hit target should be easy to acquire");
-    assert.ok(Number(await handle.evaluate((element) => getComputedStyle(element, "::before").opacity)) > 0,
-      "the horizontal resize grip must be visibly hinted while Customize Banner is active");
-    assert.equal(await handle.evaluate((element) => getComputedStyle(element, "::after").opacity), "0");
-    await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-    assert.equal(await handle.evaluate((element) => getComputedStyle(element).cursor), "row-resize");
-    assert.equal(await handle.evaluate((element) => getComputedStyle(element, "::after").opacity), "1",
-      "the horizontal edge highlight should appear on hover");
+  await step("the selected image moves and its four grips resize it proportionally", async () => {
+    const image = win.locator(".page-image");
+    const beforeResize = await image.boundingBox();
+    assert.ok(beforeResize);
+    const handle = image.locator('[data-resize="right"]');
+    const grip = await handle.boundingBox();
+    assert.ok(grip && grip.width >= 3 && grip.height >= 30);
+    await win.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
     await win.mouse.down();
-    await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2 + 48, { steps: 6 });
+    await win.mouse.move(grip.x + grip.width / 2 + 72, grip.y + grip.height / 2, { steps: 6 });
     await win.mouse.up();
 
-    const after = await banner.evaluate((element) => element.getBoundingClientRect().height);
-    assert.ok(after >= before + 40, "dragging the lower edge down increases banner height");
-    assert.equal(Number(await handle.getAttribute("aria-valuenow")), Math.round(after));
-    assert.equal(await handle.getAttribute("aria-orientation"), "horizontal");
+    const afterResize = await image.boundingBox();
+    assert.ok(afterResize && afterResize.width > beforeResize.width + 40);
+    assert.ok(Math.abs(afterResize.width / afterResize.height - beforeResize.width / beforeResize.height) < 0.01);
 
-    await win.waitForTimeout(900);
-    await win.click(".note-banner-picker button.note-action");
-    assert.equal(await win.locator(".note-banner__resize-handle").count(), 0, "resize handle is hidden outside Customize Banner");
+    const beforeMove = await image.boundingBox();
+    assert.ok(beforeMove);
+    await win.mouse.move(beforeMove.x + beforeMove.width / 2, beforeMove.y + beforeMove.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(beforeMove.x + beforeMove.width / 2 + 38, beforeMove.y + beforeMove.height / 2 + 26, { steps: 4 });
+    await win.mouse.up();
+    const afterMove = await image.boundingBox();
+    assert.ok(afterMove && afterMove.x > beforeMove.x + 30 && afterMove.y > beforeMove.y + 18);
   });
 
-  await step("reposition tools switch orientation and the vertical banner side", async () => {
-    await openBannerMenu(win);
-    await win.click('button[data-banner-action="reposition"]');
-    const frame = win.locator(".banner-reposition-frame");
-    await frame.waitFor();
-    assert.equal(await frame.getAttribute("data-banner-layout"), "horizontal");
-    assert.equal(await win.locator('.banner-reposition-tools [data-action="toggle-banner-layout"]').count(), 1);
-    assert.equal(await win.locator('.banner-reposition-tools [data-action="toggle-banner-side"]').count(), 0);
+  await step("double-click crop mode shows guides and supports pan and zoom", async () => {
+    const image = win.locator(".page-image");
+    await image.dblclick();
+    await image.waitFor({ state: "visible" });
+    assert.equal(await image.evaluate((element) => element.classList.contains("page-image--cropping")), true);
+    assert.equal(await image.locator(".page-image__guides").count(), 1);
+    const before = await image.locator("img").evaluate((element) => element.style.objectPosition);
 
-    await win.click('.banner-reposition-tools [data-action="toggle-banner-layout"]');
-    await win.waitForFunction(() => document.querySelector(".banner-reposition-frame")?.getAttribute("data-banner-layout") === "vertical");
-    assert.equal(await win.locator('.banner-reposition-tools [data-action="toggle-banner-side"]').count(), 1);
-
-    await win.click('.banner-reposition-tools [data-action="toggle-banner-side"]');
-    assert.equal(await frame.getAttribute("data-banner-side"), "right");
-    const rightFrame = await frame.boundingBox();
-    assert.ok(rightFrame && rightFrame.x > (await win.evaluate(() => innerWidth)) / 2, "right-side vertical frame should align to the right");
-
-    await win.click('.banner-reposition-tools [data-action="toggle-banner-side"]');
-    assert.equal(await frame.getAttribute("data-banner-side"), "left");
-    const leftFrame = await frame.boundingBox();
-    assert.ok(leftFrame && leftFrame.x < (await win.evaluate(() => innerWidth)) / 2, "left-side vertical frame should align to the left");
-
-    await win.click('.banner-reposition-tools [data-action="toggle-banner-layout"]');
-    await win.waitForFunction(() => document.querySelector(".banner-reposition-frame")?.getAttribute("data-banner-layout") === "horizontal");
-    await frame.press("Escape");
-    assert.equal(await win.locator(".banner-reposition-frame").count(), 0);
-  });
-
-  await step("Reposition Banner edits directly on the banner frame", async () => {
-    await openBannerMenu(win);
-    await win.click('button[data-banner-action="reposition"]');
-    await win.waitForSelector('.banner-reposition-frame--horizontal[role="dialog"]');
-
-    assert.equal(await win.locator(".banner-reposition-dialog").count(), 0);
-    assert.equal(await win.locator(".banner-reposition-control").count(), 0);
-    assert.equal(await win.locator(".banner-reposition-tools button").count(), 5);
-    assert.equal(await win.locator(".banner-reposition-tools").evaluate((tools) =>
-      getComputedStyle(tools).position), "absolute");
-
-    const frame = win.locator(".banner-reposition-frame");
-    const bounds = await frame.boundingBox();
+    const bounds = await image.boundingBox();
     assert.ok(bounds);
-
-    // Zoom first: the frame then has safe pan range in both axes.
-    await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-    await win.mouse.wheel(0, -500);
-    await win.waitForFunction(
-      () => document.querySelector(".banner-reposition-frame img")?.style.transform.includes("scale(1.5)") ?? false,
-      null,
-      { timeout: 5_000 },
-    );
-
     await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
     await win.mouse.down();
-    await win.mouse.move(bounds.x + bounds.width / 2 + 42, bounds.y + bounds.height / 2 + 26);
+    await win.mouse.move(bounds.x + bounds.width / 2 + 28, bounds.y + bounds.height / 2 + 18, { steps: 4 });
     await win.mouse.up();
+    const after = await image.locator("img").evaluate((element) => element.style.objectPosition);
+    assert.notEqual(after, before);
 
-    const previewPan = await frame.locator("img").evaluate((img) => {
-      const frameRect = img.parentElement.getBoundingClientRect();
-      const imageRect = img.getBoundingClientRect();
-      return {
-        x: imageRect.left + imageRect.width / 2 - (frameRect.left + frameRect.width / 2),
-        y: imageRect.top + imageRect.height / 2 - (frameRect.top + frameRect.height / 2),
-      };
-    });
-    assert.ok(previewPan.x > 30, "dragging right should move the image on the horizontal axis");
-    assert.ok(previewPan.y > 15, "dragging down should move the image on the vertical axis");
+    await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await win.mouse.wheel(0, -100);
+    const zoom = await image.locator("img").evaluate((element) => element.style.transform);
+    assert.equal(zoom, "scale(1.1)");
 
-    await win.click('button[data-action="apply-banner-position"]');
+    await image.dblclick();
+    assert.equal(await image.evaluate((element) => element.classList.contains("page-image--cropping")), false);
+    assert.equal(await image.locator(".page-image__guides").count(), 0);
+    assert.equal(await image.locator(".page-image__handle").count(), 4);
     await win.waitForTimeout(1200);
+    await app.close();
+  });
 
-    const savedPan = await win.locator(".note-banner--horizontal img").evaluate((img) => {
-      const frameRect = img.parentElement.getBoundingClientRect();
-      const imageRect = img.getBoundingClientRect();
-      return {
-        x: imageRect.left + imageRect.width / 2 - (frameRect.left + frameRect.width / 2),
-        y: imageRect.top + imageRect.height / 2 - (frameRect.top + frameRect.height / 2),
-        transform: img.style.transform,
-      };
-    });
-    assert.ok(savedPan.x > 30, "saved image should retain horizontal repositioning");
-    assert.ok(savedPan.y > 15, "saved image should retain vertical repositioning");
-    assert.equal(savedPan.transform, "translate(-50%, -50%) scale(1.5)");
+  app = await launch();
+  win = await app.firstWindow();
+  await win.waitForSelector(".note-body", { timeout: 30_000 });
+
+  await step("position, dimensions and crop survive an application restart", async () => {
+    const image = win.locator(".page-image");
+    await image.waitFor({ timeout: 10_000 });
+    const restored = await image.evaluate((element) => ({
+      left: element.style.left,
+      top: element.style.top,
+      width: element.style.width,
+      height: element.style.height,
+      objectPosition: element.querySelector("img").style.objectPosition,
+      transform: element.querySelector("img").style.transform,
+    }));
+    assert.ok(Number.parseFloat(restored.left) > 30);
+    assert.ok(Number.parseFloat(restored.top) > 60);
+    assert.ok(Number.parseFloat(restored.width) > 520);
+    assert.ok(Number.parseFloat(restored.height) > 520);
+    assert.notEqual(restored.objectPosition, "50% 50%");
+    assert.equal(restored.transform, "scale(1.1)");
   });
 
   await step("window content is 1280x800", async () => {
@@ -534,52 +439,17 @@ try {
 
   await step("everything is still there after a restart", async () => {
     assert.equal(await win.inputValue(".note-title"), "Persisted title");
-    const body = await win.textContent(".note-body");
-    assert.ok(body.includes("EDIT-1") && body.includes("EDIT-2"));
+    const text = await win.textContent(".note-body");
+    assert.ok(text.includes("EDIT-1") && text.includes("EDIT-2"));
     assert.equal(await win.locator(".note-body hr").count(), 1);
+    assert.equal(await win.locator(".page-image").count(), 1, "the free-positioned image should survive restart");
   });
 
-
-  await step("title, body and repositioned horizontal banner survive an app restart", async () => {
-    await win.waitForFunction(
-      () => document.querySelector(".note-banner--horizontal img")?.naturalWidth > 0,
-      null,
-      { timeout: 10_000 },
-    );
-    assert.equal(await win.inputValue(".note-title"), "Persisted title");
-    const body = await win.textContent(".note-body");
-    assert.ok(body.includes("EDIT-1") && body.includes("EDIT-2"));
-    assert.equal(await win.locator(".note-body hr").count(), 1);
-    assert.equal(await win.locator(".note-banner--horizontal").count(), 1);
-    const restoredBannerHeight = await win.locator(".note-banner--horizontal").evaluate((element) => element.getBoundingClientRect().height);
-    assert.ok(restoredBannerHeight >= 290, "custom horizontal banner height should survive a restart");
-    assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Customize Banner");
-    const savedPan = await win.locator(".note-banner--horizontal img").evaluate((img) => {
-      const frameRect = img.parentElement.getBoundingClientRect();
-      const imageRect = img.getBoundingClientRect();
-      return {
-        x: imageRect.left + imageRect.width / 2 - (frameRect.left + frameRect.width / 2),
-        y: imageRect.top + imageRect.height / 2 - (frameRect.top + frameRect.height / 2),
-        transform: img.style.transform,
-      };
-    });
-    assert.ok(savedPan.x > 30, "horizontal pan should survive app restart");
-    assert.ok(savedPan.y > 15, "vertical pan should survive app restart");
-    assert.equal(savedPan.transform, "translate(-50%, -50%) scale(1.5)");
-  });
-
-  await step("switching to a vertical banner and moving it right is saved", async () => {
-    await openBannerMenu(win);
-    await win.click('button[data-banner-action="reposition"]');
-    await win.locator(".banner-reposition-frame").waitFor();
-    await win.click('.banner-reposition-tools [data-action="toggle-banner-layout"]');
-    await win.waitForFunction(() => document.querySelector(".banner-reposition-frame")?.getAttribute("data-banner-layout") === "vertical");
-    await win.click('.banner-reposition-tools [data-action="toggle-banner-side"]');
-    assert.equal(await win.locator(".banner-reposition-frame").getAttribute("data-banner-side"), "right");
-    await win.click('button[data-action="apply-banner-position"]');
-    await win.waitForSelector(".note-banner--vertical");
-    assert.equal(await win.locator(".note-banner--vertical").getAttribute("data-banner-side"), "right");
-    assert.equal(await win.locator(".note-banner--horizontal").count(), 0);
+  await step("removing the selected page image is persisted", async () => {
+    const image = win.locator(".page-image");
+    await image.click();
+    await image.press("Delete");
+    await win.waitForSelector(".page-image", { state: "detached" });
     await win.waitForTimeout(1200);
     await app.close();
   });
@@ -588,146 +458,12 @@ try {
   win = await app.firstWindow();
   await win.waitForSelector(".note-body", { timeout: 30_000 });
 
-  await step("vertical banner stays fixed and aligns the breadcrumb and note column", async () => {
-    assert.equal(await win.locator(".note-banner").count(), 1);
-    assert.equal(await win.locator(".note-banner--vertical").count(), 1);
-    assert.equal(await win.locator(".note-banner--horizontal").count(), 0);
-    assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Customize Banner");
-
-    const geometry = await win.evaluate(() => {
-      const main = document.querySelector(".main--banner-vertical");
-      const banner = main?.querySelector(".note-banner--vertical");
-      const content = main?.querySelector(".note--banner-vertical .note-content");
-      const breadcrumb = main?.querySelector(".breadcrumb");
-      if (!main || !banner || !content || !breadcrumb) return null;
-      const mainRect = main.getBoundingClientRect();
-      const bannerRect = banner.getBoundingClientRect();
-      const contentRect = content.getBoundingClientRect();
-      const breadcrumbRect = breadcrumb.getBoundingClientRect();
-      return {
-        bannerPosition: getComputedStyle(banner).position,
-        bannerSide: banner.getAttribute("data-banner-side"),
-        bannerRightGap: mainRect.right - bannerRect.right,
-        bannerWidth: bannerRect.width,
-        bannerHeight: bannerRect.height,
-        contentGap: bannerRect.left - contentRect.right,
-        breadcrumbRightGap: mainRect.right - breadcrumbRect.right,
-      };
-    });
-    assert.ok(geometry, "vertical banner geometry should be measurable");
-    assert.equal(geometry.bannerPosition, "fixed");
-    assert.equal(geometry.bannerSide, "right");
-    assert.equal(geometry.bannerRightGap, 0);
-    assert.equal(geometry.bannerWidth, 233);
-    assert.ok(geometry.bannerHeight >= 500, "vertical banner should span the available main pane height");
-    assert.ok(geometry.contentGap >= 24, "note text should be separated from the fixed banner");
-    assert.equal(geometry.breadcrumbRightGap, 233, "vertical breadcrumb should end before the right-side banner");
-  });
-
-  await step("Customize Banner resizes a right-side vertical banner from its inner edge", async () => {
-    await win.click(".note-banner-picker button.note-action");
-    const banner = win.locator(".note-banner--vertical");
-    const handle = win.locator('.note-banner__resize-handle[data-banner-resize-handle="vertical"]');
-    await handle.waitFor();
-
-    const before = await banner.evaluate((element) => element.getBoundingClientRect().width);
-    const bounds = await handle.boundingBox();
-    assert.ok(bounds);
-    assert.ok(bounds.width >= 20, "the vertical resize hit target should be easy to acquire");
-    assert.ok(Number(await handle.evaluate((element) => getComputedStyle(element, "::before").opacity)) > 0,
-      "the vertical resize grip must be visibly hinted while Customize Banner is active");
-    assert.equal(await handle.evaluate((element) => getComputedStyle(element, "::after").opacity), "0");
-    await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-    assert.equal(await handle.evaluate((element) => getComputedStyle(element).cursor), "col-resize");
-    assert.equal(await handle.evaluate((element) => getComputedStyle(element, "::after").opacity), "1",
-      "the vertical note-facing edge highlight should appear on hover");
-    await win.mouse.down();
-    await win.mouse.move(bounds.x + bounds.width / 2 - 44, bounds.y + bounds.height / 2, { steps: 6 });
-    await win.mouse.up();
-
-    const after = await banner.evaluate((element) => element.getBoundingClientRect().width);
-    assert.ok(after >= before + 36, "dragging the inner edge left increases a right-side banner width");
-    assert.equal(Number(await handle.getAttribute("aria-valuenow")), Math.round(after));
-    assert.equal(await handle.getAttribute("aria-orientation"), "vertical");
-
-    await win.waitForTimeout(900);
-    await win.click(".note-banner-picker button.note-action");
-    assert.equal(await win.locator(".note-banner__resize-handle").count(), 0);
-  });
-
-  await step("vertical reposition tools are attached to the fixed image frame", async () => {
-    await openBannerMenu(win);
-    await win.click('button[data-banner-action="reposition"]');
-    const frame = win.locator(".banner-reposition-frame--vertical");
-    await frame.waitFor();
-    assert.equal(await win.locator(".banner-reposition-dialog").count(), 0);
-    assert.equal(await win.locator(".banner-reposition-control").count(), 0);
-    const frameStyle = await frame.evaluate((element) => ({
-      position: getComputedStyle(element).position,
-      width: element.getBoundingClientRect().width,
-    }));
-    assert.equal(frameStyle.position, "fixed");
-    assert.equal(frameStyle.width, 277);
-    const frameBounds = await frame.boundingBox();
-    assert.ok(frameBounds && frameBounds.x > (await win.evaluate(() => innerWidth)) / 2);
-    assert.equal(await frame.locator(".banner-reposition-tools button").count(), 6);
-    assert.equal(await frame.locator('[data-action="toggle-banner-side"]').count(), 1);
-    await frame.press("Escape");
-    assert.equal(await win.locator(".banner-reposition-frame").count(), 0);
-  });
-
-  await step("vertical banner can be repositioned on both axes", async () => {
-    await openBannerMenu(win);
-    await win.click('button[data-banner-action="reposition"]');
-    const frame = win.locator(".banner-reposition-frame--vertical");
-    await frame.waitFor();
-    const bounds = await frame.boundingBox();
-    assert.ok(bounds);
-
-    await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-    await win.mouse.wheel(0, -500);
-    await win.waitForFunction(
-      () => document.querySelector(".banner-reposition-frame img")?.style.transform.includes("scale(1.5)") ?? false,
-      null,
-      { timeout: 5_000 },
-    );
-
-    await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-    await win.mouse.down();
-    await win.mouse.move(bounds.x + bounds.width / 2 + 24, bounds.y + bounds.height / 2 + 32);
-    await win.mouse.up();
-
-    const pan = await frame.locator("img").evaluate((img) => {
-      const frameRect = img.parentElement.getBoundingClientRect();
-      const imageRect = img.getBoundingClientRect();
-      return {
-        x: imageRect.left + imageRect.width / 2 - (frameRect.left + frameRect.width / 2),
-        y: imageRect.top + imageRect.height / 2 - (frameRect.top + frameRect.height / 2),
-      };
-    });
-    assert.ok(pan.x > 15, "vertical frame should pan horizontally");
-    assert.ok(pan.y > 20, "vertical frame should pan vertically");
-
-    await win.click('button[data-action="apply-banner-position"]');
-    await win.waitForTimeout(1000);
-  });
-
-  await step("removing a banner is persisted", async () => {
-    await win.click('button[aria-label="Remove banner"]');
-    await win.waitForTimeout(1200);
-    await app.close();
-  });
-
-  app = await launch();
-  win = await app.firstWindow();
-  await win.waitForSelector(".note-body", { timeout: 30_000 });
-  await step("a removed banner stays removed after restart", async () => {
-    assert.equal(await win.locator(".note-banner").count(), 0);
-    assert.equal(await win.locator(".note-banner-picker button.note-action").textContent(), "Add Banner");
+  await step("a removed page image stays removed after restart", async () => {
+    assert.equal(await win.locator(".page-image").count(), 0);
   });
 
   await app.close();
-  console.log(`\n${steps.length} end-to-end checks passed`);
+  console.log(`\\n${steps.length} end-to-end checks passed`);
 } finally {
   rmSync(dataDir, { recursive: true, force: true });
 }

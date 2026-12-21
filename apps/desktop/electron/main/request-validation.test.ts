@@ -16,6 +16,25 @@ describe("IPC payload validation", () => {
     expect(parseSaveRequest({ id: ID, title: "T", doc, banner: rightVertical })).toEqual({ id: ID, title: "T", doc, banner: rightVertical });
   });
 
+
+  it("accepts validated free-positioned page images and rejects invalid image data", () => {
+    const image = {
+      id: "image-1",
+      src: "data:image/webp;base64,AA==",
+      alt: "photo.webp",
+      x: 20,
+      y: 44,
+      width: 480,
+      height: 320,
+      crop: { x: 40, y: 55, zoom: 1.5 },
+    };
+    expect(parseSaveRequest({ id: ID, title: "T", doc, images: [image] })).toEqual({
+      id: ID, title: "T", doc, images: [image],
+    });
+    expect(() => parseSaveRequest({ id: ID, title: "T", doc, images: [{ ...image, src: "file:///C:/photo.png" }] })).toThrow(/page images/);
+    expect(() => parseSaveRequest({ id: ID, title: "T", doc, images: [{ ...image, width: 1 }] })).toThrow(/page images/);
+  });
+
   it("rejects anything else", () => {
     expect(() => parseSaveRequest(null)).toThrow();
     expect(() => parseSaveRequest("x")).toThrow();
