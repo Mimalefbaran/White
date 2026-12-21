@@ -44,6 +44,8 @@ function getImageBounds(element: HTMLElement, image: NotePageImage): PageImageBo
       maxX: Math.max(0, (page?.clientWidth ?? image.width) - image.width),
       minY: 0,
       maxY: Math.max(0, (page?.clientHeight ?? image.height) - image.height),
+      rightEdge: page?.clientWidth ?? image.width,
+      bottomEdge: page?.clientHeight ?? image.height,
     };
   }
 
@@ -193,8 +195,8 @@ export function PageImageElement({
     const handle = origin.kind;
     const isCorner = handle.includes("-");
     const bounds = origin.bounds ?? getImageBounds(event.currentTarget, original);
-    const pageRight = bounds.maxX + original.width;
-    const pageBottom = bounds.maxY + original.height;
+    const pageRight = bounds.rightEdge;
+    const pageBottom = bounds.bottomEdge;
     let width = original.width;
     let height = original.height;
     let x = original.x;

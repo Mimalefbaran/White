@@ -12,6 +12,9 @@ export interface PageImageBounds {
   maxX: number;
   minY: number;
   maxY: number;
+  /** Right and bottom edges of the available page area, in page coordinates. */
+  rightEdge: number;
+  bottomEdge: number;
 }
 
 /**
@@ -37,5 +40,7 @@ export function calculatePageImageBounds(
     maxX: Math.max(minX, maxRight - imageWidth),
     minY: 0,
     maxY: Math.max(0, input.pageHeight - imageHeight),
+    rightEdge: maxRight,
+    bottomEdge: input.pageHeight,
   };
 }

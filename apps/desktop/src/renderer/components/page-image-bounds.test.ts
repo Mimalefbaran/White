@@ -15,6 +15,8 @@ describe("calculatePageImageBounds", () => {
       maxX: 400,
       minY: 0,
       maxY: 600,
+      rightEdge: 620,
+      bottomEdge: 900,
     });
   });
 
@@ -31,6 +33,8 @@ describe("calculatePageImageBounds", () => {
       maxX: 459,
       minY: 0,
       maxY: 460,
+      rightEdge: 560,
+      bottomEdge: 700,
     });
   });
 
@@ -47,6 +51,22 @@ describe("calculatePageImageBounds", () => {
       maxX: 0,
       minY: 0,
       maxY: 400,
+      rightEdge: 600,
+      bottomEdge: 700,
     });
+  });
+
+  it("retains the actual edge when an existing image is wider than main", () => {
+    const bounds = calculatePageImageBounds(900, 300, {
+      pageLeft: 100,
+      pageWidth: 900,
+      pageHeight: 700,
+      mainLeft: 100,
+      mainClientLeft: 0,
+      mainClientWidth: 600,
+    });
+
+    expect(bounds.maxX).toBe(0);
+    expect(bounds.rightEdge).toBe(600);
   });
 });
