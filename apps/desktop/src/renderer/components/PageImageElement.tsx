@@ -304,7 +304,6 @@ export function PageImageElement({
     const handleNativeWheel = (event: globalThis.WheelEvent) => {
       // Crop zoom owns the wheel while the guide frame is active. Prevent the
       // event before it reaches .main so one gesture cannot zoom and scroll.
-      if (!event.cancelable) return;
       event.preventDefault();
       event.stopPropagation();
 
