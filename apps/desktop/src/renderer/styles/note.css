@@ -1004,11 +1004,14 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
 /* ProseMirror widget floats live inside .note-body so its first line wraps too. */
 .note-body__image-exclusion {
   display: block;
+  box-sizing: border-box;
   overflow: visible;
+  margin: 0;
   border: 0;
   padding: 0;
   background: transparent;
   pointer-events: none;
   user-select: none;
   visibility: hidden;
+  shape-margin: 0;
 }

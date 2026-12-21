@@ -34,7 +34,6 @@ function sameWraps(a: PageImageTextWrap[], b: PageImageTextWrap[]): boolean {
       item.side === other.side &&
       item.width === other.width &&
       item.height === other.height &&
-      item.marginTop === other.marginTop &&
       item.shapeOutside === other.shapeOutside;
   });
 }
@@ -58,7 +57,7 @@ function createImageFlowExtension(wrapsRef: { current: PageImageTextWrap[] }) {
                   spacer.style.cssFloat = wrap.side;
                   spacer.style.width = `${wrap.width}px`;
                   spacer.style.height = `${wrap.height}px`;
-                  spacer.style.marginTop = `${wrap.marginTop}px`;
+                  spacer.style.margin = "0";
                   spacer.style.shapeOutside = wrap.shapeOutside;
                   spacer.style.visibility = "hidden";
                   spacer.style.pointerEvents = "none";
@@ -70,7 +69,6 @@ function createImageFlowExtension(wrapsRef: { current: PageImageTextWrap[] }) {
                     wrap.side,
                     wrap.width,
                     wrap.height,
-                    wrap.marginTop,
                     wrap.shapeOutside,
                   ].join(":"),
                   side: -1,

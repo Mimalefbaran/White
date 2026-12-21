@@ -11,17 +11,30 @@ export interface PageImageTextWrap {
   id: string;
   side: "left" | "right";
   width: number;
+  /** Height from the first ProseMirror line through the image's bottom gap. */
   height: number;
-  marginTop: number;
+  /** A polygon limits the float exclusion to the image's true vertical interval. */
   shapeOutside: string;
 }
 
 const DEFAULT_TEXT_GAP = 18;
 
+function exclusionPolygon(
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+): string {
+  return `polygon(${left}px ${top}px, ${right}px ${top}px, ${right}px ${bottom}px, ${left}px ${bottom}px)`;
+}
+
 /**
  * Converts page-relative image frames into CSS float exclusions positioned
- * inside the actual ProseMirror root. The float's shape includes the optical
- * gap, rather than trimming that gap away with shape-outside insets.
+ * inside the actual ProseMirror root.
+ *
+ * All float widgets start at the first text position. Their polygon—not a
+ * positive margin-top—determines the vertical interval where they exclude
+ * text. This is important when a later image must not shorten earlier lines.
  */
 export function calculatePageImageTextWraps(
   images: readonly NotePageImage[],
@@ -45,51 +58,54 @@ export function calculatePageImageTextWraps(
       const overlapRight = Math.min(textRight, imageRight);
       const overlapWidth = overlapRight - overlapLeft;
 
+      // Ignore frames that are outside the reading column or finish above it.
       if (overlapWidth <= 0 || imageBottom <= text.top) return null;
 
       const side = (overlapLeft + overlapRight) / 2 <= textCenter ? "left" : "right";
-      const marginTop = imageTop - text.top - gap;
-      const height = image.height + gap * 2;
 
-      // Treat near-full-width images as full-bleed editorial breaks.
+      // The polygon starts one optical gap before the frame and ends one gap
+      // after it. Its transparent upper region preserves earlier paragraph lines.
+      const top = Math.max(0, imageTop - text.top - gap);
+      const bottom = Math.max(0, imageBottom - text.top + gap);
+      const height = bottom;
+
+      // Near-full-width images become editorial breaks, but still begin at
+      // their own vertical position rather than pushing earlier lines down.
       if (overlapWidth >= text.width - gap * 2) {
         return {
           id: image.id,
           side: "left",
           width: text.width,
           height,
-          marginTop,
-          shapeOutside: "inset(0px)",
+          shapeOutside: exclusionPolygon(0, top, text.width, bottom),
         };
       }
 
       if (side === "left") {
-        // The float is anchored to the text column's left edge. Its shape
-        // starts gap pixels before the image and ends gap pixels after it.
+        // Anchor the float at the text column's left edge. Leave any area
+        // between the column edge and the image available to the text.
         const width = Math.min(text.width, overlapRight - text.left + gap);
-        const leftInset = Math.max(0, overlapLeft - text.left - gap);
+        const shapeLeft = Math.max(0, overlapLeft - text.left - gap);
         return {
           id: image.id,
           side,
           width,
           height,
-          marginTop,
-          shapeOutside: "inset(0px 0px 0px " + leftInset + "px)",
+          shapeOutside: exclusionPolygon(shapeLeft, top, width, bottom),
         };
       }
 
-      // Mirror the same geometry for a right-aligned image.
+      // Anchor at the right edge and preserve the strip beyond the image.
       const width = Math.min(text.width, textRight - overlapLeft + gap);
       const rightInset = Math.max(0, textRight - overlapRight - gap);
+      const shapeRight = Math.max(0, width - rightInset);
       return {
         id: image.id,
         side,
         width,
         height,
-        marginTop,
-        shapeOutside: "inset(0px " + rightInset + "px 0px 0px)",
+        shapeOutside: exclusionPolygon(0, top, shapeRight, bottom),
       };
     })
-    .filter((wrap): wrap is PageImageTextWrap => wrap !== null)
-    .sort((a, b) => a.marginTop - b.marginTop);
+    .filter((wrap): wrap is PageImageTextWrap => wrap !== null);
 }

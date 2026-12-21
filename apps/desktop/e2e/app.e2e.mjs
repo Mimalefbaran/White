@@ -41,7 +41,7 @@ const step = async (name, fn) => {
 
 const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII=";
 
-const dropOnePixelImage = async (win) => {
+const dropOnePixelImage = async (win, x = 240, y = 320) => {
   await win.locator(".page").evaluate((page, base64) => {
     const binary = atob(base64);
     const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
@@ -53,8 +53,8 @@ const dropOnePixelImage = async (win) => {
       bubbles: true,
       cancelable: true,
       dataTransfer: transfer,
-      clientX: bounds.left + 240,
-      clientY: bounds.top + 320,
+      clientX: bounds.left + x,
+      clientY: bounds.top + y,
     }));
   }, pngBase64);
 };
@@ -308,57 +308,73 @@ try {
     assert.ok(geometry.handles.every((handle) => handle.display !== "none" && Number(handle.opacity) > 0));
   });
 
-  await step("note text flows around overlapping page images", async () => {
+  await step("two staggered page images wrap only their own vertical intervals", async () => {
+    // The second image is right-aligned and starts lower than the first one.
+    // Its float shape must not shorten the first paragraph's opening lines.
+    await dropOnePixelImage(win, 840, 760);
     await win.waitForFunction(() =>
-      document.querySelectorAll(".note-body__image-exclusion").length === 1
+      document.querySelectorAll(".note-body__image-exclusion").length === 2
     );
-    const layout = await win.evaluate(() => {
-      const image = document.querySelector(".page-image");
-      const editor = document.querySelector(".note-editor");
-      const body = document.querySelector(".note-body");
-      if (!image || !editor || !body) throw new Error("The image or editable note body is missing");
 
-      const imageRect = image.getBoundingClientRect();
-      const editorRect = editor.getBoundingClientRect();
-      const exclusion = body.querySelector(".note-body__image-exclusion");
-      if (!exclusion || exclusion.parentElement !== body) {
-        throw new Error("The image float must be inside the editable ProseMirror root");
+    const layout = await win.evaluate(() => {
+      const images = Array.from(document.querySelectorAll(".page-image"));
+      const body = document.querySelector(".note-body");
+      if (images.length !== 2 || !body) throw new Error("Both page images and note text must be present");
+
+      const [firstImage, secondImage] = images;
+      const firstRect = firstImage.getBoundingClientRect();
+      const secondRect = secondImage.getBoundingClientRect();
+      const bodyRect = body.getBoundingClientRect();
+      const exclusions = Array.from(body.querySelectorAll(".note-body__image-exclusion"));
+      if (exclusions.some((item) => item.parentElement !== body)) {
+        throw new Error("Image floats must be direct children of the editable ProseMirror root");
       }
-      const firstTextLine = (() => {
-        const range = document.createRange();
-        range.selectNodeContents(body);
-        return Array.from(range.getClientRects()).find((rect) => rect.width > 0 && rect.height > 0);
-      })();
+
       const range = document.createRange();
       range.selectNodeContents(body);
       const textRects = Array.from(range.getClientRects()).filter((rect) =>
         rect.width > 0 && rect.height > 0
       );
+      const firstTextLine = textRects[0];
       const overlaps = textRects.filter((rect) =>
-        rect.right > imageRect.left + 1 &&
-        rect.left < imageRect.right - 1 &&
-        rect.bottom > imageRect.top + 1 &&
-        rect.top < imageRect.bottom - 1
+        [firstRect, secondRect].some((imageRect) =>
+          rect.right > imageRect.left + 1 &&
+          rect.left < imageRect.right - 1 &&
+          rect.bottom > imageRect.top + 1 &&
+          rect.top < imageRect.bottom - 1
+        )
       );
 
       return {
         textLineCount: textRects.length,
         overlapCount: overlaps.length,
         firstLineLeft: firstTextLine?.left ?? 0,
-        imageRight: imageRect.right,
-        horizontalIntersection: imageRect.right > editorRect.left &&
-          imageRect.left < editorRect.right,
-        verticalIntersection: imageRect.bottom > editorRect.top,
+        firstLineRight: firstTextLine?.right ?? 0,
+        firstLineBottom: firstTextLine?.bottom ?? 0,
+        firstImageRight: firstRect.right,
+        secondImageLeft: secondRect.left,
+        secondImageTop: secondRect.top,
+        bodyRight: bodyRect.right,
+        firstAndSecondImagesStaggered: secondRect.top > firstRect.top,
       };
     });
 
-    assert.ok(layout.horizontalIntersection && layout.verticalIntersection,
-      "the test image must overlap the text column");
+    assert.ok(layout.firstAndSecondImagesStaggered, "the second image must start lower than the first");
     assert.ok(layout.textLineCount > 0, "the note should contain measurable text lines");
-    assert.ok(layout.firstLineLeft >= layout.imageRight,
-      "the first text line must start after the image, not underneath it");
+    assert.ok(layout.firstLineLeft >= layout.firstImageRight,
+      "the opening line must flow to the right of the first image");
+    assert.ok(layout.firstLineBottom < layout.secondImageTop,
+      "the first line must be above the second image");
+    assert.ok(layout.firstLineRight >= layout.bodyRight - 2,
+      "the second image must not shorten the first line before its own vertical start");
     assert.equal(layout.overlapCount, 0,
-      "no rendered text line should cross the image frame");
+      "no rendered text line should cross either image frame");
+
+    // Keep the existing resize/crop checks focused on the original first image.
+    const secondImage = win.locator(".page-image").nth(1);
+    await secondImage.click();
+    await secondImage.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
   });
 
   await step("side grips resize on one axis and corner grips resize proportionally", async () => {
