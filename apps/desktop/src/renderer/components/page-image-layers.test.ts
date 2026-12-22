@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NotePageImage } from "@kos/domain";
-import { alignPageImages, expandPageImageSelection, getPageImageLayerIndex, normalizePageImageGroups, reorderPageImageLayers, setPageImageGroup } from "./page-image-layers";
+import { alignPageImages, expandPageImageSelection, getPageImageLayerIndex, getPageImageLayerPosition, normalizePageImageGroups, reorderPageImageLayers, setPageImageGroup } from "./page-image-layers";
 
 function image(id: string, banner?: NotePageImage["banner"]): NotePageImage {
   return {
@@ -65,6 +65,29 @@ describe("page image layer order", () => {
     ];
     expect(expandPageImageSelection(images, ["one"])).toEqual(["one", "two"]);
     expect(expandPageImageSelection(images, ["independent", "three"])).toEqual(["independent", "three"]);
+  });
+
+
+  it("reports layer positions by group unit rather than individual image index", () => {
+    const images = [
+      image("back"),
+      { ...image("group-one"), groupId: "group-a" },
+      image("middle"),
+      { ...image("group-two"), groupId: "group-a", locked: true },
+      image("front"),
+    ];
+    expect(getPageImageLayerPosition(images, "group-one")).toEqual({
+      index: 1,
+      count: 4,
+      locked: true,
+    });
+    expect(getPageImageLayerPosition(images, "middle")).toEqual({
+      index: 2,
+      count: 4,
+      locked: false,
+    });
+    expect(getPageImageLayerPosition(images, "missing")).toBeNull();
+    expect(getPageImageLayerPosition(images, "banner")).toBeNull();
   });
 
   it("moves a group as one layer-stack unit and preserves its internal order", () => {
