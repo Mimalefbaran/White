@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import type { NotePageImage, NotePageImageCrop } from "@kos/domain";
+import { createPortal } from "react-dom";
 import { calculatePageImageBounds, type PageImageBounds } from "./page-image-bounds";
 import { calculateCropImageLayout, calculateCropPanLimits, normalizeImageCrop } from "./page-image-crop";
 
@@ -82,6 +83,8 @@ export function PageImageElement({
   const pointerOrigin = useRef<PointerOrigin | null>(null);
   const [dragging, setDragging] = useState(false);
   const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
+  const [contextMenu, setContextMenu] = useState<{ left: number; top: number } | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
   const crop = normalizeImageCrop(image.crop ?? DEFAULT_CROP);
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -240,6 +243,52 @@ export function PageImageElement({
   };
 
 
+  const handleContextMenu = (event: MouseEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onSelect();
+
+    const menuWidth = 196;
+    const menuHeight = 132;
+    const viewportWidth = document.documentElement.clientWidth;
+    const viewportHeight = document.documentElement.clientHeight;
+    setContextMenu({
+      left: clamp(event.clientX, 8, Math.max(8, viewportWidth - menuWidth - 8)),
+      top: clamp(event.clientY, 8, Math.max(8, viewportHeight - menuHeight - 8)),
+    });
+  };
+
+  useEffect(() => {
+    if (!contextMenu) return;
+
+    const dismiss = () => setContextMenu(null);
+    const handleOutsidePointerDown = (event: globalThis.PointerEvent) => {
+      if (!contextMenuRef.current?.contains(event.target as Node)) dismiss();
+    };
+    const handleMenuKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        dismiss();
+        rootRef.current?.focus();
+      }
+    };
+
+    document.addEventListener("pointerdown", handleOutsidePointerDown);
+    document.addEventListener("keydown", handleMenuKeyDown);
+    window.addEventListener("scroll", dismiss, true);
+    window.addEventListener("resize", dismiss);
+    contextMenuRef.current
+      ?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
+      ?.focus();
+
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsidePointerDown);
+      document.removeEventListener("keydown", handleMenuKeyDown);
+      window.removeEventListener("scroll", dismiss, true);
+      window.removeEventListener("resize", dismiss);
+    };
+  }, [contextMenu]);
+
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape" && cropping) {
       event.preventDefault();
@@ -351,6 +400,7 @@ export function PageImageElement({
       onPointerCancel={finishPointer}
       onLostPointerCapture={() => { pointerOrigin.current = null; setDragging(false); }}
       onDoubleClick={handleDoubleClick}
+      onContextMenu={handleContextMenu}
       onKeyDown={handleKeyDown}
       onClick={(event) => { event.stopPropagation(); onSelect(); }}
     >
@@ -381,5 +431,52 @@ export function PageImageElement({
         </>
       )}
     </div>
+      {contextMenu && createPortal(
+        <div
+          ref={contextMenuRef}
+          className="page-image-context-menu"
+          role="menu"
+          aria-label="Image actions"
+          style={{ left: contextMenu.left, top: contextMenu.top }}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setContextMenu(null);
+              onCropToggle();
+              rootRef.current?.focus();
+            }}
+          >
+            {cropping ? "Exit crop mode" : "Edit crop"}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={crop.x === 50 && crop.y === 50 && crop.zoom === 1}
+            onClick={() => {
+              setContextMenu(null);
+              onChange({ ...image, crop: DEFAULT_CROP });
+              rootRef.current?.focus();
+            }}
+          >
+            Reset crop
+          </button>
+          <div className="page-image-context-menu__separator" role="separator" />
+          <button
+            type="button"
+            role="menuitem"
+            className="page-image-context-menu__danger"
+            onClick={() => {
+              setContextMenu(null);
+              onRemove();
+            }}
+          >
+            Remove image
+          </button>
+        </div>,
+        document.body,
+      )}
   );
 }
