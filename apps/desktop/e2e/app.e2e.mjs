@@ -362,15 +362,74 @@ try {
     );
   });
 
-  await step("right-clicking a page image opens its context menu", async () => {
+  await step("the image context menu manages crops, duplicates and banner layouts", async () => {
     const image = win.locator(".page-image").first();
-    await image.click({ button: "right" });
-
     const menu = win.getByRole("menu", { name: "Image actions" });
-    await menu.waitFor({ state: "visible" });
-    assert.equal(await menu.getByRole("menuitem").count(), 3);
-    assert.equal(await menu.getByRole("menuitem", { name: "Reset crop" }).isDisabled(), true);
 
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    assert.equal(await menu.getByRole("menuitem").count(), 7);
+    assert.equal(await menu.getByRole("menuitem", { name: "Reset crop" }).isDisabled(), true);
+    assert.equal(await menu.getByRole("menuitem", { name: "Duplicate image" }).isVisible(), true);
+    assert.equal(await menu.getByRole("menuitem", { name: "Set as horizontal banner" }).isVisible(), true);
+    assert.equal(await menu.getByRole("menuitem", { name: "Set as vertical banner (left)" }).isVisible(), true);
+    assert.equal(await menu.getByRole("menuitem", { name: "Set as vertical banner (right)" }).isVisible(), true);
+
+    // Menu navigation skips disabled commands and supports Home/End and arrow keys.
+    await win.keyboard.press("ArrowDown");
+    assert.match(
+      await menu.locator('[role="menuitem"]:focus').textContent(),
+      /Duplicate image/,
+    );
+    await win.keyboard.press("Home");
+    assert.match(
+      await menu.locator('[role="menuitem"]:focus').textContent(),
+      /Edit crop/,
+    );
+
+    await menu.getByRole("menuitem", { name: "Duplicate image" }).click();
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
+    const duplicate = win.locator(".page-image").nth(1);
+    assert.equal(await duplicate.getAttribute("aria-roledescription"), "movable image");
+    assert.equal(await duplicate.locator(".page-image__handle, .page-image__corner").count(), 8);
+    await duplicate.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
+
+    // Convert to a top-of-page horizontal banner, then move it to a fixed right banner.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Set as horizontal banner" }).click();
+    assert.equal(await image.evaluate((element) =>
+      element.classList.contains("page-image--banner-horizontal")
+    ), true);
+    assert.equal(await image.locator("[data-banner-resize]").count(), 1);
+    assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 0);
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Set as vertical banner (right)" }).click();
+    assert.equal(await image.evaluate((element) =>
+      element.classList.contains("page-image--banner-right")
+    ), true);
+    assert.equal(await image.evaluate((element) => getComputedStyle(element).position), "fixed");
+
+    // Reposition a vertical banner to the other edge using the same menu.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Set as vertical banner (left)" }).click();
+    assert.equal(await image.evaluate((element) =>
+      element.classList.contains("page-image--banner-vertical") &&
+      !element.classList.contains("page-image--banner-right")
+    ), true);
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Restore as movable image" }).click();
+    assert.equal(await image.getAttribute("aria-roledescription"), "movable image");
+    assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 8);
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
     await menu.getByRole("menuitem", { name: "Edit crop" }).click();
     assert.equal(
       await image.evaluate((element) => element.classList.contains("page-image--cropping")),
