@@ -98,7 +98,7 @@ export function App() {
       const nextBanner = snapPageImageToZone(
         currentImage,
         zone,
-        page.clientWidth,
+        main.clientWidth,
         main.clientHeight,
         window.innerWidth,
       );
