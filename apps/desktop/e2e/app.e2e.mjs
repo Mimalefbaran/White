@@ -395,6 +395,14 @@ try {
     await duplicate.press("Delete");
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
 
+    await image.focus();
+    await image.press("Control+d");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
+    const keyboardDuplicate = win.locator(".page-image").nth(1);
+    assert.equal(await keyboardDuplicate.getAttribute("aria-roledescription"), "movable image");
+    await keyboardDuplicate.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
+
     // Convert to a top-of-page horizontal banner, then move it to a fixed right banner.
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
@@ -412,6 +420,19 @@ try {
       element.classList.contains("page-image--banner-right")
     ), true);
     assert.equal(await image.evaluate((element) => getComputedStyle(element).position), "fixed");
+
+    // Duplicating a banner creates an ordinary image and leaves the original pinned.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Duplicate image" }).click();
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
+    const duplicatedBanner = win.locator(".page-image").nth(1);
+    assert.equal(await duplicatedBanner.getAttribute("aria-roledescription"), "movable image");
+    assert.equal(await image.evaluate((element) =>
+      element.classList.contains("page-image--banner-right")
+    ), true);
+    await duplicatedBanner.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
 
     // Reposition a vertical banner to the other edge using the same menu.
     await image.click({ button: "right" });
