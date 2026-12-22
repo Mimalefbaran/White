@@ -69,6 +69,83 @@ export function App() {
     if (croppingImageId === id) setCroppingImageId(null);
   };
 
+  const makeFloatingImage = (image: NotePageImage, offset = 24): NotePageImage => {
+    if (!image.banner) return image;
+    const scale = Math.min(1, 320 / image.width, 240 / image.height);
+    const width = Math.max(32, Math.round(image.width * scale));
+    const height = Math.max(32, Math.round(image.height * scale));
+    const pageWidth = pageRef.current?.clientWidth ?? width;
+    return {
+      ...image,
+      banner: undefined,
+      x: image.banner.layout === "vertical" && image.banner.side === "right"
+        ? Math.max(0, pageWidth - width - offset)
+        : offset,
+      y: offset,
+      width,
+      height,
+    };
+  };
+
+  const setImageBanner = (
+    imageId: string,
+    banner: NotePageImage["banner"] | null,
+  ) => {
+    const page = pageRef.current;
+    const main = page?.closest<HTMLElement>(".main");
+    const current = imagesRef.current.find((image) => image.id === imageId);
+    if (!page || !main || !current) return;
+
+    const target = banner === null
+      ? makeFloatingImage(current)
+      : snapPageImageToZone(
+          current,
+          banner.layout === "horizontal"
+            ? "horizontal"
+            : banner.side === "right" ? "vertical-right" : "vertical-left",
+          main.clientWidth,
+          main.clientHeight,
+          window.innerWidth,
+        );
+
+    const updated = imagesRef.current.map((image) => {
+      if (image.id === imageId) return target;
+      return image.banner ? makeFloatingImage(image, 48) : image;
+    });
+    imagesRef.current = updated;
+    setImages(updated);
+    setSelectedImageId(imageId);
+    setCroppingImageId(null);
+  };
+
+  const duplicateImage = (imageId: string) => {
+    const page = pageRef.current;
+    const source = imagesRef.current.find((image) => image.id === imageId);
+    if (!page || !source) return;
+    if (imagesRef.current.length >= MAX_NOTE_PAGE_IMAGES) {
+      setImageError("A note can contain up to " + MAX_NOTE_PAGE_IMAGES + " page images.");
+      return;
+    }
+
+    const floating = makeFloatingImage(source);
+    const duplicate: NotePageImage = {
+      ...floating,
+      id: newPageImageId(),
+      x: Math.max(0, Math.min(
+        page.clientWidth - floating.width,
+        floating.x + 24,
+      )),
+      y: Math.max(0, floating.y + 24),
+      banner: undefined,
+      crop: floating.crop ? { ...floating.crop } : undefined,
+    };
+    const updated = [...imagesRef.current, duplicate];
+    imagesRef.current = updated;
+    setImages(updated);
+    setSelectedImageId(duplicate.id);
+    setCroppingImageId(null);
+  };
+
   const readSnapBounds = (): PageImageSnapBounds | null => {
     const main = pageRef.current?.closest<HTMLElement>(".main");
     if (!main) return null;
@@ -256,6 +333,8 @@ export function App() {
               onChange={updateImage}
               onCropToggle={() => setCroppingImageId((current) => current === image.id ? null : image.id)}
               onRemove={() => removeImage(image.id)}
+              onDuplicate={() => duplicateImage(image.id)}
+              onBannerAction={(banner) => setImageBanner(image.id, banner)}
               onMoveStart={beginPageImageMove}
               onMovePosition={updatePageImageSnapTarget}
               onMoveEnd={finishPageImageMove}
