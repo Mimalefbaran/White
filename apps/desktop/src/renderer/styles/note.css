@@ -1023,7 +1023,7 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
 }
 
 
-/* Context menu for free-positioned note images. */
+/* Context menu for page images and fixed note banners. */
 .page-image-context-menu {
   position: fixed;
   z-index: 3200;
