@@ -155,7 +155,7 @@ export function App() {
         Math.max(0, page.clientWidth - floating.width),
         anchor.x + 24,
       )),
-      y: Math.max(0, anchor.y + 24),
+      y: Math.min(50_000, Math.max(0, anchor.y + 24)),
       banner: undefined,
       crop: floating.crop ? { ...floating.crop } : undefined,
     };
