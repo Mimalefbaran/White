@@ -1162,15 +1162,15 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
 }
 
 .page-image-snap-zone--horizontal {
+  top: 0;
   right: 40%;
-  bottom: 0;
   left: 40%;
   height: 72px;
 }
 
 .page-image-snap-zone--horizontal::before {
+  top: 5px;
   right: 0;
-  bottom: 5px;
   left: 0;
   height: 4px;
   border-radius: 3px;
