@@ -33,6 +33,7 @@ interface PointerOrigin {
 interface PageImageElementProps {
   image: NotePageImage;
   selected: boolean;
+  multiSelected?: boolean;
   cropping: boolean;
   layerIndex: number;
   layerCount: number;
@@ -95,6 +96,7 @@ function getImageBounds(element: HTMLElement, image: NotePageImage): PageImageBo
 export function PageImageElement({
   image,
   selected,
+  multiSelected = false,
   cropping,
   layerIndex,
   layerCount,
@@ -553,6 +555,7 @@ export function PageImageElement({
         image.banner?.layout === "vertical" ? "page-image--banner-vertical" : "",
         image.banner?.layout === "vertical" && image.banner.side === "right" ? "page-image--banner-right" : "",
         selected ? "page-image--selected" : "",
+        multiSelected ? "page-image--multi-selected" : "",
         image.hidden ? "page-image--hidden" : "",
         image.locked ? "page-image--locked" : "",
         cropping ? "page-image--cropping" : "",
