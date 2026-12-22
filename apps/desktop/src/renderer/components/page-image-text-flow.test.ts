@@ -87,6 +87,25 @@ describe("calculatePageImageTextWraps", () => {
     });
   });
 
+  it("keeps a centred image on a full-width break while it moves a few pixels", () => {
+    const wraps = [280, 300, 320].map((x) =>
+      calculatePageImageTextWraps(
+        [image({ x, width: 180 })],
+        page,
+        text,
+      ),
+    );
+
+    expect(new Set(wraps.map((items) => JSON.stringify(items))).size).toBe(1);
+    expect(wraps[0]).toEqual([{
+      id: "image-1",
+      side: "left",
+      width: 400,
+      height: 308,
+      shapeOutside: "polygon(0px 12px, 400px 12px, 400px 308px, 0px 308px)",
+    }]);
+  });
+
   it("tracks different image heights without altering their top offsets", () => {
     const [shortWrap, tallWrap] = calculatePageImageTextWraps(
       [
