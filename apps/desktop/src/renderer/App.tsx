@@ -483,7 +483,8 @@ export function App() {
             <PageImageElement
               key={image.id}
               image={image}
-              selected={selectedImageIds.includes(image.id)}
+              selected={selectedImageId === image.id}
+              multiSelected={selectedImageIds.includes(image.id) && selectedImageId !== image.id}
               cropping={croppingImageId === image.id}
               layerIndex={pageImageLayerIndices.get(image.id) ?? 0}
               layerCount={allPageContentImages.length}
