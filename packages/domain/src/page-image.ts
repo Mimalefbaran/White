@@ -31,6 +31,12 @@ export interface NotePageImage {
   crop?: NotePageImageCrop;
   /** When present, the image is locked into a page banner frame. */
   banner?: NotePageImageBanner;
+  /** Prevents accidental movement, resizing, crop edits, and deletion by keyboard. */
+  locked?: boolean;
+  /** Keeps the image in the layer list while removing it from the page canvas. */
+  hidden?: boolean;
+  /** Stable identifier shared by images that move together as a group. */
+  groupId?: string;
 }
 
 export const MAX_NOTE_PAGE_IMAGES = 50;
@@ -79,7 +85,14 @@ export function isNotePageImage(value: unknown): value is NotePageImage {
     typeof image["height"] === "number" && Number.isFinite(image["height"]) &&
     image["height"] >= NOTE_PAGE_IMAGE_MIN_SIZE && image["height"] <= NOTE_PAGE_IMAGE_MAX_SIZE &&
     (image["crop"] === undefined || isNotePageImageCrop(image["crop"])) &&
-    (image["banner"] === undefined || isNotePageImageBanner(image["banner"]))
+    (image["banner"] === undefined || isNotePageImageBanner(image["banner"])) &&
+    (image["locked"] === undefined || typeof image["locked"] === "boolean") &&
+    (image["hidden"] === undefined || typeof image["hidden"] === "boolean") &&
+    (image["groupId"] === undefined || (
+      typeof image["groupId"] === "string" &&
+      image["groupId"].length > 0 &&
+      image["groupId"].length <= 128
+    ))
   );
 }
 
