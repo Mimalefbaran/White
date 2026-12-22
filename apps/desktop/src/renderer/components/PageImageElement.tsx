@@ -363,7 +363,7 @@ export function PageImageElement({
     onSelect();
 
     const menuWidth = 244;
-    const menuHeight = 360;
+    const menuHeight = 316;
     const viewportWidth = document.documentElement.clientWidth;
     const viewportHeight = document.documentElement.clientHeight;
     setContextMenu({
@@ -404,7 +404,11 @@ export function PageImageElement({
   }, [contextMenu]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape" && cropping) {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "d") {
+      event.preventDefault();
+      event.stopPropagation();
+      onDuplicate();
+    } else if (event.key === "Escape" && cropping) {
       event.preventDefault();
       event.stopPropagation();
       onCropToggle();
