@@ -146,3 +146,20 @@ export function alignPageImages(
       : image;
   });
 }
+
+/** Removes orphaned group IDs after a member is deleted or converted to a banner. */
+export function normalizePageImageGroups(images: NotePageImage[]): NotePageImage[] {
+  const counts = new Map<string, number>();
+  for (const image of images) {
+    if (!image.banner && image.groupId) counts.set(image.groupId, (counts.get(image.groupId) ?? 0) + 1);
+  }
+  const orphaned = new Set(
+    [...counts.entries()].filter(([, count]) => count < 2).map(([groupId]) => groupId),
+  );
+  if (orphaned.size === 0) return images;
+  return images.map((image) => {
+    if (!image.groupId || !orphaned.has(image.groupId)) return image;
+    const { groupId: _groupId, ...ungrouped } = image;
+    return ungrouped;
+  });
+}
