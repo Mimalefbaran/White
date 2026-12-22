@@ -457,7 +457,6 @@ try {
   });
 
   await step("snapping page images creates fixed banners with one-edge resizing", async () => {
-    const page = win.locator(".page");
     const main = win.locator(".main");
     const mainBounds = await main.boundingBox();
     assert.ok(mainBounds);
