@@ -954,6 +954,43 @@ try {
     assert.equal(await win.locator(".page-image").count(), 1, "the free-positioned image should survive restart");
   });
 
+  await step("a snapped horizontal banner stays fixed after an application restart", async () => {
+    const image = win.locator(".page-image");
+    const mainBounds = await win.locator(".main").boundingBox();
+    const imageBounds = await image.boundingBox();
+    assert.ok(mainBounds && imageBounds);
+    await win.mouse.move(imageBounds.x + imageBounds.width / 2, imageBounds.y + imageBounds.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(
+      mainBounds.x + mainBounds.width / 2,
+      mainBounds.y + 16,
+      { steps: 10 },
+    );
+    await win.mouse.up();
+    assert.equal(await image.evaluate((element) =>
+      element.classList.contains("page-image--banner-horizontal")
+    ), true);
+    assert.equal(await image.evaluate((element) => getComputedStyle(element).position), "relative");
+
+    await win.waitForTimeout(1200);
+    await app.close();
+
+    app = await launch();
+    win = await app.firstWindow();
+    await win.waitForSelector(".note-body", { timeout: 30_000 });
+
+    const restoredBanner = win.locator(".page-image");
+    await restoredBanner.waitFor({ timeout: 10_000 });
+    assert.equal(await restoredBanner.evaluate((element) =>
+      element.classList.contains("page-image--banner-horizontal")
+    ), true, "the banner layout metadata should survive restart");
+    assert.equal(await restoredBanner.evaluate((element) => getComputedStyle(element).position), "relative");
+    await restoredBanner.click();
+    assert.equal(await restoredBanner.locator("[data-banner-resize]").count(), 1);
+    assert.equal(await restoredBanner.locator(".page-image__handle, .page-image__corner").count(), 0,
+      "a restored banner exposes only its single permitted resize grip");
+  });
+
   await step("removing the selected page image is persisted", async () => {
     const image = win.locator(".page-image");
     await image.click();
