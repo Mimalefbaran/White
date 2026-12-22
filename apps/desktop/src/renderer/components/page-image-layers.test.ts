@@ -133,6 +133,18 @@ describe("page image layer order", () => {
     expect(normalized[3]?.groupId).toBeUndefined();
   });
 
+  it("does not partially align a group containing a locked member", () => {
+    const images = [
+      { ...image("group-one"), x: 10, groupId: "group-a" },
+      { ...image("group-two"), x: 120, groupId: "group-a", locked: true },
+      { ...image("independent"), x: 300 },
+    ];
+    const aligned = alignPageImages(images, ["group-one", "independent"], "left");
+    expect(aligned[0]).toBe(images[0]);
+    expect(aligned[1]).toBe(images[1]);
+    expect(aligned[2]?.x).toBe(10);
+  });
+
   it("does not partially reorder a group containing a locked member", () => {
     const images = [
       { ...image("group-one"), groupId: "group-a" },
