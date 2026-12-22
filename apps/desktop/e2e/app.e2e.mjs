@@ -456,9 +456,7 @@ try {
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
   });
 
-  await step("dragging an image to edge snap targets applies banner layouts", async () => {
-    await dropOnePixelImage(win, 760, 480);
-    const image = win.locator(".page-image").nth(1);
+  await step("snapping page images creates fixed banners with one-edge resizing", async () => {
     const page = win.locator(".page");
     const main = win.locator(".main");
     const pageWidth = await page.evaluate((element) => element.clientWidth);
@@ -466,53 +464,105 @@ try {
     const mainBounds = await main.boundingBox();
     assert.ok(mainBounds);
 
-    const dragTo = async (targetX, targetY) => {
+    const addImage = async () => {
+      const previousCount = await win.locator(".page-image").count();
+      await dropOnePixelImage(win, 760, 480);
+      await win.waitForFunction((count) =>
+        document.querySelectorAll(".page-image").length === count + 1
+      , previousCount);
+      return win.locator(".page-image").last();
+    };
+
+    const dragTo = async (image, targetX, targetY) => {
       const frame = await image.boundingBox();
       assert.ok(frame);
       await win.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
       await win.mouse.down();
       await win.mouse.move(targetX, targetY, { steps: 8 });
       assert.equal(await win.locator(".page-image-snap-zone").count(), 3,
-        "the three snap grips appear while an image is being dragged");
+        "three snap grips appear only while an image is being dragged");
       await win.mouse.up();
+      await win.locator(".page-image-snap-zone").waitFor({ state: "detached" });
     };
 
-    await dragTo(mainBounds.x + 16, mainBounds.y + mainBounds.height / 2);
-    let geometry = await image.evaluate((element) => ({
-      x: Number.parseFloat(element.style.left),
-      y: Number.parseFloat(element.style.top),
-      width: Number.parseFloat(element.style.width),
-      height: Number.parseFloat(element.style.height),
-    }));
-    const verticalWidth = Math.min(pageWidth, 560, Math.round(pageWidth * 0.4));
-    assert.deepEqual(geometry, { x: 0, y: 0, width: verticalWidth, height: mainHeight },
-      "the left snap creates a full-height vertical banner");
+    const removeBanner = async (image) => {
+      await image.press("Delete");
+      await win.waitForFunction((count) =>
+        document.querySelectorAll(".page-image").length === count - 1
+      , await win.locator(".page-image").count());
+    };
 
-    await dragTo(mainBounds.x + mainBounds.width - 16, mainBounds.y + mainBounds.height / 2);
-    geometry = await image.evaluate((element) => ({
-      x: Number.parseFloat(element.style.left),
-      y: Number.parseFloat(element.style.top),
-      width: Number.parseFloat(element.style.width),
-      height: Number.parseFloat(element.style.height),
-    }));
-    assert.deepEqual(geometry, {
-      x: pageWidth - verticalWidth, y: 0, width: verticalWidth, height: mainHeight,
-    }, "the right snap mirrors the vertical banner");
+    // Left-side vertical banner: the frame is fixed and only its inner/right edge resizes.
+    let image = await addImage();
+    await dragTo(image, mainBounds.x + 16, mainBounds.y + mainBounds.height / 2);
+    assert.equal(await image.evaluate((element) =>
+      element.classList.contains("page-image--banner-vertical")
+    ), true);
+    assert.equal(await image.evaluate((element) => getComputedStyle(element).position), "fixed");
+    assert.equal(await image.locator("[data-banner-resize]").count(), 1);
+    assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 0);
+    let before = await image.boundingBox();
+    assert.ok(before);
+    const leftGrip = image.locator('[data-banner-resize="vertical-left"]');
+    let grip = await leftGrip.boundingBox();
+    assert.ok(grip);
+    await win.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(grip.x + grip.width / 2 + 36, grip.y + grip.height / 2, { steps: 5 });
+    await win.mouse.up();
+    let after = await image.boundingBox();
+    assert.ok(after && after.width > before.width + 20);
+    assert.ok(Math.abs(after.x - before.x) < 1, "the outer left edge stays fixed while the inner edge moves");
+    let count = await win.locator(".page-image").count();
+    await removeBanner(image);
+    assert.equal(await win.locator(".main").evaluate((element) =>
+      element.classList.contains("main--banner-vertical")
+    ), false);
 
-    await dragTo(mainBounds.x + mainBounds.width / 2, mainBounds.y + mainBounds.height - 16);
-    geometry = await image.evaluate((element) => ({
-      x: Number.parseFloat(element.style.left),
-      y: Number.parseFloat(element.style.top),
-      width: Number.parseFloat(element.style.width),
-      height: Number.parseFloat(element.style.height),
-    }));
-    assert.deepEqual(geometry, { x: 0, y: 0, width: pageWidth, height: 250 },
-      "the center-bottom snap creates a full-width horizontal banner");
+    // Right-side vertical banner: its outer/right edge stays fixed.
+    image = await addImage();
+    await dragTo(image, mainBounds.x + mainBounds.width - 16, mainBounds.y + mainBounds.height / 2);
+    assert.equal(await image.evaluate((element) =>
+      element.classList.contains("page-image--banner-right")
+    ), true);
+    before = await image.boundingBox();
+    assert.ok(before);
+    grip = await image.locator('[data-banner-resize="vertical-right"]').boundingBox();
+    assert.ok(grip);
+    await win.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(grip.x + grip.width / 2 - 36, grip.y + grip.height / 2, { steps: 5 });
+    await win.mouse.up();
+    after = await image.boundingBox();
+    assert.ok(after && after.width > before.width + 20);
+    assert.ok(Math.abs((after.x + after.width) - (before.x + before.width)) < 1,
+      "the outer right edge stays fixed while the inner edge moves");
+    await removeBanner(image);
 
-    await image.press("Delete");
-    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
-    assert.equal(await win.locator(".page-image-snap-zone").count(), 0,
-      "snap grips disappear after the drag ends");
+    // Horizontal banner: the target is at the top center, and only the lower edge resizes.
+    image = await addImage();
+    await dragTo(image, mainBounds.x + mainBounds.width / 2, mainBounds.y + 16);
+    assert.equal(await image.evaluate((element) =>
+      element.classList.contains("page-image--banner-horizontal")
+    ), true);
+    assert.equal(await image.evaluate((element) => getComputedStyle(element).position), "relative");
+    assert.equal(await image.locator("[data-banner-resize]").count(), 1);
+    assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 0);
+    before = await image.boundingBox();
+    assert.ok(before);
+    grip = await image.locator('[data-banner-resize="horizontal"]').boundingBox();
+    assert.ok(grip);
+    await win.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 + 36, { steps: 5 });
+    await win.mouse.up();
+    after = await image.boundingBox();
+    assert.ok(after && after.height > before.height + 20);
+    assert.ok(Math.abs(after.y - before.y) < 1,
+      "the upper edge stays fixed while the lower edge moves");
+    count = await win.locator(".page-image").count();
+    await removeBanner(image);
+    assert.equal(await win.locator(".page-image-snap-zone").count(), 0);
   });
 
   await step("side grips resize on one axis and corner grips resize proportionally", async () => {
