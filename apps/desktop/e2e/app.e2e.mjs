@@ -447,6 +447,18 @@ try {
     const backZ = Number(await image.evaluate((element) => getComputedStyle(element).zIndex));
     assert.ok(backZ < middleZ);
 
+    // Keyboard copy and paste operate on the selected image, not editor text.
+    await image.focus();
+    await image.press("Control+c");
+    await image.press("Control+v");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 4);
+    const shortcutCopyId = await win.locator(".page-image").nth(3).getAttribute("data-image-id");
+    assert.ok(shortcutCopyId);
+    const shortcutCopy = win.locator('.page-image[data-image-id="' + shortcutCopyId + '"]');
+    assert.equal(await shortcutCopy.locator("img").getAttribute("src"), originalSrc);
+    await shortcutCopy.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 3);
+
     await pasted.press("Delete");
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
     await keyboardPasted.press("Delete");
