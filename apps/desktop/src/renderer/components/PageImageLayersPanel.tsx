@@ -42,6 +42,7 @@ export function PageImageLayersPanel({
 }: PageImageLayersPanelProps) {
   const selected = images.filter((image) => selectedImageIds.includes(image.id));
   const selectedFree = selected.filter((image) => !image.banner);
+  const selectedUnitCount = new Set(selectedFree.map((image) => image.groupId ?? image.id)).size;
   const allGrouped = selectedFree.length > 0 && selectedFree.every((image) => image.groupId)
     && new Set(selectedFree.map((image) => image.groupId)).size === 1;
   const anyLocked = selected.length > 0 && selected.some((image) => image.locked);
@@ -58,6 +59,8 @@ export function PageImageLayersPanel({
     : Boolean(active?.locked);
   const canMoveForward = Boolean(active && !active.banner && !activeUnitLocked && activeIndex > 0);
   const canMoveBackward = Boolean(active && !active.banner && !activeUnitLocked && activeIndex >= 0 && activeIndex < layerUnits.length - 1);
+  const canBringToFront = canMoveForward;
+  const canSendToBack = canMoveBackward;
 
   const selectRow = (event: MouseEvent<HTMLButtonElement>, image: NotePageImage, index: number) => {
     const current = new Set(selectedImageIds);
@@ -92,16 +95,16 @@ export function PageImageLayersPanel({
       <div className="page-image-layers__selection">
         <span>{selected.length ? selected.length + " selected" : "Select layers"}</span>
         <div className="page-image-layers__selection-actions">
-          <button type="button" disabled={!selected.length} title={allHidden ? "Show selected" : "Hide selected"} onClick={() => selected.forEach((image) => { if (Boolean(image.hidden) !== allHidden) onToggleHidden(image.id); })}>{allHidden ? "Show" : "Hide"}</button>
+          <button type="button" disabled={!selected.length} title={allHidden ? "Show selected" : "Hide selected"} onClick={() => selected.forEach((image) => { if (Boolean(image.hidden) !== !allHidden) onToggleHidden(image.id); })}>{allHidden ? "Show" : "Hide"}</button>
           <button type="button" disabled={!selected.length} title={anyLocked ? "Unlock selected" : "Lock selected"} onClick={() => onToggleLocked(selected.map((image) => image.id))}>{anyLocked ? "Unlock" : "Lock"}</button>
         </div>
       </div>
 
       <div className="page-image-layers__arrange" aria-label="Layer arrangement">
-        <button type="button" disabled={!canArrange || !active} onClick={() => active && onLayerAction(active.id, "bring-to-front")} title="Bring to front">Top</button>
+        <button type="button" disabled={!canArrange || !active || !canBringToFront} onClick={() => active && onLayerAction(active.id, "bring-to-front")} title="Bring to front">Top</button>
         <button type="button" disabled={!canMoveForward} onClick={() => active && onLayerAction(active.id, "bring-forward")} title="Bring forward">↑</button>
         <button type="button" disabled={!canMoveBackward} onClick={() => active && onLayerAction(active.id, "send-backward")} title="Send backward">↓</button>
-        <button type="button" disabled={!canArrange || !active} onClick={() => active && onLayerAction(active.id, "send-to-back")} title="Send to back">Bottom</button>
+        <button type="button" disabled={!canArrange || !active || !canSendToBack} onClick={() => active && onLayerAction(active.id, "send-to-back")} title="Send to back">Bottom</button>
       </div>
 
       <div className="page-image-layers__list" role="listbox" aria-label="Image layer list" aria-multiselectable="true">
@@ -146,7 +149,7 @@ export function PageImageLayersPanel({
         </div>
         <label className="page-image-layers__align-label">
           Align selected
-          <select disabled={selectedFree.length < 2 || !canArrange} defaultValue="" onChange={(event) => {
+          <select disabled={selectedUnitCount < 2 || !canArrange} defaultValue="" onChange={(event) => {
             if (event.target.value) onAlign(event.target.value as PageImageAlignment);
             event.target.value = "";
           }}>
