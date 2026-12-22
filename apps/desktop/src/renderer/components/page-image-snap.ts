@@ -25,13 +25,13 @@ export function getPageImageSnapZone(
   ) return null;
 
   const edgeWidth = Math.min(64, bounds.width * 0.12);
-  const bottomHeight = Math.min(72, bounds.height * 0.12);
+  const topHeight = Math.min(72, bounds.height * 0.12);
   const centerStart = bounds.left + bounds.width * 0.4;
   const centerEnd = bounds.left + bounds.width * 0.6;
 
-  // The middle bottom target wins over the side targets at the lower corners.
+  // The horizontal target is centred on the top edge, matching the banner header.
   if (
-    clientY >= bottom - bottomHeight &&
+    clientY <= bounds.top + topHeight &&
     clientX >= centerStart &&
     clientX <= centerEnd
   ) return "horizontal";
@@ -41,7 +41,7 @@ export function getPageImageSnapZone(
   return null;
 }
 
-/** Convert the dragged frame to a banner-sized frame without changing its crop. */
+/** Convert the dragged frame to a banner-sized, locked frame without changing its crop. */
 export function snapPageImageToZone(
   image: NotePageImage,
   zone: PageImageSnapZone,
@@ -58,18 +58,24 @@ export function snapPageImageToZone(
       y: 0,
       width: safePageWidth,
       height: 250,
+      banner: { layout: "horizontal" },
     };
   }
 
-  const verticalWidth = Math.max(
-    32,
-    Math.min(safePageWidth, 560, Math.round(safePageWidth * 0.4)),
-  );
+  const verticalWidth = safePageWidth <= 440
+    ? 120
+    : safePageWidth <= 780
+      ? Math.min(200, Math.max(160, Math.round(safePageWidth * 0.22)))
+      : 233;
   return {
     ...image,
     x: zone === "vertical-left" ? 0 : safePageWidth - verticalWidth,
     y: 0,
-    width: verticalWidth,
+    width: Math.min(safePageWidth, verticalWidth),
     height: safeHeight,
+    banner: {
+      layout: "vertical",
+      side: zone === "vertical-left" ? "left" : "right",
+    },
   };
 }
