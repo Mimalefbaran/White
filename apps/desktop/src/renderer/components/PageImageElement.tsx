@@ -37,6 +37,9 @@ interface PageImageElementProps {
   cropping: boolean;
   layerIndex: number;
   layerCount: number;
+  layerUnitIndex?: number;
+  layerUnitCount?: number;
+  layerUnitLocked?: boolean;
   canPaste: boolean;
   onSelect: () => void;
   onChange: (image: NotePageImage) => void;
@@ -100,6 +103,9 @@ export function PageImageElement({
   cropping,
   layerIndex,
   layerCount,
+  layerUnitIndex = layerIndex,
+  layerUnitCount = layerCount,
+  layerUnitLocked = Boolean(image.locked),
   canPaste,
   onSelect,
   onChange,
@@ -750,7 +756,7 @@ export function PageImageElement({
               <button
                 type="button"
                 role="menuitem"
-                disabled={layerIndex >= layerCount - 1}
+                disabled={layerUnitIndex >= layerUnitCount - 1 || layerUnitLocked}
                 onClick={() => {
                   setContextMenu(null);
                   onLayerAction("bring-to-front");
@@ -774,7 +780,7 @@ export function PageImageElement({
               <button
                 type="button"
                 role="menuitem"
-                disabled={layerIndex <= 0}
+                disabled={layerUnitIndex <= 0 || layerUnitLocked}
                 onClick={() => {
                   setContextMenu(null);
                   onLayerAction("send-backward");
