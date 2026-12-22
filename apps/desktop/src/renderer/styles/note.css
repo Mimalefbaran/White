@@ -1083,7 +1083,7 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
 }
 
 
-/* Snap targets appear only while a free page image is being dragged. */
+/* Three compact edge grips act as image snap targets while dragging. */
 .page-image-snap-overlay {
   position: fixed;
   z-index: 2400;
@@ -1097,20 +1097,31 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  overflow: hidden;
-  border: 1px solid rgb(255 255 255 / 15%);
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  color: rgb(255 255 255 / 78%);
+  opacity: 0.9;
+  transition: background 100ms ease, opacity 100ms ease;
+}
+
+.page-image-snap-zone::before {
+  position: absolute;
+  display: block;
+  content: "";
   background: #1F1F1F;
-  color: rgb(255 255 255 / 72%);
-  opacity: 0.88;
-  box-shadow: 0 0 22px rgb(0 0 0 / 24%);
-  transition: background 100ms ease, border-color 100ms ease, opacity 100ms ease;
+  box-shadow: 0 1px 8px rgb(0 0 0 / 36%);
+  transition: background 100ms ease, box-shadow 100ms ease;
 }
 
 .page-image-snap-zone span {
+  position: relative;
+  z-index: 1;
   font-size: 9px;
   font-weight: 650;
   letter-spacing: 1.4px;
   white-space: nowrap;
+  opacity: 0;
 }
 
 .page-image-snap-zone--vertical-left,
@@ -1122,14 +1133,26 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
 
 .page-image-snap-zone--vertical-left {
   left: 0;
-  border-left: 0;
-  border-radius: 0 7px 7px 0;
 }
 
 .page-image-snap-zone--vertical-right {
   right: 0;
-  border-right: 0;
-  border-radius: 7px 0 0 7px;
+}
+
+.page-image-snap-zone--vertical-left::before,
+.page-image-snap-zone--vertical-right::before {
+  top: calc(50% - 77px);
+  width: 10px;
+  height: 154px;
+  border-radius: 5px;
+}
+
+.page-image-snap-zone--vertical-left::before {
+  left: 0;
+}
+
+.page-image-snap-zone--vertical-right::before {
+  right: 0;
 }
 
 .page-image-snap-zone--vertical-left span,
@@ -1139,18 +1162,32 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
 }
 
 .page-image-snap-zone--horizontal {
-  right: 29%;
+  right: 40%;
   bottom: 0;
-  left: 29%;
+  left: 40%;
   height: 72px;
-  border-bottom: 0;
-  border-radius: 7px 7px 0 0;
+}
+
+.page-image-snap-zone--horizontal::before {
+  right: 0;
+  bottom: 5px;
+  left: 0;
+  height: 4px;
+  border-radius: 3px;
 }
 
 .page-image-snap-zone.is-active {
-  border-color: rgb(255 255 255 / 62%);
-  background: #373737;
-  color: #fff;
+  border-radius: 7px;
+  background: rgb(31 31 31 / 70%);
   opacity: 1;
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 16%), 0 0 28px rgb(0 0 0 / 48%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 24%);
+}
+
+.page-image-snap-zone.is-active::before {
+  background: #4a4a4a;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 35%), 0 0 18px rgb(0 0 0 / 55%);
+}
+
+.page-image-snap-zone.is-active span {
+  opacity: 1;
 }
