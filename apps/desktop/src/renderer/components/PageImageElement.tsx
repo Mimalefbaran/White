@@ -338,7 +338,7 @@ export function PageImageElement({
   };
 
   const handleDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
-    if ((event.target as HTMLElement).closest("[data-resize]")) return;
+    if ((event.target as HTMLElement).closest("[data-resize], [data-banner-resize]")) return;
     event.preventDefault();
     event.stopPropagation();
     onSelect();
@@ -401,6 +401,28 @@ export function PageImageElement({
       event.preventDefault();
       event.stopPropagation();
       onRemove();
+    } else if (image.banner && (event.target as HTMLElement).closest("[data-banner-resize]")) {
+      const resizeKind = (event.target as HTMLElement).closest<HTMLElement>("[data-banner-resize]")?.dataset.bannerResize;
+      if (resizeKind !== "horizontal" && resizeKind !== "vertical-left" && resizeKind !== "vertical-right") return;
+      const step = event.shiftKey ? 32 : 8;
+      const isHorizontal = resizeKind === "horizontal";
+      let size = isHorizontal ? image.height : image.width;
+      const min = isHorizontal ? NOTE_BANNER_MIN_HORIZONTAL_HEIGHT : NOTE_BANNER_MIN_VERTICAL_WIDTH;
+      const max = isHorizontal
+        ? Math.max(min, Math.min(NOTE_BANNER_MAX_HORIZONTAL_HEIGHT, window.innerHeight - 120))
+        : Math.max(NOTE_BANNER_MIN_VERTICAL_WIDTH, Math.min(NOTE_BANNER_MAX_VERTICAL_WIDTH, window.innerWidth - 560));
+      if (event.key === "Home") size = min;
+      else if (event.key === "End") size = max;
+      else if (isHorizontal && event.key === "ArrowDown") size += step;
+      else if (isHorizontal && event.key === "ArrowUp") size -= step;
+      else if (resizeKind === "vertical-left" && event.key === "ArrowRight") size += step;
+      else if (resizeKind === "vertical-left" && event.key === "ArrowLeft") size -= step;
+      else if (resizeKind === "vertical-right" && event.key === "ArrowLeft") size += step;
+      else if (resizeKind === "vertical-right" && event.key === "ArrowRight") size -= step;
+      else return;
+      event.preventDefault();
+      const bounded = Math.round(clamp(size, min, max));
+      onChange(isHorizontal ? { ...image, height: bounded } : { ...image, width: bounded });
     } else if (cropping && event.key.startsWith("Arrow")) {
       const step = event.shiftKey ? 5 : 1;
       const next = { ...crop };
