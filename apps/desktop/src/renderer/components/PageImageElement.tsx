@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
-import type { NotePageImage, NotePageImageCrop } from "@kos/domain";
+import {
+  NOTE_BANNER_MAX_HORIZONTAL_HEIGHT,
+  NOTE_BANNER_MAX_VERTICAL_WIDTH,
+  NOTE_BANNER_MIN_HORIZONTAL_HEIGHT,
+  NOTE_BANNER_MIN_VERTICAL_WIDTH,
+  type NotePageImage,
+  type NotePageImageCrop,
+} from "@kos/domain";
 import { createPortal } from "react-dom";
 import { calculatePageImageBounds, type PageImageBounds } from "./page-image-bounds";
 import { calculateCropImageLayout, calculateCropPanLimits, normalizeImageCrop } from "./page-image-crop";
@@ -7,7 +14,8 @@ import { calculateCropImageLayout, calculateCropPanLimits, normalizeImageCrop } 
 type ResizeHandle =
   | "top" | "right" | "bottom" | "left"
   | "top-left" | "top-right" | "bottom-right" | "bottom-left";
-type DragKind = "move" | "crop" | ResizeHandle;
+type DragKind = "move" | "crop" | "locked" | ResizeHandle
+  | "banner-horizontal" | "banner-vertical-left" | "banner-vertical-right";
 
 interface PointerOrigin {
   pointerId: number;
@@ -92,20 +100,49 @@ export function PageImageElement({
   const pointerOrigin = useRef<PointerOrigin | null>(null);
   const [dragging, setDragging] = useState(false);
   const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
+  const [frameSize, setFrameSize] = useState({ width: 0, height: 0 });
   const [contextMenu, setContextMenu] = useState<{ left: number; top: number } | null>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const crop = normalizeImageCrop(image.crop ?? DEFAULT_CROP);
+  const frameWidth = frameSize.width || image.width;
+  const frameHeight = frameSize.height || image.height;
+
+  useEffect(() => {
+    const element = rootRef.current;
+    if (!element) return;
+    const measure = () => {
+      const rect = element.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      setFrameSize((current) =>
+        Math.abs(current.width - rect.width) < 0.5 && Math.abs(current.height - rect.height) < 0.5
+          ? current
+          : { width: rect.width, height: rect.height },
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
     const resizeHandle = target.closest<HTMLElement>("[data-resize]")?.dataset.resize as ResizeHandle | undefined;
-    const kind: DragKind = cropping ? "crop" : resizeHandle ?? "move";
+    const bannerResize = target.closest<HTMLElement>("[data-banner-resize]")?.dataset.bannerResize;
+    const kind: DragKind = cropping
+      ? "crop"
+      : image.banner
+        ? bannerResize === "horizontal" || bannerResize === "vertical-left" || bannerResize === "vertical-right"
+          ? "banner-" + bannerResize as DragKind
+          : "locked"
+        : resizeHandle ?? "move";
 
     event.preventDefault();
     event.stopPropagation();
     onSelect();
     event.currentTarget.focus();
+    if (kind === "locked") return;
 
     const startImage: NotePageImage = { ...image, crop: { ...crop } };
     let pan = { x: 0, y: 0 };
@@ -114,14 +151,14 @@ export function PageImageElement({
       const source = event.currentTarget.querySelector('img');
       const naturalWidth = source?.naturalWidth || naturalSize.width || image.width;
       const naturalHeight = source?.naturalHeight || naturalSize.height || image.height;
-      pan = calculateCropPanLimits(image.width, image.height, naturalWidth, naturalHeight, crop.zoom);
+      pan = calculateCropPanLimits(frameWidth, frameHeight, naturalWidth, naturalHeight, crop.zoom);
 
       // A frame with no overflow cannot be panned without exposing empty space.
       // Add a little headroom on entry to crop dragging, so both axes can move.
       if (pan.x < 1 || pan.y < 1) {
         const zoom = Math.max(crop.zoom, MIN_CROP_ZOOM);
         startImage.crop = { ...crop, zoom };
-        pan = calculateCropPanLimits(image.width, image.height, naturalWidth, naturalHeight, zoom);
+        pan = calculateCropPanLimits(frameWidth, frameHeight, naturalWidth, naturalHeight, zoom);
         onChange(startImage);
       }
     }
@@ -135,7 +172,7 @@ export function PageImageElement({
       image: startImage,
       panX: pan.x,
       panY: pan.y,
-      bounds: kind === "crop" ? null : getImageBounds(event.currentTarget, startImage),
+      bounds: kind === "crop" || kind.startsWith("banner-") ? null : getImageBounds(event.currentTarget, startImage),
       moveNotified: false,
     };
     setDragging(true);
