@@ -5,7 +5,8 @@ import { createUuidV7Generator, MAX_NOTE_PAGE_IMAGES } from "@kos/domain";
 import { Breadcrumb } from "./components/Breadcrumb";
 import { NoteEditor } from "./components/NoteEditor";
 import { NoteHeader } from "./components/NoteHeader";
-import { PageImageElement, type PageImageLayerAction } from "./components/PageImageElement";
+import { PageImageElement } from "./components/PageImageElement";
+import { reorderPageImageLayers, type PageImageLayerAction } from "./components/page-image-layers";
 import { preparePageImage } from "./components/preparePageImage";
 import {
   getPageImageSnapZone,
@@ -171,25 +172,8 @@ export function App() {
   };
 
   const changeImageLayer = (imageId: string, action: PageImageLayerAction) => {
-    const current = imagesRef.current;
-    const freeImages = current.filter((image) => !image.banner);
-    const from = freeImages.findIndex((image) => image.id === imageId);
-    if (from < 0) return;
-
-    let to = from;
-    if (action === "bring-to-front") to = freeImages.length - 1;
-    else if (action === "bring-forward") to = Math.min(freeImages.length - 1, from + 1);
-    else if (action === "send-backward") to = Math.max(0, from - 1);
-    else if (action === "send-to-back") to = 0;
-    if (to === from) return;
-
-    const reordered = [...freeImages];
-    const [moved] = reordered.splice(from, 1);
-    if (!moved) return;
-    reordered.splice(to, 0, moved);
-
-    let freeIndex = 0;
-    const next = current.map((image) => image.banner ? image : reordered[freeIndex++]!);
+    const next = reorderPageImageLayers(imagesRef.current, imageId, action);
+    if (next === imagesRef.current) return;
     imagesRef.current = next;
     setImages(next);
     setSelectedImageId(imageId);
