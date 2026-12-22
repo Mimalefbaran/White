@@ -9,6 +9,7 @@ import {
 } from "@kos/domain";
 import { createPortal } from "react-dom";
 import { calculatePageImageBounds, type PageImageBounds } from "./page-image-bounds";
+import type { PageImageLayerAction } from "./page-image-layers";
 import { calculateCropImageLayout, calculateCropPanLimits, normalizeImageCrop } from "./page-image-crop";
 
 type ResizeHandle =
@@ -28,8 +29,6 @@ interface PointerOrigin {
   bounds: PageImageBounds | null;
   moveNotified: boolean;
 }
-
-export type PageImageLayerAction = "bring-to-front" | "bring-forward" | "send-backward" | "send-to-back";
 
 interface PageImageElementProps {
   image: NotePageImage;
