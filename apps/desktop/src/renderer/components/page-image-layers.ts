@@ -19,10 +19,10 @@ export function getPageImageLayerIndex(images: NotePageImage[], imageId: string)
 export function expandPageImageSelection(images: NotePageImage[], imageIds: string[]): string[] {
   const selected = new Set(imageIds);
   const groupIds = new Set(
-    images.filter((image) => selected.has(image.id) && image.groupId).map((image) => image.groupId!),
+    images.filter((image) => selected.has(image.id) && !image.banner && image.groupId).map((image) => image.groupId!),
   );
   for (const image of images) {
-    if (image.groupId && groupIds.has(image.groupId)) selected.add(image.id);
+    if (!image.banner && image.groupId && groupIds.has(image.groupId)) selected.add(image.id);
   }
   return images.filter((image) => selected.has(image.id)).map((image) => image.id);
 }
@@ -164,7 +164,7 @@ export function normalizePageImageGroups(images: NotePageImage[]): NotePageImage
   );
   if (orphaned.size === 0) return images;
   return images.map((image) => {
-    if (!image.groupId || !orphaned.has(image.groupId)) return image;
+    if (!image.groupId || (!image.banner && !orphaned.has(image.groupId))) return image;
     const { groupId: _groupId, ...ungrouped } = image;
     return ungrouped;
   });
