@@ -236,7 +236,8 @@ export function PageImageElement({
   };
 
   const finishPointer = (event: PointerEvent<HTMLDivElement>) => {
-    if (pointerOrigin.current?.pointerId !== event.pointerId) return;
+    const origin = pointerOrigin.current;
+    if (!origin || origin.pointerId !== event.pointerId) return;
     pointerOrigin.current = null;
     setDragging(false);
     const moved = Math.abs(event.clientX - origin.clientX) > 3 ||
