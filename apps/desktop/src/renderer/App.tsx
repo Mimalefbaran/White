@@ -100,6 +100,7 @@ export function App() {
         zone,
         page.clientWidth,
         main.clientHeight,
+        window.innerWidth,
       );
       const updated = imagesRef.current.map((image) => {
         if (image.id === imageId) return nextBanner;
