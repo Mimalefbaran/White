@@ -186,6 +186,37 @@ export function PageImageElement({
     const dy = event.clientY - origin.clientY;
     const original = origin.image;
 
+    if (origin.kind === "banner-horizontal") {
+      const max = Math.max(
+        NOTE_BANNER_MIN_HORIZONTAL_HEIGHT,
+        Math.min(NOTE_BANNER_MAX_HORIZONTAL_HEIGHT, window.innerHeight - 120),
+      );
+      const height = Math.round(clamp(
+        original.height + dy,
+        NOTE_BANNER_MIN_HORIZONTAL_HEIGHT,
+        max,
+      ));
+      onChange({ ...original, height });
+      return;
+    }
+
+    if (origin.kind === "banner-vertical-left" || origin.kind === "banner-vertical-right") {
+      const pointerDelta = origin.kind === "banner-vertical-right" ? -dx : dx;
+      const max = Math.max(
+        NOTE_BANNER_MIN_VERTICAL_WIDTH,
+        Math.min(NOTE_BANNER_MAX_VERTICAL_WIDTH, window.innerWidth - 560),
+      );
+      const width = Math.round(clamp(
+        original.width + pointerDelta,
+        NOTE_BANNER_MIN_VERTICAL_WIDTH,
+        max,
+      ));
+      onChange({ ...original, width });
+      return;
+    }
+
+    if (origin.kind === "locked") return;
+
     if (origin.kind === "move") {
       const bounds = origin.bounds ?? getImageBounds(event.currentTarget, original);
       onChange({
@@ -404,8 +435,8 @@ export function PageImageElement({
       const source = element.querySelector('img');
       const naturalWidth = source?.naturalWidth || naturalSize.width || image.width;
       const naturalHeight = source?.naturalHeight || naturalSize.height || image.height;
-      const previousPan = calculateCropPanLimits(image.width, image.height, naturalWidth, naturalHeight, crop.zoom);
-      const nextPan = calculateCropPanLimits(image.width, image.height, naturalWidth, naturalHeight, nextZoom);
+      const previousPan = calculateCropPanLimits(frameWidth, frameHeight, naturalWidth, naturalHeight, crop.zoom);
+      const nextPan = calculateCropPanLimits(frameWidth, frameHeight, naturalWidth, naturalHeight, nextZoom);
       const preservePan = (value: number, previous: number, next: number) =>
         previous > 0 ? 50 + ((value - 50) * previous) / Math.max(next, 1) : 50;
       onChange({
@@ -432,7 +463,7 @@ export function PageImageElement({
   const sourceWidth = naturalSize.width || image.width;
   const sourceHeight = naturalSize.height || image.height;
   const imageLayout = calculateCropImageLayout(
-    image.width, image.height, sourceWidth, sourceHeight, crop,
+    frameWidth, frameHeight, sourceWidth, sourceHeight, crop,
   );
   const imageStyle = {
     position: 'absolute' as const,
