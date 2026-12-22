@@ -666,6 +666,7 @@ export function PageImageElement({
           <button
             type="button"
             role="menuitem"
+            aria-keyshortcuts="Control+D Meta+D"
             onClick={() => {
               setContextMenu(null);
               onDuplicate();
