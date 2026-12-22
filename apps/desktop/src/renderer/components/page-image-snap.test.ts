@@ -57,4 +57,12 @@ describe("snapPageImageToZone", () => {
     expect(left.crop).toEqual(image.crop);
     expect(right.crop).toEqual(image.crop);
   });
+
+  it("uses the legacy responsive vertical width at tablet viewport sizes", () => {
+    const banner = snapPageImageToZone(image, "vertical-right", 1200, 700, 800);
+    expect(banner).toMatchObject({
+      x: 1024, width: 176, height: 700,
+      banner: { layout: "vertical", side: "right" },
+    });
+  });
 });
