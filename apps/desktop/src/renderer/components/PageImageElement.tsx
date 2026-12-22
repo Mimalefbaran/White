@@ -483,20 +483,27 @@ export function PageImageElement({
       ref={rootRef}
       className={[
         "page-image",
+        image.banner?.layout === "horizontal" ? "page-image--banner-horizontal" : "",
+        image.banner?.layout === "vertical" ? "page-image--banner-vertical" : "",
+        image.banner?.layout === "vertical" && image.banner.side === "right" ? "page-image--banner-right" : "",
         selected ? "page-image--selected" : "",
         cropping ? "page-image--cropping" : "",
         dragging ? "page-image--dragging" : "",
       ].filter(Boolean).join(" ")}
-      style={{
-        left: image.x,
-        top: image.y,
-        width: image.width,
-        height: image.height,
-        zIndex: selected ? 8 : 3,
-      }}
+      style={image.banner
+        ? image.banner.layout === "horizontal"
+          ? { width: "100%", height: image.height, zIndex: selected ? 8 : 0 }
+          : { width: image.width, height: "auto", zIndex: selected ? 8 : 0 }
+        : {
+            left: image.x,
+            top: image.y,
+            width: image.width,
+            height: image.height,
+            zIndex: selected ? 8 : 3,
+          }}
       role="group"
       aria-label={image.alt || "Page image"}
-      aria-roledescription="movable image"
+      aria-roledescription={image.banner ? "fixed banner image" : "movable image"}
       tabIndex={0}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -527,7 +534,31 @@ export function PageImageElement({
         style={imageStyle}
       />
       {selected && cropping && <span className="page-image__guides" aria-hidden="true" />}
-      {selected && !cropping && (
+      {selected && !cropping && image.banner?.layout === "horizontal" && (
+        <div
+          className="page-image__banner-resize page-image__banner-resize--horizontal"
+          data-banner-resize="horizontal"
+          role="separator"
+          aria-label="Resize horizontal banner height"
+          aria-orientation="horizontal"
+          tabIndex={0}
+        />
+      )}
+      {selected && !cropping && image.banner?.layout === "vertical" && (
+        <div
+          className={[
+            "page-image__banner-resize",
+            "page-image__banner-resize--vertical",
+            image.banner.side === "right" ? "page-image__banner-resize--right" : "page-image__banner-resize--left",
+          ].join(" ")}
+          data-banner-resize={image.banner.side === "right" ? "vertical-right" : "vertical-left"}
+          role="separator"
+          aria-label="Resize vertical banner width"
+          aria-orientation="vertical"
+          tabIndex={0}
+        />
+      )}
+      {selected && !cropping && !image.banner && (
         <>
           <button type="button" className="page-image__handle page-image__handle--top" data-resize="top" aria-label="Resize image height from top" tabIndex={-1} />
           <button type="button" className="page-image__handle page-image__handle--right" data-resize="right" aria-label="Resize image width from right" tabIndex={-1} />
