@@ -47,9 +47,11 @@ export function snapPageImageToZone(
   zone: PageImageSnapZone,
   pageWidth: number,
   viewportHeight: number,
+  viewportWidth = pageWidth,
 ): NotePageImage {
   const safePageWidth = Math.max(32, Math.min(8192, Math.round(pageWidth)));
   const safeHeight = Math.max(32, Math.min(8192, Math.round(viewportHeight)));
+  const safeViewportWidth = Math.max(32, Math.min(8192, Math.round(viewportWidth)));
 
   if (zone === "horizontal") {
     return {
@@ -62,10 +64,10 @@ export function snapPageImageToZone(
     };
   }
 
-  const verticalWidth = safePageWidth <= 440
+  const verticalWidth = safeViewportWidth <= 560
     ? 120
-    : safePageWidth <= 780
-      ? Math.min(200, Math.max(160, Math.round(safePageWidth * 0.22)))
+    : safeViewportWidth <= 900
+      ? Math.min(200, Math.max(160, Math.round(safeViewportWidth * 0.22)))
       : 233;
   return {
     ...image,
