@@ -21,14 +21,14 @@ describe("getPageImageSnapZone", () => {
     expect(getPageImageSnapZone(1280, 420, bounds)).toBe("vertical-right");
   });
 
-  it("recognizes the centered horizontal target along the bottom edge", () => {
-    expect(getPageImageSnapZone(700, 840, bounds)).toBe("horizontal");
+  it("recognizes the centered horizontal target along the top edge", () => {
+    expect(getPageImageSnapZone(700, 60, bounds)).toBe("horizontal");
   });
 
   it("does not snap while the pointer is in the normal canvas area", () => {
     expect(getPageImageSnapZone(700, 420, bounds)).toBeNull();
+    expect(getPageImageSnapZone(700, 840, bounds)).toBeNull();
     expect(getPageImageSnapZone(40, 420, bounds)).toBeNull();
-    expect(getPageImageSnapZone(700, 860, bounds)).toBeNull();
   });
 });
 
@@ -38,6 +38,7 @@ describe("snapPageImageToZone", () => {
     expect(snapped).toMatchObject({
       x: 0, y: 0, width: 1200, height: 250,
       crop: image.crop,
+      banner: { layout: "horizontal" },
     });
   });
 
@@ -45,8 +46,14 @@ describe("snapPageImageToZone", () => {
     const left = snapPageImageToZone(image, "vertical-left", 1200, 800);
     const right = snapPageImageToZone(image, "vertical-right", 1200, 800);
 
-    expect(left).toMatchObject({ x: 0, y: 0, width: 480, height: 800 });
-    expect(right).toMatchObject({ x: 720, y: 0, width: 480, height: 800 });
+    expect(left).toMatchObject({
+      x: 0, y: 0, width: 233, height: 800,
+      banner: { layout: "vertical", side: "left" },
+    });
+    expect(right).toMatchObject({
+      x: 967, y: 0, width: 233, height: 800,
+      banner: { layout: "vertical", side: "right" },
+    });
     expect(left.crop).toEqual(image.crop);
     expect(right.crop).toEqual(image.crop);
   });
