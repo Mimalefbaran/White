@@ -137,12 +137,14 @@ describe("page image layer order", () => {
     const images = [
       { ...image("group-one"), x: 10, groupId: "group-a" },
       { ...image("group-two"), x: 120, groupId: "group-a", locked: true },
-      { ...image("independent"), x: 300 },
+      { ...image("independent-one"), x: 300 },
+      { ...image("independent-two"), x: 500 },
     ];
-    const aligned = alignPageImages(images, ["group-one", "independent"], "left");
+    const aligned = alignPageImages(images, ["group-one", "independent-one", "independent-two"], "left");
     expect(aligned[0]).toBe(images[0]);
     expect(aligned[1]).toBe(images[1]);
-    expect(aligned[2]?.x).toBe(10);
+    expect(aligned[2]?.x).toBe(300);
+    expect(aligned[3]?.x).toBe(300);
   });
 
   it("does not partially reorder a group containing a locked member", () => {
