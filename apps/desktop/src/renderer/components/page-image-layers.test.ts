@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NotePageImage } from "@kos/domain";
-import { alignPageImages, getPageImageLayerIndex, reorderPageImageLayers, setPageImageGroup } from "./page-image-layers";
+import { alignPageImages, expandPageImageSelection, getPageImageLayerIndex, reorderPageImageLayers, setPageImageGroup } from "./page-image-layers";
 
 function image(id: string, banner?: NotePageImage["banner"]): NotePageImage {
   return {
@@ -55,6 +55,56 @@ describe("page image layer order", () => {
     expect(reorderPageImageLayers(images, "back", "send-to-back")).toBe(images);
     expect(getPageImageLayerIndex(images, "missing")).toBe(-1);
   });
+
+  it("expands a selection to every member of a selected group", () => {
+    const images = [
+      { ...image("one"), groupId: "group-a" },
+      image("independent"),
+      { ...image("two"), groupId: "group-a" },
+      { ...image("three"), groupId: "group-b" },
+    ];
+    expect(expandPageImageSelection(images, ["one"])).toEqual(["one", "two"]);
+    expect(expandPageImageSelection(images, ["independent", "three"])).toEqual(["independent", "three"]);
+  });
+
+  it("moves a group as one layer-stack unit and preserves its internal order", () => {
+    const images = [
+      image("back"),
+      { ...image("group-one"), groupId: "group-a" },
+      image("middle"),
+      { ...image("group-two"), groupId: "group-a" },
+      image("front"),
+    ];
+    const reordered = reorderPageImageLayers(images, "group-one", "bring-to-front");
+    expect(reordered.map((item) => item.id)).toEqual([
+      "back", "front", "group-one", "middle", "group-two",
+    ]);
+    const grouped = reordered.filter((item) => item.groupId === "group-a");
+    expect(grouped.map((item) => item.id)).toEqual(["group-one", "group-two"]);
+  });
+
+  it("aligns a selected group as one object without changing member offsets", () => {
+    const images = [
+      { ...image("group-one"), x: 10, y: 30, groupId: "group-a" },
+      { ...image("group-two"), x: 120, y: 90, groupId: "group-a" },
+      { ...image("independent"), x: 300, y: 0 },
+    ];
+    const aligned = alignPageImages(images, ["group-one", "independent"], "right");
+    expect(aligned[0]?.x).toBe(190);
+    expect(aligned[1]?.x).toBe(300);
+    expect(aligned[1]!.x - aligned[0]!.x).toBe(110);
+    expect(aligned[2]?.x).toBe(300);
+  });
+
+  it("does not partially reorder a group containing a locked member", () => {
+    const images = [
+      { ...image("group-one"), groupId: "group-a" },
+      { ...image("group-two"), groupId: "group-a", locked: true },
+      image("front"),
+    ];
+    expect(reorderPageImageLayers(images, "group-one", "bring-to-front")).toBe(images);
+  });
+
 });
 
 describe("page image layer organization", () => {
