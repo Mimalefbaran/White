@@ -375,6 +375,7 @@ export function PageImageElement({
   };
 
   return (
+    <>
     <div
       ref={rootRef}
       className={[
@@ -478,5 +479,6 @@ export function PageImageElement({
         </div>,
         document.body,
       )}
+    </>
   );
 }
