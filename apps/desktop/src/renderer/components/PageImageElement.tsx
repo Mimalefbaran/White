@@ -364,7 +364,7 @@ export function PageImageElement({
   };
 
   const handleDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
-    if ((event.target as HTMLElement).closest("[data-resize], [data-banner-resize]")) return;
+    if (image.locked || (event.target as HTMLElement).closest("[data-resize], [data-banner-resize]")) return;
     event.preventDefault();
     event.stopPropagation();
     onSelect();
@@ -675,6 +675,7 @@ export function PageImageElement({
           <button
             type="button"
             role="menuitem"
+            disabled={Boolean(image.locked)}
             onClick={() => {
               setContextMenu(null);
               onCropToggle();
