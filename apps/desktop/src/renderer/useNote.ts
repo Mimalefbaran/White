@@ -35,11 +35,15 @@ function migrateLegacyBanner(banner: NoteBanner): NotePageImage {
     id: newPageImageId(),
     src: banner.src,
     alt: banner.alt,
-    x: banner.layout === "vertical" && banner.side === "right" ? 760 : 28,
-    y: 28,
+    x: 0,
+    y: 0,
     width,
     height,
     crop: banner.crop ?? { x: 50, y: 50, zoom: 1 },
+    banner: {
+      layout: banner.layout,
+      ...(banner.layout === "vertical" ? { side: banner.side ?? "left" } : {}),
+    },
   };
 }
 
