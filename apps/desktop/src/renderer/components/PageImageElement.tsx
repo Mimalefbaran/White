@@ -148,17 +148,19 @@ export function PageImageElement({
     const resizeHandle = target.closest<HTMLElement>("[data-resize]")?.dataset.resize as ResizeHandle | undefined;
     const bannerResizeTarget = target.closest<HTMLElement>("[data-banner-resize]");
     const bannerResize = bannerResizeTarget?.dataset.bannerResize;
-    const kind: DragKind = cropping
-      ? "crop"
-      : image.banner
-        ? bannerResize === "horizontal"
-          ? "banner-horizontal"
-          : bannerResize === "vertical-left"
-            ? "banner-vertical-left"
-            : bannerResize === "vertical-right"
-              ? "banner-vertical-right"
-              : "locked"
-        : resizeHandle ?? "move";
+    const kind: DragKind = image.locked && !image.banner
+      ? "locked"
+      : cropping
+        ? "crop"
+        : image.banner
+          ? bannerResize === "horizontal"
+            ? "banner-horizontal"
+            : bannerResize === "vertical-left"
+              ? "banner-vertical-left"
+              : bannerResize === "vertical-right"
+                ? "banner-vertical-right"
+                : "locked"
+          : resizeHandle ?? "move";
 
     event.preventDefault();
     event.stopPropagation();
@@ -439,7 +441,7 @@ export function PageImageElement({
       event.preventDefault();
       event.stopPropagation();
       onCropToggle();
-    } else if (event.key === "Delete" || event.key === "Backspace") {
+    } else if ((event.key === "Delete" || event.key === "Backspace") && !image.locked) {
       event.preventDefault();
       event.stopPropagation();
       onRemove();
@@ -551,6 +553,8 @@ export function PageImageElement({
         image.banner?.layout === "vertical" ? "page-image--banner-vertical" : "",
         image.banner?.layout === "vertical" && image.banner.side === "right" ? "page-image--banner-right" : "",
         selected ? "page-image--selected" : "",
+        image.hidden ? "page-image--hidden" : "",
+        image.locked ? "page-image--locked" : "",
         cropping ? "page-image--cropping" : "",
         dragging ? "page-image--dragging" : "",
       ].filter(Boolean).join(" ")}
@@ -624,7 +628,7 @@ export function PageImageElement({
           tabIndex={0}
         />
       )}
-      {selected && !cropping && !image.banner && (
+      {selected && !cropping && !image.banner && !image.locked && (
         <>
           <button type="button" className="page-image__handle page-image__handle--top" data-resize="top" aria-label="Resize image height from top" tabIndex={-1} />
           <button type="button" className="page-image__handle page-image__handle--right" data-resize="right" aria-label="Resize image width from right" tabIndex={-1} />
@@ -682,7 +686,7 @@ export function PageImageElement({
           <button
             type="button"
             role="menuitem"
-            disabled={crop.x === 50 && crop.y === 50 && crop.zoom === 1}
+            disabled={Boolean(image.locked) || (crop.x === 50 && crop.y === 50 && crop.zoom === 1)}
             onClick={() => {
               setContextMenu(null);
               onChange({ ...image, crop: DEFAULT_CROP });
@@ -850,6 +854,7 @@ export function PageImageElement({
             type="button"
             role="menuitem"
             className="page-image-context-menu__danger"
+            disabled={Boolean(image.locked)}
             onClick={() => {
               setContextMenu(null);
               onRemove();
