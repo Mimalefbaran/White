@@ -148,7 +148,7 @@ export function PageImageElement({
     const resizeHandle = target.closest<HTMLElement>("[data-resize]")?.dataset.resize as ResizeHandle | undefined;
     const bannerResizeTarget = target.closest<HTMLElement>("[data-banner-resize]");
     const bannerResize = bannerResizeTarget?.dataset.bannerResize;
-    const kind: DragKind = image.locked && !image.banner
+    const kind: DragKind = image.locked
       ? "locked"
       : cropping
         ? "crop"
@@ -445,7 +445,7 @@ export function PageImageElement({
       event.preventDefault();
       event.stopPropagation();
       onRemove();
-    } else if (image.banner && (event.target as HTMLElement).closest("[data-banner-resize]")) {
+    } else if (!image.locked && image.banner && (event.target as HTMLElement).closest("[data-banner-resize]")) {
       const resizeKind = (event.target as HTMLElement).closest<HTMLElement>("[data-banner-resize]")?.dataset.bannerResize;
       if (resizeKind !== "horizontal" && resizeKind !== "vertical-left" && resizeKind !== "vertical-right") return;
       const step = event.shiftKey ? 32 : 8;
@@ -604,7 +604,7 @@ export function PageImageElement({
         style={imageStyle}
       />
       {selected && cropping && <span className="page-image__guides" aria-hidden="true" />}
-      {selected && !cropping && image.banner?.layout === "horizontal" && (
+      {selected && !cropping && !image.locked && image.banner?.layout === "horizontal" && (
         <div
           className="page-image__banner-resize page-image__banner-resize--horizontal"
           data-banner-resize="horizontal"
@@ -614,7 +614,7 @@ export function PageImageElement({
           tabIndex={0}
         />
       )}
-      {selected && !cropping && image.banner?.layout === "vertical" && (
+      {selected && !cropping && !image.locked && image.banner?.layout === "vertical" && (
         <div
           className={[
             "page-image__banner-resize",
