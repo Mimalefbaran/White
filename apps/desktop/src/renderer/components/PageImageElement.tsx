@@ -801,6 +801,7 @@ export function PageImageElement({
             <button
               type="button"
               role="menuitem"
+              disabled={Boolean(image.locked)}
               onClick={() => {
                 setContextMenu(null);
                 onBannerAction({ layout: "horizontal" });
@@ -814,6 +815,7 @@ export function PageImageElement({
             <button
               type="button"
               role="menuitem"
+              disabled={Boolean(image.locked)}
               onClick={() => {
                 setContextMenu(null);
                 onBannerAction({ layout: "vertical", side: "left" });
@@ -827,6 +829,7 @@ export function PageImageElement({
             <button
               type="button"
               role="menuitem"
+              disabled={Boolean(image.locked)}
               onClick={() => {
                 setContextMenu(null);
                 onBannerAction({ layout: "vertical", side: "right" });
@@ -840,6 +843,7 @@ export function PageImageElement({
             <button
               type="button"
               role="menuitem"
+              disabled={Boolean(image.locked)}
               onClick={() => {
                 setContextMenu(null);
                 onBannerAction(null);
