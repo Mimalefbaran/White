@@ -163,3 +163,35 @@ export function normalizePageImageGroups(images: NotePageImage[]): NotePageImage
     return ungrouped;
   });
 }
+
+export interface PageImageLayerPosition {
+  /** Zero-based unit position in the back-to-front stack. */
+  index: number;
+  /** Number of movable layer units. */
+  count: number;
+  /** True when any member of this unit is locked. */
+  locked: boolean;
+}
+
+export function getPageImageLayerPosition(
+  images: NotePageImage[],
+  imageId: string,
+): PageImageLayerPosition | null {
+  const freeImages = images.filter((image) => !image.banner);
+  const target = freeImages.find((image) => image.id === imageId);
+  if (!target) return null;
+  const units: NotePageImage[][] = [];
+  const seenGroups = new Set<string>();
+  for (const image of freeImages) {
+    if (!image.groupId) {
+      units.push([image]);
+      continue;
+    }
+    if (seenGroups.has(image.groupId)) continue;
+    seenGroups.add(image.groupId);
+    units.push(freeImages.filter((candidate) => candidate.groupId === image.groupId));
+  }
+  const index = units.findIndex((unit) => unit.some((image) => image.id === imageId));
+  const unit = units[index];
+  return unit ? { index, count: units.length, locked: unit.some((image) => image.locked) } : null;
+}
