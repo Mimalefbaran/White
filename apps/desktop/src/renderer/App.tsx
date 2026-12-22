@@ -6,7 +6,7 @@ import { Breadcrumb } from "./components/Breadcrumb";
 import { NoteEditor } from "./components/NoteEditor";
 import { NoteHeader } from "./components/NoteHeader";
 import { PageImageElement } from "./components/PageImageElement";
-import { alignPageImages, expandPageImageSelection, reorderPageImageLayers, setPageImageGroup, type PageImageAlignment, type PageImageLayerAction } from "./components/page-image-layers";
+import { alignPageImages, expandPageImageSelection, normalizePageImageGroups, reorderPageImageLayers, setPageImageGroup, type PageImageAlignment, type PageImageLayerAction } from "./components/page-image-layers";
 import { PageImageLayersPanel } from "./components/PageImageLayersPanel";
 import { preparePageImage } from "./components/preparePageImage";
 import {
@@ -120,7 +120,13 @@ export function App() {
       imagesRef.current.filter((image) => expanded.includes(image.id) && !image.locked).map((image) => image.id),
     );
     if (removable.size === 0) return;
-    const updated = imagesRef.current.filter((image) => !removable.has(image.id));
+    const lockedGroups = new Set(
+      imagesRef.current.filter((image) => image.locked && image.groupId).map((image) => image.groupId!),
+    );
+    for (const image of imagesRef.current) {
+      if (image.groupId && lockedGroups.has(image.groupId)) removable.delete(image.id);
+    }
+    const updated = normalizePageImageGroups(imagesRef.current.filter((image) => !removable.has(image.id)));
     imagesRef.current = updated;
     setImages(updated);
     const remainingSelection = selectedImageIds.filter((id) => !removable.has(id));
@@ -143,7 +149,7 @@ export function App() {
     const expanded = expandPageImageSelection(imagesRef.current, ids);
     const targets = imagesRef.current.filter((image) => expanded.includes(image.id));
     if (targets.length === 0) return;
-    const nextLocked = !targets.every((image) => image.locked);
+    const nextLocked = !targets.some((image) => image.locked);
     const updated = imagesRef.current.map((image) => expanded.includes(image.id)
       ? { ...image, locked: nextLocked }
       : image);
@@ -182,8 +188,9 @@ export function App() {
     const width = Math.max(32, Math.round(image.width * scale));
     const height = Math.max(32, Math.round(image.height * scale));
     const pageWidth = pageRef.current?.clientWidth ?? width;
+    const { groupId: _groupId, ...floatingImage } = image;
     return {
-      ...image,
+      ...floatingImage,
       banner: undefined,
       x: image.banner.layout === "vertical" && image.banner.side === "right"
         ? Math.max(0, pageWidth - width - offset)
@@ -203,7 +210,7 @@ export function App() {
     const current = imagesRef.current.find((image) => image.id === imageId);
     if (!page || !main || !current) return;
 
-    const target = banner === null
+    let target = banner === null
       ? makeFloatingImage(current)
       : snapPageImageToZone(
           current,
@@ -214,11 +221,15 @@ export function App() {
           main.clientHeight,
           window.innerWidth,
         );
+    if (banner) {
+      const { groupId: _groupId, ...bannerImage } = target;
+      target = bannerImage;
+    }
 
-    const updated = imagesRef.current.map((image) => {
+    const updated = normalizePageImageGroups(imagesRef.current.map((image) => {
       if (image.id === imageId) return target;
       return image.banner ? makeFloatingImage(image, 48) : image;
-    });
+    }));
     imagesRef.current = updated;
     setImages(updated);
     selectImage(imageId);
@@ -306,14 +317,15 @@ export function App() {
     const currentImage = imagesRef.current.find((image) => image.id === imageId);
 
     if (page && main && zone && currentImage) {
-      const nextBanner = snapPageImageToZone(
+      const snappedBanner = snapPageImageToZone(
         currentImage,
         zone,
         main.clientWidth,
         main.clientHeight,
         window.innerWidth,
       );
-      const updated = imagesRef.current.map((image) => {
+      const { groupId: _groupId, ...nextBanner } = snappedBanner;
+      const updated = normalizePageImageGroups(imagesRef.current.map((image) => {
         if (image.id === imageId) return nextBanner;
         if (!image.banner) return image;
         const scale = Math.min(1, 320 / image.width, 240 / image.height);
@@ -325,7 +337,7 @@ export function App() {
           width: Math.max(32, Math.round(image.width * scale)),
           height: Math.max(32, Math.round(image.height * scale)),
         };
-      });
+      }));
       imagesRef.current = updated;
       setImages(updated);
       selectImage(imageId);
