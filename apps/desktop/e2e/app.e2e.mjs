@@ -456,6 +456,65 @@ try {
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
   });
 
+  await step("dragging an image to edge snap targets applies banner layouts", async () => {
+    await dropOnePixelImage(win, 760, 480);
+    const image = win.locator(".page-image").nth(1);
+    const page = win.locator(".page");
+    const main = win.locator(".main");
+    const pageWidth = await page.evaluate((element) => element.clientWidth);
+    const mainHeight = await main.evaluate((element) => element.clientHeight);
+    const mainBounds = await main.boundingBox();
+    assert.ok(mainBounds);
+
+    const dragTo = async (targetX, targetY) => {
+      const frame = await image.boundingBox();
+      assert.ok(frame);
+      await win.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
+      await win.mouse.down();
+      await win.mouse.move(targetX, targetY, { steps: 8 });
+      assert.equal(await win.locator(".page-image-snap-zone").count(), 3,
+        "the three snap grips appear while an image is being dragged");
+      await win.mouse.up();
+    };
+
+    await dragTo(mainBounds.x + 16, mainBounds.y + mainBounds.height / 2);
+    let geometry = await image.evaluate((element) => ({
+      x: Number.parseFloat(element.style.left),
+      y: Number.parseFloat(element.style.top),
+      width: Number.parseFloat(element.style.width),
+      height: Number.parseFloat(element.style.height),
+    }));
+    const verticalWidth = Math.min(pageWidth, 560, Math.round(pageWidth * 0.4));
+    assert.deepEqual(geometry, { x: 0, y: 0, width: verticalWidth, height: mainHeight },
+      "the left snap creates a full-height vertical banner");
+
+    await dragTo(mainBounds.x + mainBounds.width - 16, mainBounds.y + mainBounds.height / 2);
+    geometry = await image.evaluate((element) => ({
+      x: Number.parseFloat(element.style.left),
+      y: Number.parseFloat(element.style.top),
+      width: Number.parseFloat(element.style.width),
+      height: Number.parseFloat(element.style.height),
+    }));
+    assert.deepEqual(geometry, {
+      x: pageWidth - verticalWidth, y: 0, width: verticalWidth, height: mainHeight,
+    }, "the right snap mirrors the vertical banner");
+
+    await dragTo(mainBounds.x + mainBounds.width / 2, mainBounds.y + mainBounds.height - 16);
+    geometry = await image.evaluate((element) => ({
+      x: Number.parseFloat(element.style.left),
+      y: Number.parseFloat(element.style.top),
+      width: Number.parseFloat(element.style.width),
+      height: Number.parseFloat(element.style.height),
+    }));
+    assert.deepEqual(geometry, { x: 0, y: 0, width: pageWidth, height: 250 },
+      "the center-bottom snap creates a full-width horizontal banner");
+
+    await image.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
+    assert.equal(await win.locator(".page-image-snap-zone").count(), 0,
+      "snap grips disappear after the drag ends");
+  });
+
   await step("side grips resize on one axis and corner grips resize proportionally", async () => {
     const image = win.locator(".page-image");
     const beforeResize = await image.boundingBox();
