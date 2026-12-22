@@ -87,10 +87,10 @@ function getImageBounds(element: HTMLElement, image: NotePageImage): PageImageBo
 
 
 /**
- * A page image is an independent frame positioned in div.page. A normal drag
- * moves the frame. The four side handles resize only their own axis; the four
- * corner handles resize proportionally. Double-click enters crop mode, where
- * dragging pans the image inside the unchanged frame.
+ * A free page image is an independent frame positioned in div.page. Dragging
+ * moves it; side handles resize one axis and corner handles resize proportionally.
+ * Snapped banners use fixed frames with one permitted resize edge. Double-click
+ * enters crop mode and pans image content without moving the frame.
  */
 export function PageImageElement({
   image,
