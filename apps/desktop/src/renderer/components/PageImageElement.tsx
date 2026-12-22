@@ -674,7 +674,7 @@ export function PageImageElement({
             }}
           >
             Duplicate image
-            <span className="page-image-context-menu__shortcut">Ctrl + D</span>
+            <span className="page-image-context-menu__shortcut">Ctrl / ⌘ + D</span>
           </button>
 
           <div className="page-image-context-menu__separator" role="separator" />
