@@ -37,6 +37,8 @@ interface PageImageElementProps {
   onChange: (image: NotePageImage) => void;
   onCropToggle: () => void;
   onRemove: () => void;
+  onDuplicate: () => void;
+  onBannerAction: (banner: NotePageImage["banner"] | null) => void;
   onMoveStart?: (imageId: string) => void;
   onMovePosition?: (imageId: string, clientX: number, clientY: number) => void;
   onMoveEnd?: (imageId: string, clientX: number, clientY: number) => void;
@@ -91,6 +93,8 @@ export function PageImageElement({
   onChange,
   onCropToggle,
   onRemove,
+  onDuplicate,
+  onBannerAction,
   onMoveStart,
   onMovePosition,
   onMoveEnd,
@@ -358,8 +362,8 @@ export function PageImageElement({
     event.stopPropagation();
     onSelect();
 
-    const menuWidth = 196;
-    const menuHeight = 132;
+    const menuWidth = 244;
+    const menuHeight = 360;
     const viewportWidth = document.documentElement.clientWidth;
     const viewportHeight = document.documentElement.clientHeight;
     setContextMenu({
@@ -609,7 +613,29 @@ export function PageImageElement({
           aria-label="Image actions"
           style={{ left: contextMenu.left, top: contextMenu.top }}
           onContextMenu={(event) => event.preventDefault()}
+          onKeyDown={(event) => {
+            const items = Array.from(
+              contextMenuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [],
+            );
+            const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
+            let nextIndex = currentIndex;
+            if (event.key === "ArrowDown") nextIndex = (currentIndex + 1 + items.length) % items.length;
+            else if (event.key === "ArrowUp") nextIndex = (currentIndex - 1 + items.length) % items.length;
+            else if (event.key === "Home") nextIndex = 0;
+            else if (event.key === "End") nextIndex = items.length - 1;
+            else if (event.key === "Escape") {
+              event.preventDefault();
+              setContextMenu(null);
+              rootRef.current?.focus();
+              return;
+            } else {
+              return;
+            }
+            event.preventDefault();
+            items[nextIndex]?.focus();
+          }}
         >
+          <div className="page-image-context-menu__heading" aria-hidden="true">IMAGE</div>
           <button
             type="button"
             role="menuitem"
@@ -633,6 +659,74 @@ export function PageImageElement({
           >
             Reset crop
           </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setContextMenu(null);
+              onDuplicate();
+              rootRef.current?.focus();
+            }}
+          >
+            Duplicate image
+            <span className="page-image-context-menu__shortcut">Ctrl + D</span>
+          </button>
+
+          <div className="page-image-context-menu__separator" role="separator" />
+          <div className="page-image-context-menu__heading" aria-hidden="true">LAYOUT</div>
+          {image.banner?.layout !== "horizontal" && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setContextMenu(null);
+                onBannerAction({ layout: "horizontal" });
+                rootRef.current?.focus();
+              }}
+            >
+              Set as horizontal banner
+            </button>
+          )}
+          {!(image.banner?.layout === "vertical" && image.banner.side !== "right") && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setContextMenu(null);
+                onBannerAction({ layout: "vertical", side: "left" });
+                rootRef.current?.focus();
+              }}
+            >
+              Set as vertical banner (left)
+            </button>
+          )}
+          {!(image.banner?.layout === "vertical" && image.banner.side === "right") && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setContextMenu(null);
+                onBannerAction({ layout: "vertical", side: "right" });
+                rootRef.current?.focus();
+              }}
+            >
+              Set as vertical banner (right)
+            </button>
+          )}
+          {image.banner && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setContextMenu(null);
+                onBannerAction(null);
+                rootRef.current?.focus();
+              }}
+            >
+              Restore as movable image
+            </button>
+          )}
+
           <div className="page-image-context-menu__separator" role="separator" />
           <button
             type="button"
@@ -644,6 +738,7 @@ export function PageImageElement({
             }}
           >
             Remove image
+            <span className="page-image-context-menu__shortcut">Delete</span>
           </button>
         </div>,
         document.body,
