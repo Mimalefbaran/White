@@ -73,6 +73,24 @@ describe("calculateHeaderFlowLayout", () => {
     expect(layout.titleFontSize).toBe(48);
   });
 
+  it("keeps the header below a centred image during small horizontal movements", () => {
+    const layouts = [418, 430, 442].map((x) =>
+      calculateHeaderFlowLayout(
+        [image({ x, y: 100, width: 300, height: 260 })],
+        page,
+        header,
+      ),
+    );
+
+    expect(new Set(layouts.map((layout) => JSON.stringify(layout))).size).toBe(1);
+    expect(layouts[0]).toEqual({
+      left: 0,
+      width: 760,
+      topOffset: 228,
+      titleFontSize: 48,
+    });
+  });
+
   it("moves the header below images when both sides are blocked", () => {
     const layout = calculateHeaderFlowLayout(
       [
