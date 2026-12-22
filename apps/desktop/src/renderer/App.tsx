@@ -74,14 +74,18 @@ export function App() {
     );
     const dx = current ? next.x - current.x : 0;
     const dy = current ? next.y - current.y : 0;
+    const movingIds = current && selectedImageIds.includes(next.id)
+      ? expandPageImageSelection(imagesRef.current, selectedImageIds)
+      : current ? expandPageImageSelection(imagesRef.current, [next.id]) : [];
     const isPositionOnlyChange = Boolean(
-      current && current.groupId && !current.banner && !next.banner && sameCrop &&
+      current && !current.banner && !next.banner && sameCrop &&
       current.width === next.width && current.height === next.height &&
-      (dx !== 0 || dy !== 0)
+      (dx !== 0 || dy !== 0) && movingIds.length > 1
     );
+    const movingSet = new Set(movingIds);
     const updated = imagesRef.current.map((image) => {
       if (image.id === next.id) return next;
-      if (isPositionOnlyChange && image.groupId === current?.groupId && !image.locked && !image.banner) {
+      if (isPositionOnlyChange && movingSet.has(image.id) && !image.locked && !image.banner) {
         return { ...image, x: image.x + dx, y: image.y + dy };
       }
       return image;
@@ -96,6 +100,11 @@ export function App() {
       : [id];
     setSelectedImageId(id);
     setSelectedImageIds(ids);
+  };
+
+  const handleCanvasImageSelect = (id: string) => {
+    if (selectedImageIds.includes(id)) setSelectedImageId(id);
+    else selectImage(id);
   };
 
   const selectImageSet = (ids: string[], activeId: string | null) => {
@@ -254,7 +263,7 @@ export function App() {
     const updated = [...imagesRef.current, duplicate];
     imagesRef.current = updated;
     setImages(updated);
-    setSelectedImageId(duplicate.id);
+    selectImage(duplicate.id, false);
     setCroppingImageId(null);
   };
 
@@ -467,7 +476,7 @@ export function App() {
               layerIndex={pageImageLayerIndices.get(image.id) ?? 0}
               layerCount={allPageContentImages.length}
               canPaste={hasCopiedImage}
-              onSelect={() => selectImage(image.id)}
+              onSelect={() => handleCanvasImageSelect(image.id)}
               onChange={updateImage}
               onCropToggle={() => setCroppingImageId((current) => current === image.id ? null : image.id)}
               onRemove={() => removeImage(image.id)}
