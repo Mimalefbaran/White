@@ -88,6 +88,9 @@ export function isNotePageImage(value: unknown): value is NotePageImage {
     (image["banner"] === undefined || isNotePageImageBanner(image["banner"])) &&
     (image["locked"] === undefined || typeof image["locked"] === "boolean") &&
     (image["hidden"] === undefined || typeof image["hidden"] === "boolean") &&
+    (image["groupId"] === undefined || (typeof image["groupId"] === "string" && image["groupId"].length > 0 && image["groupId"].length <= 128)) &&
+    (image["locked"] === undefined || typeof image["locked"] === "boolean") &&
+    (image["hidden"] === undefined || typeof image["hidden"] === "boolean") &&
     (image["groupId"] === undefined || (
       typeof image["groupId"] === "string" &&
       image["groupId"].length > 0 &&
