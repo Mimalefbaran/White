@@ -1077,14 +1077,14 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
   font-variant-numeric: tabular-nums;
 }
 
+.page-image-context-menu button:hover {
+  outline: none;
+  background: #262626;
+}
+
 .page-image-context-menu button:focus-visible {
   outline: 1px solid #656565;
   outline-offset: -1px;
-}
-
-.page-image-context-menu button:hover,
-.page-image-context-menu button:focus-visible {
-  outline: none;
   background: #262626;
 }
 
