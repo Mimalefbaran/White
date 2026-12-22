@@ -1081,3 +1081,76 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
 .page-image-context-menu button.page-image-context-menu__danger:focus-visible {
   background: rgb(242 139 130 / 12%);
 }
+
+
+/* Snap targets appear only while a free page image is being dragged. */
+.page-image-snap-overlay {
+  position: fixed;
+  z-index: 2400;
+  pointer-events: none;
+  user-select: none;
+}
+
+.page-image-snap-zone {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 15%);
+  background: #1F1F1F;
+  color: rgb(255 255 255 / 72%);
+  opacity: 0.88;
+  box-shadow: 0 0 22px rgb(0 0 0 / 24%);
+  transition: background 100ms ease, border-color 100ms ease, opacity 100ms ease;
+}
+
+.page-image-snap-zone span {
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 1.4px;
+  white-space: nowrap;
+}
+
+.page-image-snap-zone--vertical-left,
+.page-image-snap-zone--vertical-right {
+  top: 0;
+  bottom: 0;
+  width: 64px;
+}
+
+.page-image-snap-zone--vertical-left {
+  left: 0;
+  border-left: 0;
+  border-radius: 0 7px 7px 0;
+}
+
+.page-image-snap-zone--vertical-right {
+  right: 0;
+  border-right: 0;
+  border-radius: 7px 0 0 7px;
+}
+
+.page-image-snap-zone--vertical-left span,
+.page-image-snap-zone--vertical-right span {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+.page-image-snap-zone--horizontal {
+  right: 29%;
+  bottom: 0;
+  left: 29%;
+  height: 72px;
+  border-bottom: 0;
+  border-radius: 7px 7px 0 0;
+}
+
+.page-image-snap-zone.is-active {
+  border-color: rgb(255 255 255 / 62%);
+  background: #373737;
+  color: #fff;
+  opacity: 1;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 16%), 0 0 28px rgb(0 0 0 / 48%);
+}
