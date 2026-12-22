@@ -1778,3 +1778,8 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
     right: calc(var(--rail-right-w) + 6px);
   }
 }
+
+.page-image--multi-selected {
+  outline: 1px solid rgb(255 255 255 / 62%);
+  outline-offset: 2px;
+}
