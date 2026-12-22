@@ -8,6 +8,15 @@ export interface NotePageImageCrop {
   zoom: number;
 }
 
+export type NotePageImageBannerLayout = "horizontal" | "vertical";
+export type NotePageImageBannerSide = "left" | "right";
+
+export interface NotePageImageBanner {
+  layout: NotePageImageBannerLayout;
+  /** Only used for a vertical banner; older values default to the left. */
+  side?: NotePageImageBannerSide;
+}
+
 export interface NotePageImage {
   id: string;
   /** Locally rasterised image data; remote URLs and SVG payloads are refused. */
@@ -19,6 +28,8 @@ export interface NotePageImage {
   width: number;
   height: number;
   crop?: NotePageImageCrop;
+  /** When present, the image is locked into a page banner frame. */
+  banner?: NotePageImageBanner;
 }
 
 export const MAX_NOTE_PAGE_IMAGES = 50;
@@ -41,6 +52,16 @@ export function isNotePageImageCrop(value: unknown): value is NotePageImageCrop 
   );
 }
 
+export function isNotePageImageBanner(value: unknown): value is NotePageImageBanner {
+  if (value === null || typeof value !== "object") return false;
+  const banner = value as Record<string, unknown>;
+  return (
+    (banner["layout"] === "horizontal" || banner["layout"] === "vertical") &&
+    (banner["side"] === undefined || banner["side"] === "left" || banner["side"] === "right") &&
+    (banner["layout"] !== "horizontal" || banner["side"] === undefined)
+  );
+}
+
 export function isNotePageImage(value: unknown): value is NotePageImage {
   if (value === null || typeof value !== "object") return false;
   const image = value as Record<string, unknown>;
@@ -56,7 +77,8 @@ export function isNotePageImage(value: unknown): value is NotePageImage {
     image["width"] >= NOTE_PAGE_IMAGE_MIN_SIZE && image["width"] <= NOTE_PAGE_IMAGE_MAX_SIZE &&
     typeof image["height"] === "number" && Number.isFinite(image["height"]) &&
     image["height"] >= NOTE_PAGE_IMAGE_MIN_SIZE && image["height"] <= NOTE_PAGE_IMAGE_MAX_SIZE &&
-    (image["crop"] === undefined || isNotePageImageCrop(image["crop"]))
+    (image["crop"] === undefined || isNotePageImageCrop(image["crop"])) &&
+    (image["banner"] === undefined || isNotePageImageBanner(image["banner"]))
   );
 }
 
