@@ -21,8 +21,8 @@ export interface HeaderFlowLayout {
 
 const DEFAULT_GAP = 18;
 const MIN_HEADER_LANE = 220;
+const MIN_HEADER_LANE_RATIO = 0.5;
 const MAX_TITLE_SIZE = 48;
-const MIN_TITLE_SIZE = 26;
 
 /**
  * Choose a clear horizontal lane for the complete header. Images that overlap
@@ -89,18 +89,20 @@ export function calculateHeaderFlowLayout(
     .map((interval) => ({ ...interval, width: interval.right - interval.left }))
     .sort((a, b) => b.width - a.width)[0];
 
-  if (best && best.width >= MIN_HEADER_LANE) {
-    const ratio = best.width / container.width;
-    const titleFontSize = Math.round(Math.max(
-      MIN_TITLE_SIZE,
-      Math.min(MAX_TITLE_SIZE, MAX_TITLE_SIZE * Math.sqrt(ratio)),
-    ));
+  // Keep the heading in a substantial lane beside an image. If the
+  // available lane is narrower than half of the article content width,
+  // move the heading below the image instead of compressing its layout.
+  const minimumLaneWidth = Math.max(
+    MIN_HEADER_LANE,
+    container.width * MIN_HEADER_LANE_RATIO,
+  );
 
+  if (best && best.width >= minimumLaneWidth) {
     return {
       left: best.left - container.left,
       width: best.width,
       topOffset: 0,
-      titleFontSize,
+      titleFontSize: MAX_TITLE_SIZE,
     };
   }
 
