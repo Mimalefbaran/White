@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NotePageImage } from "@kos/domain";
-import { alignPageImages, expandPageImageSelection, getPageImageLayerIndex, reorderPageImageLayers, setPageImageGroup } from "./page-image-layers";
+import { alignPageImages, expandPageImageSelection, getPageImageLayerIndex, normalizePageImageGroups, reorderPageImageLayers, setPageImageGroup } from "./page-image-layers";
 
 function image(id: string, banner?: NotePageImage["banner"]): NotePageImage {
   return {
@@ -77,7 +77,7 @@ describe("page image layer order", () => {
     ];
     const reordered = reorderPageImageLayers(images, "group-one", "bring-to-front");
     expect(reordered.map((item) => item.id)).toEqual([
-      "back", "front", "group-one", "middle", "group-two",
+      "back", "middle", "front", "group-one", "group-two",
     ]);
     const grouped = reordered.filter((item) => item.groupId === "group-a");
     expect(grouped.map((item) => item.id)).toEqual(["group-one", "group-two"]);
@@ -94,6 +94,20 @@ describe("page image layer order", () => {
     expect(aligned[1]?.x).toBe(300);
     expect(aligned[1]!.x - aligned[0]!.x).toBe(110);
     expect(aligned[2]?.x).toBe(300);
+  });
+
+  it("removes orphaned group IDs when a member is removed or becomes a banner", () => {
+    const images = [
+      { ...image("one"), groupId: "group-a" },
+      { ...image("two"), groupId: "group-a" },
+      { ...image("three"), groupId: "group-b" },
+      { ...image("banner", { layout: "horizontal" }), groupId: "group-b" },
+    ];
+    const normalized = normalizePageImageGroups(images);
+    expect(normalized[0]?.groupId).toBe("group-a");
+    expect(normalized[1]?.groupId).toBe("group-a");
+    expect(normalized[2]?.groupId).toBeUndefined();
+    expect(normalized[3]?.groupId).toBeUndefined();
   });
 
   it("does not partially reorder a group containing a locked member", () => {
