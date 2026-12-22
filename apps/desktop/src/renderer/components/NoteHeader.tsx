@@ -33,7 +33,14 @@ export function NoteHeader({
   tagLabel,
 }: NoteHeaderProps) {
   const headerRef = useRef<HTMLElement>(null);
+  const imagesRef = useRef(images);
+  const layoutRef = useRef<HeaderFlowLayout>(DEFAULT_LAYOUT);
+  const measureRef = useRef<() => void>(() => {});
   const [layout, setLayout] = useState<HeaderFlowLayout>(DEFAULT_LAYOUT);
+
+  // Keep observer callbacks stable while the image is being dragged.
+  imagesRef.current = images;
+  layoutRef.current = layout;
 
   useLayoutEffect(() => {
     const header = headerRef.current;
@@ -49,14 +56,25 @@ export function NoteHeader({
 
       const containerRect = currentContainer.getBoundingClientRect();
       const pageRect = currentPage.getBoundingClientRect();
+      // The vertical displacement is padding, not margin. The parent and
+      // measurement origin therefore remain fixed while the heading moves
+      // below a centred image. Remove that padding from the measured content
+      // height so the next pass evaluates the same natural header band.
+      const appliedOffset = layoutRef.current.topOffset;
+      const measuredHeight = Math.max(
+        currentHeader.scrollHeight,
+        currentHeader.getBoundingClientRect().height,
+      );
+      const naturalHeaderHeight = Math.max(0, measuredHeight - appliedOffset);
+
       const next = calculateHeaderFlowLayout(
-        images,
+        imagesRef.current,
         { left: pageRect.left, top: pageRect.top },
         {
           left: containerRect.left,
           top: containerRect.top,
           width: containerRect.width,
-          height: Math.max(currentHeader.scrollHeight, currentHeader.getBoundingClientRect().height),
+          height: naturalHeaderHeight,
         },
       );
 
@@ -70,6 +88,7 @@ export function NoteHeader({
       );
     };
 
+    measureRef.current = measure;
     measure();
 
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
@@ -82,13 +101,22 @@ export function NoteHeader({
     return () => {
       observer?.disconnect();
       window.removeEventListener("resize", measure);
+      measureRef.current = () => {};
     };
-  }, [images, pageRef]);
+  }, [pageRef]);
+
+  useLayoutEffect(() => {
+    measureRef.current();
+  }, [images]);
 
   const headerStyle = {
     width: layout.width > 0 ? layout.width : "100%",
     marginInlineStart: layout.left,
-    marginTop: layout.topOffset,
+    // Padding expands the header in normal flow without moving its parent.
+    // A changing top margin could collapse into .note-content and make the
+    // observer alternate between the original and displaced positions.
+    marginTop: 0,
+    paddingTop: layout.topOffset,
     "--note-title-font-size": `${layout.titleFontSize}px`,
   } as CSSProperties;
 
