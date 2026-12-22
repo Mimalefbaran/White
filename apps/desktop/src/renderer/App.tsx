@@ -6,7 +6,7 @@ import { Breadcrumb } from "./components/Breadcrumb";
 import { NoteEditor } from "./components/NoteEditor";
 import { NoteHeader } from "./components/NoteHeader";
 import { PageImageElement } from "./components/PageImageElement";
-import { alignPageImages, expandPageImageSelection, normalizePageImageGroups, reorderPageImageLayers, setPageImageGroup, type PageImageAlignment, type PageImageLayerAction } from "./components/page-image-layers";
+import { alignPageImages, expandPageImageSelection, getPageImageLayerPosition, normalizePageImageGroups, reorderPageImageLayers, setPageImageGroup, type PageImageAlignment, type PageImageLayerAction } from "./components/page-image-layers";
 import { PageImageLayersPanel } from "./components/PageImageLayersPanel";
 import { preparePageImage } from "./components/preparePageImage";
 import {
@@ -50,6 +50,9 @@ export function App() {
   const pageContentImages = allPageContentImages.filter((image) => !image.hidden);
   const pageImageLayerIndices = new Map(
     allPageContentImages.map((image, index) => [image.id, index] as const),
+  );
+  const pageImageLayerPositions = new Map(
+    allPageContentImages.map((image) => [image.id, getPageImageLayerPosition(images, image.id)] as const),
   );
   const mainBannerClass = bannerLayout === "vertical"
     ? " main--banner-vertical" + (bannerSide === "right" ? " main--banner-right" : "")
@@ -488,6 +491,9 @@ export function App() {
               cropping={croppingImageId === image.id}
               layerIndex={pageImageLayerIndices.get(image.id) ?? 0}
               layerCount={allPageContentImages.length}
+              layerUnitIndex={pageImageLayerPositions.get(image.id)?.index}
+              layerUnitCount={pageImageLayerPositions.get(image.id)?.count}
+              layerUnitLocked={pageImageLayerPositions.get(image.id)?.locked}
               canPaste={hasCopiedImage}
               onSelect={() => handleCanvasImageSelect(image.id)}
               onChange={updateImage}
