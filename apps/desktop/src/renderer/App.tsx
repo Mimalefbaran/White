@@ -43,7 +43,9 @@ export function App() {
   const bannerLayout = bannerImage?.banner?.layout;
   const bannerSide = bannerImage?.banner?.side ?? "left";
   const pageContentImages = images.filter((image) => !image.banner);
-  const pageImageLayerIndices = new Map(pageContentImages.map((image, index) => [image.id, index]));
+  const pageImageLayerIndices = new Map(
+    pageContentImages.map((image, index) => [image.id, index] as const),
+  );
   const mainBannerClass = bannerLayout === "vertical"
     ? " main--banner-vertical" + (bannerSide === "right" ? " main--banner-right" : "")
     : bannerLayout === "horizontal"
