@@ -134,9 +134,13 @@ export function PageImageElement({
     const kind: DragKind = cropping
       ? "crop"
       : image.banner
-        ? bannerResize === "horizontal" || bannerResize === "vertical-left" || bannerResize === "vertical-right"
-          ? "banner-" + bannerResize as DragKind
-          : "locked"
+        ? bannerResize === "horizontal"
+          ? "banner-horizontal"
+          : bannerResize === "vertical-left"
+            ? "banner-vertical-left"
+            : bannerResize === "vertical-right"
+              ? "banner-vertical-right"
+              : "locked"
         : resizeHandle ?? "move";
 
     event.preventDefault();
@@ -334,6 +338,7 @@ export function PageImageElement({
     pointerOrigin.current = null;
     setDragging(false);
     if (origin.kind === "move" && origin.moveNotified) onMoveCancel?.(origin.image.id);
+    else if (origin.kind.startsWith("banner-")) onChange(origin.image);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
