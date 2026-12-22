@@ -18,6 +18,7 @@ interface PointerOrigin {
   panX: number;
   panY: number;
   bounds: PageImageBounds | null;
+  moveNotified: boolean;
 }
 
 interface PageImageElementProps {
@@ -135,9 +136,9 @@ export function PageImageElement({
       panX: pan.x,
       panY: pan.y,
       bounds: kind === "crop" ? null : getImageBounds(event.currentTarget, startImage),
+      moveNotified: false,
     };
     setDragging(true);
-    if (kind === "move") onMoveStart?.(image.id);
   };
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
@@ -155,7 +156,13 @@ export function PageImageElement({
         x: clamp(original.x + dx, bounds.minX, bounds.maxX),
         y: clamp(original.y + dy, bounds.minY, bounds.maxY),
       });
-      onMovePosition?.(original.id, event.clientX, event.clientY);
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+        if (!origin.moveNotified) {
+          origin.moveNotified = true;
+          onMoveStart?.(original.id);
+        }
+        onMovePosition?.(original.id, event.clientX, event.clientY);
+      }
       return;
     }
 
@@ -242,7 +249,7 @@ export function PageImageElement({
     setDragging(false);
     const moved = Math.abs(event.clientX - origin.clientX) > 3 ||
       Math.abs(event.clientY - origin.clientY) > 3;
-    if (origin.kind === "move") {
+    if (origin.kind === "move" && origin.moveNotified) {
       if (moved) onMoveEnd?.(origin.image.id, event.clientX, event.clientY);
       else onMoveCancel?.(origin.image.id);
     }
@@ -256,7 +263,7 @@ export function PageImageElement({
     if (!origin || origin.pointerId !== event.pointerId) return;
     pointerOrigin.current = null;
     setDragging(false);
-    if (origin.kind === "move") onMoveCancel?.(origin.image.id);
+    if (origin.kind === "move" && origin.moveNotified) onMoveCancel?.(origin.image.id);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
@@ -431,7 +438,7 @@ export function PageImageElement({
         const origin = pointerOrigin.current;
         pointerOrigin.current = null;
         setDragging(false);
-        if (origin?.kind === "move") onMoveCancel?.(origin.image.id);
+        if (origin?.kind === "move" && origin.moveNotified) onMoveCancel?.(origin.image.id);
       }}
       onDoubleClick={handleDoubleClick}
       onContextMenu={handleContextMenu}
