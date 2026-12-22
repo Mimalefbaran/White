@@ -92,6 +92,9 @@ function createImageFlowExtension(wrapsRef: { current: PageImageTextWrap[] }) {
  */
 export function NoteEditor({ initialDoc, images, pageRef, layoutVersion, onChange }: NoteEditorProps) {
   const wrapsRef = useRef<PageImageTextWrap[]>([]);
+  const imagesRef = useRef(images);
+  const measureRef = useRef<() => void>(() => {});
+  imagesRef.current = images;
   const { extension: imageFlowExtension, pluginKey } = useMemo(
     () => createImageFlowExtension(wrapsRef),
     [],
@@ -130,7 +133,7 @@ export function NoteEditor({ initialDoc, images, pageRef, layoutVersion, onChang
       if (!page || !textRoot.isConnected) return;
 
       const next = calculatePageImageTextWraps(
-        images,
+        imagesRef.current,
         page.getBoundingClientRect(),
         textRoot.getBoundingClientRect(),
       );
@@ -141,6 +144,7 @@ export function NoteEditor({ initialDoc, images, pageRef, layoutVersion, onChang
       }
     };
 
+    measureRef.current = measure;
     measure();
 
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
@@ -151,8 +155,15 @@ export function NoteEditor({ initialDoc, images, pageRef, layoutVersion, onChang
     return () => {
       observer?.disconnect();
       window.removeEventListener("resize", measure);
+      measureRef.current = () => {};
     };
-  }, [editor, images, pageRef, layoutVersion, pluginKey]);
+  }, [editor, pageRef, layoutVersion, pluginKey]);
+
+  // Recalculate for new image geometry without tearing down and recreating the
+  // ResizeObserver on every pointer-move event.
+  useLayoutEffect(() => {
+    measureRef.current();
+  }, [images]);
 
   useEffect(() => () => editor?.destroy(), [editor]);
 
