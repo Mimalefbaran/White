@@ -177,6 +177,16 @@ describe("page image layer organization", () => {
     expect(reorderPageImageLayers(images, "locked", "bring-to-front")).toBe(images);
   });
 
+  it("keeps grouped free images contiguous without moving banner slots", () => {
+    const banner = image("banner", { layout: "horizontal" });
+    const images = [image("one"), banner, image("middle"), image("two"), image("front")];
+    const grouped = setPageImageGroup(images, ["one", "two"], "group-1");
+    expect(grouped.map((item) => item.id)).toEqual(["one", "banner", "two", "middle", "front"]);
+    expect(grouped[0]?.groupId).toBe("group-1");
+    expect(grouped[2]?.groupId).toBe("group-1");
+    expect(grouped[1]).toBe(banner);
+  });
+
   it("groups only movable free images and can ungroup them", () => {
     const images = [image("one"), image("two"), image("banner", { layout: "horizontal" })];
     const grouped = setPageImageGroup(images, ["one", "two"], "group-1");
