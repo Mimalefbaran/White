@@ -61,11 +61,16 @@ export function calculatePageImageTextWraps(
       // Ignore frames that are outside the reading column or finish above it.
       if (overlapWidth <= 0 || imageBottom <= text.top) return null;
 
-      // An image whose exclusion zone crosses the reading column's centre
-      // must use a full-width break. Otherwise tiny pointer movements around
-      // the centre can flip the float from left to right on every frame.
-      const crossesTextCenter =
-        imageLeft - gap <= textCenter && imageRight + gap >= textCenter;
+      // Images whose visual centre is near the reading column's centre
+      // use a full-width break. A small tolerance absorbs pointer jitter,
+      // without treating a left/right image that merely touches the centre
+      // with its edge as a centred image.
+      const centerTolerance = Math.max(gap * 2, text.width * 0.08);
+      const imageCenter = (imageLeft + imageRight) / 2;
+      const isCentered =
+        imageLeft < textCenter &&
+        imageRight > textCenter &&
+        Math.abs(imageCenter - textCenter) <= centerTolerance;
 
       const side = (overlapLeft + overlapRight) / 2 <= textCenter ? "left" : "right";
 
@@ -77,7 +82,7 @@ export function calculatePageImageTextWraps(
 
       // Near-full-width and centre-crossing images become editorial breaks,
       // with text resuming below them instead of switching float sides.
-      if (overlapWidth >= text.width - gap * 2 || crossesTextCenter) {
+      if (overlapWidth >= text.width - gap * 2 || isCentered) {
         return {
           id: image.id,
           side: "left",
