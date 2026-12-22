@@ -567,6 +567,7 @@ export function PageImageElement({
             zIndex: layerIndex + 2,
           }}
       role="group"
+      data-image-id={image.id}
       aria-label={image.alt || "Page image"}
       aria-roledescription={image.banner ? "fixed banner image" : "movable image"}
       tabIndex={0}
