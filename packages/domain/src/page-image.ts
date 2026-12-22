@@ -1,4 +1,4 @@
-/** A freely positioned image element owned by a note page. */
+/** An image owned by a note page, either freely positioned or locked as a banner. */
 export interface NotePageImageCrop {
   /** Horizontal focal position inside the frame, from 0 (left) to 100 (right). */
   x: number;
