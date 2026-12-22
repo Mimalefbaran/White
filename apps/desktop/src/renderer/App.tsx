@@ -37,6 +37,17 @@ export function App() {
   const [snapOverlayBounds, setSnapOverlayBounds] = useState<PageImageSnapBounds | null>(null);
   imagesRef.current = images;
 
+  const bannerImage = images.find((image) => image.banner);
+  const bannerLayout = bannerImage?.banner?.layout;
+  const bannerSide = bannerImage?.banner?.side ?? "left";
+  const pageContentImages = images.filter((image) => !image.banner);
+  const mainBannerClass = bannerLayout === "vertical"
+    ? " main--banner-vertical" + (bannerSide === "right" ? " main--banner-right" : "")
+    : bannerLayout === "horizontal"
+      ? " main--banner-horizontal"
+      : "";
+  const noteBannerClass = bannerLayout ? " note--banner-" + bannerLayout : "";
+
   if (!note) return null;
 
   const label = title.trim() === "" ? UNTITLED : title;
@@ -81,12 +92,28 @@ export function App() {
     const currentImage = imagesRef.current.find((image) => image.id === imageId);
 
     if (page && main && zone && currentImage) {
-      updateImage(snapPageImageToZone(
+      const nextBanner = snapPageImageToZone(
         currentImage,
         zone,
         page.clientWidth,
         main.clientHeight,
-      ));
+      );
+      const updated = imagesRef.current.map((image) => {
+        if (image.id === imageId) return nextBanner;
+        if (!image.banner) return image;
+        const scale = Math.min(1, 320 / image.width, 240 / image.height);
+        return {
+          ...image,
+          banner: undefined,
+          x: 24,
+          y: 24,
+          width: Math.max(32, Math.round(image.width * scale)),
+          height: Math.max(32, Math.round(image.height * scale)),
+        };
+      });
+      imagesRef.current = updated;
+      setImages(updated);
+      setSelectedImageId(imageId);
     }
 
     setDraggingPageImageId(null);
@@ -188,13 +215,18 @@ export function App() {
       <div className="line line--h" />
 
       <LeftRail />
-      <main className="main">
+      <main className={"main" + mainBannerClass}>
         <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
         <div
           className={"page" + (dragActive ? " page--drag-active" : "")}
           ref={pageRef}
           data-page-image-count={images.length}
-          style={{ minHeight: Math.max(640, ...images.map((image) => image.y + image.height + 140)) }}
+          style={{
+            minHeight: Math.max(
+              640,
+              ...images.filter((image) => !image.banner).map((image) => image.y + image.height + 140),
+            ),
+          }}
           aria-label="Note page. Drop image files here to add them."
           onDragEnter={handlePageDragOver}
           onDragOver={handlePageDragOver}
@@ -236,11 +268,11 @@ export function App() {
             </p>
           )}
 
-          <article className="note">
+          <article className={"note" + noteBannerClass}>
             <div className="note-content">
               <NoteHeader
                 title={title}
-                images={images}
+                images={pageContentImages}
                 pageRef={pageRef}
                 onTitleChange={setTitle}
                 folderNoteLabel={DESIGN_FIXTURE.folderNoteLabel}
@@ -249,7 +281,7 @@ export function App() {
               <NoteEditor
                 key={note.id}
                 initialDoc={note.doc}
-                images={images}
+                images={pageContentImages}
                 pageRef={pageRef}
                 layoutVersion={title}
                 onChange={setDoc}
