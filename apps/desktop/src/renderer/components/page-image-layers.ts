@@ -98,7 +98,13 @@ export function alignPageImages(
   alignment: PageImageAlignment,
 ): NotePageImage[] {
   const ids = new Set(expandPageImageSelection(images, imageIds));
-  const movable = images.filter((image) => ids.has(image.id) && !image.banner && !image.locked);
+  const lockedGroups = new Set(
+    images.filter((image) => image.groupId && image.locked).map((image) => image.groupId!),
+  );
+  const movable = images.filter((image) =>
+    ids.has(image.id) && !image.banner && !image.locked &&
+    (!image.groupId || !lockedGroups.has(image.groupId))
+  );
   const units: NotePageImage[][] = [];
   const seenGroups = new Set<string>();
   for (const image of movable) {
