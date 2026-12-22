@@ -49,8 +49,8 @@ function migrateLegacyBanner(banner: NoteBanner): NotePageImage {
 
 /**
  * Loads and saves note content through the bridge. Former header banners are
- * migrated once into free page-image elements so existing pictures survive
- * the transition away from the banner layout system.
+ * migrated once into page-image records with their fixed banner layout metadata,
+ * preserving their position, side, frame dimensions and crop across versions.
  */
 export function useNote(): NoteState {
   const [note, setNote] = useState<NoteDto | null>(null);
