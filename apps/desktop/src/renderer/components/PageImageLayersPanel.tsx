@@ -73,8 +73,8 @@ export function PageImageLayersPanel({
       return;
     }
     if (event.metaKey || event.ctrlKey) {
-      const unitIds = image.groupId
-        ? ordered.filter((item) => item.groupId === image.groupId).map((item) => item.id)
+      const unitIds = !image.banner && image.groupId
+        ? ordered.filter((item) => !item.banner && item.groupId === image.groupId).map((item) => item.id)
         : [image.id];
       const isUnitSelected = unitIds.some((id) => current.has(id));
       for (const id of unitIds) {
