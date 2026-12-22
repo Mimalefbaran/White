@@ -362,6 +362,28 @@ try {
     );
   });
 
+  await step("right-clicking a page image opens its context menu", async () => {
+    const image = win.locator(".page-image").first();
+    await image.click({ button: "right" });
+
+    const menu = win.getByRole("menu", { name: "Image actions" });
+    await menu.waitFor({ state: "visible" });
+    assert.equal(await menu.getByRole("menuitem").count(), 3);
+    assert.equal(await menu.getByRole("menuitem", { name: "Reset crop" }).isDisabled(), true);
+
+    await menu.getByRole("menuitem", { name: "Edit crop" }).click();
+    assert.equal(
+      await image.evaluate((element) => element.classList.contains("page-image--cropping")),
+      true,
+    );
+
+    await image.dblclick();
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await win.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+  });
+
   await step("two staggered page images wrap only their own vertical intervals", async () => {
     // The second image is right-aligned and starts lower than the first one.
     // Its float shape must not shorten the first paragraph's opening lines.
