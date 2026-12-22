@@ -422,26 +422,26 @@ try {
     assert.equal(await keyboardPasted.locator("img").getAttribute("src"), originalSrc);
 
     // Layer commands move one step or jump directly to either end of the stack.
-    await image.click({ button: "right" });
+    await image.click({ button: "right", position: { x: 8, y: 8 } });
     await menu.waitFor({ state: "visible" });
     await menu.getByRole("menuitem", { name: "Bring Forward" }).click();
     let originalZ = Number(await image.evaluate((element) => getComputedStyle(element).zIndex));
     assert.ok(originalZ > Number(await pasted.evaluate((element) => getComputedStyle(element).zIndex)));
     assert.ok(originalZ < Number(await keyboardPasted.evaluate((element) => getComputedStyle(element).zIndex)));
 
-    await image.click({ button: "right" });
+    await image.click({ button: "right", position: { x: 8, y: 8 } });
     await menu.waitFor({ state: "visible" });
     await menu.getByRole("menuitem", { name: "Bring to Front" }).click();
     originalZ = Number(await image.evaluate((element) => getComputedStyle(element).zIndex));
     assert.ok(originalZ > Number(await keyboardPasted.evaluate((element) => getComputedStyle(element).zIndex)));
 
-    await image.click({ button: "right" });
+    await image.click({ button: "right", position: { x: 8, y: 8 } });
     await menu.waitFor({ state: "visible" });
     await menu.getByRole("menuitem", { name: "Send Backward" }).click();
     const middleZ = Number(await image.evaluate((element) => getComputedStyle(element).zIndex));
     assert.ok(middleZ < originalZ);
 
-    await image.click({ button: "right" });
+    await image.click({ button: "right", position: { x: 8, y: 8 } });
     await menu.waitFor({ state: "visible" });
     await menu.getByRole("menuitem", { name: "Send to Back" }).click();
     const backZ = Number(await image.evaluate((element) => getComputedStyle(element).zIndex));
