@@ -416,9 +416,9 @@ try {
     await image.focus();
     await image.press("Control+v");
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 3);
-    const keyboardPasted = win.locator(".page-image").nth(2);
-    const keyboardPastedId = await keyboardPasted.getAttribute("data-image-id");
+    const keyboardPastedId = await win.locator(".page-image").nth(2).getAttribute("data-image-id");
     assert.ok(keyboardPastedId);
+    const keyboardPasted = win.locator('.page-image[data-image-id="' + keyboardPastedId + '"]');
     assert.equal(await keyboardPasted.locator("img").getAttribute("src"), originalSrc);
 
     // Layer commands move one step or jump directly to either end of the stack.
