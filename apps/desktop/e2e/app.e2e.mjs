@@ -363,14 +363,19 @@ try {
   });
 
   await step("the image context menu manages crops, duplicates and banner layouts", async () => {
-    const image = win.locator(".page-image").first();
+    const originalId = await win.locator(".page-image").first().getAttribute("data-image-id");
+    assert.ok(originalId);
+    const image = win.locator('.page-image[data-image-id="' + originalId + '"]');
     const menu = win.getByRole("menu", { name: "Image actions" });
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    assert.equal(await menu.getByRole("menuitem").count(), 7);
+    assert.equal(await menu.getByRole("menuitem").count(), 13);
     assert.equal(await menu.getByRole("menuitem", { name: "Reset crop" }).isDisabled(), true);
     assert.equal(await menu.getByRole("menuitem", { name: "Duplicate image" }).isVisible(), true);
+    assert.equal(await menu.getByRole("menuitem", { name: "Paste image" }).isDisabled(), true);
+    assert.equal(await menu.getByRole("menuitem", { name: "Bring Forward" }).isDisabled(), true);
+    assert.equal(await menu.getByRole("menuitem", { name: "Send Backward" }).isDisabled(), true);
     assert.equal(await menu.getByRole("menuitem", { name: "Set as horizontal banner" }).isVisible(), true);
     assert.equal(await menu.getByRole("menuitem", { name: "Set as vertical banner (left)" }).isVisible(), true);
     assert.equal(await menu.getByRole("menuitem", { name: "Set as vertical banner (right)" }).isVisible(), true);
@@ -387,14 +392,67 @@ try {
       /Edit crop/,
     );
 
-    await menu.getByRole("menuitem", { name: "Duplicate image" }).click();
+    // Copy from the context menu and paste a new independent image beside the target.
+    const originalSrc = await image.locator("img").getAttribute("src");
+    await menu.getByRole("menuitem", { name: "Copy image" }).click();
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    assert.equal(await menu.getByRole("menuitem", { name: "Paste image" }).isDisabled(), false);
+    await menu.getByRole("menuitem", { name: "Paste image" }).click();
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
-    const duplicate = win.locator(".page-image").nth(1);
-    assert.equal(await duplicate.getAttribute("aria-roledescription"), "movable image");
-    assert.equal(await duplicate.locator(".page-image__handle, .page-image__corner").count(), 8);
-    await duplicate.press("Delete");
+    let pastedId = await win.locator(".page-image").nth(1).getAttribute("data-image-id");
+    assert.ok(pastedId);
+    let pasted = win.locator('.page-image[data-image-id="' + pastedId + '"]');
+    assert.equal(await pasted.locator("img").getAttribute("src"), originalSrc);
+    assert.equal(await pasted.getAttribute("aria-roledescription"), "movable image");
+    assert.equal(await pasted.locator(".page-image__handle, .page-image__corner").count(), 8);
+    assert.ok(
+      Number(await pasted.evaluate((element) => getComputedStyle(element).zIndex)) >
+        Number(await image.evaluate((element) => getComputedStyle(element).zIndex)),
+      "pasted image is inserted at the top of the layer stack",
+    );
+
+    // The keyboard paste shortcut uses the in-app clipboard and retains image data.
+    await image.focus();
+    await image.press("Control+v");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 3);
+    const keyboardPasted = win.locator(".page-image").nth(2);
+    const keyboardPastedId = await keyboardPasted.getAttribute("data-image-id");
+    assert.ok(keyboardPastedId);
+    assert.equal(await keyboardPasted.locator("img").getAttribute("src"), originalSrc);
+
+    // Layer commands move one step or jump directly to either end of the stack.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Bring Forward" }).click();
+    let originalZ = Number(await image.evaluate((element) => getComputedStyle(element).zIndex));
+    assert.ok(originalZ > Number(await pasted.evaluate((element) => getComputedStyle(element).zIndex)));
+    assert.ok(originalZ < Number(await keyboardPasted.evaluate((element) => getComputedStyle(element).zIndex)));
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Bring to Front" }).click();
+    originalZ = Number(await image.evaluate((element) => getComputedStyle(element).zIndex));
+    assert.ok(originalZ > Number(await keyboardPasted.evaluate((element) => getComputedStyle(element).zIndex)));
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Send Backward" }).click();
+    const middleZ = Number(await image.evaluate((element) => getComputedStyle(element).zIndex));
+    assert.ok(middleZ < originalZ);
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Send to Back" }).click();
+    const backZ = Number(await image.evaluate((element) => getComputedStyle(element).zIndex));
+    assert.ok(backZ < middleZ);
+
+    await pasted.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
+    await keyboardPasted.press("Delete");
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
 
+    // Duplicate remains available as a one-step convenience for a selected image.
     await image.focus();
     await image.press("Control+d");
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
