@@ -28,6 +28,10 @@ interface PageImageElementProps {
   onChange: (image: NotePageImage) => void;
   onCropToggle: () => void;
   onRemove: () => void;
+  onMoveStart?: (imageId: string) => void;
+  onMovePosition?: (imageId: string, clientX: number, clientY: number) => void;
+  onMoveEnd?: (imageId: string, clientX: number, clientY: number) => void;
+  onMoveCancel?: (imageId: string) => void;
 }
 
 const DEFAULT_CROP: NotePageImageCrop = { x: 50, y: 50, zoom: 1 };
@@ -78,6 +82,10 @@ export function PageImageElement({
   onChange,
   onCropToggle,
   onRemove,
+  onMoveStart,
+  onMovePosition,
+  onMoveEnd,
+  onMoveCancel,
 }: PageImageElementProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const pointerOrigin = useRef<PointerOrigin | null>(null);
@@ -129,6 +137,7 @@ export function PageImageElement({
       bounds: kind === "crop" ? null : getImageBounds(event.currentTarget, startImage),
     };
     setDragging(true);
+    if (kind === "move") onMoveStart?.(image.id);
   };
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
@@ -146,6 +155,7 @@ export function PageImageElement({
         x: clamp(original.x + dx, bounds.minX, bounds.maxX),
         y: clamp(original.y + dy, bounds.minY, bounds.maxY),
       });
+      onMovePosition?.(original.id, event.clientX, event.clientY);
       return;
     }
 
@@ -229,6 +239,23 @@ export function PageImageElement({
     if (pointerOrigin.current?.pointerId !== event.pointerId) return;
     pointerOrigin.current = null;
     setDragging(false);
+    const moved = Math.abs(event.clientX - origin.clientX) > 3 ||
+      Math.abs(event.clientY - origin.clientY) > 3;
+    if (origin.kind === "move") {
+      if (moved) onMoveEnd?.(origin.image.id, event.clientX, event.clientY);
+      else onMoveCancel?.(origin.image.id);
+    }
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const cancelPointer = (event: PointerEvent<HTMLDivElement>) => {
+    const origin = pointerOrigin.current;
+    if (!origin || origin.pointerId !== event.pointerId) return;
+    pointerOrigin.current = null;
+    setDragging(false);
+    if (origin.kind === "move") onMoveCancel?.(origin.image.id);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
@@ -398,8 +425,13 @@ export function PageImageElement({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={finishPointer}
-      onPointerCancel={finishPointer}
-      onLostPointerCapture={() => { pointerOrigin.current = null; setDragging(false); }}
+      onPointerCancel={cancelPointer}
+      onLostPointerCapture={() => {
+        const origin = pointerOrigin.current;
+        pointerOrigin.current = null;
+        setDragging(false);
+        if (origin?.kind === "move") onMoveCancel?.(origin.image.id);
+      }}
       onDoubleClick={handleDoubleClick}
       onContextMenu={handleContextMenu}
       onKeyDown={handleKeyDown}
