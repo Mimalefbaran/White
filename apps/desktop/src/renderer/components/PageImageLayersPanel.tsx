@@ -73,9 +73,15 @@ export function PageImageLayersPanel({
       return;
     }
     if (event.metaKey || event.ctrlKey) {
-      if (current.has(image.id)) current.delete(image.id);
-      else current.add(image.id);
-      onSelectionChange(Array.from(current), image.id);
+      const unitIds = image.groupId
+        ? ordered.filter((item) => item.groupId === image.groupId).map((item) => item.id)
+        : [image.id];
+      const isUnitSelected = unitIds.some((id) => current.has(id));
+      for (const id of unitIds) {
+        if (isUnitSelected) current.delete(id);
+        else current.add(id);
+      }
+      onSelectionChange(Array.from(current), isUnitSelected ? Array.from(current).at(-1) ?? null : image.id);
       return;
     }
     onSelectionChange([image.id], image.id);
