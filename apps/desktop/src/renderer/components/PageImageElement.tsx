@@ -129,6 +129,7 @@ export function PageImageElement({
   const [contextMenu, setContextMenu] = useState<{ left: number; top: number } | null>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const crop = normalizeImageCrop(image.crop ?? DEFAULT_CROP);
+  const isLocked = Boolean(image.locked || layerUnitLocked);
   const frameWidth = frameSize.width || image.width;
   const frameHeight = frameSize.height || image.height;
 
@@ -156,7 +157,7 @@ export function PageImageElement({
     const resizeHandle = target.closest<HTMLElement>("[data-resize]")?.dataset.resize as ResizeHandle | undefined;
     const bannerResizeTarget = target.closest<HTMLElement>("[data-banner-resize]");
     const bannerResize = bannerResizeTarget?.dataset.bannerResize;
-    const kind: DragKind = image.locked
+    const kind: DragKind = isLocked
       ? "locked"
       : cropping
         ? "crop"
@@ -372,7 +373,7 @@ export function PageImageElement({
   };
 
   const handleDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
-    if (image.locked || (event.target as HTMLElement).closest("[data-resize], [data-banner-resize]")) return;
+    if (isLocked || (event.target as HTMLElement).closest("[data-resize], [data-banner-resize]")) return;
     event.preventDefault();
     event.stopPropagation();
     onSelect();
@@ -449,11 +450,11 @@ export function PageImageElement({
       event.preventDefault();
       event.stopPropagation();
       onCropToggle();
-    } else if ((event.key === "Delete" || event.key === "Backspace") && !image.locked) {
+    } else if ((event.key === "Delete" || event.key === "Backspace") && !isLocked) {
       event.preventDefault();
       event.stopPropagation();
       onRemove();
-    } else if (!image.locked && image.banner && (event.target as HTMLElement).closest("[data-banner-resize]")) {
+    } else if (!isLocked && image.banner && (event.target as HTMLElement).closest("[data-banner-resize]")) {
       const resizeKind = (event.target as HTMLElement).closest<HTMLElement>("[data-banner-resize]")?.dataset.bannerResize;
       if (resizeKind !== "horizontal" && resizeKind !== "vertical-left" && resizeKind !== "vertical-right") return;
       const step = event.shiftKey ? 32 : 8;
@@ -563,7 +564,7 @@ export function PageImageElement({
         selected ? "page-image--selected" : "",
         multiSelected ? "page-image--multi-selected" : "",
         image.hidden ? "page-image--hidden" : "",
-        image.locked ? "page-image--locked" : "",
+        isLocked ? "page-image--locked" : "",
         cropping ? "page-image--cropping" : "",
         dragging ? "page-image--dragging" : "",
       ].filter(Boolean).join(" ")}
@@ -613,7 +614,7 @@ export function PageImageElement({
         style={imageStyle}
       />
       {selected && cropping && <span className="page-image__guides" aria-hidden="true" />}
-      {selected && !cropping && !image.locked && image.banner?.layout === "horizontal" && (
+      {selected && !cropping && !isLocked && image.banner?.layout === "horizontal" && (
         <div
           className="page-image__banner-resize page-image__banner-resize--horizontal"
           data-banner-resize="horizontal"
@@ -623,7 +624,7 @@ export function PageImageElement({
           tabIndex={0}
         />
       )}
-      {selected && !cropping && !image.locked && image.banner?.layout === "vertical" && (
+      {selected && !cropping && !isLocked && image.banner?.layout === "vertical" && (
         <div
           className={[
             "page-image__banner-resize",
@@ -637,7 +638,7 @@ export function PageImageElement({
           tabIndex={0}
         />
       )}
-      {selected && !cropping && !image.banner && !image.locked && (
+      {selected && !cropping && !image.banner && !isLocked && (
         <>
           <button type="button" className="page-image__handle page-image__handle--top" data-resize="top" aria-label="Resize image height from top" tabIndex={-1} />
           <button type="button" className="page-image__handle page-image__handle--right" data-resize="right" aria-label="Resize image width from right" tabIndex={-1} />
@@ -684,7 +685,7 @@ export function PageImageElement({
           <button
             type="button"
             role="menuitem"
-            disabled={Boolean(image.locked)}
+            disabled={Boolean(isLocked)}
             onClick={() => {
               setContextMenu(null);
               onCropToggle();
@@ -696,7 +697,7 @@ export function PageImageElement({
           <button
             type="button"
             role="menuitem"
-            disabled={Boolean(image.locked) || (crop.x === 50 && crop.y === 50 && crop.zoom === 1)}
+            disabled={Boolean(isLocked) || (crop.x === 50 && crop.y === 50 && crop.zoom === 1)}
             onClick={() => {
               setContextMenu(null);
               onChange({ ...image, crop: DEFAULT_CROP });
@@ -768,7 +769,7 @@ export function PageImageElement({
               <button
                 type="button"
                 role="menuitem"
-                disabled={layerIndex >= layerCount - 1}
+                disabled={layerUnitIndex >= layerUnitCount - 1 || isLocked}
                 onClick={() => {
                   setContextMenu(null);
                   onLayerAction("bring-forward");
@@ -792,7 +793,7 @@ export function PageImageElement({
               <button
                 type="button"
                 role="menuitem"
-                disabled={layerIndex <= 0}
+                disabled={layerUnitIndex <= 0 || isLocked}
                 onClick={() => {
                   setContextMenu(null);
                   onLayerAction("send-to-back");
@@ -810,7 +811,7 @@ export function PageImageElement({
             <button
               type="button"
               role="menuitem"
-              disabled={Boolean(image.locked)}
+              disabled={Boolean(isLocked)}
               onClick={() => {
                 setContextMenu(null);
                 onBannerAction({ layout: "horizontal" });
@@ -824,7 +825,7 @@ export function PageImageElement({
             <button
               type="button"
               role="menuitem"
-              disabled={Boolean(image.locked)}
+              disabled={Boolean(isLocked)}
               onClick={() => {
                 setContextMenu(null);
                 onBannerAction({ layout: "vertical", side: "left" });
@@ -838,7 +839,7 @@ export function PageImageElement({
             <button
               type="button"
               role="menuitem"
-              disabled={Boolean(image.locked)}
+              disabled={Boolean(isLocked)}
               onClick={() => {
                 setContextMenu(null);
                 onBannerAction({ layout: "vertical", side: "right" });
@@ -852,7 +853,7 @@ export function PageImageElement({
             <button
               type="button"
               role="menuitem"
-              disabled={Boolean(image.locked)}
+              disabled={Boolean(isLocked)}
               onClick={() => {
                 setContextMenu(null);
                 onBannerAction(null);
@@ -868,7 +869,7 @@ export function PageImageElement({
             type="button"
             role="menuitem"
             className="page-image-context-menu__danger"
-            disabled={Boolean(image.locked)}
+            disabled={Boolean(isLocked)}
             onClick={() => {
               setContextMenu(null);
               onRemove();
