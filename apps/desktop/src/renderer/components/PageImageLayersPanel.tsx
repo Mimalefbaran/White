@@ -48,10 +48,16 @@ export function PageImageLayersPanel({
   const allHidden = selected.length > 0 && selected.every((image) => image.hidden);
   const canArrange = selectedFree.length > 0 && selectedFree.every((image) => !image.locked);
   const ordered = [...images].reverse();
+  const orderedFree = [...images.filter((image) => !image.banner)].reverse();
+  const layerUnits = orderedFree.filter((image, index) => !image.groupId || orderedFree.findIndex((candidate) => candidate.groupId === image.groupId) === index);
   const active = images.find((image) => image.id === activeImageId);
-  const activeIndex = active ? ordered.findIndex((image) => image.id === active.id) : -1;
-  const canMoveForward = Boolean(active && !active.banner && !active.locked && activeIndex > 0);
-  const canMoveBackward = Boolean(active && !active.banner && !active.locked && activeIndex >= 0 && activeIndex < ordered.length - 1);
+  const activeUnitKey = active?.groupId ? "group:" + active.groupId : active?.id;
+  const activeIndex = activeUnitKey ? layerUnits.findIndex((image) => (image.groupId ? "group:" + image.groupId : image.id) === activeUnitKey) : -1;
+  const activeUnitLocked = active?.groupId
+    ? images.some((image) => image.groupId === active.groupId && image.locked)
+    : Boolean(active?.locked);
+  const canMoveForward = Boolean(active && !active.banner && !activeUnitLocked && activeIndex > 0);
+  const canMoveBackward = Boolean(active && !active.banner && !activeUnitLocked && activeIndex >= 0 && activeIndex < layerUnits.length - 1);
 
   const selectRow = (event: MouseEvent<HTMLButtonElement>, image: NotePageImage, index: number) => {
     const current = new Set(selectedImageIds);
@@ -73,7 +79,7 @@ export function PageImageLayersPanel({
   };
 
   return (
-    <aside className="page-image-layers" aria-label="Image layers">
+    <aside id="page-image-layers-panel" className="page-image-layers" aria-label="Image layers">
       <header className="page-image-layers__header">
         <div>
           <span className="page-image-layers__eyebrow">CANVAS</span>
@@ -136,7 +142,6 @@ export function PageImageLayersPanel({
       <div className="page-image-layers__footer">
         <div className="page-image-layers__group-actions">
           <button type="button" disabled={selectedFree.length < (allGrouped ? 1 : 2) || selectedFree.some((image) => image.locked)} onClick={() => allGrouped ? onUngroup(selectedFree.map((image) => image.id)) : onGroup(selectedFree.map((image) => image.id))}>{allGrouped ? "Ungroup" : "Group"}</button>
-          <button type="button" disabled={selectedFree.length < 2 || !canArrange} onClick={() => onAlign("left")}>Align</button>
           <button type="button" className="page-image-layers__delete" disabled={!selected.length || selected.every((image) => image.locked)} onClick={() => onRemove(selected.map((image) => image.id))}>Delete</button>
         </div>
         <label className="page-image-layers__align-label">
