@@ -1191,3 +1191,199 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
 .page-image-snap-zone.is-active span {
   opacity: 1;
 }
+
+
+/* Snapped page images become locked banner frames. Their content remains
+   crop-editable, but the frame itself moves only through its single inner grip. */
+.page-image--banner-horizontal {
+  position: relative;
+  display: block;
+  flex: none;
+  left: auto;
+  top: auto;
+  margin: 0;
+  border: 0;
+  cursor: default;
+}
+
+.page-image--banner-vertical {
+  position: fixed;
+  top: calc(var(--topbar-h) + 1px);
+  bottom: 0;
+  left: calc(var(--rail-left-w) + 1px);
+  border: 0;
+  border-radius: 0;
+  cursor: default;
+}
+
+.page-image--banner-vertical.page-image--banner-right {
+  right: calc(var(--rail-right-w) + 1px);
+  left: auto;
+}
+
+.main--banner-vertical .breadcrumb {
+  margin-inline-start: var(--note-banner-vertical-width, 233px);
+  padding-left: 16px;
+}
+
+.main--banner-vertical .page {
+  margin-inline-start: var(--note-banner-vertical-width, 233px);
+}
+
+.main--banner-vertical.main--banner-right .breadcrumb {
+  margin-inline-start: 0;
+  margin-inline-end: var(--note-banner-vertical-width, 233px);
+}
+
+.main--banner-vertical.main--banner-right .page {
+  margin-inline-start: 0;
+  margin-inline-end: var(--note-banner-vertical-width, 233px);
+}
+
+.note--banner-vertical {
+  display: block;
+  grid-template-columns: none;
+  column-gap: 0;
+  justify-content: initial;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 90px 0 120px;
+}
+
+.note--banner-vertical .note-content {
+  grid-column: auto;
+  grid-row: auto;
+  width: 417px;
+  max-width: 100%;
+  margin: 0 auto;
+  padding-left: 20px;
+}
+
+@media (max-width: 900px) {
+  .main--banner-vertical .note--banner-vertical .note-content {
+    width: min(417px, 100%);
+    padding-inline: 16px 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .main--banner-vertical .note--banner-vertical .note-content {
+    padding-left: 12px;
+  }
+}
+
+/* Horizontal banners resize from their lower edge only. Vertical banners resize
+   from the edge facing the note: right edge on the left, left edge on the right. */
+.page-image__banner-resize {
+  position: absolute;
+  z-index: 6;
+  display: block;
+  background: transparent;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+
+.page-image__banner-resize::before,
+.page-image__banner-resize::after {
+  position: absolute;
+  display: block;
+  content: "";
+  pointer-events: none;
+  transition: background 130ms ease, opacity 130ms ease;
+}
+
+.page-image__banner-resize::before {
+  border-radius: 4px;
+  background: #bdbdbd;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 85%);
+  opacity: 0.9;
+}
+
+.page-image__banner-resize::after {
+  background: #8bc99d;
+  opacity: 0;
+}
+
+.page-image__banner-resize--horizontal {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 24px;
+  cursor: row-resize;
+}
+
+.page-image__banner-resize--horizontal::before {
+  bottom: 8px;
+  left: calc(50% - 25px);
+  width: 50px;
+  height: 7px;
+}
+
+.page-image__banner-resize--horizontal::after {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+}
+
+.page-image__banner-resize--vertical {
+  top: 0;
+  bottom: 0;
+  width: 24px;
+  cursor: col-resize;
+}
+
+.page-image__banner-resize--left {
+  right: 0;
+}
+
+.page-image__banner-resize--right {
+  left: 0;
+}
+
+.page-image__banner-resize--vertical::before {
+  top: calc(50% - 25px);
+  width: 7px;
+  height: 50px;
+}
+
+.page-image__banner-resize--left::before {
+  right: 8px;
+}
+
+.page-image__banner-resize--right::before {
+  left: 8px;
+}
+
+.page-image__banner-resize--vertical::after {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+}
+
+.page-image__banner-resize--left::after {
+  right: 0;
+}
+
+.page-image__banner-resize--right::after {
+  left: 0;
+}
+
+.page-image__banner-resize:hover::before,
+.page-image__banner-resize:focus-visible::before,
+.page-image--dragging .page-image__banner-resize::before {
+  background: #8bc99d;
+  opacity: 1;
+}
+
+.page-image__banner-resize:hover::after,
+.page-image__banner-resize:focus-visible::after {
+  opacity: 1;
+}
+
+.page-image__banner-resize:focus-visible {
+  outline: 1px solid #8bc99d;
+  outline-offset: -1px;
+}
