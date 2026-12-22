@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NotePageImage } from "@kos/domain";
-import { getPageImageLayerIndex, reorderPageImageLayers } from "./page-image-layers";
+import { alignPageImages, getPageImageLayerIndex, reorderPageImageLayers, setPageImageGroup } from "./page-image-layers";
 
 function image(id: string, banner?: NotePageImage["banner"]): NotePageImage {
   return {
@@ -54,5 +54,35 @@ describe("page image layer order", () => {
     expect(reorderPageImageLayers(images, "banner", "bring-to-front")).toBe(images);
     expect(reorderPageImageLayers(images, "back", "send-to-back")).toBe(images);
     expect(getPageImageLayerIndex(images, "missing")).toBe(-1);
+  });
+});
+
+describe("page image layer organization", () => {
+  it("does not reorder a locked image", () => {
+    const images = [{ ...image("locked"), locked: true }, image("front")];
+    expect(reorderPageImageLayers(images, "locked", "bring-to-front")).toBe(images);
+  });
+
+  it("groups only movable free images and can ungroup them", () => {
+    const images = [image("one"), image("two"), image("banner", { layout: "horizontal" })];
+    const grouped = setPageImageGroup(images, ["one", "two"], "group-1");
+    expect(grouped.slice(0, 2).map((item) => item.groupId)).toEqual(["group-1", "group-1"]);
+    expect(grouped[2]).toBe(images[2]);
+    const ungrouped = setPageImageGroup(grouped, ["one", "two"]);
+    expect(ungrouped.slice(0, 2).every((item) => item.groupId === undefined)).toBe(true);
+  });
+
+  it("aligns multiple images without moving locked items or banners", () => {
+    const images = [
+      { ...image("one"), x: 10, y: 20 },
+      { ...image("two"), x: 120, y: 80 },
+      { ...image("locked"), x: 250, y: 30, locked: true },
+      image("banner", { layout: "horizontal" }),
+    ];
+    const aligned = alignPageImages(images, ["one", "two", "locked", "banner"], "left");
+    expect(aligned[0]?.x).toBe(10);
+    expect(aligned[1]?.x).toBe(10);
+    expect(aligned[2]).toBe(images[2]);
+    expect(aligned[3]).toBe(images[3]);
   });
 });
