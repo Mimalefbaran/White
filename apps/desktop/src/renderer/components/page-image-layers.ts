@@ -82,13 +82,28 @@ export function setPageImageGroup(
   if (groupId && movable.length < 2) return images;
   if (movable.length === 0) return images;
   const movableIds = new Set(movable.map((image) => image.id));
-  return images.map((image) => {
+  const updated = images.map((image) => {
     if (!movableIds.has(image.id)) return image;
     const next = { ...image };
     if (groupId) next.groupId = groupId;
     else delete next.groupId;
     return next;
   });
+  if (!groupId) return updated;
+
+  // Keep the new group contiguous in the free-image stack while preserving
+  // banner slots and the relative order of selected members.
+  const freeImages = updated.filter((image) => !image.banner);
+  const firstGroupIndex = freeImages.findIndex((image) => image.groupId === groupId);
+  const groupedIds = new Set(freeImages.filter((image) => image.groupId === groupId).map((image) => image.id));
+  const groupedImages = freeImages.filter((image) => groupedIds.has(image.id));
+  const compactedFreeImages: NotePageImage[] = [];
+  freeImages.forEach((image, index) => {
+    if (index === firstGroupIndex) compactedFreeImages.push(...groupedImages);
+    if (!groupedIds.has(image.id)) compactedFreeImages.push(image);
+  });
+  let freeIndex = 0;
+  return updated.map((image) => image.banner ? image : compactedFreeImages[freeIndex++]!);
 }
 
 /** Aligns selected objects; grouped images move by a shared offset, not independently. */
