@@ -26,8 +26,8 @@ export function getPageImageSnapZone(
 
   const edgeWidth = Math.min(64, bounds.width * 0.12);
   const bottomHeight = Math.min(72, bounds.height * 0.12);
-  const centerStart = bounds.left + bounds.width * 0.29;
-  const centerEnd = bounds.left + bounds.width * 0.71;
+  const centerStart = bounds.left + bounds.width * 0.4;
+  const centerEnd = bounds.left + bounds.width * 0.6;
 
   // The middle bottom target wins over the side targets at the lower corners.
   if (
