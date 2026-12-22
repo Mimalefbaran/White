@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import type { NotePageImage } from "@kos/domain";
 import { createUuidV7Generator, MAX_NOTE_PAGE_IMAGES } from "@kos/domain";
@@ -47,6 +47,9 @@ export function App() {
       ? " main--banner-horizontal"
       : "";
   const noteBannerClass = bannerLayout ? " note--banner-" + bannerLayout : "";
+  const mainBannerStyle = bannerLayout === "vertical" && bannerImage
+    ? { "--note-banner-vertical-width": bannerImage.width + "px" } as CSSProperties
+    : undefined;
 
   if (!note) return null;
 
@@ -215,7 +218,7 @@ export function App() {
       <div className="line line--h" />
 
       <LeftRail />
-      <main className={"main" + mainBannerClass}>
+      <main className={"main" + mainBannerClass} style={mainBannerStyle}>
         <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
         <div
           className={"page" + (dragActive ? " page--drag-active" : "")}
