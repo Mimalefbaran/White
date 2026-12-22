@@ -68,6 +68,19 @@ describe("page image layer order", () => {
   });
 
 
+  it("keeps banners outside groups even when loading legacy group metadata", () => {
+    const images = [
+      { ...image("one"), groupId: "group-a" },
+      { ...image("two"), groupId: "group-a" },
+      { ...image("banner", { layout: "horizontal" }), groupId: "group-a" },
+    ];
+    expect(expandPageImageSelection(images, ["banner"])).toEqual(["banner"]);
+    const normalized = normalizePageImageGroups(images);
+    expect(normalized[0]?.groupId).toBe("group-a");
+    expect(normalized[1]?.groupId).toBe("group-a");
+    expect(normalized[2]?.groupId).toBeUndefined();
+  });
+
   it("reports layer positions by group unit rather than individual image index", () => {
     const images = [
       image("back"),
