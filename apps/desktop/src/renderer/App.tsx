@@ -259,12 +259,13 @@ export function App() {
     }
 
     const floating = makeFloatingImage(copied);
+    const { groupId: _groupId, ...independentCopy } = floating;
     const anchorSource = anchorImageId
       ? imagesRef.current.find((image) => image.id === anchorImageId)
       : undefined;
     const anchor = anchorSource ? makeFloatingImage(anchorSource) : floating;
     const duplicate: NotePageImage = {
-      ...floating,
+      ...independentCopy,
       id: newPageImageId(),
       x: Math.max(0, Math.min(
         Math.max(0, page.clientWidth - floating.width),
