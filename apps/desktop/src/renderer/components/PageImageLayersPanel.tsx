@@ -43,8 +43,7 @@ export function PageImageLayersPanel({
   const selected = images.filter((image) => selectedImageIds.includes(image.id));
   const selectedFree = selected.filter((image) => !image.banner);
   const selectedUnitCount = new Set(selectedFree.map((image) => image.groupId ?? image.id)).size;
-  const allGrouped = selectedFree.length > 0 && selectedFree.every((image) => image.groupId)
-    && new Set(selectedFree.map((image) => image.groupId)).size === 1;
+  const allGrouped = selectedFree.length > 0 && selectedFree.every((image) => Boolean(image.groupId));
   const anyLocked = selected.length > 0 && selected.some((image) => image.locked);
   const allHidden = selected.length > 0 && selected.every((image) => image.hidden);
   const canArrange = selectedFree.length > 0 && selectedFree.every((image) => !image.locked);
