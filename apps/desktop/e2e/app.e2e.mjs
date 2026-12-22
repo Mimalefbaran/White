@@ -680,6 +680,77 @@ try {
     await landscape.press('Delete');
     await win.waitForFunction(() => document.querySelectorAll('.page-image').length === 1);
 
+    await step("centering a page image keeps heading and text layout stable", async () => {
+      const image = win.locator(".page-image").first();
+      const imageBefore = await image.boundingBox();
+      const pageBounds = await win.locator(".page").boundingBox();
+      const contentBounds = await win.locator(".note-content").boundingBox();
+      assert.ok(imageBefore && pageBounds && contentBounds);
+
+      const targetLeft = contentBounds.x + (contentBounds.width - imageBefore.width) / 2;
+      const targetTop = pageBounds.y + 110;
+      const startX = imageBefore.x + imageBefore.width / 2;
+      const startY = imageBefore.y + imageBefore.height / 2;
+      const deltaX = targetLeft - imageBefore.x;
+      const deltaY = targetTop - imageBefore.y;
+
+      await win.mouse.move(startX, startY);
+      await win.mouse.down();
+      await win.mouse.move(startX + deltaX, startY + deltaY, { steps: 10 });
+      await win.mouse.up();
+      await win.waitForTimeout(100);
+
+      const snapshots = await win.evaluate(() => new Promise((resolve) => {
+        const round = (value) => Math.round(value * 10) / 10;
+        const sample = () => {
+          const header = document.querySelector(".note-header");
+          const title = document.querySelector(".note-title");
+          const editor = document.querySelector(".note-editor");
+          const body = document.querySelector(".note-body");
+          if (!header || !title || !editor || !body) throw new Error("Note layout is incomplete");
+          return [header, title, editor, body].flatMap((element) => {
+            const rect = element.getBoundingClientRect();
+            return [round(rect.left), round(rect.top), round(rect.width), round(rect.height)];
+          });
+        };
+
+        const values = [];
+        const nextFrame = () => {
+          values.push(sample());
+          if (values.length === 12) resolve(values);
+          else requestAnimationFrame(nextFrame);
+        };
+        requestAnimationFrame(nextFrame);
+      }));
+
+      assert.equal(
+        new Set(snapshots.map((value) => JSON.stringify(value))).size,
+        1,
+        "the heading and note text geometry must not oscillate after centering an image",
+      );
+
+      const centred = await image.boundingBox();
+      const titleBounds = await win.locator(".note-title").boundingBox();
+      assert.ok(centred && titleBounds);
+      assert.ok(Math.abs((centred.x + centred.width / 2) -
+        (contentBounds.x + contentBounds.width / 2)) < 2);
+      assert.ok(titleBounds.y >= centred.y + centred.height + 17,
+        "the heading should remain below a centred image");
+      
+      // Restore the original placement so the existing persistence checks
+      // continue to verify the previous image geometry.
+      const current = await image.boundingBox();
+      assert.ok(current);
+      await win.mouse.move(current.x + current.width / 2, current.y + current.height / 2);
+      await win.mouse.down();
+      await win.mouse.move(
+        current.x + current.width / 2 - deltaX,
+        current.y + current.height / 2 - deltaY,
+        { steps: 10 },
+      );
+      await win.mouse.up();
+    });
+
     await win.waitForTimeout(1200);
     await app.close();
   });
