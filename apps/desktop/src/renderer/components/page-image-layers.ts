@@ -10,30 +10,66 @@ export type PageImageAlignment =
   | "left" | "center-horizontal" | "right"
   | "top" | "center-vertical" | "bottom";
 
+/** Array order is back-to-front; banners are excluded from the movable stack. */
 export function getPageImageLayerIndex(images: NotePageImage[], imageId: string): number {
   return images.filter((image) => !image.banner).findIndex((image) => image.id === imageId);
 }
 
+/** Selecting one member of a group selects the entire group as one object. */
+export function expandPageImageSelection(images: NotePageImage[], imageIds: string[]): string[] {
+  const selected = new Set(imageIds);
+  const groupIds = new Set(
+    images.filter((image) => selected.has(image.id) && image.groupId).map((image) => image.groupId!),
+  );
+  for (const image of images) {
+    if (image.groupId && groupIds.has(image.groupId)) selected.add(image.id);
+  }
+  return images.filter((image) => selected.has(image.id)).map((image) => image.id);
+}
+
+/**
+ * Reorders a group as one layer-stack unit. Banner slots remain fixed, while
+ * the relative order of items inside each group is preserved.
+ */
 export function reorderPageImageLayers(
   images: NotePageImage[],
   imageId: string,
   action: PageImageLayerAction,
 ): NotePageImage[] {
   const freeImages = images.filter((image) => !image.banner);
-  const from = freeImages.findIndex((image) => image.id === imageId);
-  if (from < 0 || freeImages[from]?.locked) return images;
+  const target = freeImages.find((image) => image.id === imageId);
+  if (!target || target.locked) return images;
+
+  const units: NotePageImage[][] = [];
+  const seenGroups = new Set<string>();
+  for (const image of freeImages) {
+    if (!image.groupId) {
+      units.push([image]);
+      continue;
+    }
+    if (seenGroups.has(image.groupId)) continue;
+    seenGroups.add(image.groupId);
+    units.push(freeImages.filter((candidate) => candidate.groupId === image.groupId));
+  }
+
+  const from = units.findIndex((unit) => unit.some((image) => image.id === imageId));
+  const unit = units[from];
+  if (from < 0 || !unit || unit.some((image) => image.locked)) return images;
+
   let to = from;
-  if (action === "bring-to-front") to = freeImages.length - 1;
-  else if (action === "bring-forward") to = Math.min(freeImages.length - 1, from + 1);
+  if (action === "bring-to-front") to = units.length - 1;
+  else if (action === "bring-forward") to = Math.min(units.length - 1, from + 1);
   else if (action === "send-backward") to = Math.max(0, from - 1);
   else if (action === "send-to-back") to = 0;
   if (to === from) return images;
-  const reordered = [...freeImages];
+
+  const reordered = [...units];
   const [moved] = reordered.splice(from, 1);
   if (!moved) return images;
   reordered.splice(to, 0, moved);
+  const flattened = reordered.flat();
   let freeIndex = 0;
-  return images.map((image) => image.banner ? image : reordered[freeIndex++]!);
+  return images.map((image) => image.banner ? image : flattened[freeIndex++]!);
 }
 
 export function setPageImageGroup(
@@ -42,9 +78,12 @@ export function setPageImageGroup(
   groupId?: string,
 ): NotePageImage[] {
   const ids = new Set(imageIds);
-  if (ids.size < 2) return images;
+  const movable = images.filter((image) => ids.has(image.id) && !image.banner && !image.locked);
+  if (groupId && movable.length < 2) return images;
+  if (movable.length === 0) return images;
+  const movableIds = new Set(movable.map((image) => image.id));
   return images.map((image) => {
-    if (!ids.has(image.id) || image.banner || image.locked) return image;
+    if (!movableIds.has(image.id)) return image;
     const next = { ...image };
     if (groupId) next.groupId = groupId;
     else delete next.groupId;
@@ -52,27 +91,58 @@ export function setPageImageGroup(
   });
 }
 
+/** Aligns selected objects; grouped images move by a shared offset, not independently. */
 export function alignPageImages(
   images: NotePageImage[],
   imageIds: string[],
   alignment: PageImageAlignment,
 ): NotePageImage[] {
-  const ids = new Set(imageIds);
-  const selected = images.filter((image) => ids.has(image.id) && !image.banner && !image.locked);
-  if (selected.length < 2) return images;
-  const left = Math.min(...selected.map((image) => image.x));
-  const right = Math.max(...selected.map((image) => image.x + image.width));
-  const top = Math.min(...selected.map((image) => image.y));
-  const bottom = Math.max(...selected.map((image) => image.y + image.height));
+  const ids = new Set(expandPageImageSelection(images, imageIds));
+  const movable = images.filter((image) => ids.has(image.id) && !image.banner && !image.locked);
+  const units: NotePageImage[][] = [];
+  const seenGroups = new Set<string>();
+  for (const image of movable) {
+    if (!image.groupId) {
+      units.push([image]);
+      continue;
+    }
+    if (seenGroups.has(image.groupId)) continue;
+    seenGroups.add(image.groupId);
+    units.push(movable.filter((candidate) => candidate.groupId === image.groupId));
+  }
+  if (units.length < 2) return images;
+
+  const bounds = units.map((members) => ({
+    members,
+    left: Math.min(...members.map((image) => image.x)),
+    right: Math.max(...members.map((image) => image.x + image.width)),
+    top: Math.min(...members.map((image) => image.y)),
+    bottom: Math.max(...members.map((image) => image.y + image.height)),
+  }));
+  const left = Math.min(...bounds.map((item) => item.left));
+  const right = Math.max(...bounds.map((item) => item.right));
+  const top = Math.min(...bounds.map((item) => item.top));
+  const bottom = Math.max(...bounds.map((item) => item.bottom));
   const centerX = (left + right) / 2;
   const centerY = (top + bottom) / 2;
+  const offsets = new Map<string, { x: number; y: number }>();
+
+  for (const item of bounds) {
+    const dx = alignment === "left" ? left - item.left
+      : alignment === "right" ? right - item.right
+        : alignment === "center-horizontal" ? centerX - (item.left + item.right) / 2
+          : 0;
+    const dy = alignment === "top" ? top - item.top
+      : alignment === "bottom" ? bottom - item.bottom
+        : alignment === "center-vertical" ? centerY - (item.top + item.bottom) / 2
+          : 0;
+    for (const member of item.members) offsets.set(member.id, { x: dx, y: dy });
+  }
+
   return images.map((image) => {
-    if (!ids.has(image.id) || image.banner || image.locked) return image;
-    if (alignment === "left") return { ...image, x: left };
-    if (alignment === "right") return { ...image, x: right - image.width };
-    if (alignment === "center-horizontal") return { ...image, x: centerX - image.width / 2 };
-    if (alignment === "top") return { ...image, y: top };
-    if (alignment === "bottom") return { ...image, y: bottom - image.height };
-    return { ...image, y: centerY - image.height / 2 };
+    const offset = offsets.get(image.id);
+    return offset && (offset.x !== 0 || offset.y !== 0)
+      ? { ...image, x: image.x + offset.x, y: image.y + offset.y }
+      : image;
   });
 }
