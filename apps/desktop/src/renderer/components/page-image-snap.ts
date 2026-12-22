@@ -69,11 +69,12 @@ export function snapPageImageToZone(
     : safeViewportWidth <= 900
       ? Math.min(200, Math.max(160, Math.round(safeViewportWidth * 0.22)))
       : 233;
+  const width = Math.min(safePageWidth, verticalWidth);
   return {
     ...image,
-    x: zone === "vertical-left" ? 0 : safePageWidth - verticalWidth,
+    x: zone === "vertical-left" ? 0 : safePageWidth - width,
     y: 0,
-    width: Math.min(safePageWidth, verticalWidth),
+    width,
     height: safeHeight,
     banner: {
       layout: "vertical",
