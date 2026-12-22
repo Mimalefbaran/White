@@ -543,6 +543,7 @@ export function PageImageElement({
         pointerOrigin.current = null;
         setDragging(false);
         if (origin?.kind === "move" && origin.moveNotified) onMoveCancel?.(origin.image.id);
+        else if (origin?.kind.startsWith("banner-")) onChange(origin.image);
       }}
       onDoubleClick={handleDoubleClick}
       onContextMenu={handleContextMenu}
