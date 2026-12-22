@@ -63,6 +63,23 @@ export function calculateHeaderFlowLayout(
     };
   }
 
+  // Treat the centre as a stable exclusion zone. Without this rule,
+  // a centred image can alternate between a left lane, a right lane and
+  // the below-image layout as its position changes by only a few pixels.
+  const containerCenter = container.left + container.width / 2;
+  const crossesContainerCenter = blocked.some(
+    (item) => item.left <= containerCenter && item.right >= containerCenter,
+  );
+  if (crossesContainerCenter) {
+    const lowestImageBottom = Math.max(...blocked.map((item) => item.bottom));
+    return {
+      left: 0,
+      width: container.width,
+      topOffset: Math.max(0, lowestImageBottom + gap - container.top),
+      titleFontSize: MAX_TITLE_SIZE,
+    };
+  }
+
   const intervals = blocked
     .map(({ left, right }) => ({ left, right }))
     .sort((a, b) => a.left - b.left);
