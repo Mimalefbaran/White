@@ -6,7 +6,8 @@ import { Breadcrumb } from "./components/Breadcrumb";
 import { NoteEditor } from "./components/NoteEditor";
 import { NoteHeader } from "./components/NoteHeader";
 import { PageImageElement } from "./components/PageImageElement";
-import { reorderPageImageLayers, type PageImageLayerAction } from "./components/page-image-layers";
+import { alignPageImages, expandPageImageSelection, reorderPageImageLayers, setPageImageGroup, type PageImageAlignment, type PageImageLayerAction } from "./components/page-image-layers";
+import { PageImageLayersPanel } from "./components/PageImageLayersPanel";
 import { preparePageImage } from "./components/preparePageImage";
 import {
   getPageImageSnapZone,
@@ -32,6 +33,8 @@ export function App() {
   const imageClipboardRef = useRef<NotePageImage | null>(null);
   const [hasCopiedImage, setHasCopiedImage] = useState(false);
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
+  const [selectedImageIds, setSelectedImageIds] = useState<string[]>([]);
+  const [layersOpen, setLayersOpen] = useState(false);
   const [croppingImageId, setCroppingImageId] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -40,12 +43,13 @@ export function App() {
   const [snapOverlayBounds, setSnapOverlayBounds] = useState<PageImageSnapBounds | null>(null);
   imagesRef.current = images;
 
-  const bannerImage = images.find((image) => image.banner);
+  const bannerImage = images.find((image) => image.banner && !image.hidden);
   const bannerLayout = bannerImage?.banner?.layout;
   const bannerSide = bannerImage?.banner?.side ?? "left";
-  const pageContentImages = images.filter((image) => !image.banner);
+  const allPageContentImages = images.filter((image) => !image.banner);
+  const pageContentImages = allPageContentImages.filter((image) => !image.hidden);
   const pageImageLayerIndices = new Map(
-    pageContentImages.map((image, index) => [image.id, index] as const),
+    allPageContentImages.map((image, index) => [image.id, index] as const),
   );
   const mainBannerClass = bannerLayout === "vertical"
     ? " main--banner-vertical" + (bannerSide === "right" ? " main--banner-right" : "")
@@ -62,17 +66,105 @@ export function App() {
   const label = title.trim() === "" ? UNTITLED : title;
 
   const updateImage = (next: NotePageImage) => {
-    const updated = imagesRef.current.map((image) => image.id === next.id ? next : image);
+    const current = imagesRef.current.find((image) => image.id === next.id);
+    const sameCrop = current && (
+      (current.crop?.x ?? 50) === (next.crop?.x ?? 50) &&
+      (current.crop?.y ?? 50) === (next.crop?.y ?? 50) &&
+      (current.crop?.zoom ?? 1) === (next.crop?.zoom ?? 1)
+    );
+    const dx = current ? next.x - current.x : 0;
+    const dy = current ? next.y - current.y : 0;
+    const isPositionOnlyChange = Boolean(
+      current && current.groupId && !current.banner && !next.banner && sameCrop &&
+      current.width === next.width && current.height === next.height &&
+      (dx !== 0 || dy !== 0)
+    );
+    const updated = imagesRef.current.map((image) => {
+      if (image.id === next.id) return next;
+      if (isPositionOnlyChange && image.groupId === current?.groupId && !image.locked && !image.banner) {
+        return { ...image, x: image.x + dx, y: image.y + dy };
+      }
+      return image;
+    });
     imagesRef.current = updated;
     setImages(updated);
   };
 
-  const removeImage = (id: string) => {
-    const updated = imagesRef.current.filter((image) => image.id !== id);
+  const selectImage = (id: string, includeGroup = true) => {
+    const ids = includeGroup
+      ? expandPageImageSelection(imagesRef.current, [id])
+      : [id];
+    setSelectedImageId(id);
+    setSelectedImageIds(ids);
+  };
+
+  const selectImageSet = (ids: string[], activeId: string | null) => {
+    const expanded = expandPageImageSelection(imagesRef.current, ids);
+    setSelectedImageIds(expanded);
+    setSelectedImageId(activeId && expanded.includes(activeId) ? activeId : expanded.at(-1) ?? null);
+    setCroppingImageId(null);
+  };
+
+  const removeImages = (ids: string[]) => {
+    const expanded = expandPageImageSelection(imagesRef.current, ids);
+    const removable = new Set(
+      imagesRef.current.filter((image) => expanded.includes(image.id) && !image.locked).map((image) => image.id),
+    );
+    if (removable.size === 0) return;
+    const updated = imagesRef.current.filter((image) => !removable.has(image.id));
     imagesRef.current = updated;
     setImages(updated);
-    if (selectedImageId === id) setSelectedImageId(null);
-    if (croppingImageId === id) setCroppingImageId(null);
+    const remainingSelection = selectedImageIds.filter((id) => !removable.has(id));
+    setSelectedImageIds(remainingSelection);
+    if (selectedImageId && removable.has(selectedImageId)) {
+      setSelectedImageId(remainingSelection.at(-1) ?? null);
+    }
+    if (croppingImageId && removable.has(croppingImageId)) setCroppingImageId(null);
+  };
+
+  const removeImage = (id: string) => removeImages([id]);
+
+  const toggleImageHidden = (id: string) => {
+    const updated = imagesRef.current.map((image) => image.id === id ? { ...image, hidden: !image.hidden } : image);
+    imagesRef.current = updated;
+    setImages(updated);
+  };
+
+  const toggleImagesLocked = (ids: string[]) => {
+    const expanded = expandPageImageSelection(imagesRef.current, ids);
+    const targets = imagesRef.current.filter((image) => expanded.includes(image.id));
+    if (targets.length === 0) return;
+    const nextLocked = !targets.every((image) => image.locked);
+    const updated = imagesRef.current.map((image) => expanded.includes(image.id)
+      ? { ...image, locked: nextLocked }
+      : image);
+    imagesRef.current = updated;
+    setImages(updated);
+    if (nextLocked && croppingImageId && expanded.includes(croppingImageId)) setCroppingImageId(null);
+  };
+
+  const groupImages = (ids: string[]) => {
+    const groupable = imagesRef.current.filter((image) => ids.includes(image.id) && !image.banner && !image.locked);
+    if (groupable.length < 2) return;
+    const next = setPageImageGroup(imagesRef.current, groupable.map((image) => image.id), newPageImageId());
+    imagesRef.current = next;
+    setImages(next);
+    selectImageSet(groupable.map((image) => image.id), selectedImageId);
+  };
+
+  const ungroupImages = (ids: string[]) => {
+    const expanded = expandPageImageSelection(imagesRef.current, ids);
+    const next = setPageImageGroup(imagesRef.current, expanded);
+    imagesRef.current = next;
+    setImages(next);
+    setSelectedImageIds(expanded);
+  };
+
+  const alignSelectedImages = (alignment: PageImageAlignment) => {
+    const next = alignPageImages(imagesRef.current, selectedImageIds, alignment);
+    if (next === imagesRef.current) return;
+    imagesRef.current = next;
+    setImages(next);
   };
 
   const makeFloatingImage = (image: NotePageImage, offset = 24): NotePageImage => {
@@ -120,7 +212,7 @@ export function App() {
     });
     imagesRef.current = updated;
     setImages(updated);
-    setSelectedImageId(imageId);
+    selectImage(imageId);
     setCroppingImageId(null);
   };
 
@@ -227,7 +319,7 @@ export function App() {
       });
       imagesRef.current = updated;
       setImages(updated);
-      setSelectedImageId(imageId);
+      selectImage(imageId);
     }
 
     setDraggingPageImageId(null);
@@ -291,7 +383,7 @@ export function App() {
       const next = [...current, ...added];
       imagesRef.current = next;
       setImages(next);
-      setSelectedImageId(added[0]?.id ?? null);
+      if (added[0]) selectImage(added[0].id, false);
       setCroppingImageId(null);
     } catch (error) {
       setImageError(error instanceof Error ? error.message : "Could not import this image.");
@@ -317,7 +409,10 @@ export function App() {
       if (hasCopiedImage) pasteImage(selectedImageId ?? undefined);
     } else if (event.key === "Escape") {
       if (croppingImageId) setCroppingImageId(null);
-      else setSelectedImageId(null);
+      else {
+        setSelectedImageId(null);
+        setSelectedImageIds([]);
+      }
     } else if ((event.key === "Delete" || event.key === "Backspace") && selectedImageId) {
       event.preventDefault();
       removeImage(selectedImageId);
@@ -344,7 +439,7 @@ export function App() {
           style={{
             minHeight: Math.max(
               640,
-              ...images.filter((image) => !image.banner).map((image) => image.y + image.height + 140),
+              ...pageContentImages.map((image) => image.y + image.height + 140),
             ),
           }}
           aria-label="Note page. Drop image files here to add them."
@@ -357,21 +452,22 @@ export function App() {
           onClick={(event) => {
             if (event.target === event.currentTarget) {
               setSelectedImageId(null);
+              setSelectedImageIds([]);
               setCroppingImageId(null);
             }
           }}
           onKeyDown={handlePageKeyDown}
         >
-          {images.map((image) => (
+          {images.filter((image) => !image.hidden).map((image) => (
             <PageImageElement
               key={image.id}
               image={image}
-              selected={selectedImageId === image.id}
+              selected={selectedImageIds.includes(image.id)}
               cropping={croppingImageId === image.id}
               layerIndex={pageImageLayerIndices.get(image.id) ?? 0}
-              layerCount={pageContentImages.length}
+              layerCount={allPageContentImages.length}
               canPaste={hasCopiedImage}
-              onSelect={() => setSelectedImageId(image.id)}
+              onSelect={() => selectImage(image.id)}
               onChange={updateImage}
               onCropToggle={() => setCroppingImageId((current) => current === image.id ? null : image.id)}
               onRemove={() => removeImage(image.id)}
@@ -452,6 +548,31 @@ export function App() {
           </div>
         </div>,
         document.body,
+      )}
+      <button
+        type="button"
+        className="page-image-layers-toggle"
+        aria-expanded={layersOpen}
+        aria-controls="page-image-layers-panel"
+        onClick={() => setLayersOpen((open) => !open)}
+      >
+        Layers <span>{images.length}</span>
+      </button>
+      {layersOpen && (
+        <PageImageLayersPanel
+          images={images}
+          selectedImageIds={selectedImageIds}
+          activeImageId={selectedImageId}
+          onSelectionChange={selectImageSet}
+          onToggleHidden={toggleImageHidden}
+          onToggleLocked={toggleImagesLocked}
+          onGroup={groupImages}
+          onUngroup={ungroupImages}
+          onLayerAction={changeImageLayer}
+          onAlign={alignSelectedImages}
+          onRemove={removeImages}
+          onClose={() => setLayersOpen(false)}
+        />
       )}
       <RightRail />
     </div>
