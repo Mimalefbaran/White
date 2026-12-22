@@ -459,8 +459,6 @@ try {
   await step("snapping page images creates fixed banners with one-edge resizing", async () => {
     const page = win.locator(".page");
     const main = win.locator(".main");
-    const pageWidth = await page.evaluate((element) => element.clientWidth);
-    const mainHeight = await main.evaluate((element) => element.clientHeight);
     const mainBounds = await main.boundingBox();
     assert.ok(mainBounds);
 
@@ -486,10 +484,11 @@ try {
     };
 
     const removeBanner = async (image) => {
+      const previousCount = await win.locator(".page-image").count();
       await image.press("Delete");
       await win.waitForFunction((count) =>
         document.querySelectorAll(".page-image").length === count - 1
-      , await win.locator(".page-image").count());
+      , previousCount);
     };
 
     // Left-side vertical banner: the frame is fixed and only its inner/right edge resizes.
@@ -513,7 +512,6 @@ try {
     let after = await image.boundingBox();
     assert.ok(after && after.width > before.width + 20);
     assert.ok(Math.abs(after.x - before.x) < 1, "the outer left edge stays fixed while the inner edge moves");
-    let count = await win.locator(".page-image").count();
     await removeBanner(image);
     assert.equal(await win.locator(".main").evaluate((element) =>
       element.classList.contains("main--banner-vertical")
@@ -560,7 +558,6 @@ try {
     assert.ok(after && after.height > before.height + 20);
     assert.ok(Math.abs(after.y - before.y) < 1,
       "the upper edge stays fixed while the lower edge moves");
-    count = await win.locator(".page-image").count();
     await removeBanner(image);
     assert.equal(await win.locator(".page-image-snap-zone").count(), 0);
   });
