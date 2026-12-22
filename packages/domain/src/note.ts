@@ -58,7 +58,7 @@ export interface NoteBody {
   title: string;
   /** A ProseMirror `doc` node. */
   doc: PMNode;
-  /** Freely positioned images inside div.page. */
+  /** Page images, including free-positioned images and locked banner frames. */
   images?: NotePageImage[];
   /** Legacy cover metadata, read only for migration of existing notes. */
   banner?: NoteBanner;
