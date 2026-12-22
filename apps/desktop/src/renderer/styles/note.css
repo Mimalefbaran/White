@@ -1021,3 +1021,63 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
   visibility: hidden;
   shape-margin: 0;
 }
+
+
+/* Context menu for free-positioned note images. */
+.page-image-context-menu {
+  position: fixed;
+  z-index: 3200;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 196px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #101010;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 52%);
+  color: var(--fg);
+}
+
+.page-image-context-menu button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.page-image-context-menu button:hover,
+.page-image-context-menu button:focus-visible {
+  outline: none;
+  background: #262626;
+}
+
+.page-image-context-menu button:disabled {
+  color: var(--fg-muted);
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.page-image-context-menu__separator {
+  height: 1px;
+  margin: 3px 2px;
+  background: var(--line);
+}
+
+.page-image-context-menu button.page-image-context-menu__danger {
+  color: #f28b82;
+}
+
+.page-image-context-menu button.page-image-context-menu__danger:hover,
+.page-image-context-menu button.page-image-context-menu__danger:focus-visible {
+  background: rgb(242 139 130 / 12%);
+}
