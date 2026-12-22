@@ -33,3 +33,18 @@ describe("page image banner metadata", () => {
     expect(isNotePageImage({ ...baseImage, banner: { layout: "vertical", side: "center" } })).toBe(false);
   });
 });
+
+describe("page image layer metadata", () => {
+  it("accepts persistent lock, visibility, and group state", () => {
+    expect(isNotePageImage({
+      ...baseImage, locked: true, hidden: true, groupId: "group-1",
+    })).toBe(true);
+  });
+
+  it("rejects malformed layer metadata", () => {
+    expect(isNotePageImage({ ...baseImage, locked: "yes" })).toBe(false);
+    expect(isNotePageImage({ ...baseImage, hidden: 1 })).toBe(false);
+    expect(isNotePageImage({ ...baseImage, groupId: "" })).toBe(false);
+    expect(isNotePageImage({ ...baseImage, groupId: "x".repeat(129) })).toBe(false);
+  });
+});
