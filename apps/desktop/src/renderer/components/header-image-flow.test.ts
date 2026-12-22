@@ -41,7 +41,7 @@ describe("calculateHeaderFlowLayout", () => {
       left: 118,
       width: 642,
       topOffset: 0,
-      titleFontSize: 44,
+      titleFontSize: 48,
     });
   });
 
@@ -55,7 +55,22 @@ describe("calculateHeaderFlowLayout", () => {
     expect(layout.left).toBe(0);
     expect(layout.width).toBe(382);
     expect(layout.topOffset).toBe(0);
-    expect(layout.titleFontSize).toBe(34);
+    expect(layout.titleFontSize).toBe(48);
+  });
+
+  it("keeps the header at least half the article width beside an image", () => {
+    const layout = calculateHeaderFlowLayout(
+      [image({ x: 570, y: 100, width: 350, height: 260 })],
+      page,
+      header,
+    );
+
+    // The remaining side lane is 352px (less than half of 760px), so the
+    // heading must move below the image rather than becoming too narrow.
+    expect(layout.left).toBe(0);
+    expect(layout.width).toBe(760);
+    expect(layout.topOffset).toBe(228);
+    expect(layout.titleFontSize).toBe(48);
   });
 
   it("moves the header below images when both sides are blocked", () => {
