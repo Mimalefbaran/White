@@ -129,7 +129,8 @@ export function PageImageElement({
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
     const resizeHandle = target.closest<HTMLElement>("[data-resize]")?.dataset.resize as ResizeHandle | undefined;
-    const bannerResize = target.closest<HTMLElement>("[data-banner-resize]")?.dataset.bannerResize;
+    const bannerResizeTarget = target.closest<HTMLElement>("[data-banner-resize]");
+    const bannerResize = bannerResizeTarget?.dataset.bannerResize;
     const kind: DragKind = cropping
       ? "crop"
       : image.banner
@@ -141,7 +142,8 @@ export function PageImageElement({
     event.preventDefault();
     event.stopPropagation();
     onSelect();
-    event.currentTarget.focus();
+    if (bannerResizeTarget) bannerResizeTarget.focus();
+    else event.currentTarget.focus();
     if (kind === "locked") return;
 
     const startImage: NotePageImage = { ...image, crop: { ...crop } };
@@ -480,7 +482,7 @@ export function PageImageElement({
     return () => {
       element.removeEventListener("wheel", handleNativeWheel, true);
     };
-  }, [cropping, image, crop, onChange, naturalSize]);
+  }, [cropping, image, crop, onChange, naturalSize, frameSize]);
 
   const sourceWidth = naturalSize.width || image.width;
   const sourceHeight = naturalSize.height || image.height;
