@@ -162,7 +162,8 @@ export function normalizePageImageGroups(images: NotePageImage[]): NotePageImage
   const orphaned = new Set(
     [...counts.entries()].filter(([, count]) => count < 2).map(([groupId]) => groupId),
   );
-  if (orphaned.size === 0) return images;
+  const hasBannerGroups = images.some((image) => image.banner && image.groupId);
+  if (orphaned.size === 0 && !hasBannerGroups) return images;
   return images.map((image) => {
     if (!image.groupId || (!image.banner && !orphaned.has(image.groupId))) return image;
     const { groupId: _groupId, ...ungrouped } = image;
