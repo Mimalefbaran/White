@@ -61,6 +61,12 @@ export function calculatePageImageTextWraps(
       // Ignore frames that are outside the reading column or finish above it.
       if (overlapWidth <= 0 || imageBottom <= text.top) return null;
 
+      // An image whose exclusion zone crosses the reading column's centre
+      // must use a full-width break. Otherwise tiny pointer movements around
+      // the centre can flip the float from left to right on every frame.
+      const crossesTextCenter =
+        imageLeft - gap <= textCenter && imageRight + gap >= textCenter;
+
       const side = (overlapLeft + overlapRight) / 2 <= textCenter ? "left" : "right";
 
       // The polygon starts one optical gap before the frame and ends one gap
@@ -69,9 +75,9 @@ export function calculatePageImageTextWraps(
       const bottom = Math.max(0, imageBottom - text.top + gap);
       const height = bottom;
 
-      // Near-full-width images become editorial breaks, but still begin at
-      // their own vertical position rather than pushing earlier lines down.
-      if (overlapWidth >= text.width - gap * 2) {
+      // Near-full-width and centre-crossing images become editorial breaks,
+      // with text resuming below them instead of switching float sides.
+      if (overlapWidth >= text.width - gap * 2 || crossesTextCenter) {
         return {
           id: image.id,
           side: "left",
