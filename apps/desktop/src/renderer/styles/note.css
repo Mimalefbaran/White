@@ -1231,6 +1231,7 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
   margin: 0;
   border: 0;
   cursor: default;
+  z-index: 2;
 }
 
 .page-image--banner-vertical {
