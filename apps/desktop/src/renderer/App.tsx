@@ -1,4 +1,5 @@
 import { useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import type { NotePageImage } from "@kos/domain";
 import { createUuidV7Generator, MAX_NOTE_PAGE_IMAGES } from "@kos/domain";
 import { Breadcrumb } from "./components/Breadcrumb";
@@ -6,6 +7,12 @@ import { NoteEditor } from "./components/NoteEditor";
 import { NoteHeader } from "./components/NoteHeader";
 import { PageImageElement } from "./components/PageImageElement";
 import { preparePageImage } from "./components/preparePageImage";
+import {
+  getPageImageSnapZone,
+  snapPageImageToZone,
+  type PageImageSnapBounds,
+  type PageImageSnapZone,
+} from "./components/page-image-snap";
 import { LeftRail, RightRail } from "./components/Rails";
 import { RightSidebarToggle, SidebarToggle, TabStrip } from "./components/TopBar";
 import { DESIGN_FIXTURE, UNTITLED } from "./design";
@@ -25,6 +32,9 @@ export function App() {
   const [croppingImageId, setCroppingImageId] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
+  const [draggingPageImageId, setDraggingPageImageId] = useState<string | null>(null);
+  const [activeSnapZone, setActiveSnapZone] = useState<PageImageSnapZone | null>(null);
+  const [snapOverlayBounds, setSnapOverlayBounds] = useState<PageImageSnapBounds | null>(null);
   imagesRef.current = images;
 
   if (!note) return null;
@@ -43,6 +53,51 @@ export function App() {
     setImages(updated);
     if (selectedImageId === id) setSelectedImageId(null);
     if (croppingImageId === id) setCroppingImageId(null);
+  };
+
+  const readSnapBounds = (): PageImageSnapBounds | null => {
+    const main = pageRef.current?.closest<HTMLElement>(".main");
+    if (!main) return null;
+    const rect = main.getBoundingClientRect();
+    return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+  };
+
+  const beginPageImageMove = (imageId: string) => {
+    setDraggingPageImageId(imageId);
+    setActiveSnapZone(null);
+    setSnapOverlayBounds(readSnapBounds());
+  };
+
+  const updatePageImageSnapTarget = (_imageId: string, clientX: number, clientY: number) => {
+    const bounds = readSnapBounds();
+    setActiveSnapZone(bounds ? getPageImageSnapZone(clientX, clientY, bounds) : null);
+  };
+
+  const finishPageImageMove = (imageId: string, clientX: number, clientY: number) => {
+    const page = pageRef.current;
+    const main = page?.closest<HTMLElement>(".main");
+    const bounds = readSnapBounds();
+    const zone = bounds ? getPageImageSnapZone(clientX, clientY, bounds) : null;
+    const currentImage = imagesRef.current.find((image) => image.id === imageId);
+
+    if (page && main && zone && currentImage) {
+      updateImage(snapPageImageToZone(
+        currentImage,
+        zone,
+        page.clientWidth,
+        main.clientHeight,
+      ));
+    }
+
+    setDraggingPageImageId(null);
+    setActiveSnapZone(null);
+    setSnapOverlayBounds(null);
+  };
+
+  const cancelPageImageMove = () => {
+    setDraggingPageImageId(null);
+    setActiveSnapZone(null);
+    setSnapOverlayBounds(null);
   };
 
   const importDroppedFiles = async (event: DragEvent<HTMLDivElement>) => {
@@ -165,6 +220,10 @@ export function App() {
               onChange={updateImage}
               onCropToggle={() => setCroppingImageId((current) => current === image.id ? null : image.id)}
               onRemove={() => removeImage(image.id)}
+              onMoveStart={beginPageImageMove}
+              onMovePosition={updatePageImageSnapTarget}
+              onMoveEnd={finishPageImageMove}
+              onMoveCancel={cancelPageImageMove}
             />
           ))}
 
@@ -199,6 +258,41 @@ export function App() {
           </article>
         </div>
       </main>
+      {draggingPageImageId && snapOverlayBounds && createPortal(
+        <div
+          className="page-image-snap-overlay"
+          style={{
+            left: snapOverlayBounds.left,
+            top: snapOverlayBounds.top,
+            width: snapOverlayBounds.width,
+            height: snapOverlayBounds.height,
+          }}
+          aria-hidden="true"
+        >
+          <div className={[
+            "page-image-snap-zone",
+            "page-image-snap-zone--vertical-left",
+            activeSnapZone === "vertical-left" ? "is-active" : "",
+          ].filter(Boolean).join(" ")}>
+            <span>VERTICAL</span>
+          </div>
+          <div className={[
+            "page-image-snap-zone",
+            "page-image-snap-zone--horizontal",
+            activeSnapZone === "horizontal" ? "is-active" : "",
+          ].filter(Boolean).join(" ")}>
+            <span>HORIZONTAL</span>
+          </div>
+          <div className={[
+            "page-image-snap-zone",
+            "page-image-snap-zone--vertical-right",
+            activeSnapZone === "vertical-right" ? "is-active" : "",
+          ].filter(Boolean).join(" ")}>
+            <span>VERTICAL</span>
+          </div>
+        </div>,
+        document.body,
+      )}
       <RightRail />
     </div>
   );
