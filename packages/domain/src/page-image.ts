@@ -22,9 +22,10 @@ export interface NotePageImage {
   /** Locally rasterised image data; remote URLs and SVG payloads are refused. */
   src: string;
   alt: string;
-  /** Position and frame size in CSS pixels, relative to div.page. */
+  /** Free-image position in CSS pixels, relative to div.page; banners use their edge anchor. */
   x: number;
   y: number;
+  /** Frame dimensions in CSS pixels. Banner width/height controls the single resize axis. */
   width: number;
   height: number;
   crop?: NotePageImageCrop;
