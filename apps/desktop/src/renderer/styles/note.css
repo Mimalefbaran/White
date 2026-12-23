@@ -29,7 +29,12 @@
 }
 
 .note-content {
+  box-sizing: border-box;
+  width: min(72ch, 100%);
+  max-width: 72ch;
+  margin-inline: auto;
   min-width: 0;
+  font-size: 16px;
 }
 
 .note-comments-slot {
@@ -93,8 +98,8 @@
 }
 
 .note--banner-horizontal .note-content {
-  width: min(760px, 100%);
-  max-width: 760px;
+  width: min(72ch, 100%);
+  max-width: 72ch;
   margin-inline: auto;
   padding-inline: 0;
   box-sizing: border-box;
@@ -333,9 +338,10 @@
 
 .note-body {
   box-sizing: border-box;
+  width: 100%;
   min-height: 70vh;
-  max-width: 72ch;
-  margin-inline: auto;
+  max-width: none;
+  margin: 0;
   outline: none;
   color: var(--fg);
   font-size: 16px;
@@ -1804,8 +1810,8 @@
 .note--banner-vertical .note-content {
   grid-column: auto;
   grid-row: auto;
-  width: min(760px, calc(100% - 48px));
-  max-width: 760px;
+  width: min(72ch, calc(100% - 48px));
+  max-width: 72ch;
   margin-inline: auto;
   padding-inline: 0;
   box-sizing: border-box;
@@ -3169,8 +3175,8 @@ body.banner-customizing .main .note-banner {
 .note--banner-vertical .note-content {
   grid-column: auto;
   grid-row: auto;
-  width: min(760px, calc(100% - 48px));
-  max-width: 760px;
+  width: min(72ch, calc(100% - 48px));
+  max-width: 72ch;
   margin-inline: auto;
   padding-inline: 0;
   box-sizing: border-box;
