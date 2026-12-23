@@ -464,8 +464,12 @@ try {
     const resizedPortrait = await image.evaluate((element) => ({
       width: element.getBoundingClientRect().width,
       height: element.getBoundingClientRect().height,
+      sourceWidth: element.querySelector("img").naturalWidth,
+      sourceHeight: element.querySelector("img").naturalHeight,
     }));
-    assert.ok(resizedPortrait.height > resizedPortrait.width);
+    assert.ok(resizedPortrait.height > resizedPortrait.width, "the resized frame is portrait");
+    assert.ok(resizedPortrait.sourceWidth >= resizedPortrait.sourceHeight,
+      "the source fixture remains landscape despite its portrait frame");
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
@@ -479,12 +483,12 @@ try {
     await image.click();
     const portraitView = win.getByRole("dialog", { name: "Expanded locked image" });
     await portraitView.waitFor({ state: "visible" });
-    assert.equal(await portraitView.getAttribute("data-layout"), "portrait");
+    assert.equal(await portraitView.getAttribute("data-layout"), "landscape",
+      "the viewer layout must follow the actual source image ratio, not the resized frame");
+    assert.equal(await portraitView.locator(".locked-image-focus__landscape-copy").textContent(), "این یک کپشن فارسی برای چیدمان راست به چپ است.");
+    assert.equal(await portraitView.locator(".locked-image-focus__portrait-layout").count(), 0);
     const ltrParagraph = portraitView.locator(".locked-image-focus__column--ltr [data-text-direction]").first();
-    assert.equal(await ltrParagraph.getAttribute("data-text-direction"), "ltr");
-    assert.match(await ltrParagraph.textContent(), /Lorem Ipsum/);
-    assert.equal(await portraitView.locator(".locked-image-focus__column--rtl").textContent(), "",
-      "the portrait layout must not move an image caption into the RTL note-text column");
+    assert.equal(await ltrParagraph.count(), 0);
     await win.keyboard.press("Escape");
     await portraitView.waitFor({ state: "detached" });
     await image.click({ button: "right" });
