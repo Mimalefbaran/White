@@ -396,13 +396,14 @@
 }
 
 .editing-toolbar__tools {
-  --editing-toolbar-item-gap: 7px;
+  --editing-toolbar-item-gap: 6px;
+  --editing-toolbar-group-gap: 10px;
   display: flex;
   flex: 1;
   align-items: center;
   justify-content: center;
   min-width: 0;
-  gap: var(--editing-toolbar-item-gap);
+  gap: var(--editing-toolbar-group-gap);
 }
 
 .editing-toolbar__group {
@@ -414,7 +415,7 @@
   width: 1px;
   min-width: 1px;
   height: 20px;
-  margin: 0 3px;
+  margin: 0 2px;
   background: #292929;
 }
 
@@ -447,7 +448,7 @@
 }
 
 .editing-toolbar__button:focus-visible {
-  outline: 1px solid #777;
+  outline: 2px solid #888;
   outline-offset: -2px;
 }
 
@@ -746,16 +747,17 @@
   }
 
   .editing-toolbar__tools {
-    --editing-toolbar-item-gap: 3px;
+    --editing-toolbar-item-gap: 4px;
+    --editing-toolbar-group-gap: 8px;
   }
 
   .editing-toolbar__button {
-    width: 29px;
+    width: 32px;
     height: 32px;
   }
 
   .editing-toolbar__highlight-dropdown {
-    width: 29px;
+    width: 32px;
     height: 32px;
   }
 
