@@ -368,9 +368,10 @@ try {
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    assert.equal(await menu.getByRole("menuitem").count(), 7);
+    assert.equal(await menu.getByRole("menuitem").count(), 9);
     assert.equal(await menu.getByRole("menuitem", { name: "Reset crop" }).isDisabled(), true);
     assert.equal(await menu.getByRole("menuitem", { name: "Duplicate image" }).isVisible(), true);
+    assert.equal(await menu.getByRole("menuitem", { name: "Paste image" }).isDisabled(), true);
     assert.equal(await menu.getByRole("menuitem", { name: "Set as horizontal banner" }).isVisible(), true);
     assert.equal(await menu.getByRole("menuitem", { name: "Set as vertical banner (left)" }).isVisible(), true);
     assert.equal(await menu.getByRole("menuitem", { name: "Set as vertical banner (right)" }).isVisible(), true);
@@ -401,6 +402,37 @@ try {
     const keyboardDuplicate = win.locator(".page-image").nth(1);
     assert.equal(await keyboardDuplicate.getAttribute("aria-roledescription"), "movable image");
     await keyboardDuplicate.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
+
+    // Copy and paste through the context menu, without changing the banner actions.
+    const originalSrc = await image.locator("img").getAttribute("src");
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Copy image" }).click();
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    assert.equal(await menu.getByRole("menuitem", { name: "Paste image" }).isDisabled(), false);
+    await menu.getByRole("menuitem", { name: "Paste image" }).click();
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
+    const pastedId = await win.locator(".page-image").nth(1).getAttribute("data-image-id");
+    assert.ok(pastedId);
+    const pasted = win.locator('.page-image[data-image-id="' + pastedId + '"]');
+    assert.equal(await pasted.locator("img").getAttribute("src"), originalSrc);
+    assert.equal(await pasted.getAttribute("aria-roledescription"), "movable image");
+    await pasted.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
+
+    // Keyboard copy and paste operate on the selected image, not editor text.
+    await image.focus();
+    await image.press("Control+c");
+    await image.press("Control+v");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
+    const shortcutPasteId = await win.locator(".page-image").nth(1).getAttribute("data-image-id");
+    assert.ok(shortcutPasteId);
+    const shortcutPasted = win.locator('.page-image[data-image-id="' + shortcutPasteId + '"]');
+    assert.equal(await shortcutPasted.locator("img").getAttribute("src"), originalSrc);
+    await shortcutPasted.press("Delete");
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
 
     // Convert to a top-of-page horizontal banner, then move it to a fixed right banner.
