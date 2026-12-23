@@ -148,9 +148,11 @@ export function PageImageElement({
     const resizeHandle = target.closest<HTMLElement>("[data-resize]")?.dataset.resize as ResizeHandle | undefined;
     const bannerResizeTarget = target.closest<HTMLElement>("[data-banner-resize]");
     const bannerResize = bannerResizeTarget?.dataset.bannerResize;
-    const kind: DragKind = cropping
-      ? "crop"
-      : image.banner
+    const kind: DragKind = image.locked
+      ? "locked"
+      : cropping
+        ? "crop"
+        : image.banner
         ? bannerResize === "horizontal"
           ? "banner-horizontal"
           : bannerResize === "vertical-left"
@@ -362,7 +364,11 @@ export function PageImageElement({
   };
 
   const handleDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
-    if ((event.target as HTMLElement).closest("[data-resize], [data-banner-resize]")) return;
+    if (image.locked || (event.target as HTMLElement).closest("[data-resize], [data-banner-resize]")) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     onSelect();
@@ -596,6 +602,7 @@ export function PageImageElement({
         image.banner?.layout === "horizontal" ? "page-image--banner-horizontal" : "",
         image.banner?.layout === "vertical" ? "page-image--banner-vertical" : "",
         image.banner?.layout === "vertical" && image.banner.side === "right" ? "page-image--banner-right" : "",
+        image.locked ? "page-image--locked" : "",
         image.caption?.trim() || captionEditorOpen ? "page-image--has-caption" : "",
         captionEditorOpen ? "page-image--editing-caption" : "",
         selected ? "page-image--selected" : "",
@@ -619,7 +626,9 @@ export function PageImageElement({
       aria-describedby={!captionEditorOpen && image.caption?.trim()
         ? "page-image-caption-" + image.id
         : undefined}
-      aria-roledescription={image.banner ? "fixed banner image" : "movable image"}
+      aria-roledescription={image.locked
+        ? image.banner ? "locked banner image" : "locked image"
+        : image.banner ? "fixed banner image" : "movable image"}
       tabIndex={0}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -650,8 +659,8 @@ export function PageImageElement({
         }}
         style={imageStyle}
       />
-      {selected && cropping && <span className="page-image__guides" aria-hidden="true" />}
-      {selected && !cropping && image.banner?.layout === "horizontal" && (
+      {selected && cropping && !image.locked && <span className="page-image__guides" aria-hidden="true" />}
+      {selected && !cropping && !image.locked && image.banner?.layout === "horizontal" && (
         <div
           className="page-image__banner-resize page-image__banner-resize--horizontal"
           data-banner-resize="horizontal"
@@ -661,7 +670,7 @@ export function PageImageElement({
           tabIndex={0}
         />
       )}
-      {selected && !cropping && image.banner?.layout === "vertical" && (
+      {selected && !cropping && !image.locked && image.banner?.layout === "vertical" && (
         <div
           className={[
             "page-image__banner-resize",
@@ -675,7 +684,7 @@ export function PageImageElement({
           tabIndex={0}
         />
       )}
-      {selected && !cropping && !image.banner && (
+      {selected && !cropping && !image.locked && !image.banner && (
         <>
           <button type="button" className="page-image__handle page-image__handle--top" data-resize="top" aria-label="Resize image height from top" tabIndex={-1} />
           <button type="button" className="page-image__handle page-image__handle--right" data-resize="right" aria-label="Resize image width from right" tabIndex={-1} />
@@ -766,7 +775,7 @@ export function PageImageElement({
                   top: image.y + image.height + 8,
                   width: image.width,
                 }}
-          onClick={(event) => { event.stopPropagation(); onSelect(); }}
+          onClick={(event) => event.stopPropagation()}
           onContextMenu={handleContextMenu}
         >
           {image.caption}
@@ -843,6 +852,7 @@ export function PageImageElement({
           <button
             type="button"
             role="menuitem"
+            disabled={Boolean(image.locked)}
             onClick={() => {
               setContextMenu(null);
               onCropToggle();
@@ -854,7 +864,7 @@ export function PageImageElement({
           <button
             type="button"
             role="menuitem"
-            disabled={crop.x === 50 && crop.y === 50 && crop.zoom === 1}
+            disabled={Boolean(image.locked) || (crop.x === 50 && crop.y === 50 && crop.zoom === 1)}
             onClick={() => {
               setContextMenu(null);
               onChange({ ...image, crop: DEFAULT_CROP });
@@ -877,6 +887,19 @@ export function PageImageElement({
             <span className="page-image-context-menu__shortcut">Ctrl / ⌘ + D</span>
           </button>
 
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setContextMenu(null);
+              setCoverSubmenuOpen(false);
+              if (cropping) onCropToggle();
+              onChange({ ...image, locked: !image.locked });
+              rootRef.current?.focus();
+            }}
+          >
+            {image.locked ? "Unlock image" : "Lock image"}
+          </button>
           <div className="page-image-context-menu__separator" role="separator" />
           <div className="page-image-context-menu__heading" aria-hidden="true">CLIPBOARD</div>
           <button
