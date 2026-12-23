@@ -1,6 +1,6 @@
 import { Extension } from "@tiptap/core";
 import { type Node as ProseMirrorNode, type Slice } from "@tiptap/pm/model";
-import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import { Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { canSplit } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
@@ -50,6 +50,11 @@ function normalizeSelections(
     if (anchor === null || head === null) return [];
     if (anchor === primary.anchor && head === primary.head) return [];
     if (anchor === head && anchor === primary.head) return [];
+    const from = Math.min(anchor, head);
+    const to = Math.max(anchor, head);
+    const primaryFrom = Math.min(primary.anchor, primary.head);
+    const primaryTo = Math.max(primary.anchor, primary.head);
+    if (from < primaryTo && to > primaryFrom) return [];
     return [{ anchor, head }];
   });
 
@@ -151,7 +156,7 @@ function moveTextPosition(
 }
 
 function collapsedSelectionsAfterEdits(
-  transaction: ReturnType<EditorView["state"]["tr"]["constructor"]> | never,
+  transaction: Transaction,
   ranges: EditRange[],
   primaryRange: EditRange,
   association: -1 | 1,
@@ -349,7 +354,7 @@ function splitAtAllSelections(
 }
 
 function secondarySelectionForPrimary(
-  selection: TextSelection,
+  selection: { anchor: number; head: number },
 ): SecondarySelection {
   return { anchor: selection.anchor, head: selection.head };
 }
@@ -370,7 +375,7 @@ export const MultiCursor = Extension.create({
               return normalizeSelections(
                 newState.doc,
                 meta.selections,
-                secondarySelectionForPrimary(newState.selection as TextSelection),
+                secondarySelectionForPrimary(newState.selection),
               );
             }
 
@@ -390,7 +395,7 @@ export const MultiCursor = Extension.create({
               return normalizeSelections(
                 newState.doc,
                 mapped,
-                secondarySelectionForPrimary(newState.selection as TextSelection),
+                secondarySelectionForPrimary(newState.selection),
               );
             }
 
@@ -405,7 +410,7 @@ export const MultiCursor = Extension.create({
             const decorations = selections.flatMap((selection) => {
               const from = Math.min(selection.anchor, selection.head);
               const to = Math.max(selection.anchor, selection.head);
-              const result = [];
+              const result: Decoration[] = [];
 
               if (from < to) {
                 result.push(
