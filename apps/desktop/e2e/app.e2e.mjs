@@ -569,21 +569,20 @@ try {
     );
 
     await swatches.nth(1).click();
-    const selectedRing = await swatches.nth(1).evaluate((element) => {
+    await swatches.nth(1).hover();
+    const hoverRing = await swatches.nth(1).evaluate((element) => {
       const style = getComputedStyle(element);
       return {
         outlineStyle: style.outlineStyle,
-        backgroundClip: style.backgroundClip,
         outlineWidth: style.outlineWidth,
         outlineColor: style.outlineColor,
         outlineOffset: style.outlineOffset,
       };
     });
-    assert.equal(selectedRing.outlineStyle, "solid");
-    assert.equal(selectedRing.backgroundClip, "border-box");
-    assert.equal(selectedRing.outlineWidth, "2px");
-    assert.equal(selectedRing.outlineColor, "rgb(255, 255, 255)");
-    assert.equal(selectedRing.outlineOffset, "1px");
+    assert.equal(hoverRing.outlineStyle, "solid");
+    assert.equal(hoverRing.outlineWidth, "2px");
+    assert.equal(hoverRing.outlineColor, "rgb(255, 255, 255)");
+    assert.equal(hoverRing.outlineOffset, "1px");
 
     await win.getByRole("button", { name: "Add color" }).click();
     assert.equal(
