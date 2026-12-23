@@ -4,6 +4,7 @@ import {
   NOTE_BANNER_MAX_VERTICAL_WIDTH,
   NOTE_BANNER_MIN_HORIZONTAL_HEIGHT,
   NOTE_BANNER_MIN_VERTICAL_WIDTH,
+  MAX_NOTE_PAGE_IMAGE_CAPTION_LENGTH,
   type NotePageImage,
   type NotePageImageCrop,
 } from "@kos/domain";
@@ -113,7 +114,10 @@ export function PageImageElement({
   const [frameSize, setFrameSize] = useState({ width: 0, height: 0 });
   const [contextMenu, setContextMenu] = useState<{ left: number; top: number } | null>(null);
   const [coverSubmenuOpen, setCoverSubmenuOpen] = useState(false);
+  const [captionEditorOpen, setCaptionEditorOpen] = useState(false);
+  const [captionDraft, setCaptionDraft] = useState(image.caption ?? "");
   const contextMenuRef = useRef<HTMLDivElement>(null);
+  const captionInputRef = useRef<HTMLTextAreaElement>(null);
   const coverSubmenuRef = useRef<HTMLDivElement>(null);
   const focusCoverSubmenuOnOpen = useRef(false);
   const crop = normalizeImageCrop(image.crop ?? DEFAULT_CROP);
@@ -372,7 +376,29 @@ export function PageImageElement({
     onSelect();
 
     setCoverSubmenuOpen(false);
+    setCaptionEditorOpen(false);
+    setCaptionDraft(image.caption ?? "");
     setContextMenu({ left: event.clientX, top: event.clientY });
+  };
+
+  const saveCaption = () => {
+    const caption = captionDraft.trim();
+    onChange({
+      ...image,
+      caption: caption ? caption.slice(0, MAX_NOTE_PAGE_IMAGE_CAPTION_LENGTH) : undefined,
+    });
+    setCaptionEditorOpen(false);
+    setCoverSubmenuOpen(false);
+    setContextMenu(null);
+    rootRef.current?.focus();
+  };
+
+  const cancelCaptionEdit = () => {
+    setCaptionDraft(image.caption ?? "");
+    setCaptionEditorOpen(false);
+    contextMenuRef.current
+      ?.querySelector<HTMLButtonElement>(".page-image-context-menu__caption-trigger")
+      ?.focus();
   };
 
   useLayoutEffect(() => {
@@ -395,7 +421,11 @@ export function PageImageElement({
     if (Math.abs(left - contextMenu.left) > 0.5 || Math.abs(top - contextMenu.top) > 0.5) {
       setContextMenu({ left, top });
     }
-  }, [contextMenu, coverSubmenuOpen]);
+  }, [contextMenu, coverSubmenuOpen, captionEditorOpen]);
+
+  useLayoutEffect(() => {
+    if (captionEditorOpen) captionInputRef.current?.focus();
+  }, [captionEditorOpen]);
 
   useLayoutEffect(() => {
     if (!coverSubmenuOpen || !focusCoverSubmenuOnOpen.current) return;
@@ -411,6 +441,7 @@ export function PageImageElement({
     const dismiss = () => {
       setContextMenu(null);
       setCoverSubmenuOpen(false);
+      setCaptionEditorOpen(false);
     };
     const handleOutsidePointerDown = (event: globalThis.PointerEvent) => {
       if (!contextMenuRef.current?.contains(event.target as Node)) dismiss();
@@ -567,6 +598,7 @@ export function PageImageElement({
         image.banner?.layout === "horizontal" ? "page-image--banner-horizontal" : "",
         image.banner?.layout === "vertical" ? "page-image--banner-vertical" : "",
         image.banner?.layout === "vertical" && image.banner.side === "right" ? "page-image--banner-right" : "",
+        image.caption?.trim() ? "page-image--has-caption" : "",
         selected ? "page-image--selected" : "",
         cropping ? "page-image--cropping" : "",
         dragging ? "page-image--dragging" : "",
@@ -585,6 +617,7 @@ export function PageImageElement({
       role="group"
       data-image-id={image.id}
       aria-label={image.alt || "Page image"}
+      aria-describedby={image.caption?.trim() ? "page-image-caption-" + image.id : undefined}
       aria-roledescription={image.banner ? "fixed banner image" : "movable image"}
       tabIndex={0}
       onPointerDown={handlePointerDown}
@@ -654,6 +687,33 @@ export function PageImageElement({
         </>
       )}
     </div>
+      {image.caption?.trim() && (
+        <figcaption
+          id={"page-image-caption-" + image.id}
+          className={[
+            "page-image__caption",
+            image.banner?.layout === "horizontal"
+              ? "page-image__caption--banner-horizontal"
+              : image.banner?.layout === "vertical"
+                ? "page-image__caption--banner-vertical" +
+                  (image.banner.side === "right" ? " page-image__caption--banner-right" : " page-image__caption--banner-left")
+                : "page-image__caption--floating",
+          ].join(" ")}
+          style={image.banner?.layout === "vertical"
+            ? { width: image.width }
+            : image.banner?.layout === "horizontal"
+              ? undefined
+              : {
+                  left: image.x,
+                  top: image.y + image.height + 8,
+                  width: image.width,
+                }}
+          onClick={(event) => { event.stopPropagation(); onSelect(); }}
+          onContextMenu={handleContextMenu}
+        >
+          {image.caption}
+        </figcaption>
+      )}
       {contextMenu && createPortal(
         <div
           ref={contextMenuRef}
@@ -665,6 +725,22 @@ export function PageImageElement({
           onKeyDown={(event) => {
             const rootMenu = contextMenuRef.current;
             if (!rootMenu) return;
+
+            const eventTarget = event.target as HTMLElement;
+            if (eventTarget.closest("textarea, input, button:not([role='menuitem'])")) {
+              if (event.key === "Escape" && eventTarget.closest("textarea")) {
+                event.preventDefault();
+                cancelCaptionEdit();
+              } else if (
+                eventTarget.closest("textarea") &&
+                (event.ctrlKey || event.metaKey) &&
+                event.key === "Enter"
+              ) {
+                event.preventDefault();
+                saveCaption();
+              }
+              return;
+            }
 
             const focusedItem = document.activeElement as HTMLButtonElement;
             const activeMenu = focusedItem.closest<HTMLElement>('[role="menu"]') ?? rootMenu;
@@ -786,6 +862,46 @@ export function PageImageElement({
             Paste image
             <span className="page-image-context-menu__shortcut">Ctrl / ⌘ + V</span>
           </button>
+
+          <div className="page-image-context-menu__separator" role="separator" />
+          <div className="page-image-context-menu__heading" aria-hidden="true">CAPTION</div>
+          <button
+            type="button"
+            role="menuitem"
+            className="page-image-context-menu__caption-trigger"
+            onClick={() => {
+              setCaptionDraft(image.caption ?? "");
+              setCoverSubmenuOpen(false);
+              setCaptionEditorOpen(true);
+            }}
+          >
+            {image.caption?.trim() ? "Edit caption" : "Add caption"}
+          </button>
+          {captionEditorOpen && (
+            <div className="page-image-context-menu__caption-editor">
+              <label htmlFor={"page-image-caption-input-" + image.id}>Caption</label>
+              <textarea
+                ref={captionInputRef}
+                id={"page-image-caption-input-" + image.id}
+                aria-label="Image caption"
+                rows={3}
+                maxLength={MAX_NOTE_PAGE_IMAGE_CAPTION_LENGTH}
+                value={captionDraft}
+                placeholder="Write a caption..."
+                onChange={(event) => setCaptionDraft(event.currentTarget.value)}
+              />
+              <div className="page-image-context-menu__caption-actions">
+                <button type="button" onClick={cancelCaptionEdit}>Cancel</button>
+                <button
+                  type="button"
+                  onClick={saveCaption}
+                  disabled={captionDraft.trim() === (image.caption ?? "").trim()}
+                >
+                  Save caption
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="page-image-context-menu__separator" role="separator" />
           <div className="page-image-context-menu__heading" aria-hidden="true">COVER</div>
