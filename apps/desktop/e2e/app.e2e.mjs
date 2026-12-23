@@ -386,6 +386,22 @@ try {
     const submenuBox = await coverSubmenu.boundingBox();
     assert.ok(submenuBox.x >= triggerBox.x + triggerBox.width - 1, "cover orientation submenu must open to the right");
 
+    // The submenu supports directional keyboard navigation in both directions.
+    await coverTrigger.focus();
+    await coverTrigger.press("ArrowRight");
+    assert.equal(
+      await coverSubmenu.getByRole("menuitem", { name: "Horizontal" })
+        .evaluate((element) => element === document.activeElement),
+      true,
+    );
+    await coverSubmenu.getByRole("menuitem", { name: "Horizontal" }).press("ArrowLeft");
+    assert.equal(
+      await coverTrigger.evaluate((element) => element === document.activeElement),
+      true,
+    );
+    assert.equal(await coverSubmenu.isVisible(), false);
+    await coverTrigger.click();
+
     // Menu navigation skips disabled commands and supports Home/End and arrow keys.
     await menu.getByRole("menuitem", { name: "Edit crop" }).focus();
     await win.keyboard.press("ArrowDown");
