@@ -125,6 +125,35 @@ function insertAtAllCursors(
   return true;
 }
 
+function pasteAtAllCursors(
+  view: EditorView,
+  from: number,
+  to: number,
+  slice: Parameters<EditorView["paste"]>[0],
+  positions: number[],
+) {
+  const secondaryRanges = positions
+    .filter((position) => from === to || position < from || position > to)
+    .map((position) => ({ from: position, to: position }));
+  const ranges = uniqueEditRanges([{ from, to }, ...secondaryRanges]);
+  if (ranges.length < 2) return false;
+
+  const transaction = view.state.tr;
+  for (const range of ranges) {
+    transaction.replaceRange(range.from, range.to, slice);
+  }
+
+  const primaryCaret = clampPosition(
+    transaction.doc,
+    transaction.mapping.map(from, 1),
+  );
+  transaction
+    .setSelection(TextSelection.near(transaction.doc.resolve(primaryCaret), 1))
+    .setMeta(multiCursorActionMeta, true);
+  view.dispatch(transaction.scrollIntoView());
+  return true;
+}
+
 function deleteAtAllCursors(
   view: EditorView,
   direction: -1 | 1,
@@ -173,7 +202,7 @@ function splitAtAllCursors(view: EditorView, positions: number[]) {
   const transaction = view.state.tr;
   let changed = false;
 
-  // Applying splits from right to left keeps earlier document positions stable.
+  // Right-to-left splits keep earlier document positions stable.
   for (const position of allPositions) {
     if (!canSplit(transaction.doc, position)) continue;
     transaction.split(position);
@@ -212,8 +241,7 @@ export const MultiCursor = Extension.create({
               );
             }
 
-            // A normal click or caret move ends multi-cursor mode. Our own
-            // coordinated edits and caret moves carry a private transaction meta.
+            // Ordinary pointer or keyboard navigation exits multi-cursor mode.
             if (transaction.selectionSet && !transaction.getMeta(multiCursorActionMeta)) {
               return [];
             }
@@ -293,6 +321,20 @@ export const MultiCursor = Extension.create({
             return positions.length > 0
               ? insertAtAllCursors(view, from, to, text, positions)
               : false;
+          },
+
+          handlePaste(view, event, slice) {
+            const positions = multiCursorKey.getState(view.state) ?? [];
+            if (positions.length === 0) return false;
+            const handled = pasteAtAllCursors(
+              view,
+              view.state.selection.from,
+              view.state.selection.to,
+              slice,
+              positions,
+            );
+            if (handled) event.preventDefault();
+            return handled;
           },
 
           handleKeyDown(view, event) {
