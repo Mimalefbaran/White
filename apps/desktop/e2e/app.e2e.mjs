@@ -425,6 +425,13 @@ try {
     assert.equal(await image.evaluate((element) => element.classList.contains("page-image--locked")), true);
     assert.equal(await image.getAttribute("aria-roledescription"), "locked image");
     assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 0);
+    await image.click();
+    const expandedImage = win.getByRole("dialog", { name: "Expanded locked image" });
+    await expandedImage.waitFor({ state: "visible" });
+    assert.equal(await expandedImage.locator(".locked-image-focus__landscape-layout").count(), 1);
+    assert.equal(await expandedImage.locator(".locked-image-focus__landscape-copy [dir]").count() > 0, true);
+    await win.keyboard.press("Escape");
+    await expandedImage.waitFor({ state: "detached" });
     const lockedBefore = await image.boundingBox();
     assert.ok(lockedBefore);
     await win.mouse.move(lockedBefore.x + lockedBefore.width / 2, lockedBefore.y + lockedBefore.height / 2);
