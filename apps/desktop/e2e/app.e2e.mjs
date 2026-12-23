@@ -552,16 +552,18 @@ try {
         const main = document.querySelector(".main");
         const page = main?.querySelector(".page");
         const toolbar = main?.querySelector(".editor-toolbar-row");
+        const breadcrumb = toolbar?.querySelector(".breadcrumb");
         const content = document.querySelector(".note-content");
         const banner = main?.querySelector(".page-image--banner-vertical");
-        if (!main || !page || !toolbar || !content || !banner) {
-          throw new Error("The banner, toolbar, page or note content is missing");
+        if (!main || !page || !toolbar || !breadcrumb || !content || !banner) {
+          throw new Error("The banner, toolbar, breadcrumb, page or note content is missing");
         }
         const bannerWidth = Number.parseFloat(
           getComputedStyle(main).getPropertyValue("--note-banner-vertical-width"),
         );
         const pageRect = page.getBoundingClientRect();
         const toolbarRect = toolbar.getBoundingClientRect();
+        const breadcrumbRect = breadcrumb.getBoundingClientRect();
         const contentRect = content.getBoundingClientRect();
         const bannerRect = banner.getBoundingClientRect();
         return {
@@ -574,6 +576,8 @@ try {
           toolbarCenter: toolbarRect.left + toolbarRect.width / 2,
           toolbarLeft: toolbarRect.left,
           toolbarRight: toolbarRect.right,
+          breadcrumbLeft: breadcrumbRect.left,
+          breadcrumbRight: breadcrumbRect.right,
           bannerLeft: bannerRect.left,
           bannerRight: bannerRect.right,
           bannerOnRight: main.classList.contains("main--banner-right"),
@@ -595,6 +599,11 @@ try {
       assert.ok(
         Math.abs(geometry.toolbarCenter - geometry.pageCenter) < 1.5,
         "the editor toolbar aligns with the note page inside the remaining content lane",
+      );
+      assert.ok(
+        geometry.breadcrumbLeft >= geometry.toolbarLeft - 1 &&
+          geometry.breadcrumbRight <= geometry.toolbarRight + 1,
+        "the breadcrumb remains inside the constrained editor toolbar",
       );
       assert.ok(
         geometry.bannerOnRight
