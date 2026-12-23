@@ -523,6 +523,23 @@ try {
     await win.keyboard.press("Backspace");
     await win.waitForFunction(() => document.querySelector(".note-body strong")?.textContent === "Lorem Ipsum");
     assert.equal(await strong.textContent(), "Lorem Ipsum");
+
+    // Shift+Right must extend both the primary and secondary selections.
+    await win.keyboard.press("Shift+ArrowRight");
+    await win.waitForFunction(() =>
+      document.querySelectorAll(".note-body .note-multi-selection").length === 1,
+    );
+    const secondarySelectionText = await win.locator(".note-body .note-multi-selection").textContent();
+    assert.equal(secondarySelectionText, "I");
+    assert.equal(await win.evaluate(() => window.getSelection()?.toString() ?? ""), "L");
+
+    // Typing replaces the text selected by every cursor, not just the primary.
+    await win.keyboard.type("Q");
+    await win.waitForFunction(() =>
+      document.querySelector(".note-body strong")?.textContent === "Qorem Qpsum",
+    );
+    assert.equal(await strong.textContent(), "Qorem Qpsum");
+
     await win.keyboard.press("Escape");
     assert.equal(await win.locator(".note-multi-cursor").count(), 0);
   });
