@@ -1901,7 +1901,9 @@ try {
     });
 
     await win.mouse.click(points[0].x, points[0].y);
-    await win.mouse.click(points[1].x, points[1].y, { modifiers: ["Alt"] });
+    await win.keyboard.down("Alt");
+    await win.mouse.click(points[1].x, points[1].y);
+    await win.keyboard.up("Alt");
     await win.waitForFunction(() => document.querySelectorAll(".note-multi-cursor").length === 1);
 
     await win.keyboard.type("X");
