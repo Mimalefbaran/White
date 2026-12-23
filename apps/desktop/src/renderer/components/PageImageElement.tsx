@@ -36,7 +36,8 @@ interface PageImageElementProps {
   cropping: boolean;
   canPaste: boolean;
   onSelect: () => void;
-  onExpand: () => void;
+  onExpand: (sourceSize: { width: number; height: number }) => void;
+  onNaturalSizeChange?: (sourceSize: { width: number; height: number }) => void;
   onChange: (image: NotePageImage) => void;
   onCropToggle: () => void;
   onRemove: () => void;
@@ -97,6 +98,7 @@ export function PageImageElement({
   canPaste,
   onSelect,
   onExpand,
+  onNaturalSizeChange,
   onChange,
   onCropToggle,
   onRemove,
@@ -651,7 +653,12 @@ export function PageImageElement({
       onClick={(event) => {
         event.stopPropagation();
         onSelect();
-        if (image.locked) onExpand();
+        if (image.locked) {
+          onExpand({
+            width: naturalSize.width || image.width,
+            height: naturalSize.height || image.height,
+          });
+        }
       }}
     >
       <img
@@ -662,7 +669,9 @@ export function PageImageElement({
         onLoad={(event) => {
           const target = event.currentTarget;
           if (target.naturalWidth > 0 && target.naturalHeight > 0) {
-            setNaturalSize({ width: target.naturalWidth, height: target.naturalHeight });
+            const sourceSize = { width: target.naturalWidth, height: target.naturalHeight };
+            setNaturalSize(sourceSize);
+            onNaturalSizeChange?.(sourceSize);
           }
         }}
         style={imageStyle}
