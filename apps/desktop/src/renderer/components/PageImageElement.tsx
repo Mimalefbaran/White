@@ -416,9 +416,7 @@ export function PageImageElement({
       if (!contextMenuRef.current?.contains(event.target as Node)) dismiss();
     };
     const handleMenuKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") {
-        const activeMenu = (event.target as HTMLElement).closest<HTMLElement>('[role="menu"]');
-        if (activeMenu && activeMenu !== contextMenuRef.current) return;
+      if (event.key === "Escape" && !contextMenuRef.current?.contains(event.target as Node)) {
         event.preventDefault();
         dismiss();
         rootRef.current?.focus();
@@ -711,12 +709,11 @@ export function PageImageElement({
               items[items.length - 1]?.focus();
             } else if (event.key === "Escape") {
               event.preventDefault();
-              if (activeMenu !== rootMenu) {
+              if (coverSubmenuOpen) {
                 setCoverSubmenuOpen(false);
                 rootMenu.querySelector<HTMLButtonElement>(".page-image-context-menu__submenu-trigger")?.focus();
               } else {
                 setContextMenu(null);
-                setCoverSubmenuOpen(false);
                 rootRef.current?.focus();
               }
             }
