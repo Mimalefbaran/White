@@ -16,6 +16,7 @@ import { UniqueID } from "@tiptap/extension-unique-id";
 import { TrailingNode, UndoRedo } from "@tiptap/extensions";
 import { createUuidV7Generator, type PMNode } from "@kos/domain";
 import { MathExpression } from "./MathExpression";
+import { MultiCursor } from "./MultiCursor";
 
 const newBlockId = createUuidV7Generator({
   nowMs: () => Date.now(),
@@ -650,6 +651,7 @@ interface NoteEditorProps {
 export function NoteEditor({ initialDoc, onChange, onEditorReady }: NoteEditorProps) {
   const editor = useEditor({
     extensions: [
+      MultiCursor,
       Document,
       Paragraph.configure({ HTMLAttributes: { dir: "auto" } }),
       Heading,
