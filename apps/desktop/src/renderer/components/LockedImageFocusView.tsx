@@ -27,7 +27,7 @@ function getNodeText(node: PMNode): string {
   return (node.text ?? "") + (node.content ?? []).map(getNodeText).join("");
 }
 
-function getTextDirection(text: string): TextDirection {
+export function getTextDirection(text: string): TextDirection {
   for (const character of text) {
     if (!LETTER_CHAR.test(character)) continue;
     return RTL_CHAR.test(character) ? "rtl" : "ltr";
@@ -90,17 +90,8 @@ export function LockedImageFocusView({
       })
       .filter((paragraph) => paragraph.text.trim().length > 0);
 
-    const caption = image.caption?.trim();
-    if (caption) {
-      result.push({
-        id: "image-caption-" + image.id,
-        node: { type: "paragraph", content: [{ type: "text", text: caption }] },
-        text: caption,
-        direction: getTextDirection(caption),
-      });
-    }
     return result;
-  }, [doc, image.caption, image.id]);
+  }, [doc]);
   const leftParagraphs = paragraphs.filter((paragraph) => paragraph.direction === "ltr");
   const rightParagraphs = paragraphs.filter((paragraph) => paragraph.direction === "rtl");
 
@@ -148,13 +139,17 @@ export function LockedImageFocusView({
     left: Math.min(viewport.width - 56, (viewport.width + mediaStyle.width) / 2 + 18),
   };
 
-  const landscapeCopy = (
-    <div className="locked-image-focus__landscape-copy" aria-label="Note text">
-      {paragraphs.map((paragraph) => (
-        <FocusParagraphView key={paragraph.id} paragraph={paragraph} />
-      ))}
+  const landscapeCopy = image.caption?.trim() ? (
+    <div className="locked-image-focus__landscape-copy" aria-label="Image caption">
+      <p
+        className="locked-image-focus__image-caption"
+        dir={getTextDirection(image.caption)}
+        data-text-direction={getTextDirection(image.caption)}
+      >
+        {image.caption}
+      </p>
     </div>
-  );
+  ) : null;
 
   return createPortal(
     <div
