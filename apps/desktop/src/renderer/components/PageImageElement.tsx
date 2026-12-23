@@ -370,7 +370,7 @@ export function PageImageElement({
   };
 
 
-  const handleContextMenu = (event: MouseEvent<HTMLDivElement>) => {
+  const handleContextMenu = (event: MouseEvent<HTMLElement>) => {
     event.preventDefault();
     event.stopPropagation();
     onSelect();
@@ -727,8 +727,8 @@ export function PageImageElement({
             if (!rootMenu) return;
 
             const eventTarget = event.target as HTMLElement;
-            if (eventTarget.closest("textarea, input, button:not([role='menuitem'])")) {
-              if (event.key === "Escape" && eventTarget.closest("textarea")) {
+            if (eventTarget.closest(".page-image-context-menu__caption-editor")) {
+              if (event.key === "Escape") {
                 event.preventDefault();
                 cancelCaptionEdit();
               } else if (
@@ -741,6 +741,7 @@ export function PageImageElement({
               }
               return;
             }
+            if (eventTarget.closest("button:not([role='menuitem'])")) return;
 
             const focusedItem = document.activeElement as HTMLButtonElement;
             const activeMenu = focusedItem.closest<HTMLElement>('[role="menu"]') ?? rootMenu;
