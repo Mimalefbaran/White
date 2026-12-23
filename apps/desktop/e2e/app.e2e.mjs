@@ -2055,7 +2055,19 @@ try {
         .some((mark) => mark.textContent === "dummy"),
     );
     assert.equal(await highlightButton.getAttribute("aria-pressed"), "true");
+    assert.equal(await highlightButton.evaluate((button) => button.classList.contains("is-active")), true);
     await highlightButton.click();
+    await win.waitForFunction(() => {
+      const button = document.querySelector(".editing-toolbar__highlight-control .editing-toolbar__button");
+      return button?.getAttribute("aria-pressed") === "false" &&
+        !button.classList.contains("is-active");
+    });
+    assert.equal(
+      await win.locator(".note-body mark.note-highlight").evaluateAll((marks) =>
+        marks.some((mark) => mark.textContent === "dummy"),
+      ),
+      true,
+    );
     await win.locator(".note-body").evaluate((body) => {
       const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
       let target = walker.nextNode();
