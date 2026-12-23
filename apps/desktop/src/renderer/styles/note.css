@@ -785,8 +785,8 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
   cursor: grabbing;
 }
 
-.page-image--locked {
-  cursor: default;
+ .page-image--locked {
+  cursor: zoom-in;
 }
 
 .page-image--cropping {
