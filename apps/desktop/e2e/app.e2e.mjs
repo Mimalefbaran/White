@@ -569,6 +569,21 @@ try {
       getComputedStyle(element).backgroundColor,
     );
 
+    await swatches.nth(1).click();
+    const selectedRing = await swatches.nth(1).evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        outlineStyle: style.outlineStyle,
+        outlineWidth: style.outlineWidth,
+        outlineColor: style.outlineColor,
+        outlineOffset: style.outlineOffset,
+      };
+    });
+    assert.equal(selectedRing.outlineStyle, "solid");
+    assert.equal(selectedRing.outlineWidth, "2px");
+    assert.equal(selectedRing.outlineColor, "rgb(255, 255, 255)");
+    assert.equal(selectedRing.outlineOffset, "1px");
+
     await win.getByRole("button", { name: "Add color" }).click();
     assert.equal(
       await win.locator(".highlight-picker__swatches h3").textContent(),
