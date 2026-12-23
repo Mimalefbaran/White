@@ -127,9 +127,36 @@ try {
       );
     });
 
+    const assertReadingColumnAlignment = async () => {
+      const widths = await win.evaluate(() => {
+        const header = document.querySelector(".note-header");
+        const paragraph = document.querySelector(".note-body p");
+        if (!header || !paragraph) {
+          throw new Error("The note header or body paragraph is missing");
+        }
+        const headerRect = header.getBoundingClientRect();
+        const paragraphRect = paragraph.getBoundingClientRect();
+        return {
+          headerWidth: headerRect.width,
+          paragraphWidth: paragraphRect.width,
+          headerLeft: headerRect.left,
+          paragraphLeft: paragraphRect.left,
+        };
+      });
+      assert.ok(
+        Math.abs(widths.headerWidth - widths.paragraphWidth) < 1.5,
+        "the note header and body paragraph have the same reading width",
+      );
+      assert.ok(
+        Math.abs(widths.headerLeft - widths.paragraphLeft) < 1.5,
+        "the note header and body paragraph share the same reading-column edge",
+      );
+    };
+
     assert.equal(await sidebar.evaluate((element) => element.hidden), true);
     assert.equal(await layout.evaluate((element) => element.classList.contains("has-comments")), false);
     assert.ok(await centerOffset() < 1, "The writing column is centered on the page without comments");
+    await assertReadingColumnAlignment();
 
     await win.getByRole("button", { name: "Comments" }).click();
     await win.waitForFunction(() => {
@@ -141,6 +168,7 @@ try {
     assert.equal(await win.locator(".note-comments__composer").count(), 1);
     assert.equal(await layout.evaluate((element) => element.classList.contains("has-comments")), true);
     assert.ok(await centerOffset() < 1, "Opening the comment composer does not move the writing column");
+    await assertReadingColumnAlignment();
 
     await win.locator(".note-comments__composer").getByRole("button", { name: "Close" }).click();
     await win.waitForFunction(() => {
