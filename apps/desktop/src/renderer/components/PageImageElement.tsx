@@ -112,7 +112,10 @@ export function PageImageElement({
   const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
   const [frameSize, setFrameSize] = useState({ width: 0, height: 0 });
   const [contextMenu, setContextMenu] = useState<{ left: number; top: number } | null>(null);
+  const [coverSubmenuOpen, setCoverSubmenuOpen] = useState(false);
   const contextMenuRef = useRef<HTMLDivElement>(null);
+  const coverSubmenuRef = useRef<HTMLDivElement>(null);
+  const focusCoverSubmenuOnOpen = useRef(false);
   const crop = normalizeImageCrop(image.crop ?? DEFAULT_CROP);
   const frameWidth = frameSize.width || image.width;
   const frameHeight = frameSize.height || image.height;
@@ -368,31 +371,54 @@ export function PageImageElement({
     event.stopPropagation();
     onSelect();
 
+    setCoverSubmenuOpen(false);
     setContextMenu({ left: event.clientX, top: event.clientY });
   };
 
   useLayoutEffect(() => {
     if (!contextMenu) return;
-    const rect = contextMenuRef.current?.getBoundingClientRect();
-    if (!rect) return;
+    const menuRect = contextMenuRef.current?.getBoundingClientRect();
+    if (!menuRect) return;
+
     const viewportWidth = document.documentElement.clientWidth;
     const viewportHeight = document.documentElement.clientHeight;
-    const left = clamp(contextMenu.left, 8, Math.max(8, viewportWidth - rect.width - 8));
-    const top = clamp(contextMenu.top, 8, Math.max(8, viewportHeight - rect.height - 8));
+    const submenuRect = coverSubmenuRef.current?.getBoundingClientRect();
+    const submenuWidth = submenuRect?.width ?? 0;
+    const submenuGap = submenuRect ? 14 : 0;
+    const rightOverflow = submenuRect
+      ? Math.max(0, submenuRect.right + 8 - viewportWidth)
+      : 0;
+    const maxLeft = Math.max(8, viewportWidth - menuRect.width - submenuWidth - submenuGap - 8);
+    const left = clamp(contextMenu.left - rightOverflow, 8, maxLeft);
+    const top = clamp(contextMenu.top, 8, Math.max(8, viewportHeight - menuRect.height - 8));
+
     if (Math.abs(left - contextMenu.left) > 0.5 || Math.abs(top - contextMenu.top) > 0.5) {
       setContextMenu({ left, top });
     }
-  }, [contextMenu]);
+  }, [contextMenu, coverSubmenuOpen]);
+
+  useLayoutEffect(() => {
+    if (!coverSubmenuOpen || !focusCoverSubmenuOnOpen.current) return;
+    focusCoverSubmenuOnOpen.current = false;
+    coverSubmenuRef.current
+      ?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
+      ?.focus();
+  }, [coverSubmenuOpen]);
 
   useEffect(() => {
     if (!contextMenu) return;
 
-    const dismiss = () => setContextMenu(null);
+    const dismiss = () => {
+      setContextMenu(null);
+      setCoverSubmenuOpen(false);
+    };
     const handleOutsidePointerDown = (event: globalThis.PointerEvent) => {
       if (!contextMenuRef.current?.contains(event.target as Node)) dismiss();
     };
     const handleMenuKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") {
+        const activeMenu = (event.target as HTMLElement).closest<HTMLElement>('[role="menu"]');
+        if (activeMenu && activeMenu !== contextMenuRef.current) return;
         event.preventDefault();
         dismiss();
         rootRef.current?.focus();
@@ -639,25 +665,55 @@ export function PageImageElement({
           style={{ left: contextMenu.left, top: contextMenu.top }}
           onContextMenu={(event) => event.preventDefault()}
           onKeyDown={(event) => {
+            const rootMenu = contextMenuRef.current;
+            if (!rootMenu) return;
+
+            const focusedItem = document.activeElement as HTMLButtonElement;
+            const activeMenu = focusedItem.closest<HTMLElement>('[role="menu"]') ?? rootMenu;
             const items = Array.from(
-              contextMenuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [],
+              activeMenu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'),
+            ).filter((item) =>
+              item.closest('[role="menu"]') === activeMenu && item.getClientRects().length > 0
             );
-            const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
-            let nextIndex = currentIndex;
-            if (event.key === "ArrowDown") nextIndex = (currentIndex + 1 + items.length) % items.length;
-            else if (event.key === "ArrowUp") nextIndex = (currentIndex - 1 + items.length) % items.length;
-            else if (event.key === "Home") nextIndex = 0;
-            else if (event.key === "End") nextIndex = items.length - 1;
-            else if (event.key === "Escape") {
+            const currentIndex = items.indexOf(focusedItem);
+
+            if (event.key === "ArrowRight" && focusedItem.classList.contains("page-image-context-menu__submenu-trigger")) {
               event.preventDefault();
-              setContextMenu(null);
-              rootRef.current?.focus();
-              return;
-            } else {
+              focusCoverSubmenuOnOpen.current = true;
+              setCoverSubmenuOpen(true);
               return;
             }
-            event.preventDefault();
-            items[nextIndex]?.focus();
+
+            if (event.key === "ArrowLeft" && activeMenu !== rootMenu) {
+              event.preventDefault();
+              setCoverSubmenuOpen(false);
+              rootMenu.querySelector<HTMLButtonElement>(".page-image-context-menu__submenu-trigger")?.focus();
+              return;
+            }
+
+            if (event.key === "ArrowDown") {
+              event.preventDefault();
+              items[(currentIndex + 1 + items.length) % items.length]?.focus();
+            } else if (event.key === "ArrowUp") {
+              event.preventDefault();
+              items[(currentIndex - 1 + items.length) % items.length]?.focus();
+            } else if (event.key === "Home") {
+              event.preventDefault();
+              items[0]?.focus();
+            } else if (event.key === "End") {
+              event.preventDefault();
+              items[items.length - 1]?.focus();
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              if (activeMenu !== rootMenu) {
+                setCoverSubmenuOpen(false);
+                rootMenu.querySelector<HTMLButtonElement>(".page-image-context-menu__submenu-trigger")?.focus();
+              } else {
+                setContextMenu(null);
+                setCoverSubmenuOpen(false);
+                rootRef.current?.focus();
+              }
+            }
           }}
         >
           <div className="page-image-context-menu__heading" aria-hidden="true">IMAGE</div>
@@ -729,46 +785,75 @@ export function PageImageElement({
           </button>
 
           <div className="page-image-context-menu__separator" role="separator" />
-          <div className="page-image-context-menu__heading" aria-hidden="true">LAYOUT</div>
-          {image.banner?.layout !== "horizontal" && (
+          <div className="page-image-context-menu__heading" aria-hidden="true">COVER</div>
+          <div
+            className="page-image-context-menu__submenu"
+            onMouseEnter={() => setCoverSubmenuOpen(true)}
+            onMouseLeave={() => setCoverSubmenuOpen(false)}
+          >
             <button
               type="button"
               role="menuitem"
-              onClick={() => {
-                setContextMenu(null);
-                onBannerAction({ layout: "horizontal" });
-                rootRef.current?.focus();
-              }}
+              className="page-image-context-menu__submenu-trigger"
+              aria-haspopup="menu"
+              aria-expanded={coverSubmenuOpen}
+              onFocus={() => setCoverSubmenuOpen(true)}
+              onClick={() => setCoverSubmenuOpen(true)}
             >
-              Set as horizontal banner
+              Set as cover
             </button>
-          )}
-          {!(image.banner?.layout === "vertical" && image.banner.side !== "right") && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setContextMenu(null);
-                onBannerAction({ layout: "vertical", side: "left" });
-                rootRef.current?.focus();
-              }}
-            >
-              Set as vertical banner (left)
-            </button>
-          )}
-          {!(image.banner?.layout === "vertical" && image.banner.side === "right") && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setContextMenu(null);
-                onBannerAction({ layout: "vertical", side: "right" });
-                rootRef.current?.focus();
-              }}
-            >
-              Set as vertical banner (right)
-            </button>
-          )}
+            {coverSubmenuOpen && (
+              <div
+                ref={coverSubmenuRef}
+                className="page-image-context-menu__submenu-panel"
+                role="menu"
+                aria-label="Cover orientation"
+              >
+                {image.banner?.layout !== "horizontal" && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setContextMenu(null);
+                      setCoverSubmenuOpen(false);
+                      onBannerAction({ layout: "horizontal" });
+                      rootRef.current?.focus();
+                    }}
+                  >
+                    Horizontal
+                  </button>
+                )}
+                {!(image.banner?.layout === "vertical" && image.banner.side !== "right") && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setContextMenu(null);
+                      setCoverSubmenuOpen(false);
+                      onBannerAction({ layout: "vertical", side: "left" });
+                      rootRef.current?.focus();
+                    }}
+                  >
+                    Vertical (left)
+                  </button>
+                )}
+                {!(image.banner?.layout === "vertical" && image.banner.side === "right") && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setContextMenu(null);
+                      setCoverSubmenuOpen(false);
+                      onBannerAction({ layout: "vertical", side: "right" });
+                      rootRef.current?.focus();
+                    }}
+                  >
+                    Vertical (right)
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
           {image.banner && (
             <button
               type="button"
