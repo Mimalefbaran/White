@@ -499,21 +499,33 @@ try {
         imageRect.left - headerRect.right,
         headerRect.left - imageRect.right,
       );
-      const paddingTop = Number.parseFloat(getComputedStyle(header).paddingTop) || 0;
+      const computedHeaderStyle = getComputedStyle(header);
+      const paddingTop = Number.parseFloat(computedHeaderStyle.paddingTop) || 0;
+      const parentRect = header.parentElement.getBoundingClientRect();
       return {
         verticalOverlap,
         horizontalGap,
         headerWidth: headerRect.width,
-        parentWidth: header.parentElement.getBoundingClientRect().width,
+        headerLeft: headerRect.left,
+        headerRight: headerRect.right,
+        parentLeft: parentRect.left,
+        parentWidth: parentRect.width,
         headerTop: headerRect.top,
         headerContentTop: headerRect.top + paddingTop,
+        imageLeft: imageRect.left,
+        imageRight: imageRect.right,
         imageBottom: imageRect.bottom,
+        paddingTop,
+        marginLeft: computedHeaderStyle.marginLeft,
+        marginRight: computedHeaderStyle.marginRight,
+        direction: computedHeaderStyle.direction,
       };
     });
     assert.ok(
       !headerFlow.verticalOverlap || headerFlow.horizontalGap >= 17 ||
         headerFlow.headerContentTop >= headerFlow.imageBottom + 17,
-      "the header must use the clear side lane or move its content below the image",
+      "the header must use the clear side lane or move its content below the image: " +
+        JSON.stringify(headerFlow),
     );
   });
 
