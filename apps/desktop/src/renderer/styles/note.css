@@ -1364,13 +1364,6 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
   transform: translateY(-50%);
 }
 
-.locked-image-focus__arrow--previous {
-  left: calc(var(--rail-left-w, 56px) + 12px);
-}
-
-.locked-image-focus__arrow--next {
-  right: calc(var(--rail-right-w, 56px) + 12px);
-}
 
 .locked-image-focus__arrow:hover:not(:disabled),
 .locked-image-focus__close:hover {
