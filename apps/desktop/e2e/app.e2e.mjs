@@ -1936,6 +1936,34 @@ try {
 
     await win.keyboard.press("Escape");
     assert.equal(await win.locator(".note-multi-cursor").count(), 0);
+
+    // Restore the starter text so the following E2E scenarios are independent.
+    await strong.evaluate((element) => {
+      const node = element.firstChild;
+      if (!(node instanceof Text)) throw new Error("The edited bold text is missing");
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.setStart(node, 0);
+      range.setEnd(node, 1);
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    await win.keyboard.type("L");
+    await strong.evaluate((element) => {
+      const node = element.firstChild;
+      if (!(node instanceof Text)) throw new Error("The edited bold text is missing");
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.setStart(node, 6);
+      range.setEnd(node, 7);
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    await win.keyboard.type("I");
+    await win.waitForFunction(() =>
+      document.querySelector(".note-body strong")?.textContent === "Lorem Ipsum",
+    );
+    assert.equal(await strong.textContent(), "Lorem Ipsum");
   });
 
   await step("checklists toggle with a click and expose keyboard-accessible styles", async () => {
