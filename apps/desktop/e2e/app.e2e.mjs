@@ -592,6 +592,13 @@ try {
     await win.mouse.down();
     await win.mouse.move(lockedBefore.x + lockedBefore.width / 2 + 90, lockedBefore.y + lockedBefore.height / 2 + 70, { steps: 6 });
     await win.mouse.up();
+    // A locked-image pointer gesture can still produce its normal click event,
+    // which opens the focus dialog. Dismiss that view before the next context action.
+    const dragFocus = win.getByRole("dialog", { name: "Expanded locked image" });
+    if (await dragFocus.isVisible()) {
+      await win.keyboard.press("Escape");
+      await dragFocus.waitFor({ state: "detached" });
+    }
     const lockedAfter = await image.boundingBox();
     assert.ok(lockedAfter);
     assert.equal(Math.round(lockedAfter.x), Math.round(lockedBefore.x));
