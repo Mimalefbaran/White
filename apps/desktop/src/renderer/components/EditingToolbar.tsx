@@ -106,7 +106,6 @@ const EMPTY_TOOLBAR_STATE = {
   italic: false,
   underline: false,
   strike: false,
-  highlight: false,
   comment: false,
   blockquote: false,
   bulletList: false,
@@ -441,7 +440,6 @@ export function EditingToolbar({
       italic: Boolean(currentEditor?.isActive("italic")),
       underline: Boolean(currentEditor?.isActive("underline")),
       strike: Boolean(currentEditor?.isActive("strike")),
-      highlight: Boolean(currentEditor?.isActive("highlight")),
       comment: Boolean(currentEditor?.isActive("comment")),
       blockquote: Boolean(currentEditor?.isActive("blockquote")),
       bulletList: Boolean(currentEditor?.isActive("bulletList")),
@@ -1231,7 +1229,7 @@ export function EditingToolbar({
             <ToolButton
               label="Highlight"
               icon={<Highlighter size={18} />}
-              active={highlightModeEnabled || state.highlight}
+              active={highlightModeEnabled}
               shortcut={highlightModeEnabled ? "Esc to exit" : undefined}
               disabled={!editorReady}
               onClick={toggleHighlight}
