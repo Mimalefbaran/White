@@ -173,12 +173,23 @@ function readSavedPalette(): string[] {
 export function HighlightColorPicker({ value, onChange }: HighlightColorPickerProps) {
   const [color, setColor] = useState<HslColor>(() => parseColor(value));
   const [paletteSwatches, setPaletteSwatches] = useState<string[]>(readSavedPalette);
+  const [selectedPaletteSwatch, setSelectedPaletteSwatch] = useState<string | null>(() => {
+    const alpha = parseColor(value).a;
+    return paletteSwatches.find((swatch) =>
+      toCssColor({ ...parseColor(swatch), a: alpha }) === value,
+    ) ?? null;
+  });
   const [isReplacingColor, setIsReplacingColor] = useState(false);
 
   useEffect(() => {
     if (isReplacingColor) return;
-    setColor(parseColor(value));
-  }, [value, isReplacingColor]);
+    const nextColor = parseColor(value);
+    setColor(nextColor);
+    const matchingSwatch = paletteSwatches.find((swatch) =>
+      toCssColor({ ...parseColor(swatch), a: nextColor.a }) === value,
+    ) ?? null;
+    setSelectedPaletteSwatch(matchingSwatch);
+  }, [value, isReplacingColor, paletteSwatches]);
 
   useEffect(() => {
     try {
@@ -190,6 +201,7 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
   }, [paletteSwatches]);
 
   const updateDraft = (next: HslColor) => {
+    setSelectedPaletteSwatch(null);
     setColor({
       h: clamp(Math.round(next.h), 0, 359),
       s: clamp(Math.round(next.s), 0, 100),
@@ -212,6 +224,7 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
     if (isReplacingColor) return;
 
     const selected = { ...parseColor(swatch), a: color.a };
+    setSelectedPaletteSwatch(swatch);
     setColor(selected);
     onChange(toCssColor(selected));
   };
@@ -290,7 +303,7 @@ export function HighlightColorPicker({ value, onChange }: HighlightColorPickerPr
         </h3>
         <div className="highlight-picker__swatches-grid">
           {paletteSwatches.map((swatch, index) => {
-            const selected = swatch === toHex(color);
+            const selected = swatch === selectedPaletteSwatch;
             return (
               <button
                 key={index}
