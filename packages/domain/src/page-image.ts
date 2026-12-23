@@ -17,11 +17,15 @@ export interface NotePageImageBanner {
   side?: NotePageImageBannerSide;
 }
 
+export const MAX_NOTE_PAGE_IMAGE_CAPTION_LENGTH = 500;
+
 export interface NotePageImage {
   id: string;
   /** Locally rasterised image data; remote URLs and SVG payloads are refused. */
   src: string;
   alt: string;
+  /** Optional user-visible text displayed directly below the image. */
+  caption?: string;
   /** Free-image position in CSS pixels, relative to div.page; banners use their edge anchor. */
   x: number;
   y: number;
@@ -72,6 +76,10 @@ export function isNotePageImage(value: unknown): value is NotePageImage {
     image["src"].length <= MAX_NOTE_PAGE_IMAGE_DATA_URL_LENGTH &&
     PAGE_IMAGE_DATA_URL.test(image["src"]) &&
     typeof image["alt"] === "string" && image["alt"].length <= 255 &&
+    (image["caption"] === undefined || (
+      typeof image["caption"] === "string" &&
+      image["caption"].length <= MAX_NOTE_PAGE_IMAGE_CAPTION_LENGTH
+    )) &&
     typeof image["x"] === "number" && Number.isFinite(image["x"]) && image["x"] >= -50_000 && image["x"] <= 50_000 &&
     typeof image["y"] === "number" && Number.isFinite(image["y"]) && image["y"] >= -50_000 && image["y"] <= 50_000 &&
     typeof image["width"] === "number" && Number.isFinite(image["width"]) &&
