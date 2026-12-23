@@ -711,7 +711,7 @@ export function EditingToolbar({
 
     const { state: editorState } = view;
     const { selection } = editorState;
-    if (!selection.empty && editor.isActive("highlight")) {
+    if (!selection.empty && editor && editor.isActive("highlight")) {
       editor.chain().focus().unsetMark("highlight").run();
       return;
     }
