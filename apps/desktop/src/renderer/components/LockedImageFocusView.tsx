@@ -75,18 +75,20 @@ export function LockedImageFocusView({
   const maxWidth = viewport.width * (isPortrait ? 0.38 : 0.70);
   const maxHeight = viewport.height * (isPortrait ? 0.78 : 0.72);
   const scale = Math.min(maxWidth / sourceWidth, maxHeight / sourceHeight);
+  const mediaWidth = Math.max(1, Math.round(sourceWidth * scale));
+  const mediaHeight = Math.max(1, Math.round(sourceHeight * scale));
   const mediaStyle: CSSProperties = {
-    width: Math.max(1, Math.round(sourceWidth * scale)),
-    height: Math.max(1, Math.round(sourceHeight * scale)),
+    width: mediaWidth,
+    height: mediaHeight,
   };
 
   const previousArrowStyle: CSSProperties = {
     top: viewport.height / 2,
-    left: Math.max(8, (viewport.width - mediaStyle.width) / 2 - 66),
+    left: Math.max(8, (viewport.width - mediaWidth) / 2 - 66),
   };
   const nextArrowStyle: CSSProperties = {
     top: viewport.height / 2,
-    left: Math.min(viewport.width - 56, (viewport.width + mediaStyle.width) / 2 + 18),
+    left: Math.min(viewport.width - 56, (viewport.width + mediaWidth) / 2 + 18),
   };
 
   const captionElement = caption ? (

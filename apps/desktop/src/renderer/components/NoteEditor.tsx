@@ -28,6 +28,8 @@ const newBlockId = createUuidV7Generator({
 function sameWraps(a: PageImageTextWrap[], b: PageImageTextWrap[]): boolean {
   return a.length === b.length && a.every((item, index) => {
     const other = b[index];
+    if (other === undefined) return false;
+
     return item.id === other.id &&
       item.side === other.side &&
       item.width === other.width &&

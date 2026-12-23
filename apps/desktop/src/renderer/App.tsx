@@ -144,7 +144,7 @@ export function App() {
     const current = imagesRef.current.find((image) => image.id === imageId);
     if (!page || !main || !current) return;
 
-    const target = banner === null
+    const target = banner == null
       ? makeFloatingImage(current)
       : snapPageImageToZone(
           current,
