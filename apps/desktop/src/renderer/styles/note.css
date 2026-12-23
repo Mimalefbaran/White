@@ -29,7 +29,12 @@
 }
 
 .note-content {
+  box-sizing: border-box;
+  width: min(72ch, 100%);
+  max-width: 72ch;
+  margin-inline: auto;
   min-width: 0;
+  font-size: 16px;
 }
 
 /* ---------- Automatic note table of contents ---------- */
@@ -367,9 +372,10 @@
 
 .note-body {
   box-sizing: border-box;
+  width: 100%;
   min-height: 70vh;
-  max-width: 72ch;
-  margin-inline: auto;
+  max-width: none;
+  margin: 0;
   outline: none;
   color: var(--fg);
   font-size: 16px;
@@ -1367,9 +1373,9 @@
   }
 
   .note-layout:has(.note-toc) .note-content {
-    width: 100%;
-    max-width: none;
-    margin: 0;
+    width: min(72ch, 100%);
+    max-width: 72ch;
+    margin-inline: auto;
   }
 
   .note-layout.has-comments:has(.note-toc) {
@@ -1378,8 +1384,9 @@
   }
 
   .note-layout.has-comments:has(.note-toc) .note-content {
-    width: 100%;
-    max-width: none;
+    width: min(72ch, 100%);
+    max-width: 72ch;
+    margin-inline: auto;
   }
 
   .note-layout.has-comments:has(.note-toc) .note-comments-slot {
