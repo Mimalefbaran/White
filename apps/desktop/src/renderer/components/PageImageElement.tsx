@@ -688,7 +688,7 @@ export function PageImageElement({
       )}
     </div>
       {image.caption?.trim() && (
-        <figcaption
+        <p
           id={"page-image-caption-" + image.id}
           className={[
             "page-image__caption",
@@ -712,7 +712,7 @@ export function PageImageElement({
           onContextMenu={handleContextMenu}
         >
           {image.caption}
-        </figcaption>
+        </p>
       )}
       {contextMenu && createPortal(
         <div
