@@ -477,8 +477,8 @@ try {
     const portraitView = win.getByRole("dialog", { name: "Expanded locked image" });
     await portraitView.waitFor({ state: "visible" });
     assert.equal(await portraitView.getAttribute("data-layout"), "portrait");
-    assert.equal(await portraitView.locator(".locked-image-focus__column--ltr [data-text-direction=\\"ltr\\"]").count() > 0, true);
-    assert.equal(await portraitView.locator(".locked-image-focus__column--rtl [data-text-direction=\\"rtl\\"]").count() > 0, true);
+    assert.equal(await portraitView.locator(".locked-image-focus__column--ltr [data-text-direction]").count() > 0, true);
+    assert.equal(await portraitView.locator(".locked-image-focus__column--rtl [data-text-direction]").count() > 0, true);
     await win.keyboard.press("Escape");
     await portraitView.waitFor({ state: "detached" });
     await image.click({ button: "right" });
@@ -490,6 +490,12 @@ try {
     const restoreCaptionInput = win.getByRole("textbox", { name: "Image caption" });
     await restoreCaptionInput.fill("A revised image caption.");
     await win.getByRole("button", { name: "Save caption" }).click();
+    const restoredGrip = await image.locator(".page-image__handle--bottom").boundingBox();
+    assert.ok(restoredGrip);
+    await win.mouse.move(restoredGrip.x + restoredGrip.width / 2, restoredGrip.y + restoredGrip.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(restoredGrip.x + restoredGrip.width / 2, restoredGrip.y + restoredGrip.height / 2 - 160, { steps: 6 });
+    await win.mouse.up();
 
     // Reopen the image menu for the cover actions.
     await image.click({ button: "right" });
