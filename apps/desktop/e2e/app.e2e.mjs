@@ -497,6 +497,34 @@ try {
     assert.deepEqual(crumbs, ["Folder Name", "Persisted title"]);
   });
 
+  await step("multiple cursors insert and delete text at every active position", async () => {
+    const strong = win.locator(".note-body strong").first();
+    const points = await strong.evaluate((element) => {
+      const node = element.firstChild;
+      if (!(node instanceof Text) || node.textContent !== "Lorem Ipsum") {
+        throw new Error("The initial bold text is unavailable for the multi-cursor test");
+      }
+      return [0, 6].map((offset) => {
+        const range = document.createRange();
+        range.setStart(node, offset);
+        range.setEnd(node, offset + 1);
+        const rect = range.getBoundingClientRect();
+        return { x: rect.left + 0.25, y: (rect.top + rect.bottom) / 2 };
+      });
+    });
+    await win.mouse.click(points[0].x, points[0].y);
+    await win.mouse.click(points[1].x, points[1].y, { modifiers: ["Alt"] });
+    await win.waitForFunction(() => document.querySelectorAll(".note-multi-cursor").length === 1);
+    await win.keyboard.type("X");
+    await win.waitForFunction(() => document.querySelector(".note-body strong")?.textContent === "XLorem XIpsum");
+    assert.equal(await strong.textContent(), "XLorem XIpsum");
+    await win.keyboard.press("Backspace");
+    await win.waitForFunction(() => document.querySelector(".note-body strong")?.textContent === "Lorem Ipsum");
+    assert.equal(await strong.textContent(), "Lorem Ipsum");
+    await win.keyboard.press("Escape");
+    assert.equal(await win.locator(".note-multi-cursor").count(), 0);
+  });
+
   await step("checklists toggle with a click and expose keyboard-accessible styles", async () => {
     await win.locator(".note-body").click();
     await win.keyboard.press("ControlOrMeta+End");
@@ -562,6 +590,29 @@ try {
     assert.equal(await win.locator(".note-body mark.note-highlight").count(), 1);
     assert.equal(await win.locator(".note-body mark.note-highlight").textContent(), "is si");
 
+    const highlightButton = win.getByRole("button", { name: "Highlight" });
+    assert.equal(await highlightButton.getAttribute("aria-pressed"), "true");
+    await win.locator(".note-body").evaluate((body) => {
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+      let target = walker.nextNode();
+      while (target && !target.textContent?.includes("dummy")) target = walker.nextNode();
+      if (!(target instanceof Text)) throw new Error("The second highlight target is missing");
+      const start = target.textContent?.indexOf("dummy") ?? -1;
+      if (start < 0) throw new Error("The second highlight target is missing");
+      body.focus();
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.collapse(target, start);
+    });
+    for (let index = 0; index < 5; index += 1) await win.keyboard.press("Shift+ArrowRight");
+    await win.waitForFunction(() => window.getSelection()?.toString() === "dummy");
+    await win.waitForFunction(() =>
+      Array.from(document.querySelectorAll(".note-body mark.note-highlight")).some((mark) => mark.textContent === "dummy"),
+    );
+    assert.equal(await highlightButton.getAttribute("aria-pressed"), "true");
+    await highlightButton.click();
+    assert.equal(await highlightButton.getAttribute("aria-pressed"), "false");
+
     await win.getByRole("button", { name: "Choose highlight color" }).click();
     const swatches = win.locator(".highlight-picker__swatch");
     assert.equal(await swatches.count(), 16);
@@ -617,7 +668,7 @@ try {
       getComputedStyle(element).backgroundColor,
     );
     assert.notEqual(replacementColor, previousColor);
-    assert.equal(await win.locator(".note-body mark.note-highlight").count(), 1);
+    assert.equal(await win.locator(".note-body mark.note-highlight").count(), 2);
   });
 
   await step("Drop cap enlarges the first letter of the current paragraph and toggles off", async () => {
