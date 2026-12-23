@@ -26,6 +26,7 @@ interface PointerOrigin {
   image: NotePageImage;
   panX: number;
   panY: number;
+  cropHeadroomPending: boolean;
   bounds: PageImageBounds | null;
   moveNotified: boolean;
 }
@@ -175,6 +176,7 @@ export function PageImageElement({
 
     const startImage: NotePageImage = { ...image, crop: { ...crop } };
     let pan = { x: 0, y: 0 };
+    let cropHeadroomPending = false;
 
     if (kind === "crop") {
       const source = event.currentTarget.querySelector('img');
@@ -182,14 +184,9 @@ export function PageImageElement({
       const naturalHeight = source?.naturalHeight || naturalSize.height || image.height;
       pan = calculateCropPanLimits(frameWidth, frameHeight, naturalWidth, naturalHeight, crop.zoom);
 
-      // A frame with no overflow cannot be panned without exposing empty space.
-      // Add a little headroom on entry to crop dragging, so both axes can move.
-      if (pan.x < 1 || pan.y < 1) {
-        const zoom = Math.max(crop.zoom, MIN_CROP_ZOOM);
-        startImage.crop = { ...crop, zoom };
-        pan = calculateCropPanLimits(frameWidth, frameHeight, naturalWidth, naturalHeight, zoom);
-        onChange(startImage);
-      }
+      // Defer adding panning headroom until an actual drag begins. A click at
+      // minimum zoom must never change the persisted crop zoom by itself.
+      cropHeadroomPending = pan.x < 1 || pan.y < 1;
     }
 
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -201,6 +198,7 @@ export function PageImageElement({
       image: startImage,
       panX: pan.x,
       panY: pan.y,
+      cropHeadroomPending,
       bounds: kind === "crop" || kind.startsWith("banner-") ? null : getImageBounds(event.currentTarget, startImage),
       moveNotified: false,
     };
@@ -213,7 +211,7 @@ export function PageImageElement({
 
     const dx = event.clientX - origin.clientX;
     const dy = event.clientY - origin.clientY;
-    const original = origin.image;
+    let original = origin.image;
 
     if (origin.kind === "banner-horizontal") {
       const max = Math.max(
@@ -264,6 +262,31 @@ export function PageImageElement({
     }
 
     if (origin.kind === "crop") {
+      if (origin.cropHeadroomPending) {
+        // A click without meaningful pointer movement is not a crop gesture.
+        if (Math.abs(dx) <= 3 && Math.abs(dy) <= 3) return;
+
+        const initialCrop = original.crop ?? DEFAULT_CROP;
+        const zoom = Math.max(initialCrop.zoom, MIN_CROP_ZOOM);
+        original = { ...original, crop: { ...initialCrop, zoom } };
+
+        const source = event.currentTarget.querySelector("img");
+        const naturalWidth = source?.naturalWidth || naturalSize.width || original.width;
+        const naturalHeight = source?.naturalHeight || naturalSize.height || original.height;
+        const pan = calculateCropPanLimits(
+          frameWidth,
+          frameHeight,
+          naturalWidth,
+          naturalHeight,
+          zoom,
+        );
+
+        origin.image = original;
+        origin.panX = pan.x;
+        origin.panY = pan.y;
+        origin.cropHeadroomPending = false;
+      }
+
       const initialCrop = original.crop ?? DEFAULT_CROP;
       onChange({
         ...original,
