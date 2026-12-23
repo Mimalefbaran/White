@@ -59,6 +59,34 @@ const dropOnePixelImage = async (win, x = 240, y = 320) => {
   }, pngBase64);
 };
 
+const dropPortraitImage = async (win, x = 700, y = 235) => {
+  await win.locator(".page").evaluate((page, position) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 900;
+    canvas.height = 1600;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not create the portrait fixture');
+    context.fillStyle = '#345';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = '#f80';
+    context.fillRect(0, 0, canvas.width, 360);
+    context.fillStyle = '#0af';
+    context.fillRect(0, 1240, canvas.width, 360);
+    const base64 = canvas.toDataURL('image/png').split(',')[1];
+    const binary = atob(base64);
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    const file = new File([bytes], 'portrait-test.png', { type: 'image/png' });
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    const bounds = page.getBoundingClientRect();
+    page.dispatchEvent(new DragEvent('drop', {
+      bubbles: true, cancelable: true, dataTransfer: transfer,
+      clientX: bounds.left + position.x,
+      clientY: bounds.top + position.y,
+    }));
+  }, { x, y });
+};
+
 const dropLandscapeImage = async (win, x = 700, y = 235) => {
   await win.locator(".page").evaluate((page, position) => {
     const canvas = document.createElement('canvas');
@@ -481,16 +509,16 @@ try {
     await menu.waitFor({ state: "visible" });
     await menu.getByRole("menuitem", { name: "Lock image" }).click();
     await image.click();
-    const portraitView = win.getByRole("dialog", { name: "Expanded locked image" });
-    await portraitView.waitFor({ state: "visible" });
-    assert.equal(await portraitView.getAttribute("data-layout"), "landscape",
-      "the viewer layout must follow the actual source image ratio, not the resized frame");
-    assert.equal(await portraitView.locator(".locked-image-focus__landscape-copy").textContent(), "این یک کپشن فارسی برای چیدمان راست به چپ است.");
-    assert.equal(await portraitView.locator(".locked-image-focus__portrait-layout").count(), 0);
-    const ltrParagraph = portraitView.locator(".locked-image-focus__column--ltr [data-text-direction]").first();
-    assert.equal(await ltrParagraph.count(), 0);
+    const resizedFrameView = win.getByRole("dialog", { name: "Expanded locked image" });
+    await resizedFrameView.waitFor({ state: "visible" });
+    assert.equal(await resizedFrameView.getAttribute("data-layout"), "landscape",
+      "a square source must stay landscape even when its editable frame is portrait");
+    assert.equal(await resizedFrameView.locator(".locked-image-focus__landscape-copy").textContent(), "این یک کپشن فارسی برای چیدمان راست به چپ است.");
+    assert.equal(await resizedFrameView.locator(".locked-image-focus__portrait-layout").count(), 0);
+    assert.equal(await resizedFrameView.getByText("Lorem Ipsum", { exact: false }).count(), 0,
+      "a landscape reading view must not include the note body");
     await win.keyboard.press("Escape");
-    await portraitView.waitFor({ state: "detached" });
+    await resizedFrameView.waitFor({ state: "detached" });
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
     await menu.getByRole("menuitem", { name: "Unlock image" }).click();
@@ -720,6 +748,89 @@ try {
     await menu.waitFor({ state: "visible" });
     await win.keyboard.press("Escape");
     await menu.waitFor({ state: "detached" });
+  });
+
+  await step("a wide source shows only its caption below even inside a portrait frame", async () => {
+    const initialCount = await win.locator(".page-image").count();
+    await dropLandscapeImage(win, 720, 420);
+    await win.waitForFunction((count) => document.querySelectorAll(".page-image").length === count + 1, initialCount);
+    const wideImage = win.locator(".page-image").last();
+    const sourceSize = await wideImage.locator("img").evaluate((element) => ({
+      width: element.naturalWidth,
+      height: element.naturalHeight,
+    }));
+    assert.ok(sourceSize.width > sourceSize.height, "the image file itself is landscape");
+
+    const bottomGrip = await wideImage.locator('[data-resize="bottom"]').boundingBox();
+    assert.ok(bottomGrip);
+    await win.mouse.move(bottomGrip.x + bottomGrip.width / 2, bottomGrip.y + bottomGrip.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(bottomGrip.x + bottomGrip.width / 2, bottomGrip.y + bottomGrip.height / 2 + 300, { steps: 8 });
+    await win.mouse.up();
+    const frame = await wideImage.boundingBox();
+    assert.ok(frame && frame.height > frame.width, "the editable frame is intentionally portrait");
+
+    const menu = win.getByRole("menu", { name: "Image actions" });
+    await wideImage.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Add caption" }).click();
+    const captionInput = win.getByRole("textbox", { name: "Image caption" });
+    await captionInput.fill("Caption below the wide image");
+    await win.getByRole("button", { name: "Save caption" }).click();
+
+    await wideImage.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Lock image" }).click();
+    await wideImage.click();
+    const viewer = win.getByRole("dialog", { name: "Expanded locked image" });
+    await viewer.waitFor({ state: "visible" });
+    assert.equal(await viewer.getAttribute("data-layout"), "landscape",
+      "layout must follow the source aspect ratio rather than the frame");
+    assert.equal(await viewer.locator(".locked-image-focus__landscape-copy").textContent(), "Caption below the wide image");
+    assert.equal(await viewer.locator(".locked-image-focus__portrait-layout").count(), 0);
+    assert.equal(await viewer.getByText("Lorem Ipsum", { exact: false }).count(), 0,
+      "the full note article must not appear in the landscape viewer");
+    await win.keyboard.press("Escape");
+    await viewer.waitFor({ state: "detached" });
+
+    await wideImage.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Unlock image" }).click();
+    await wideImage.click();
+    await wideImage.press("Delete");
+    await win.waitForFunction((count) => document.querySelectorAll(".page-image").length === count, initialCount);
+  });
+
+  await step("a portrait source uses the two-column text layout", async () => {
+    const initialCount = await win.locator(".page-image").count();
+    await dropPortraitImage(win, 700, 420);
+    await win.waitForFunction((count) => document.querySelectorAll(".page-image").length === count + 1, initialCount);
+    const portraitImage = win.locator(".page-image").last();
+    const sourceSize = await portraitImage.locator("img").evaluate((element) => ({
+      width: element.naturalWidth,
+      height: element.naturalHeight,
+    }));
+    assert.ok(sourceSize.height > sourceSize.width, "the image file itself is portrait");
+
+    await portraitImage.click({ button: "right" });
+    const menu = win.getByRole("menu", { name: "Image actions" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Lock image" }).click();
+    await portraitImage.click();
+    const viewer = win.getByRole("dialog", { name: "Expanded locked image" });
+    await viewer.waitFor({ state: "visible" });
+    assert.equal(await viewer.getAttribute("data-layout"), "portrait");
+    assert.equal(await viewer.locator(".locked-image-focus__column--ltr [data-text-direction]").count() > 0, true);
+    assert.equal(await viewer.locator(".locked-image-focus__landscape-layout").count(), 0);
+    await win.keyboard.press("Escape");
+    await viewer.waitFor({ state: "detached" });
+
+    await portraitImage.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Unlock image" }).click();
+    await portraitImage.click();
+    await portraitImage.press("Delete");
+    await win.waitForFunction((count) => document.querySelectorAll(".page-image").length === count, initialCount);
   });
 
   await step("two staggered page images wrap only their own vertical intervals", async () => {
