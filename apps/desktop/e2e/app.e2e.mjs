@@ -376,10 +376,16 @@ try {
     assert.equal(await captionTrigger.isVisible(), true);
     await captionTrigger.click();
 
-    const captionInput = menu.getByRole("textbox", { name: "Image caption" });
-    await captionInput.fill("A quiet study in monochrome.");
-    await menu.getByRole("button", { name: "Save caption" }).click();
     await menu.waitFor({ state: "detached" });
+    const captionInput = win.getByRole("textbox", { name: "Image caption" });
+    assert.equal(await captionInput.isVisible(), true);
+    assert.ok(
+      (await captionInput.boundingBox()).y >
+        (await image.boundingBox()).y + (await image.boundingBox()).height - 1,
+      "the caption input must be positioned below the image",
+    );
+    await captionInput.fill("A quiet study in monochrome.");
+    await win.getByRole("button", { name: "Save caption" }).click();
     const caption = win.locator("#page-image-caption-" + await image.getAttribute("data-image-id"));
     assert.equal(await caption.textContent(), "A quiet study in monochrome.");
     assert.equal(await image.getAttribute("aria-describedby"), await caption.getAttribute("id"));
@@ -387,25 +393,27 @@ try {
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
     await menu.getByRole("menuitem", { name: "Edit caption" }).click();
-    const editCaptionInput = menu.getByRole("textbox", { name: "Image caption" });
+    await menu.waitFor({ state: "detached" });
+    const editCaptionInput = win.getByRole("textbox", { name: "Image caption" });
     assert.equal(await editCaptionInput.inputValue(), "A quiet study in monochrome.");
     await editCaptionInput.fill("A revised image caption.");
-    await menu.getByRole("button", { name: "Save caption" }).click();
-    await menu.waitFor({ state: "detached" });
+    await win.getByRole("button", { name: "Save caption" }).click();
     assert.equal(await caption.textContent(), "A revised image caption.");
 
-    // Reopen the context menu after saving the caption to continue with cover actions.
+    // Escape discards an unfinished inline edit and keeps the saved caption.
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    // Escape discards an unfinished edit without closing the main image menu.
     await menu.getByRole("menuitem", { name: "Edit caption" }).click();
-    const cancelledCaptionInput = menu.getByRole("textbox", { name: "Image caption" });
+    await menu.waitFor({ state: "detached" });
+    const cancelledCaptionInput = win.getByRole("textbox", { name: "Image caption" });
     await cancelledCaptionInput.fill("This edit should be discarded.");
     await cancelledCaptionInput.press("Escape");
-    assert.equal(await menu.isVisible(), true);
-    assert.equal(await menu.getByRole("textbox", { name: "Image caption" }).count(), 0);
+    assert.equal(await cancelledCaptionInput.count(), 0);
     assert.equal(await caption.textContent(), "A revised image caption.");
 
+    // Reopen the image menu for the cover actions.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
     const coverTrigger = menu.getByRole("menuitem", { name: "Set as cover" });
     assert.equal(await coverTrigger.isVisible(), true);
     await coverTrigger.click();
