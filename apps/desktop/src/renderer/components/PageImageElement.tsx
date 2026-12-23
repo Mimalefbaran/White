@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import {
   NOTE_BANNER_MAX_HORIZONTAL_HEIGHT,
   NOTE_BANNER_MAX_VERTICAL_WIDTH,
@@ -33,11 +33,14 @@ interface PageImageElementProps {
   image: NotePageImage;
   selected: boolean;
   cropping: boolean;
+  canPaste: boolean;
   onSelect: () => void;
   onChange: (image: NotePageImage) => void;
   onCropToggle: () => void;
   onRemove: () => void;
   onDuplicate: () => void;
+  onCopy: () => void;
+  onPaste: () => void;
   onBannerAction: (banner: NotePageImage["banner"] | null) => void;
   onMoveStart?: (imageId: string) => void;
   onMovePosition?: (imageId: string, clientX: number, clientY: number) => void;
@@ -89,11 +92,14 @@ export function PageImageElement({
   image,
   selected,
   cropping,
+  canPaste,
   onSelect,
   onChange,
   onCropToggle,
   onRemove,
   onDuplicate,
+  onCopy,
+  onPaste,
   onBannerAction,
   onMoveStart,
   onMovePosition,
@@ -362,15 +368,21 @@ export function PageImageElement({
     event.stopPropagation();
     onSelect();
 
-    const menuWidth = 244;
-    const menuHeight = 316;
+    setContextMenu({ left: event.clientX, top: event.clientY });
+  };
+
+  useLayoutEffect(() => {
+    if (!contextMenu) return;
+    const rect = contextMenuRef.current?.getBoundingClientRect();
+    if (!rect) return;
     const viewportWidth = document.documentElement.clientWidth;
     const viewportHeight = document.documentElement.clientHeight;
-    setContextMenu({
-      left: clamp(event.clientX, 8, Math.max(8, viewportWidth - menuWidth - 8)),
-      top: clamp(event.clientY, 8, Math.max(8, viewportHeight - menuHeight - 8)),
-    });
-  };
+    const left = clamp(contextMenu.left, 8, Math.max(8, viewportWidth - rect.width - 8));
+    const top = clamp(contextMenu.top, 8, Math.max(8, viewportHeight - rect.height - 8));
+    if (Math.abs(left - contextMenu.left) > 0.5 || Math.abs(top - contextMenu.top) > 0.5) {
+      setContextMenu({ left, top });
+    }
+  }, [contextMenu]);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -408,6 +420,14 @@ export function PageImageElement({
       event.preventDefault();
       event.stopPropagation();
       onDuplicate();
+    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c") {
+      event.preventDefault();
+      event.stopPropagation();
+      onCopy();
+    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "v") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (canPaste) onPaste();
     } else if (event.key === "Escape" && cropping) {
       event.preventDefault();
       event.stopPropagation();
@@ -539,6 +559,7 @@ export function PageImageElement({
             zIndex: selected ? 8 : 3,
           }}
       role="group"
+      data-image-id={image.id}
       aria-label={image.alt || "Page image"}
       aria-roledescription={image.banner ? "fixed banner image" : "movable image"}
       tabIndex={0}
@@ -675,6 +696,36 @@ export function PageImageElement({
           >
             Duplicate image
             <span className="page-image-context-menu__shortcut">Ctrl / ⌘ + D</span>
+          </button>
+
+          <div className="page-image-context-menu__separator" role="separator" />
+          <div className="page-image-context-menu__heading" aria-hidden="true">CLIPBOARD</div>
+          <button
+            type="button"
+            role="menuitem"
+            aria-keyshortcuts="Control+C Meta+C"
+            onClick={() => {
+              setContextMenu(null);
+              onCopy();
+              rootRef.current?.focus();
+            }}
+          >
+            Copy image
+            <span className="page-image-context-menu__shortcut">Ctrl / ⌘ + C</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            aria-keyshortcuts="Control+V Meta+V"
+            disabled={!canPaste}
+            onClick={() => {
+              setContextMenu(null);
+              onPaste();
+              rootRef.current?.focus();
+            }}
+          >
+            Paste image
+            <span className="page-image-context-menu__shortcut">Ctrl / ⌘ + V</span>
           </button>
 
           <div className="page-image-context-menu__separator" role="separator" />
