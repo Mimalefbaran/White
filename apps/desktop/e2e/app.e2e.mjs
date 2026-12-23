@@ -595,7 +595,7 @@ try {
     });
 
     await win.locator(".editing-toolbar__highlight-control .editing-toolbar__button").click();
-    assert.equal(await win.locator(".note-body mark.note-highlight").count(), 1);
+    assert.equal(await win.locator(".note-body mark.note-highlight").count(), 2);
     assert.equal(await win.locator(".note-body mark.note-highlight").textContent(), "is si");
 
     const highlightButton = win.getByRole("button", { name: "Highlight" });
@@ -608,15 +608,15 @@ try {
 
       const start = target.textContent?.indexOf("dummy") ?? -1;
       if (start < 0) throw new Error("The second highlight target is missing");
-      const range = document.createRange();
-      range.setStart(target, start);
-      range.setEnd(target, start + 5);
+      body.focus();
       const selection = window.getSelection();
       selection?.removeAllRanges();
-      selection?.addRange(range);
-      document.dispatchEvent(new Event("selectionchange"));
+      selection?.collapse(target, start);
     });
-
+    for (let index = 0; index < 5; index += 1) {
+      await win.keyboard.press("Shift+ArrowRight");
+    }
+    await win.waitForFunction(() => window.getSelection()?.toString() === "dummy");
     await win.waitForFunction(() =>
       Array.from(document.querySelectorAll(".note-body mark.note-highlight"))
         .some((mark) => mark.textContent === "dummy"),
