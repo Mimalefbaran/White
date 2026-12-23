@@ -785,7 +785,7 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
   cursor: grabbing;
 }
 
- .page-image--locked {
+.page-image--locked {
   cursor: zoom-in;
 }
 
@@ -1435,6 +1435,7 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
 .locked-image-focus__column p,
 .locked-image-focus__landscape-copy p {
   margin: 0 0 0.75em;
+  white-space: pre-wrap;
 }
 
 .locked-image-focus__column p:last-child,
