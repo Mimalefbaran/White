@@ -3323,3 +3323,14 @@ body.banner-customizing .main .note-banner {
 .main--banner-vertical.main--banner-right > .page {
   direction: ltr;
 }
+/* Keep the toolbar inside the same horizontal lane as the note page. */
+.main--banner-vertical > .editor-toolbar-row {
+  direction: ltr;
+  width: calc(100% - var(--note-banner-vertical-width, 233px));
+  margin-inline-start: var(--note-banner-vertical-width, 233px);
+}
+
+.main--banner-vertical.main--banner-right > .editor-toolbar-row {
+  margin-inline-start: 0;
+  margin-inline-end: var(--note-banner-vertical-width, 233px);
+}
