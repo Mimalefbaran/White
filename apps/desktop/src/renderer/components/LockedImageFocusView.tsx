@@ -135,6 +135,15 @@ export function LockedImageFocusView({
     height: Math.max(1, Math.round(image.height * scale)),
   };
 
+  const previousArrowStyle: CSSProperties = {
+    top: viewport.height / 2,
+    left: Math.max(8, (viewport.width - mediaStyle.width) / 2 - 76),
+  };
+  const nextArrowStyle: CSSProperties = {
+    top: viewport.height / 2,
+    left: Math.min(viewport.width - 56, (viewport.width + mediaStyle.width) / 2 + 28),
+  };
+
   const landscapeCopy = (
     <div className="locked-image-focus__landscape-copy" aria-label="Note text">
       {paragraphs.map((paragraph) => (
@@ -168,6 +177,7 @@ export function LockedImageFocusView({
       <button
         type="button"
         className="locked-image-focus__arrow locked-image-focus__arrow--previous"
+        style={previousArrowStyle}
         aria-label="Previous locked image"
         disabled={activeIndex <= 0}
         onClick={onPrevious}
@@ -177,6 +187,7 @@ export function LockedImageFocusView({
       <button
         type="button"
         className="locked-image-focus__arrow locked-image-focus__arrow--next"
+        style={nextArrowStyle}
         aria-label="Next locked image"
         disabled={activeIndex < 0 || activeIndex >= lockedImages.length - 1}
         onClick={onNext}
