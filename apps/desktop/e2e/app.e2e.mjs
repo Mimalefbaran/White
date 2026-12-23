@@ -641,7 +641,11 @@ try {
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await menu.getByRole("menuitem", { name: "Edit caption" }).click();
+    // The resized frame can cause the fixed menu to reposition once. Activate
+    // this item by keyboard after it is mounted, avoiding a stale pointer target.
+    const editCaptionAction = menu.getByRole("menuitem", { name: "Edit caption" });
+    await editCaptionAction.focus();
+    await win.keyboard.press("Enter");
     const rtlCaptionInput = win.getByRole("textbox", { name: "Image caption" });
     await rtlCaptionInput.fill("این یک کپشن فارسی برای چیدمان راست به چپ است.");
     await win.getByRole("button", { name: "Save caption" }).click();
