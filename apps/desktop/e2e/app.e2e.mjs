@@ -451,6 +451,46 @@ try {
     assert.equal(await image.evaluate((element) => element.classList.contains("page-image--locked")), false);
     assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 8);
 
+    // A tall locked image opens a portrait layout with LTR and RTL text on their matching sides.
+    const portraitGrip = await image.locator('[data-resize="bottom"]').boundingBox();
+    assert.ok(portraitGrip);
+    await win.mouse.move(portraitGrip.x + portraitGrip.width / 2, portraitGrip.y + portraitGrip.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(portraitGrip.x + portraitGrip.width / 2, portraitGrip.y + portraitGrip.height / 2 + 160, { steps: 6 });
+    await win.mouse.up();
+    const resizedPortrait = await image.evaluate((element) => ({
+      width: element.getBoundingClientRect().width,
+      height: element.getBoundingClientRect().height,
+    }));
+    assert.ok(resizedPortrait.height > resizedPortrait.width);
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Edit caption" }).click();
+    const rtlCaptionInput = win.getByRole("textbox", { name: "Image caption" });
+    await rtlCaptionInput.fill("این یک کپشن فارسی برای چیدمان راست به چپ است.");
+    await win.getByRole("button", { name: "Save caption" }).click();
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Lock image" }).click();
+    await image.click();
+    const portraitView = win.getByRole("dialog", { name: "Expanded locked image" });
+    await portraitView.waitFor({ state: "visible" });
+    assert.equal(await portraitView.getAttribute("data-layout"), "portrait");
+    assert.equal(await portraitView.locator(".locked-image-focus__column--ltr [data-text-direction=\\"ltr\\"]").count() > 0, true);
+    assert.equal(await portraitView.locator(".locked-image-focus__column--rtl [data-text-direction=\\"rtl\\"]").count() > 0, true);
+    await win.keyboard.press("Escape");
+    await portraitView.waitFor({ state: "detached" });
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Unlock image" }).click();
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Edit caption" }).click();
+    const restoreCaptionInput = win.getByRole("textbox", { name: "Image caption" });
+    await restoreCaptionInput.fill("A revised image caption.");
+    await win.getByRole("button", { name: "Save caption" }).click();
+
     // Reopen the image menu for the cover actions.
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
