@@ -1347,7 +1347,7 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
 
 .locked-image-focus__arrow {
   position: fixed;
-  top: calc(var(--topbar-h, 56px) + (100vh - var(--topbar-h, 56px)) / 2);
+  top: 50%;
   z-index: 2;
   display: grid;
   place-items: center;
@@ -1411,20 +1411,6 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
   object-fit: contain;
   user-select: none;
   -webkit-user-drag: none;
-}
-
-.locked-image-focus__figure figcaption {
-  flex: none;
-  width: 100%;
-  max-height: 80px;
-  overflow: auto;
-  padding: 8px 10px 0;
-  color: #aaa;
-  font-size: 12px;
-  line-height: 1.45;
-  text-align: start;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .locked-image-focus__column {
