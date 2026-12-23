@@ -705,6 +705,7 @@ export function EditingToolbar({
 
     if (highlightModeEnabled) {
       setHighlightModeEnabled(false);
+      view.focus();
       return;
     }
 
@@ -1230,7 +1231,7 @@ export function EditingToolbar({
             <ToolButton
               label="Highlight"
               icon={<Highlighter size={18} />}
-              active={highlightModeEnabled || highlightPickerOpen}
+              active={highlightModeEnabled || state.highlight}
               shortcut={highlightModeEnabled ? "Esc to exit" : undefined}
               disabled={!editorReady}
               onClick={toggleHighlight}
