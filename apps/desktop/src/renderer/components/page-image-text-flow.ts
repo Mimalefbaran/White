@@ -33,7 +33,7 @@ export function estimatePageImageCaptionHeight(
     1,
     Math.floor(image.width / PAGE_IMAGE_CAPTION_AVERAGE_CHARACTER_WIDTH),
   );
-  const lines = caption.split(/\\r?\\n/).reduce(
+  const lines = caption.split(/\r?\n/).reduce(
     (total, line) => total + Math.max(1, Math.ceil(line.length / charactersPerLine)),
     0,
   );
