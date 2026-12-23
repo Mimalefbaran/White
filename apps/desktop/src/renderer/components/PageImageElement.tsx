@@ -616,7 +616,9 @@ export function PageImageElement({
       role="group"
       data-image-id={image.id}
       aria-label={image.alt || "Page image"}
-      aria-describedby={image.caption?.trim() ? "page-image-caption-" + image.id : undefined}
+      aria-describedby={!captionEditorOpen && image.caption?.trim()
+        ? "page-image-caption-" + image.id
+        : undefined}
       aria-roledescription={image.banner ? "fixed banner image" : "movable image"}
       tabIndex={0}
       onPointerDown={handlePointerDown}
