@@ -596,7 +596,16 @@ try {
     assert.ok(lockedAfter);
     assert.equal(Math.round(lockedAfter.x), Math.round(lockedBefore.x));
     assert.equal(Math.round(lockedAfter.y), Math.round(lockedBefore.y));
-    await image.dblclick();
+    // Dispatch the double-click handler directly: a real first click on a
+    // locked image opens the focus dialog, which intercepts the second pointer
+    // click. The locked guard must still reject crop mode.
+    await image.evaluate((element) => {
+      element.dispatchEvent(new MouseEvent("dblclick", {
+        bubbles: true,
+        cancelable: true,
+        view: window,
+      }));
+    });
     assert.equal(await image.evaluate((element) => element.classList.contains("page-image--cropping")), false);
 
     await image.click({ button: "right" });
