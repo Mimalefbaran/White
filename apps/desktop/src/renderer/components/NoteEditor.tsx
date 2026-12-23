@@ -16,6 +16,7 @@ import { UniqueID } from "@tiptap/extension-unique-id";
 import { TrailingNode, UndoRedo } from "@tiptap/extensions";
 import { createUuidV7Generator, type NotePageImage, type PMNode } from "@kos/domain";
 import { MathExpression } from "./MathExpression";
+import { MultiCursor } from "./MultiCursor";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { calculatePageImageTextWraps, type PageImageTextWrap } from "./page-image-text-flow";
@@ -725,6 +726,7 @@ export function NoteEditor({ initialDoc, images, pageRef, layoutVersion, onChang
     [],
   );
   const extensions = useMemo(() => [
+      MultiCursor,
       Document,
       Paragraph.configure({ HTMLAttributes: { dir: "auto" } }),
       Heading,
