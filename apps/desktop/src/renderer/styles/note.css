@@ -244,10 +244,16 @@
 
 .properties__toggle {
   position: absolute;
-  inset-inline-start: -20px;
-  width: 10px;
+  inset-block-start: 0;
+  inset-inline-start: -32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  min-width: 28px;
   height: 30px;
-  color: var(--fg);
+  border-radius: 6px;
+  color: var(--fg-muted);
 }
 
 .chip {
@@ -291,12 +297,31 @@
 }
 
 .new-property {
-  gap: 8px;
-  margin: 12px 0 0 -2px;
-  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  height: auto;
+  margin-block-start: 10px;
+  margin-inline-start: -2px;
+  padding-inline: 2px 6px;
   color: var(--fg-muted);
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 400;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* Keep the property controls legible and aligned with the larger chips. */
+.properties__toggle > svg,
+.new-property > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.properties__toggle:hover {
+  color: var(--fg);
+  background: var(--chip-bg);
 }
 
 /* ----- body ----- */
@@ -3278,4 +3303,15 @@ body.banner-customizing .main .note-banner {
     font-size: clamp(32px, 7vw, 42px);
     line-height: 1.12;
   }
+}
+
+/* Put the scroll gutter opposite a right-side vertical banner. The
+   content direction is reset so note layout and logical margins stay LTR. */
+.main--banner-vertical.main--banner-right {
+  direction: rtl;
+}
+
+.main--banner-vertical.main--banner-right > .editor-toolbar-row,
+.main--banner-vertical.main--banner-right > .page {
+  direction: ltr;
 }
