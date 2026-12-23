@@ -1596,3 +1596,28 @@
     line-height: 1.12;
   }
 }
+
+/* Secondary insertion points used by the editor's multi-cursor mode. */
+.note-body .note-multi-cursor {
+  position: relative;
+  display: inline-block;
+  width: 0;
+  height: 1.2em;
+  margin-inline: -1px;
+  border-inline-start: 2px solid currentColor;
+  vertical-align: text-bottom;
+  pointer-events: none;
+  animation: note-multi-cursor-blink 1.1s steps(2, start) infinite;
+}
+
+@keyframes note-multi-cursor-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note-body .note-multi-cursor {
+    animation: none;
+  }
+}
