@@ -1,5 +1,5 @@
 import { Extension } from "@tiptap/core";
-import { type Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { type Node as ProseMirrorNode, type Slice } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { canSplit } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
@@ -129,7 +129,7 @@ function pasteAtAllCursors(
   view: EditorView,
   from: number,
   to: number,
-  slice: Parameters<EditorView["paste"]>[0],
+  slice: Slice,
   positions: number[],
 ) {
   const secondaryRanges = positions
