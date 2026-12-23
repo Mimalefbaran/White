@@ -801,7 +801,7 @@ try {
     await win.waitForFunction((count) => document.querySelectorAll(".page-image").length === count, initialCount);
   });
 
-  await step("a portrait source uses the two-column text layout", async () => {
+  await step("a portrait source shows only its caption in the direction-matched column", async () => {
     const initialCount = await win.locator(".page-image").count();
     await dropPortraitImage(win, 700, 420);
     await win.waitForFunction((count) => document.querySelectorAll(".page-image").length === count + 1, initialCount);
