@@ -530,6 +530,18 @@ try {
     assert.equal(await image.locator("[data-banner-resize]").count(), 1);
     assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 0);
 
+    // In horizontal cover mode, the inline caption field follows the banner frame.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Edit caption" }).click();
+    await menu.waitFor({ state: "detached" });
+    const horizontalInput = win.getByRole("textbox", { name: "Image caption" });
+    const horizontalImageBox = await image.boundingBox();
+    const horizontalInputBox = await horizontalInput.boundingBox();
+    assert.ok(horizontalInputBox.y >= horizontalImageBox.y + horizontalImageBox.height - 1);
+    await horizontalInput.press("Escape");
+    assert.equal(await caption.textContent(), "A revised image caption.");
+
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
     await menu.getByRole("menuitem", { name: "Set as cover" }).click();
@@ -542,6 +554,21 @@ try {
     assert.equal(await caption.isVisible(), true);
     assert.equal(await caption.evaluate((element) => getComputedStyle(element).position), "fixed");
     assert.equal(await image.evaluate((element) => getComputedStyle(element).bottom), "64px");
+
+    // In vertical cover mode, the caption editor occupies the footer directly below the image.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Edit caption" }).click();
+    await menu.waitFor({ state: "detached" });
+    const verticalInput = win.getByRole("textbox", { name: "Image caption" });
+    const verticalImageBox = await image.boundingBox();
+    const verticalInputBox = await verticalInput.boundingBox();
+    assert.ok(verticalInputBox.y >= verticalImageBox.y + verticalImageBox.height - 1);
+    assert.equal(await image.evaluate((element) =>
+      element.classList.contains("page-image--editing-caption")
+    ), true);
+    await verticalInput.press("Escape");
+    assert.equal(await caption.textContent(), "A revised image caption.");
 
     // Duplicating a banner creates an ordinary image and leaves the original pinned.
     await image.click({ button: "right" });
