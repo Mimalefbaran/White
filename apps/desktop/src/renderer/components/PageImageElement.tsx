@@ -121,6 +121,7 @@ export function PageImageElement({
   const [coverSubmenuOpen, setCoverSubmenuOpen] = useState(false);
   const [captionEditorOpen, setCaptionEditorOpen] = useState(false);
   const [captionDraft, setCaptionDraft] = useState(image.caption ?? "");
+  const [accessibilityAnnouncement, setAccessibilityAnnouncement] = useState("");
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const captionInputRef = useRef<HTMLTextAreaElement>(null);
   const coverSubmenuRef = useRef<HTMLDivElement>(null);
@@ -403,15 +404,18 @@ export function PageImageElement({
   };
 
 
+  const openContextMenuAt = (left: number, top: number) => {
+    setCoverSubmenuOpen(false);
+    setCaptionEditorOpen(false);
+    setCaptionDraft(image.caption ?? "");
+    setContextMenu({ left, top });
+  };
+
   const handleContextMenu = (event: MouseEvent<HTMLElement>) => {
     event.preventDefault();
     event.stopPropagation();
     onSelect();
-
-    setCoverSubmenuOpen(false);
-    setCaptionEditorOpen(false);
-    setCaptionDraft(image.caption ?? "");
-    setContextMenu({ left: event.clientX, top: event.clientY });
+    openContextMenuAt(event.clientX, event.clientY);
   };
 
   const saveCaption = () => {
@@ -502,28 +506,141 @@ export function PageImageElement({
   }, [contextMenu]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "d") {
+    const target = event.target as HTMLElement;
+    const isShortcut = event.ctrlKey || event.metaKey;
+
+    if (isShortcut && event.key.toLowerCase() === "d") {
       event.preventDefault();
       event.stopPropagation();
       onDuplicate();
-    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c") {
+      return;
+    }
+    if (isShortcut && event.key.toLowerCase() === "c") {
       event.preventDefault();
       event.stopPropagation();
       onCopy();
-    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "v") {
+      return;
+    }
+    if (isShortcut && event.key.toLowerCase() === "v") {
       event.preventDefault();
       event.stopPropagation();
       if (canPaste) onPaste();
-    } else if (event.key === "Escape" && cropping) {
+      return;
+    }
+
+    if (
+      target === rootRef.current &&
+      (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))
+    ) {
       event.preventDefault();
       event.stopPropagation();
-      onCropToggle();
-    } else if (event.key === "Delete" || event.key === "Backspace") {
+      onSelect();
+      const bounds = rootRef.current?.getBoundingClientRect();
+      openContextMenuAt(
+        Math.round(bounds?.left ?? 8),
+        Math.round(bounds ? bounds.bottom + 4 : 8),
+      );
+      return;
+    }
+
+    if (image.locked && target === rootRef.current && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
       event.stopPropagation();
-      onRemove();
-    } else if (image.banner && (event.target as HTMLElement).closest("[data-banner-resize]")) {
-      const resizeKind = (event.target as HTMLElement).closest<HTMLElement>("[data-banner-resize]")?.dataset.bannerResize;
+      onSelect();
+      const source = rootRef.current?.querySelector<HTMLImageElement>("img");
+      onExpand({
+        width: source?.naturalWidth || naturalSize.width || image.width,
+        height: source?.naturalHeight || naturalSize.height || image.height,
+      });
+      return;
+    }
+
+    const resizeHandle = target.closest<HTMLElement>("[data-resize]")?.dataset.resize as ResizeHandle | undefined;
+    if (resizeHandle && !image.locked && !image.banner && !cropping) {
+      const step = event.shiftKey ? 32 : 8;
+      const bounds = rootRef.current ? getImageBounds(rootRef.current, image) : null;
+      if (!bounds) return;
+
+      let next = { ...image };
+      let handled = true;
+
+      if (resizeHandle === "right" || resizeHandle === "left") {
+        const direction = resizeHandle === "right"
+          ? event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0
+          : event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+        if (!direction) return;
+        if (resizeHandle === "right") {
+          const maxWidth = Math.max(MIN_SIZE, Math.min(MAX_SIZE, bounds.rightEdge - image.x));
+          next.width = Math.round(clamp(image.width + direction * step, MIN_SIZE, maxWidth));
+        } else {
+          const fixedRight = image.x + image.width;
+          const minX = Math.max(bounds.minX, fixedRight - MAX_SIZE);
+          const maxX = fixedRight - MIN_SIZE;
+          next.x = clamp(image.x + direction * step, minX, maxX);
+          next.width = Math.round(fixedRight - next.x);
+        }
+      } else if (resizeHandle === "bottom" || resizeHandle === "top") {
+        const direction = resizeHandle === "bottom"
+          ? event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0
+          : event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
+        if (!direction) return;
+        if (resizeHandle === "bottom") {
+          const maxHeight = Math.max(MIN_SIZE, Math.min(MAX_SIZE, bounds.bottomEdge - image.y));
+          next.height = Math.round(clamp(image.height + direction * step, MIN_SIZE, maxHeight));
+        } else {
+          const fixedBottom = image.y + image.height;
+          const minY = Math.max(bounds.minY, fixedBottom - MAX_SIZE);
+          const maxY = fixedBottom - MIN_SIZE;
+          next.y = clamp(image.y + direction * step, minY, maxY);
+          next.height = Math.round(fixedBottom - next.y);
+        }
+      } else {
+        const growX = resizeHandle.endsWith("left") ? "ArrowLeft" : "ArrowRight";
+        const shrinkX = growX === "ArrowLeft" ? "ArrowRight" : "ArrowLeft";
+        const growY = resizeHandle.startsWith("top") ? "ArrowUp" : "ArrowDown";
+        const shrinkY = growY === "ArrowUp" ? "ArrowDown" : "ArrowUp";
+        const grows = event.key === growX || event.key === growY;
+        const shrinks = event.key === shrinkX || event.key === shrinkY;
+        if (!grows && !shrinks) return;
+
+        const isLeft = resizeHandle.endsWith("left");
+        const isTop = resizeHandle.startsWith("top");
+        const availableWidth = isLeft
+          ? image.x + image.width - bounds.minX
+          : bounds.rightEdge - image.x;
+        const availableHeight = isTop
+          ? image.y + image.height - bounds.minY
+          : bounds.bottomEdge - image.y;
+        const minScale = Math.max(MIN_SIZE / image.width, MIN_SIZE / image.height);
+        const maxScale = Math.max(minScale, Math.min(
+          MAX_SIZE / image.width,
+          MAX_SIZE / image.height,
+          availableWidth / image.width,
+          availableHeight / image.height,
+        ));
+        const scale = clamp(
+          1 + (grows ? step : -step) / Math.max(image.width, image.height),
+          minScale,
+          maxScale,
+        );
+        next.width = Math.round(image.width * scale);
+        next.height = Math.round(image.height * scale);
+        if (isLeft) next.x = image.x + image.width - next.width;
+        if (isTop) next.y = image.y + image.height - next.height;
+        if (next.width === image.width && next.height === image.height) handled = false;
+      }
+
+      if (handled && (next.width !== image.width || next.height !== image.height || next.x !== image.x || next.y !== image.y)) {
+        event.preventDefault();
+        event.stopPropagation();
+        onChange(next);
+        setAccessibilityAnnouncement("Image resized to " + next.width + " by " + next.height + " pixels.");
+      }
+      return;
+    }
+
+    if (image.banner && target.closest("[data-banner-resize]")) {
+      const resizeKind = target.closest<HTMLElement>("[data-banner-resize]")?.dataset.bannerResize;
       if (resizeKind !== "horizontal" && resizeKind !== "vertical-left" && resizeKind !== "vertical-right") return;
       const step = event.shiftKey ? 32 : 8;
       const isHorizontal = resizeKind === "horizontal";
@@ -534,17 +651,25 @@ export function PageImageElement({
         : Math.max(NOTE_BANNER_MIN_VERTICAL_WIDTH, Math.min(NOTE_BANNER_MAX_VERTICAL_WIDTH, window.innerWidth - 560));
       if (event.key === "Home") size = min;
       else if (event.key === "End") size = max;
-      else if (isHorizontal && event.key === "ArrowDown") size += step;
-      else if (isHorizontal && event.key === "ArrowUp") size -= step;
-      else if (resizeKind === "vertical-left" && event.key === "ArrowRight") size += step;
-      else if (resizeKind === "vertical-left" && event.key === "ArrowLeft") size -= step;
-      else if (resizeKind === "vertical-right" && event.key === "ArrowLeft") size += step;
-      else if (resizeKind === "vertical-right" && event.key === "ArrowRight") size -= step;
+      else if (isHorizontal && event.key === "ArrowUp") size += step;
+      else if (isHorizontal && event.key === "ArrowDown") size -= step;
+      else if (!isHorizontal && event.key === "ArrowRight") size += step;
+      else if (!isHorizontal && event.key === "ArrowLeft") size -= step;
       else return;
       event.preventDefault();
       const bounded = Math.round(clamp(size, min, max));
-      onChange(isHorizontal ? { ...image, height: bounded } : { ...image, width: bounded });
-    } else if (cropping && event.key.startsWith("Arrow")) {
+      if (bounded !== (isHorizontal ? image.height : image.width)) {
+        onChange(isHorizontal ? { ...image, height: bounded } : { ...image, width: bounded });
+        setAccessibilityAnnouncement(
+          isHorizontal
+            ? "Horizontal banner height " + bounded + " pixels."
+            : "Vertical banner width " + bounded + " pixels.",
+        );
+      }
+      return;
+    }
+
+    if (cropping && event.key.startsWith("Arrow")) {
       const step = event.shiftKey ? 5 : 1;
       const next = { ...crop };
       if (event.key === "ArrowLeft") next.x = clamp(next.x - step, 0, 100);
@@ -552,14 +677,54 @@ export function PageImageElement({
       if (event.key === "ArrowUp") next.y = clamp(next.y - step, 0, 100);
       if (event.key === "ArrowDown") next.y = clamp(next.y + step, 0, 100);
       onChange({ ...image, crop: next });
+      setAccessibilityAnnouncement("Crop position " + Math.round(next.x) + " percent horizontal and " + Math.round(next.y) + " percent vertical.");
       event.preventDefault();
-    } else if (cropping && (event.key === "+" || event.key === "=" || event.key === "-")) {
+      return;
+    }
+
+    if (cropping && (event.key === "+" || event.key === "=" || event.key === "-")) {
       const delta = event.key === "-" ? -0.1 : 0.1;
-      onChange({
-        ...image,
-        crop: { ...crop, zoom: Math.round(clamp(crop.zoom + delta, 1, MAX_CROP_ZOOM) * 100) / 100 },
-      });
+      const zoom = Math.round(clamp(crop.zoom + delta, 1, MAX_CROP_ZOOM) * 100) / 100;
+      onChange({ ...image, crop: { ...crop, zoom } });
+      setAccessibilityAnnouncement("Crop zoom " + Math.round(zoom * 100) + " percent.");
       event.preventDefault();
+      return;
+    }
+
+    if (
+      selected &&
+      !image.locked &&
+      !image.banner &&
+      !cropping &&
+      target === rootRef.current &&
+      ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)
+    ) {
+      const step = event.shiftKey ? 32 : 8;
+      const bounds = rootRef.current ? getImageBounds(rootRef.current, image) : null;
+      if (!bounds) return;
+      const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
+      const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
+      const x = clamp(image.x + dx, bounds.minX, bounds.maxX);
+      const y = clamp(image.y + dy, bounds.minY, bounds.maxY);
+      if (x !== image.x || y !== image.y) {
+        event.preventDefault();
+        onChange({ ...image, x, y });
+        setAccessibilityAnnouncement("Image position " + Math.round(x) + ", " + Math.round(y) + " pixels.");
+      }
+      return;
+    }
+
+    if (event.key === "Escape" && cropping) {
+      event.preventDefault();
+      event.stopPropagation();
+      onCropToggle();
+      return;
+    }
+
+    if ((event.key === "Delete" || event.key === "Backspace") && !image.locked) {
+      event.preventDefault();
+      event.stopPropagation();
+      onRemove();
     }
   };
 
@@ -602,6 +767,17 @@ export function PageImageElement({
       element.removeEventListener("wheel", handleNativeWheel, true);
     };
   }, [cropping, image, crop, onChange, naturalSize, frameSize]);
+
+  const instructionsId = "page-image-instructions-" + image.id;
+  const imageInstructions = image.locked
+    ? "Press Enter or Space to open the expanded image. Press Shift+F10 for image actions."
+    : image.banner
+      ? "Use the resize control with arrow keys. Press Shift+F10 for image actions."
+      : "Use arrow keys to move this image. Tab to a resize handle and use arrow keys to resize. Press Shift+F10 for image actions.";
+  const describedBy = [
+    instructionsId,
+    !captionEditorOpen && image.caption?.trim() ? "page-image-caption-" + image.id : null,
+  ].filter(Boolean).join(" ");
 
   const sourceWidth = naturalSize.width || image.width;
   const sourceHeight = naturalSize.height || image.height;
@@ -647,14 +823,20 @@ export function PageImageElement({
             height: image.height,
             zIndex: selected ? 8 : 3,
           }}
-      role="group"
+      role={image.locked ? "button" : "group"}
       data-image-id={image.id}
       aria-label={image.locked
         ? "Expand image: " + (image.alt || "Page image")
         : image.alt || "Page image"}
-      aria-describedby={!captionEditorOpen && image.caption?.trim()
-        ? "page-image-caption-" + image.id
-        : undefined}
+      aria-describedby={describedBy}
+      aria-haspopup="menu"
+      aria-expanded={Boolean(contextMenu)}
+      aria-controls={contextMenu ? "page-image-menu-" + image.id : undefined}
+      aria-keyshortcuts={image.locked
+        ? "Enter Space Shift+F10"
+        : image.banner
+          ? "Delete Backspace Shift+F10"
+          : "ArrowLeft ArrowRight ArrowUp ArrowDown Delete Backspace Control+D Meta+D Control+C Meta+C Control+V Meta+V Shift+F10"}
       aria-roledescription={image.locked
         ? image.banner ? "locked banner image" : "locked image"
         : image.banner ? "fixed banner image" : "movable image"}
@@ -673,8 +855,12 @@ export function PageImageElement({
       onDoubleClick={handleDoubleClick}
       onContextMenu={handleContextMenu}
       onKeyDown={handleKeyDown}
+      onFocus={(event) => {
+        if (event.target === event.currentTarget) onSelect();
+      }}
       onClick={(event) => {
         event.stopPropagation();
+        event.currentTarget.focus();
         onSelect();
         if (image.locked) {
           const source = event.currentTarget.querySelector<HTMLImageElement>("img");
@@ -685,6 +871,10 @@ export function PageImageElement({
         }
       }}
     >
+      <span id={instructionsId} className="visually-hidden">{imageInstructions}</span>
+      <span className="page-image__announcer" role="status" aria-live="polite" aria-atomic="true">
+        {accessibilityAnnouncement}
+      </span>
       <img
         className="page-image__content"
         src={image.src}
@@ -705,9 +895,14 @@ export function PageImageElement({
         <div
           className="page-image__banner-resize page-image__banner-resize--horizontal"
           data-banner-resize="horizontal"
-          role="separator"
-          aria-label="Resize horizontal banner height"
-          aria-orientation="horizontal"
+          role="slider"
+          aria-label="Horizontal banner height"
+          aria-orientation="vertical"
+          aria-valuemin={NOTE_BANNER_MIN_HORIZONTAL_HEIGHT}
+          aria-valuemax={Math.max(image.height, NOTE_BANNER_MIN_HORIZONTAL_HEIGHT, Math.min(NOTE_BANNER_MAX_HORIZONTAL_HEIGHT, window.innerHeight - 120))}
+          aria-valuenow={image.height}
+          aria-valuetext={image.height + " pixels"}
+          aria-keyshortcuts="ArrowUp ArrowDown Home End"
           tabIndex={0}
         />
       )}
@@ -719,22 +914,27 @@ export function PageImageElement({
             image.banner.side === "right" ? "page-image__banner-resize--right" : "page-image__banner-resize--left",
           ].join(" ")}
           data-banner-resize={image.banner.side === "right" ? "vertical-right" : "vertical-left"}
-          role="separator"
-          aria-label="Resize vertical banner width"
-          aria-orientation="vertical"
+          role="slider"
+          aria-label="Vertical banner width"
+          aria-orientation="horizontal"
+          aria-valuemin={NOTE_BANNER_MIN_VERTICAL_WIDTH}
+          aria-valuemax={Math.max(image.width, NOTE_BANNER_MIN_VERTICAL_WIDTH, Math.min(NOTE_BANNER_MAX_VERTICAL_WIDTH, window.innerWidth - 560))}
+          aria-valuenow={image.width}
+          aria-valuetext={image.width + " pixels"}
+          aria-keyshortcuts="ArrowLeft ArrowRight Home End"
           tabIndex={0}
         />
       )}
       {selected && !cropping && !image.locked && !image.banner && (
         <>
-          <button type="button" className="page-image__handle page-image__handle--top" data-resize="top" aria-label="Resize image height from top" tabIndex={-1} />
-          <button type="button" className="page-image__handle page-image__handle--right" data-resize="right" aria-label="Resize image width from right" tabIndex={-1} />
-          <button type="button" className="page-image__handle page-image__handle--bottom" data-resize="bottom" aria-label="Resize image height from bottom" tabIndex={-1} />
-          <button type="button" className="page-image__handle page-image__handle--left" data-resize="left" aria-label="Resize image width from left" tabIndex={-1} />
-          <button type="button" className="page-image__corner page-image__corner--top-left" data-resize="top-left" aria-label="Resize image proportionally from top left" tabIndex={-1} />
-          <button type="button" className="page-image__corner page-image__corner--top-right" data-resize="top-right" aria-label="Resize image proportionally from top right" tabIndex={-1} />
-          <button type="button" className="page-image__corner page-image__corner--bottom-right" data-resize="bottom-right" aria-label="Resize image proportionally from bottom right" tabIndex={-1} />
-          <button type="button" className="page-image__corner page-image__corner--bottom-left" data-resize="bottom-left" aria-label="Resize image proportionally from bottom left" tabIndex={-1} />
+          <button type="button" className="page-image__handle page-image__handle--top" data-resize="top" aria-label="Resize image height from top" tabIndex={0} aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" />
+          <button type="button" className="page-image__handle page-image__handle--right" data-resize="right" aria-label="Resize image width from right" tabIndex={0} aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" />
+          <button type="button" className="page-image__handle page-image__handle--bottom" data-resize="bottom" aria-label="Resize image height from bottom" tabIndex={0} aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" />
+          <button type="button" className="page-image__handle page-image__handle--left" data-resize="left" aria-label="Resize image width from left" tabIndex={0} aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" />
+          <button type="button" className="page-image__corner page-image__corner--top-left" data-resize="top-left" aria-label="Resize image proportionally from top left" tabIndex={0} aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" />
+          <button type="button" className="page-image__corner page-image__corner--top-right" data-resize="top-right" aria-label="Resize image proportionally from top right" tabIndex={0} aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" />
+          <button type="button" className="page-image__corner page-image__corner--bottom-right" data-resize="bottom-right" aria-label="Resize image proportionally from bottom right" tabIndex={0} aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" />
+          <button type="button" className="page-image__corner page-image__corner--bottom-left" data-resize="bottom-left" aria-label="Resize image proportionally from bottom left" tabIndex={0} aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" />
         </>
       )}
     </div>
@@ -825,6 +1025,7 @@ export function PageImageElement({
       {contextMenu && createPortal(
         <div
           ref={contextMenuRef}
+          id={"page-image-menu-" + image.id}
           className="page-image-context-menu"
           role="menu"
           aria-label="Image actions"

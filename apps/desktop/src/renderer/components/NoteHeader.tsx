@@ -127,7 +127,7 @@ export function NoteHeader({
   return (
     <header ref={headerRef} className="note-header" style={headerStyle}>
       <div className="note-header__actions">
-        <button type="button" className="note-action">
+        <button type="button" className="note-action" disabled>
           <Glyph icon={Smile} size={12} stroke={1} />
           <span>Add Icon</span>
         </button>
@@ -144,7 +144,7 @@ export function NoteHeader({
       />
 
       <div className="properties">
-        <button type="button" className="properties__toggle" aria-label="Toggle properties">
+        <button type="button" className="properties__toggle" aria-label="Toggle properties" disabled>
           <Glyph icon={ChevronDown} size={10} stroke={1.5} />
         </button>
         <div className="chip chip--strong">
@@ -157,7 +157,7 @@ export function NoteHeader({
         </div>
       </div>
 
-      <button type="button" className="new-property">
+      <button type="button" className="new-property" disabled>
         <Glyph icon={Plus} size={10} stroke={1} />
         <span>New Property</span>
       </button>

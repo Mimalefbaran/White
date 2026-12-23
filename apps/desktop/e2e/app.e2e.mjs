@@ -159,6 +159,10 @@ try {
     assert.equal(await win.locator(".note-banner").count(), 0);
     assert.equal(await win.locator(".note-banner-picker").count(), 0);
     assert.deepEqual(await win.locator(".note-header__actions .note-action").allTextContents(), ["Add Icon"]);
+    assert.equal(await win.getByRole("region", { name: "Note page" }).count(), 1);
+    assert.equal(await win.getByRole("button", { name: "Add Icon" }).isDisabled(), true);
+    assert.equal(await win.getByRole("button", { name: "Toggle properties" }).isDisabled(), true);
+    assert.equal(await win.getByRole("button", { name: "New Property" }).isDisabled(), true);
   });
 
   await step("breadcrumb path only appears when it fits before toolbar controls", async () => {
@@ -590,15 +594,34 @@ try {
     assert.equal(await image.evaluate((element) => element.classList.contains("page-image--locked")), true);
     assert.equal(await image.getAttribute("aria-roledescription"), "locked image");
     assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 0);
-    await image.click();
+    await image.focus();
+    await image.press("Enter");
     const expandedImage = win.getByRole("dialog", { name: "Expanded locked image" });
     await expandedImage.waitFor({ state: "visible" });
     assert.equal(await expandedImage.locator(".locked-image-focus__landscape-layout").count(), 1);
     assert.equal(await expandedImage.locator(".locked-image-focus__landscape-copy").textContent(), "A revised image caption.");
     assert.equal(await expandedImage.getByText("Lorem Ipsum", { exact: false }).count(), 0,
       "landscape reading view must not repeat the full note body");
+    await win.keyboard.press("Tab");
+    const expandedClose = expandedImage.getByRole("button", { name: "Close expanded image" });
+    assert.equal(
+      await expandedClose.evaluate((element) => element === document.activeElement),
+      true,
+      "Tab enters the modal's only enabled focus target",
+    );
+    await win.keyboard.press("Tab");
+    assert.equal(
+      await expandedClose.evaluate((element) => element === document.activeElement),
+      true,
+      "Tab remains inside the modal",
+    );
     await win.keyboard.press("Escape");
     await expandedImage.waitFor({ state: "detached" });
+    assert.equal(
+      await image.evaluate((element) => element === document.activeElement),
+      true,
+      "closing the expanded image restores focus to the image",
+    );
     const lockedBefore = await image.boundingBox();
     assert.ok(lockedBefore);
     await win.mouse.move(lockedBefore.x + lockedBefore.width / 2, lockedBefore.y + lockedBefore.height / 2);
@@ -900,6 +923,63 @@ try {
     await menu.waitFor({ state: "visible" });
     await win.keyboard.press("Escape");
     await menu.waitFor({ state: "detached" });
+  });
+
+  await step("page images can be moved, resized and operated without a pointer", async () => {
+    const image = win.locator(".page-image").first();
+    await image.focus();
+    await win.waitForFunction(() =>
+      document.querySelector(".page-image--selected .page-image__handle") !== null
+    );
+
+    const beforeMove = await image.boundingBox();
+    assert.ok(beforeMove);
+    await image.press("ArrowRight");
+    await win.waitForFunction((beforeX) => {
+      const element = document.querySelector(".page-image");
+      return element instanceof HTMLElement &&
+        element.getBoundingClientRect().left >= beforeX + 7;
+    }, beforeMove.x);
+    const afterMove = await image.boundingBox();
+    assert.ok(afterMove && afterMove.x >= beforeMove.x + 7);
+    assert.match(
+      await image.locator(".page-image__announcer").textContent(),
+      /Image position/,
+    );
+
+    const bottomHandle = image.locator('[data-resize="bottom"]');
+    assert.equal(await bottomHandle.getAttribute("tabindex"), "0");
+    await bottomHandle.focus();
+    const beforeResize = await image.boundingBox();
+    assert.ok(beforeResize);
+    await bottomHandle.press("ArrowDown");
+    await win.waitForFunction((beforeHeight) => {
+      const element = document.querySelector(".page-image");
+      return element instanceof HTMLElement &&
+        element.getBoundingClientRect().height >= beforeHeight + 7;
+    }, beforeResize.height);
+    const afterResize = await image.boundingBox();
+    assert.ok(afterResize && afterResize.height >= beforeResize.height + 7);
+
+    await image.focus();
+    await image.press("Shift+F10");
+    const menu = win.getByRole("menu", { name: "Image actions" });
+    await menu.waitFor({ state: "visible" });
+    assert.equal(await image.getAttribute("aria-haspopup"), "menu");
+    assert.equal(await image.getAttribute("aria-expanded"), "true");
+    await win.keyboard.press("ArrowDown");
+    assert.match(
+      await menu.locator('[role="menuitem"]:focus').textContent(),
+      /Duplicate image/,
+    );
+    await win.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+    assert.equal(
+      await image.evaluate((element) => element === document.activeElement),
+      true,
+      "closing the keyboard-opened menu restores focus to its image",
+    );
+    assert.equal(await image.getAttribute("aria-expanded"), "false");
   });
 
   await step("a wide source shows only its caption below even inside a portrait frame", async () => {

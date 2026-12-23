@@ -33,6 +33,7 @@ export function LockedImageFocusView({
   onNext,
 }: LockedImageFocusViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
   const [viewport, setViewport] = useState(() => ({
     width: window.innerWidth,
     height: window.innerHeight,
@@ -46,18 +47,49 @@ export function LockedImageFocusView({
   const captionDirection = getTextDirection(caption);
 
   useEffect(() => {
+    returnFocusRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    rootRef.current?.focus();
+
+    return () => {
+      const target = returnFocusRef.current;
+      if (target?.isConnected) target.focus();
+      returnFocusRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
     const updateViewport = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
     window.addEventListener("resize", updateViewport);
     return () => window.removeEventListener("resize", updateViewport);
   }, []);
 
   useEffect(() => {
-    rootRef.current?.focus();
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
         onClose();
+      } else if (event.key === "Tab") {
+        const focusable = Array.from(
+          rootRef.current?.querySelectorAll<HTMLElement>(
+            'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+          ) ?? [],
+        ).filter((element) => element.getClientRects().length > 0);
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+        if (!first || !last) {
+          event.preventDefault();
+          rootRef.current?.focus();
+        } else if (event.shiftKey && (active === first || active === rootRef.current)) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && active === last) {
+          event.preventDefault();
+          first.focus();
+        }
       } else if (event.key === "ArrowLeft" && activeIndex > 0) {
         event.preventDefault();
         event.stopPropagation();

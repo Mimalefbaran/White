@@ -394,7 +394,9 @@ export function App() {
               ),
             ),
           }}
-          aria-label="Note page. Drop image files here to add them."
+          role="region"
+          aria-label="Note page"
+          aria-describedby="note-page-instructions"
           onDragEnter={handlePageDragOver}
           onDragOver={handlePageDragOver}
           onDragLeave={(event) => {
@@ -409,6 +411,10 @@ export function App() {
           }}
           onKeyDown={handlePageKeyDown}
         >
+          <p id="note-page-instructions" className="visually-hidden">
+            Drop image files here to add them. Tab to an image to select it. Use arrow keys to move an image,
+            then Tab to its resize handles. Press Shift+F10 to open image actions.
+          </p>
           {images.map((image) => (
             <PageImageElement
               key={image.id}
