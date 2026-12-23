@@ -106,6 +106,30 @@ describe("calculatePageImageTextWraps", () => {
     }]);
   });
 
+  it("extends the text exclusion through the caption below a floating image", () => {
+    const [singleLine] = calculatePageImageTextWraps(
+      [image({ caption: "A short caption" })],
+      page,
+      text,
+    );
+    const [multipleLines] = calculatePageImageTextWraps(
+      [image({ caption: "x".repeat(65) })],
+      page,
+      text,
+    );
+
+    expect(singleLine?.height).toBe(332);
+    expect(singleLine?.shapeOutside).toBe(
+      "polygon(0px 12px, 158px 12px, 158px 332px, 0px 332px)",
+    );
+    expect(multipleLines?.height).toBe(364);
+  });
+
+  it("does not reserve caption space when no caption is set", () => {
+    const [wrap] = calculatePageImageTextWraps([image()], page, text);
+    expect(wrap?.height).toBe(308);
+  });
+
   it("tracks different image heights without altering their top offsets", () => {
     const [shortWrap, tallWrap] = calculatePageImageTextWraps(
       [
