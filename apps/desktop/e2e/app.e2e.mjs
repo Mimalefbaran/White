@@ -517,6 +517,11 @@ try {
   await step("the image context menu manages captions, crops, duplicates and cover layouts", async () => {
     const image = win.locator(".page-image").first();
     const menu = win.getByRole("menu", { name: "Image actions" });
+    const activateMenuItem = async (scope, name) => {
+      const item = scope.getByRole("menuitem", { name });
+      await item.focus();
+      await win.keyboard.press("Enter");
+    };
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
@@ -643,15 +648,13 @@ try {
     await menu.waitFor({ state: "visible" });
     // The resized frame can cause the fixed menu to reposition once. Activate
     // this item by keyboard after it is mounted, avoiding a stale pointer target.
-    const editCaptionAction = menu.getByRole("menuitem", { name: "Edit caption" });
-    await editCaptionAction.focus();
-    await win.keyboard.press("Enter");
+    await activateMenuItem(menu, "Edit caption");
     const rtlCaptionInput = win.getByRole("textbox", { name: "Image caption" });
     await rtlCaptionInput.fill("این یک کپشن فارسی برای چیدمان راست به چپ است.");
     await win.getByRole("button", { name: "Save caption" }).click();
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await menu.getByRole("menuitem", { name: "Lock image" }).click();
+    await activateMenuItem(menu, "Lock image");
     await image.click();
     const resizedFrameView = win.getByRole("dialog", { name: "Expanded locked image" });
     await resizedFrameView.waitFor({ state: "visible" });
@@ -665,10 +668,10 @@ try {
     await resizedFrameView.waitFor({ state: "detached" });
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await menu.getByRole("menuitem", { name: "Unlock image" }).click();
+    await activateMenuItem(menu, "Unlock image");
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await menu.getByRole("menuitem", { name: "Edit caption" }).click();
+    await activateMenuItem(menu, "Edit caption");
     const restoreCaptionInput = win.getByRole("textbox", { name: "Image caption" });
     await restoreCaptionInput.fill("A revised image caption.");
     await win.getByRole("button", { name: "Save caption" }).click();
@@ -685,7 +688,7 @@ try {
     await menu.waitFor({ state: "visible" });
     const coverTrigger = menu.getByRole("menuitem", { name: "Set as cover" });
     assert.equal(await coverTrigger.isVisible(), true);
-    await coverTrigger.click();
+    await activateMenuItem(menu, "Set as cover");
 
     const coverSubmenu = menu.getByRole("menu", { name: "Cover orientation" });
     await coverSubmenu.waitFor({ state: "visible" });
@@ -713,7 +716,7 @@ try {
     assert.equal(await coverSubmenu.isVisible(), false);
 
     // Escape closes the submenu first while keeping the main context menu open.
-    await coverTrigger.click();
+    await activateMenuItem(menu, "Set as cover");
     await coverTrigger.press("Escape");
     assert.equal(await coverSubmenu.isVisible(), false);
     assert.equal(await menu.isVisible(), true);
@@ -732,7 +735,7 @@ try {
       /Edit crop/,
     );
 
-    await menu.getByRole("menuitem", { name: "Duplicate image" }).click();
+    await activateMenuItem(menu, "Duplicate image");
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
     const duplicate = win.locator(".page-image").nth(1);
     assert.equal(await duplicate.getAttribute("aria-roledescription"), "movable image");
@@ -752,12 +755,12 @@ try {
     const originalSrc = await image.locator("img").getAttribute("src");
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await menu.getByRole("menuitem", { name: "Copy image" }).click();
+    await activateMenuItem(menu, "Copy image");
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
     assert.equal(await menu.getByRole("menuitem", { name: "Paste image" }).isDisabled(), false);
-    await menu.getByRole("menuitem", { name: "Paste image" }).click();
+    await activateMenuItem(menu, "Paste image");
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
     const pastedId = await win.locator(".page-image").nth(1).getAttribute("data-image-id");
     assert.ok(pastedId);
@@ -790,9 +793,8 @@ try {
     // Convert to a top-of-page horizontal banner, then move it to a fixed right banner.
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await menu.getByRole("menuitem", { name: "Set as cover" }).click();
-    await menu.getByRole("menu", { name: "Cover orientation" })
-      .getByRole("menuitem", { name: "Horizontal" }).click();
+    await activateMenuItem(menu, "Set as cover");
+    await activateMenuItem(menu.getByRole("menu", { name: "Cover orientation" }), "Horizontal");
     assert.equal(await image.evaluate((element) =>
       element.classList.contains("page-image--banner-horizontal")
     ), true);
@@ -802,17 +804,17 @@ try {
     // Locking a banner also disables its dedicated resize grip.
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await menu.getByRole("menuitem", { name: "Lock image" }).click();
+    await activateMenuItem(menu, "Lock image");
     assert.equal(await image.locator("[data-banner-resize]").count(), 0);
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await menu.getByRole("menuitem", { name: "Unlock image" }).click();
+    await activateMenuItem(menu, "Unlock image");
     assert.equal(await image.locator("[data-banner-resize]").count(), 1);
 
     // In horizontal cover mode, the inline caption field follows the banner frame.
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await menu.getByRole("menuitem", { name: "Edit caption" }).click();
+    await activateMenuItem(menu, "Edit caption");
     await menu.waitFor({ state: "detached" });
     const horizontalInput = win.getByRole("textbox", { name: "Image caption" });
     const horizontalImageBox = await image.boundingBox();
@@ -823,9 +825,8 @@ try {
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await menu.getByRole("menuitem", { name: "Set as cover" }).click();
-    await menu.getByRole("menu", { name: "Cover orientation" })
-      .getByRole("menuitem", { name: "Vertical (right)" }).click();
+    await activateMenuItem(menu, "Set as cover");
+    await activateMenuItem(menu.getByRole("menu", { name: "Cover orientation" }), "Vertical (right)");
     assert.equal(await image.evaluate((element) =>
       element.classList.contains("page-image--banner-right")
     ), true);
@@ -837,7 +838,7 @@ try {
     // In vertical cover mode, the caption editor occupies the footer directly below the image.
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await menu.getByRole("menuitem", { name: "Edit caption" }).click();
+    await activateMenuItem(menu, "Edit caption");
     await menu.waitFor({ state: "detached" });
     const verticalInput = win.getByRole("textbox", { name: "Image caption" });
     const verticalImageBox = await image.boundingBox();
@@ -852,7 +853,7 @@ try {
     // Duplicating a banner creates an ordinary image and leaves the original pinned.
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await menu.getByRole("menuitem", { name: "Duplicate image" }).click();
+    await activateMenuItem(menu, "Duplicate image");
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
     const duplicatedBanner = win.locator(".page-image").nth(1);
     assert.equal(await duplicatedBanner.getAttribute("aria-roledescription"), "movable image");
@@ -865,9 +866,8 @@ try {
     // Reposition a vertical banner to the other edge using the same menu.
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await menu.getByRole("menuitem", { name: "Set as cover" }).click();
-    await menu.getByRole("menu", { name: "Cover orientation" })
-      .getByRole("menuitem", { name: "Vertical (left)" }).click();
+    await activateMenuItem(menu, "Set as cover");
+    await activateMenuItem(menu.getByRole("menu", { name: "Cover orientation" }), "Vertical (left)");
     assert.equal(await image.evaluate((element) =>
       element.classList.contains("page-image--banner-vertical") &&
       !element.classList.contains("page-image--banner-right")
@@ -875,13 +875,13 @@ try {
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await menu.getByRole("menuitem", { name: "Restore as movable image" }).click();
+    await activateMenuItem(menu, "Restore as movable image");
     assert.equal(await image.getAttribute("aria-roledescription"), "movable image");
     assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 8);
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await menu.getByRole("menuitem", { name: "Edit crop" }).click();
+    await activateMenuItem(menu, "Edit crop");
     assert.equal(
       await image.evaluate((element) => element.classList.contains("page-image--cropping")),
       true,
