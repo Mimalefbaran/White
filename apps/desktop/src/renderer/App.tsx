@@ -491,7 +491,6 @@ export function App() {
           image={expandedImage}
           images={images}
           sourceSize={expandedImageSourceSize ?? { width: expandedImage.width, height: expandedImage.height }}
-          doc={note.doc}
           onClose={() => {
             setExpandedImageId(null);
             setExpandedImageSourceSize(null);
