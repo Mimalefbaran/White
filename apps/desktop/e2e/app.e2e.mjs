@@ -506,6 +506,8 @@ try {
         verticalOverlap,
         horizontalGap,
         headerWidth: headerRect.width,
+        headerHeight: headerRect.height,
+        headerScrollHeight: header.scrollHeight,
         headerLeft: headerRect.left,
         headerRight: headerRect.right,
         parentLeft: parentRect.left,
@@ -519,6 +521,10 @@ try {
         marginLeft: computedHeaderStyle.marginLeft,
         marginRight: computedHeaderStyle.marginRight,
         direction: computedHeaderStyle.direction,
+        flowImageCount: header.dataset.flowImageCount,
+        flowLeft: header.dataset.flowLeft,
+        flowWidth: header.dataset.flowWidth,
+        flowTopOffset: header.dataset.flowTopOffset,
       };
     });
     assert.ok(

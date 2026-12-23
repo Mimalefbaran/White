@@ -121,7 +121,15 @@ export function NoteHeader({
   } as CSSProperties;
 
   return (
-    <header ref={headerRef} className="note-header" style={headerStyle}>
+    <header
+      ref={headerRef}
+      className="note-header"
+      style={headerStyle}
+      data-flow-image-count={images.length}
+      data-flow-left={layout.left}
+      data-flow-width={layout.width}
+      data-flow-top-offset={layout.topOffset}
+    >
       <div className="note-header__actions">
         <button type="button" className="note-action">
           <Glyph icon={Smile} size={12} stroke={1} />
