@@ -1314,6 +1314,241 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
 }
 
 
+/* Expanded reading layout for locked images. */
+.locked-image-focus {
+  position: fixed;
+  z-index: 6200;
+  inset: var(--topbar-h, 56px) var(--rail-right-w, 56px) 0 var(--rail-left-w, 56px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 48px 32px 54px;
+  background: #050505;
+  color: #eee;
+  outline: 0;
+}
+
+.locked-image-focus__close {
+  position: fixed;
+  top: calc(var(--topbar-h, 56px) + 14px);
+  right: calc(var(--rail-right-w, 56px) + 14px);
+  z-index: 3;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  background: transparent;
+  color: #888;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.locked-image-focus__arrow {
+  position: fixed;
+  top: calc(var(--topbar-h, 56px) + (100vh - var(--topbar-h, 56px)) / 2);
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #858585;
+  font-size: 40px;
+  font-weight: 300;
+  line-height: 1;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.locked-image-focus__arrow--previous {
+  left: calc(var(--rail-left-w, 56px) + 12px);
+}
+
+.locked-image-focus__arrow--next {
+  right: calc(var(--rail-right-w, 56px) + 12px);
+}
+
+.locked-image-focus__arrow:hover:not(:disabled),
+.locked-image-focus__close:hover {
+  color: #eee;
+}
+
+.locked-image-focus__arrow:disabled {
+  color: #383838;
+  cursor: default;
+}
+
+.locked-image-focus__portrait-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(20px, 2.2vw, 36px);
+  width: 100%;
+  max-width: 1360px;
+  margin: auto;
+}
+
+.locked-image-focus__figure {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin: 0;
+  overflow: hidden;
+}
+
+.locked-image-focus__figure img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.locked-image-focus__figure figcaption {
+  flex: none;
+  width: 100%;
+  max-height: 80px;
+  overflow: auto;
+  padding: 8px 10px 0;
+  color: #aaa;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.locked-image-focus__column {
+  align-self: center;
+  max-height: 78vh;
+  overflow: auto;
+  color: #ddd;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+}
+
+.locked-image-focus__column[dir="ltr"] {
+  text-align: left;
+}
+
+.locked-image-focus__column[dir="rtl"] {
+  text-align: right;
+}
+
+.locked-image-focus__column p,
+.locked-image-focus__landscape-copy p {
+  margin: 0 0 0.75em;
+}
+
+.locked-image-focus__column p:last-child,
+.locked-image-focus__landscape-copy p:last-child {
+  margin-bottom: 0;
+}
+
+.locked-image-focus__landscape-layout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 1100px;
+  margin: auto;
+}
+
+.locked-image-focus__landscape-copy {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 20vh;
+  overflow: auto;
+  margin-top: 26px;
+  color: #ddd;
+  font-size: 14px;
+  line-height: 1.32;
+  text-align: start;
+}
+
+.locked-image-focus__image-caption {
+  margin-top: 12px !important;
+  color: #aaa;
+  font-size: 12px;
+}
+
+@media (max-width: 1050px) {
+  .locked-image-focus {
+    padding: 36px 22px 44px;
+  }
+
+  .locked-image-focus__portrait-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 38vw) minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .locked-image-focus__column {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 760px) {
+  .locked-image-focus__portrait-layout {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    row-gap: 22px;
+  }
+
+  .locked-image-focus__portrait-layout .locked-image-focus__figure {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-self: center;
+  }
+
+  .locked-image-focus__column {
+    max-height: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .locked-image-focus {
+    padding: 44px 18px 34px;
+  }
+
+  .locked-image-focus__portrait-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .locked-image-focus__column--ltr {
+    grid-row: 2;
+  }
+
+  .locked-image-focus__column--rtl {
+    grid-row: 3;
+  }
+
+  .locked-image-focus__landscape-copy {
+    max-height: 28vh;
+    font-size: 12px;
+  }
+
+  .locked-image-focus__arrow--previous {
+    left: 0;
+  }
+
+  .locked-image-focus__arrow--next {
+    right: 0;
+  }
+}
+
+
 /* Three compact edge grips act as image snap targets while dragging. */
 .page-image-snap-overlay {
   position: fixed;
