@@ -27,7 +27,12 @@
 }
 
 .note-content {
+  box-sizing: border-box;
+  width: min(72ch, 100%);
+  max-width: 72ch;
+  margin-inline: auto;
   min-width: 0;
+  font-size: 16px;
 }
 
 .note-comments-slot {
@@ -181,9 +186,10 @@
 
 .note-body {
   box-sizing: border-box;
+  width: 100%;
   min-height: 70vh;
-  max-width: 72ch;
-  margin-inline: auto;
+  max-width: none;
+  margin: 0;
   outline: none;
   color: var(--fg);
   font-size: 16px;
