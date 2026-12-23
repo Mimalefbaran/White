@@ -4,8 +4,13 @@ import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { canSplit } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
+interface SecondarySelection {
+  anchor: number;
+  head: number;
+}
+
 type CursorMeta =
-  | { type: "set"; positions: number[] }
+  | { type: "set"; selections: SecondarySelection[] }
   | { type: "clear" };
 
 interface EditRange {
@@ -13,7 +18,7 @@ interface EditRange {
   to: number;
 }
 
-const multiCursorKey = new PluginKey<number[]>("noteMultiCursor");
+const multiCursorKey = new PluginKey<SecondarySelection[]>("noteMultiCursor");
 const multiCursorActionMeta = "white:multi-cursor-action";
 
 function clampPosition(doc: ProseMirrorNode, position: number) {
@@ -34,18 +39,46 @@ function textCursorPosition(
   }
 }
 
-function normalizePositions(
+function normalizeSelections(
   doc: ProseMirrorNode,
-  positions: number[],
-  primaryPosition?: number,
+  selections: SecondarySelection[],
+  primary: SecondarySelection,
 ) {
-  return Array.from(new Set(
-    positions
-      .map((position) => textCursorPosition(doc, position))
-      .filter((position): position is number =>
-        position !== null && position !== primaryPosition,
-      ),
-  )).sort((left, right) => left - right);
+  const normalized = selections.flatMap((selection) => {
+    const anchor = textCursorPosition(doc, selection.anchor, selection.anchor <= selection.head ? -1 : 1);
+    const head = textCursorPosition(doc, selection.head, selection.anchor <= selection.head ? 1 : -1);
+    if (anchor === null || head === null) return [];
+    if (anchor === primary.anchor && head === primary.head) return [];
+    if (anchor === head && anchor === primary.head) return [];
+    return [{ anchor, head }];
+  });
+
+  const unique = Array.from(
+    new Map(normalized.map((selection) => [
+      String(selection.anchor) + ":" + String(selection.head),
+      selection,
+    ])).values(),
+  ).sort((left, right) =>
+    Math.min(left.anchor, left.head) - Math.min(right.anchor, right.head),
+  );
+
+  const accepted: SecondarySelection[] = [];
+  let previousTo = -1;
+  for (const selection of unique) {
+    const from = Math.min(selection.anchor, selection.head);
+    const to = Math.max(selection.anchor, selection.head);
+    if (from < previousTo) continue;
+    accepted.push(selection);
+    previousTo = Math.max(previousTo, to);
+  }
+  return accepted;
+}
+
+function selectionRange(selection: SecondarySelection): EditRange {
+  return {
+    from: Math.min(selection.anchor, selection.head),
+    to: Math.max(selection.anchor, selection.head),
+  };
 }
 
 function uniqueEditRanges(ranges: EditRange[]) {
@@ -96,17 +129,54 @@ function adjacentTextRange(
   }
 }
 
-function insertAtAllCursors(
+function moveTextPosition(
+  doc: ProseMirrorNode,
+  position: number,
+  direction: -1 | 1,
+) {
+  try {
+    const resolved = doc.resolve(position);
+    const adjacent = direction < 0 ? resolved.nodeBefore : resolved.nodeAfter;
+    if (adjacent?.isText && adjacent.text) {
+      const character = direction < 0
+        ? Array.from(adjacent.text).at(-1)
+        : Array.from(adjacent.text)[0];
+      if (character) return position + direction * character.length;
+    }
+  } catch {
+    // Fall through to the nearest valid text position.
+  }
+
+  return textCursorPosition(doc, position + direction, direction) ?? position;
+}
+
+function collapsedSelectionsAfterEdits(
+  transaction: ReturnType<EditorView["state"]["tr"]["constructor"]> | never,
+  ranges: EditRange[],
+  primaryRange: EditRange,
+  association: -1 | 1,
+): SecondarySelection[] {
+  return ranges
+    .filter((range) => range.from !== primaryRange.from || range.to !== primaryRange.to)
+    .map((range) => {
+      const position = transaction.mapping.map(
+        association < 0 ? range.from : range.to,
+        association,
+      );
+      return { anchor: position, head: position };
+    });
+}
+
+function insertAtAllSelections(
   view: EditorView,
   from: number,
   to: number,
   text: string,
-  positions: number[],
+  selections: SecondarySelection[],
 ) {
-  const secondaryRanges = positions
-    .filter((position) => from === to || position < from || position > to)
-    .map((position) => ({ from: position, to: position }));
-  const ranges = uniqueEditRanges([{ from, to }, ...secondaryRanges]);
+  const primaryRange = { from, to };
+  const secondaryRanges = selections.map(selectionRange);
+  const ranges = uniqueEditRanges([primaryRange, ...secondaryRanges]);
   if (ranges.length < 2) return false;
 
   const transaction = view.state.tr;
@@ -118,24 +188,35 @@ function insertAtAllCursors(
     transaction.doc,
     transaction.mapping.map(from, -1) + text.length,
   );
+  const nextSelections = collapsedSelectionsAfterEdits(
+    transaction,
+    ranges,
+    primaryRange,
+    1,
+  );
   transaction
     .setSelection(TextSelection.near(transaction.doc.resolve(primaryCaret), 1))
+    .setMeta(multiCursorKey, {
+      type: "set",
+      selections: nextSelections,
+    } satisfies CursorMeta)
     .setMeta(multiCursorActionMeta, true);
   view.dispatch(transaction.scrollIntoView());
   return true;
 }
 
-function pasteAtAllCursors(
+function pasteAtAllSelections(
   view: EditorView,
   from: number,
   to: number,
   slice: Slice,
-  positions: number[],
+  selections: SecondarySelection[],
 ) {
-  const secondaryRanges = positions
-    .filter((position) => from === to || position < from || position > to)
-    .map((position) => ({ from: position, to: position }));
-  const ranges = uniqueEditRanges([{ from, to }, ...secondaryRanges]);
+  const primaryRange = { from, to };
+  const ranges = uniqueEditRanges([
+    primaryRange,
+    ...selections.map(selectionRange),
+  ]);
   if (ranges.length < 2) return false;
 
   const transaction = view.state.tr;
@@ -145,37 +226,45 @@ function pasteAtAllCursors(
 
   const primaryCaret = clampPosition(
     transaction.doc,
-    transaction.mapping.map(from, 1),
+    transaction.mapping.map(to, 1),
+  );
+  const nextSelections = collapsedSelectionsAfterEdits(
+    transaction,
+    ranges,
+    primaryRange,
+    1,
   );
   transaction
     .setSelection(TextSelection.near(transaction.doc.resolve(primaryCaret), 1))
+    .setMeta(multiCursorKey, {
+      type: "set",
+      selections: nextSelections,
+    } satisfies CursorMeta)
     .setMeta(multiCursorActionMeta, true);
   view.dispatch(transaction.scrollIntoView());
   return true;
 }
 
-function deleteAtAllCursors(
+function deleteAtAllSelections(
   view: EditorView,
   direction: -1 | 1,
-  positions: number[],
+  selections: SecondarySelection[],
 ) {
   const { selection, doc } = view.state;
   const primaryRange = selection.empty
     ? adjacentTextRange(doc, selection.head, direction)
     : { from: selection.from, to: selection.to };
-  const secondaryRanges = positions
-    .filter((position) =>
-      selection.empty ||
-      position < selection.from ||
-      position > selection.to,
-    )
-    .map((position) => adjacentTextRange(doc, position, direction))
-    .filter((range): range is EditRange => range !== null);
+  const secondaryRanges = selections.map((secondary) => {
+    const range = selectionRange(secondary);
+    return range.from === range.to
+      ? adjacentTextRange(doc, secondary.head, direction)
+      : range;
+  }).filter((range): range is EditRange => range !== null);
   const ranges = uniqueEditRanges([
     ...(primaryRange ? [primaryRange] : []),
     ...secondaryRanges,
   ]);
-  if (ranges.length === 0) return false;
+  if (ranges.length === 0 || !primaryRange) return false;
 
   const transaction = view.state.tr;
   for (const range of ranges) {
@@ -184,41 +273,85 @@ function deleteAtAllCursors(
 
   const primaryCaret = clampPosition(
     transaction.doc,
-    transaction.mapping.map(selection.from, -1),
+    transaction.mapping.map(primaryRange.from, -1),
+  );
+  const nextSelections = collapsedSelectionsAfterEdits(
+    transaction,
+    ranges,
+    primaryRange,
+    -1,
   );
   transaction
     .setSelection(TextSelection.near(transaction.doc.resolve(primaryCaret), -1))
+    .setMeta(multiCursorKey, {
+      type: "set",
+      selections: nextSelections,
+    } satisfies CursorMeta)
     .setMeta(multiCursorActionMeta, true);
   view.dispatch(transaction.scrollIntoView());
   return true;
 }
 
-function splitAtAllCursors(view: EditorView, positions: number[]) {
-  const { selection } = view.state;
-  if (!selection.empty) return false;
-
-  const allPositions = Array.from(new Set([selection.head, ...positions]))
-    .sort((left, right) => right - left);
+function splitAtAllSelections(
+  view: EditorView,
+  selections: SecondarySelection[],
+) {
+  const primarySelection = view.state.selection;
+  const primaryRange = {
+    from: primarySelection.from,
+    to: primarySelection.to,
+  };
+  const allRanges = uniqueEditRanges([
+    primaryRange,
+    ...selections.map(selectionRange),
+  ]);
   const transaction = view.state.tr;
+
+  for (const range of allRanges) {
+    if (range.from !== range.to) {
+      transaction.delete(range.from, range.to);
+    }
+  }
+
+  const splitPositions = allRanges
+    .map((range) => transaction.mapping.map(range.from, -1))
+    .sort((left, right) => right - left);
   let changed = false;
 
-  // Right-to-left splits keep earlier document positions stable.
-  for (const position of allPositions) {
+  for (const position of splitPositions) {
     if (!canSplit(transaction.doc, position)) continue;
     transaction.split(position);
     changed = true;
   }
 
   if (!changed) return false;
+
   const primaryCaret = clampPosition(
     transaction.doc,
-    transaction.mapping.map(selection.head, 1),
+    transaction.mapping.map(primaryRange.from, 1),
   );
+  const nextSelections = selections.map((selection) => {
+    const position = transaction.mapping.map(
+      Math.min(selection.anchor, selection.head),
+      1,
+    );
+    return { anchor: position, head: position };
+  });
   transaction
     .setSelection(TextSelection.near(transaction.doc.resolve(primaryCaret), 1))
+    .setMeta(multiCursorKey, {
+      type: "set",
+      selections: nextSelections,
+    } satisfies CursorMeta)
     .setMeta(multiCursorActionMeta, true);
   view.dispatch(transaction.scrollIntoView());
   return true;
+}
+
+function secondarySelectionForPrimary(
+  selection: TextSelection,
+): SecondarySelection {
+  return { anchor: selection.anchor, head: selection.head };
 }
 
 export const MultiCursor = Extension.create({
@@ -226,18 +359,18 @@ export const MultiCursor = Extension.create({
 
   addProseMirrorPlugins() {
     return [
-      new Plugin<number[]>({
+      new Plugin<SecondarySelection[]>({
         key: multiCursorKey,
         state: {
           init: () => [],
-          apply: (transaction, positions, _oldState, newState) => {
+          apply: (transaction, selections, _oldState, newState) => {
             const meta = transaction.getMeta(multiCursorKey) as CursorMeta | undefined;
             if (meta?.type === "clear") return [];
             if (meta?.type === "set") {
-              return normalizePositions(
+              return normalizeSelections(
                 newState.doc,
-                meta.positions,
-                newState.selection.head,
+                meta.selections,
+                secondarySelectionForPrimary(newState.selection as TextSelection),
               );
             }
 
@@ -247,41 +380,60 @@ export const MultiCursor = Extension.create({
             }
 
             if (transaction.docChanged) {
-              return normalizePositions(
+              const mapped = selections.map((selection) => {
+                const forward = selection.anchor <= selection.head;
+                return {
+                  anchor: transaction.mapping.map(selection.anchor, forward ? -1 : 1),
+                  head: transaction.mapping.map(selection.head, forward ? 1 : -1),
+                };
+              });
+              return normalizeSelections(
                 newState.doc,
-                positions.map((position) => transaction.mapping.map(position, 1)),
-                newState.selection.head,
+                mapped,
+                secondarySelectionForPrimary(newState.selection as TextSelection),
               );
             }
 
-            return positions;
+            return selections;
           },
         },
         props: {
           decorations(state) {
-            const positions = multiCursorKey.getState(state) ?? [];
-            if (positions.length === 0) return null;
+            const selections = multiCursorKey.getState(state) ?? [];
+            if (selections.length === 0) return null;
 
-            return DecorationSet.create(
-              state.doc,
-              positions.map((position) =>
+            const decorations = selections.flatMap((selection) => {
+              const from = Math.min(selection.anchor, selection.head);
+              const to = Math.max(selection.anchor, selection.head);
+              const result = [];
+
+              if (from < to) {
+                result.push(
+                  Decoration.inline(from, to, { class: "note-multi-selection" }),
+                );
+              }
+
+              result.push(
                 Decoration.widget(
-                  position,
+                  selection.head,
                   () => {
                     const caret = document.createElement("span");
                     caret.className = "note-multi-cursor";
                     caret.setAttribute("aria-hidden", "true");
                     return caret;
                   },
-                  { side: 1, key: "note-multi-cursor-" + String(position) },
+                  { side: 1, key: "note-multi-cursor-" + String(selection.anchor) + ":" + String(selection.head) },
                 ),
-              ),
-            );
+              );
+              return result;
+            });
+
+            return DecorationSet.create(state.doc, decorations);
           },
 
           handleDOMEvents: {
             mousedown(view, event) {
-              const positions = multiCursorKey.getState(view.state) ?? [];
+              const selections = multiCursorKey.getState(view.state) ?? [];
               if (event.altKey && event.button === 0) {
                 const hit = view.posAtCoords({ left: event.clientX, top: event.clientY });
                 if (!hit) return false;
@@ -293,21 +445,25 @@ export const MultiCursor = Extension.create({
                 view.focus();
 
                 const primaryPosition = view.state.selection.head;
-                const next = [...positions];
-                const existing = next.indexOf(clickedPosition);
+                const next = [...selections];
+                const existing = next.findIndex((selection) =>
+                  selection.anchor === clickedPosition && selection.head === clickedPosition,
+                );
                 if (existing >= 0) next.splice(existing, 1);
-                else if (clickedPosition !== primaryPosition) next.push(clickedPosition);
+                else if (clickedPosition !== primaryPosition) {
+                  next.push({ anchor: clickedPosition, head: clickedPosition });
+                }
 
                 view.dispatch(
                   view.state.tr.setMeta(multiCursorKey, {
                     type: "set",
-                    positions: next,
+                    selections: next,
                   } satisfies CursorMeta),
                 );
                 return true;
               }
 
-              if (positions.length > 0) {
+              if (selections.length > 0) {
                 view.dispatch(
                   view.state.tr.setMeta(multiCursorKey, { type: "clear" } satisfies CursorMeta),
                 );
@@ -317,30 +473,30 @@ export const MultiCursor = Extension.create({
           },
 
           handleTextInput(view, from, to, text) {
-            const positions = multiCursorKey.getState(view.state) ?? [];
-            return positions.length > 0
-              ? insertAtAllCursors(view, from, to, text, positions)
+            const selections = multiCursorKey.getState(view.state) ?? [];
+            return selections.length > 0
+              ? insertAtAllSelections(view, from, to, text, selections)
               : false;
           },
 
           handlePaste(view, event, slice) {
-            const positions = multiCursorKey.getState(view.state) ?? [];
-            if (positions.length === 0) return false;
-            const handled = pasteAtAllCursors(
+            const selections = multiCursorKey.getState(view.state) ?? [];
+            if (selections.length === 0) return false;
+            const handled = pasteAtAllSelections(
               view,
               view.state.selection.from,
               view.state.selection.to,
               slice,
-              positions,
+              selections,
             );
             if (handled) event.preventDefault();
             return handled;
           },
 
           handleKeyDown(view, event) {
-            const positions = multiCursorKey.getState(view.state) ?? [];
+            const selections = multiCursorKey.getState(view.state) ?? [];
 
-            if (event.key === "Escape" && positions.length > 0) {
+            if (event.key === "Escape" && selections.length > 0) {
               view.dispatch(
                 view.state.tr.setMeta(multiCursorKey, { type: "clear" } satisfies CursorMeta),
               );
@@ -368,7 +524,7 @@ export const MultiCursor = Extension.create({
                     view.dispatch(
                       view.state.tr.setMeta(multiCursorKey, {
                         type: "set",
-                        positions: [...positions, target],
+                        selections: [...selections, { anchor: target, head: target }],
                       } satisfies CursorMeta),
                     );
                     event.preventDefault();
@@ -381,50 +537,77 @@ export const MultiCursor = Extension.create({
               return false;
             }
 
-            if (positions.length === 0) return false;
+            if (selections.length === 0) return false;
 
             if (event.key === "Backspace" || event.key === "Delete") {
               const direction = event.key === "Backspace" ? -1 : 1;
-              const handled = deleteAtAllCursors(view, direction, positions);
+              const handled = deleteAtAllSelections(view, direction, selections);
               if (handled) event.preventDefault();
               return handled;
             }
 
             if (event.key === "Enter") {
-              const handled = splitAtAllCursors(view, positions);
+              const handled = splitAtAllSelections(view, selections);
               if (handled) event.preventDefault();
               return handled;
             }
 
             if (
-              view.state.selection.empty &&
               (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
-              !event.shiftKey &&
               !event.altKey &&
               !event.ctrlKey &&
               !event.metaKey
             ) {
               const direction = event.key === "ArrowLeft" ? -1 : 1;
-              const primary = textCursorPosition(
-                view.state.doc,
-                view.state.selection.head + direction,
-                direction,
-              );
-              if (primary === null) return false;
+              const primarySelection = view.state.selection;
+              let primaryAnchor: number;
+              let primaryHead: number;
 
-              const nextPositions = normalizePositions(
+              if (event.shiftKey) {
+                primaryAnchor = primarySelection.empty
+                  ? primarySelection.head
+                  : primarySelection.anchor;
+                primaryHead = moveTextPosition(
+                  view.state.doc,
+                  primarySelection.head,
+                  direction,
+                );
+              } else {
+                primaryAnchor = primarySelection.empty
+                  ? moveTextPosition(view.state.doc, primarySelection.head, direction)
+                  : direction < 0
+                    ? Math.min(primarySelection.anchor, primarySelection.head)
+                    : Math.max(primarySelection.anchor, primarySelection.head);
+                primaryHead = primaryAnchor;
+              }
+
+              const nextSecondary = selections.map((selection) => {
+                if (event.shiftKey) {
+                  return {
+                    anchor: selection.anchor,
+                    head: moveTextPosition(view.state.doc, selection.head, direction),
+                  };
+                }
+
+                const collapsed = selection.anchor === selection.head
+                  ? moveTextPosition(view.state.doc, selection.head, direction)
+                  : direction < 0
+                    ? Math.min(selection.anchor, selection.head)
+                    : Math.max(selection.anchor, selection.head);
+                return { anchor: collapsed, head: collapsed };
+              });
+
+              const nextPrimary = TextSelection.create(
                 view.state.doc,
-                positions.map((position) =>
-                  textCursorPosition(view.state.doc, position + direction, direction) ?? position,
-                ),
-                primary,
+                primaryAnchor,
+                primaryHead,
               );
               view.dispatch(
                 view.state.tr
-                  .setSelection(TextSelection.create(view.state.doc, primary))
+                  .setSelection(nextPrimary)
                   .setMeta(multiCursorKey, {
                     type: "set",
-                    positions: nextPositions,
+                    selections: nextSecondary,
                   } satisfies CursorMeta)
                   .setMeta(multiCursorActionMeta, true),
               );
