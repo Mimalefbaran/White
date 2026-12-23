@@ -624,7 +624,9 @@ export function PageImageElement({
           }}
       role="group"
       data-image-id={image.id}
-      aria-label={image.alt || "Page image"}
+      aria-label={image.locked
+        ? "Expand image: " + (image.alt || "Page image")
+        : image.alt || "Page image"}
       aria-describedby={!captionEditorOpen && image.caption?.trim()
         ? "page-image-caption-" + image.id
         : undefined}
