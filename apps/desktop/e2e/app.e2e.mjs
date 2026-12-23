@@ -362,7 +362,7 @@ try {
     );
   });
 
-  await step("the image context menu manages crops, duplicates and cover layouts", async () => {
+  await step("the image context menu manages captions, crops, duplicates and cover layouts", async () => {
     const image = win.locator(".page-image").first();
     const menu = win.getByRole("menu", { name: "Image actions" });
 
