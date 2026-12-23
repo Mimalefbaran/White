@@ -44,7 +44,8 @@ const step = async (name, fn) => {
 const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII=";
 
 const dropOnePixelImage = async (win, x = 240, y = 320) => {
-  await win.locator(".page").evaluate((page, base64) => {
+  await win.locator(".page").evaluate((page, position) => {
+    const { base64, x, y } = position;
     const binary = atob(base64);
     const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
     const file = new File([bytes], "page-image.png", { type: "image/png" });
@@ -58,7 +59,7 @@ const dropOnePixelImage = async (win, x = 240, y = 320) => {
       clientX: bounds.left + x,
       clientY: bounds.top + y,
     }));
-  }, pngBase64);
+  }, { base64: pngBase64, x, y });
 };
 
 const dropPortraitImage = async (win, x = 700, y = 235) => {
