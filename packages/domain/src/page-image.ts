@@ -35,6 +35,8 @@ export interface NotePageImage {
   crop?: NotePageImageCrop;
   /** When present, the image is locked into a page banner frame. */
   banner?: NotePageImageBanner;
+  /** When true, the image cannot be moved, resized, or cropped. */
+  locked?: boolean;
 }
 
 export const MAX_NOTE_PAGE_IMAGES = 50;
@@ -87,7 +89,8 @@ export function isNotePageImage(value: unknown): value is NotePageImage {
     typeof image["height"] === "number" && Number.isFinite(image["height"]) &&
     image["height"] >= NOTE_PAGE_IMAGE_MIN_SIZE && image["height"] <= NOTE_PAGE_IMAGE_MAX_SIZE &&
     (image["crop"] === undefined || isNotePageImageCrop(image["crop"])) &&
-    (image["banner"] === undefined || isNotePageImageBanner(image["banner"]))
+    (image["banner"] === undefined || isNotePageImageBanner(image["banner"])) &&
+    (image["locked"] === undefined || typeof image["locked"] === "boolean")
   );
 }
 
