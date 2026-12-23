@@ -14,6 +14,7 @@ interface FocusParagraph {
 interface LockedImageFocusViewProps {
   image: NotePageImage;
   images: readonly NotePageImage[];
+  sourceSize: { width: number; height: number };
   doc: PMNode;
   onClose: () => void;
   onPrevious: () => void;
@@ -63,6 +64,7 @@ function FocusParagraphView({ paragraph }: { paragraph: FocusParagraph }) {
 export function LockedImageFocusView({
   image,
   images,
+  sourceSize,
   doc,
   onClose,
   onPrevious,
@@ -75,7 +77,9 @@ export function LockedImageFocusView({
   }));
   const lockedImages = useMemo(() => images.filter((item) => item.locked), [images]);
   const activeIndex = lockedImages.findIndex((item) => item.id === image.id);
-  const isPortrait = image.height > image.width;
+  const sourceWidth = sourceSize.width > 0 ? sourceSize.width : image.width;
+  const sourceHeight = sourceSize.height > 0 ? sourceSize.height : image.height;
+  const isPortrait = sourceHeight > sourceWidth;
   const paragraphs = useMemo(() => {
     const result = (doc.content ?? [])
       .filter((node) => node.type === "paragraph")
@@ -124,10 +128,10 @@ export function LockedImageFocusView({
 
   const maxWidth = viewport.width * (isPortrait ? 0.38 : 0.70);
   const maxHeight = viewport.height * (isPortrait ? 0.78 : 0.72);
-  const scale = Math.min(maxWidth / image.width, maxHeight / image.height);
+  const scale = Math.min(maxWidth / sourceWidth, maxHeight / sourceHeight);
   const mediaStyle: CSSProperties = {
-    width: Math.max(1, Math.round(image.width * scale)),
-    height: Math.max(1, Math.round(image.height * scale)),
+    width: Math.max(1, Math.round(sourceWidth * scale)),
+    height: Math.max(1, Math.round(sourceHeight * scale)),
   };
 
   const previousArrowStyle: CSSProperties = {
