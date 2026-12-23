@@ -523,14 +523,26 @@ try {
     const menu = win.getByRole("menu", { name: "Image actions" });
     const activateMenuItem = async (scope, name) => {
       const item = scope.getByRole("menuitem", { name });
-      await item.evaluate((button) => {
-        if (!(button instanceof HTMLButtonElement)) {
-          throw new Error("The requested menu action is not a button");
+      // Resized images can cause the fixed context menu to reposition after
+      // its first paint. Wait until its geometry stops changing, then resolve
+      // and activate the current native button without focusing a stale node.
+      await scope.evaluate(async (menu) => {
+        const geometry = () => {
+          const rect = menu.getBoundingClientRect();
+          return [rect.left, rect.top, rect.width, rect.height].map(Math.round).join(":");
+        };
+        let previous = geometry();
+        for (let frame = 0; frame < 5; frame += 1) {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          const current = geometry();
+          if (current === previous) return;
+          previous = current;
         }
-        // The menu repositions after opening and may replace its item node.
-        // Activate the live native button directly so the real React click
-        // handler runs without waiting for pointer hit-testing or focus.
-        button.focus();
+      });
+      await item.evaluate((button) => {
+        if (!(button instanceof HTMLButtonElement) || !button.isConnected) {
+          throw new Error("The requested live menu action is not a button");
+        }
         button.click();
       });
     };
@@ -683,7 +695,14 @@ try {
     // The resized frame can cause the fixed menu to reposition once. Activate
     // this item by keyboard after it is mounted, avoiding a stale pointer target.
     await activateMenuItem(menu, "Edit caption");
+    await menu.waitFor({ state: "detached" });
     const rtlCaptionInput = win.getByRole("textbox", { name: "Image caption" });
+    await rtlCaptionInput.waitFor({ state: "visible" });
+    assert.equal(
+      await rtlCaptionInput.evaluate((element) => element === document.activeElement),
+      true,
+      "opening the caption editor moves focus into the caption field",
+    );
     await rtlCaptionInput.fill("این یک کپشن فارسی برای چیدمان راست به چپ است.");
     await win.getByRole("button", { name: "Save caption" }).click();
     await image.click({ button: "right" });
