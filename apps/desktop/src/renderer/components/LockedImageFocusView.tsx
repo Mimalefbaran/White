@@ -1,21 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import type { NotePageImage, PMNode } from "@kos/domain";
+import type { NotePageImage } from "@kos/domain";
 
 type TextDirection = "ltr" | "rtl";
-
-interface FocusParagraph {
-  id: string;
-  node: PMNode;
-  text: string;
-  direction: TextDirection;
-}
 
 interface LockedImageFocusViewProps {
   image: NotePageImage;
   images: readonly NotePageImage[];
   sourceSize: { width: number; height: number };
-  doc: PMNode;
   onClose: () => void;
   onPrevious: () => void;
   onNext: () => void;
@@ -23,10 +15,6 @@ interface LockedImageFocusViewProps {
 
 const RTL_CHAR = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/u;
 const LETTER_CHAR = /\p{Letter}/u;
-
-function getNodeText(node: PMNode): string {
-  return (node.text ?? "") + (node.content ?? []).map(getNodeText).join("");
-}
 
 export function getTextDirection(text: string): TextDirection {
   for (const character of text) {
@@ -36,36 +24,10 @@ export function getTextDirection(text: string): TextDirection {
   return "ltr";
 }
 
-function renderInline(node: PMNode, key: string): ReactNode {
-  if (node.type === "hardBreak") return <br key={key} />;
-  if (node.type === "text") {
-    const value = node.text ?? "";
-    return node.marks?.some((mark) => mark.type === "bold")
-      ? <strong key={key}>{value}</strong>
-      : <span key={key}>{value}</span>;
-  }
-  return (node.content ?? []).map((child, index) => renderInline(child, key + "-" + index));
-}
-
-function FocusParagraphView({ paragraph }: { paragraph: FocusParagraph }) {
-  return (
-    <p
-      className={paragraph.id.startsWith("image-caption-") ? "locked-image-focus__image-caption" : undefined}
-      dir={paragraph.direction}
-      data-text-direction={paragraph.direction}
-    >
-      {(paragraph.node.content ?? []).map((node, index) =>
-        renderInline(node, paragraph.id + "-" + index)
-      )}
-    </p>
-  );
-}
-
 export function LockedImageFocusView({
   image,
   images,
   sourceSize,
-  doc,
   onClose,
   onPrevious,
   onNext,
@@ -80,24 +42,8 @@ export function LockedImageFocusView({
   const sourceWidth = sourceSize.width > 0 ? sourceSize.width : image.width;
   const sourceHeight = sourceSize.height > 0 ? sourceSize.height : image.height;
   const isPortrait = sourceHeight > sourceWidth;
-  const paragraphs = useMemo(() => {
-    const result = (doc.content ?? [])
-      .filter((node) => node.type === "paragraph")
-      .map((node, index) => {
-        const text = getNodeText(node);
-        return {
-          id: typeof node.attrs?.id === "string" ? node.attrs.id : "paragraph-" + index,
-          node,
-          text,
-          direction: getTextDirection(text),
-        };
-      })
-      .filter((paragraph) => paragraph.text.trim().length > 0);
-
-    return result;
-  }, [doc]);
-  const leftParagraphs = paragraphs.filter((paragraph) => paragraph.direction === "ltr");
-  const rightParagraphs = paragraphs.filter((paragraph) => paragraph.direction === "rtl");
+  const caption = image.caption?.trim() ?? "";
+  const captionDirection = getTextDirection(caption);
 
   useEffect(() => {
     const updateViewport = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
@@ -143,15 +89,19 @@ export function LockedImageFocusView({
     left: Math.min(viewport.width - 56, (viewport.width + mediaStyle.width) / 2 + 18),
   };
 
-  const landscapeCopy = image.caption?.trim() ? (
+  const captionElement = caption ? (
+    <p
+      className="locked-image-focus__image-caption"
+      dir={captionDirection}
+      data-text-direction={captionDirection}
+    >
+      {caption}
+    </p>
+  ) : null;
+
+  const landscapeCopy = captionElement ? (
     <div className="locked-image-focus__landscape-copy" aria-label="Image caption">
-      <p
-        className="locked-image-focus__image-caption"
-        dir={getTextDirection(image.caption)}
-        data-text-direction={getTextDirection(image.caption)}
-      >
-        {image.caption}
-      </p>
+      {captionElement}
     </div>
   ) : null;
 
@@ -201,9 +151,7 @@ export function LockedImageFocusView({
       {isPortrait ? (
         <div className="locked-image-focus__portrait-layout">
           <div className="locked-image-focus__column locked-image-focus__column--ltr" dir="ltr">
-            {leftParagraphs.map((paragraph) => (
-              <FocusParagraphView key={paragraph.id} paragraph={paragraph} />
-            ))}
+            {captionDirection === "ltr" ? captionElement : null}
           </div>
 
           <figure className="locked-image-focus__figure" style={mediaStyle}>
@@ -211,9 +159,7 @@ export function LockedImageFocusView({
           </figure>
 
           <div className="locked-image-focus__column locked-image-focus__column--rtl" dir="rtl">
-            {rightParagraphs.map((paragraph) => (
-              <FocusParagraphView key={paragraph.id} paragraph={paragraph} />
-            ))}
+            {captionDirection === "rtl" ? captionElement : null}
           </div>
         </div>
       ) : (
