@@ -28,6 +28,8 @@ export function App() {
   const { note, title, images, setTitle, setDoc, setImages } = useNote();
   const pageRef = useRef<HTMLDivElement>(null);
   const imagesRef = useRef<NotePageImage[]>([]);
+  const imageClipboardRef = useRef<NotePageImage | null>(null);
+  const [hasCopiedImage, setHasCopiedImage] = useState(false);
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
   const [croppingImageId, setCroppingImageId] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -118,24 +120,38 @@ export function App() {
     setCroppingImageId(null);
   };
 
-  const duplicateImage = (imageId: string) => {
-    const page = pageRef.current;
+  const copyImage = (imageId: string) => {
     const source = imagesRef.current.find((image) => image.id === imageId);
-    if (!page || !source) return;
+    if (!source) return;
+    imageClipboardRef.current = {
+      ...source,
+      crop: source.crop ? { ...source.crop } : undefined,
+    };
+    setHasCopiedImage(true);
+  };
+
+  const pasteImage = (anchorImageId?: string) => {
+    const page = pageRef.current;
+    const copied = imageClipboardRef.current;
+    if (!page || !copied) return;
     if (imagesRef.current.length >= MAX_NOTE_PAGE_IMAGES) {
       setImageError("A note can contain up to " + MAX_NOTE_PAGE_IMAGES + " page images.");
       return;
     }
 
-    const floating = makeFloatingImage(source);
+    const floating = makeFloatingImage(copied);
+    const anchorSource = anchorImageId
+      ? imagesRef.current.find((image) => image.id === anchorImageId)
+      : undefined;
+    const anchor = anchorSource ? makeFloatingImage(anchorSource) : floating;
     const duplicate: NotePageImage = {
       ...floating,
       id: newPageImageId(),
       x: Math.max(0, Math.min(
-        page.clientWidth - floating.width,
-        floating.x + 24,
+        Math.max(0, page.clientWidth - floating.width),
+        anchor.x + 24,
       )),
-      y: Math.max(0, floating.y + 24),
+      y: Math.min(50_000, Math.max(0, anchor.y + 24)),
       banner: undefined,
       crop: floating.crop ? { ...floating.crop } : undefined,
     };
@@ -144,6 +160,11 @@ export function App() {
     setImages(updated);
     setSelectedImageId(duplicate.id);
     setCroppingImageId(null);
+  };
+
+  const duplicateImage = (imageId: string) => {
+    copyImage(imageId);
+    pasteImage(imageId);
   };
 
   const readSnapBounds = (): PageImageSnapBounds | null => {
@@ -276,7 +297,13 @@ export function App() {
     const target = event.target as HTMLElement;
     if (target.closest("input, textarea, [contenteditable='true']")) return;
 
-    if (event.key === "Escape") {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c" && selectedImageId) {
+      event.preventDefault();
+      copyImage(selectedImageId);
+    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "v") {
+      event.preventDefault();
+      if (hasCopiedImage) pasteImage(selectedImageId ?? undefined);
+    } else if (event.key === "Escape") {
       if (croppingImageId) setCroppingImageId(null);
       else setSelectedImageId(null);
     } else if ((event.key === "Delete" || event.key === "Backspace") && selectedImageId) {
@@ -329,11 +356,14 @@ export function App() {
               image={image}
               selected={selectedImageId === image.id}
               cropping={croppingImageId === image.id}
+              canPaste={hasCopiedImage}
               onSelect={() => setSelectedImageId(image.id)}
               onChange={updateImage}
               onCropToggle={() => setCroppingImageId((current) => current === image.id ? null : image.id)}
               onRemove={() => removeImage(image.id)}
               onDuplicate={() => duplicateImage(image.id)}
+              onCopy={() => copyImage(image.id)}
+              onPaste={() => pasteImage(image.id)}
               onBannerAction={(banner) => setImageBanner(image.id, banner)}
               onMoveStart={beginPageImageMove}
               onMovePosition={updatePageImageSnapTarget}
