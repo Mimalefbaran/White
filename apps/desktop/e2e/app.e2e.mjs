@@ -547,6 +547,38 @@ try {
       });
     };
 
+    const assertBannerContentLane = async () => {
+      const geometry = await win.evaluate(() => {
+        const main = document.querySelector(".main");
+        const page = main?.querySelector(".page");
+        const content = document.querySelector(".note-content");
+        if (!main || !page || !content) {
+          throw new Error("The banner page or note content is missing");
+        }
+        const bannerWidth = Number.parseFloat(
+          getComputedStyle(main).getPropertyValue("--note-banner-vertical-width"),
+        );
+        const pageRect = page.getBoundingClientRect();
+        const contentRect = content.getBoundingClientRect();
+        return {
+          bannerWidth,
+          availableWidth: main.clientWidth - bannerWidth,
+          pageWidth: pageRect.width,
+          pageCenter: pageRect.left + pageRect.width / 2,
+          contentCenter: contentRect.left + contentRect.width / 2,
+        };
+      });
+      assert.ok(Number.isFinite(geometry.bannerWidth) && geometry.bannerWidth > 0);
+      assert.ok(
+        Math.abs(geometry.pageWidth - geometry.availableWidth) < 1.5,
+        "the page width excludes the vertical banner lane instead of overflowing beneath it",
+      );
+      assert.ok(
+        Math.abs(geometry.pageCenter - geometry.contentCenter) < 1.5,
+        "the note content is centered inside the space remaining beside the banner",
+      );
+    };
+
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
     assert.equal(await menu.getByRole("menuitem").count(), 9);
@@ -887,6 +919,7 @@ try {
     assert.equal(await caption.isVisible(), true);
     assert.equal(await caption.evaluate((element) => getComputedStyle(element).position), "fixed");
     assert.equal(await image.evaluate((element) => getComputedStyle(element).bottom), "64px");
+    await assertBannerContentLane();
 
     // In vertical cover mode, the caption editor occupies the footer directly below the image.
     await image.click({ button: "right" });
@@ -925,6 +958,7 @@ try {
       element.classList.contains("page-image--banner-vertical") &&
       !element.classList.contains("page-image--banner-right")
     ), true);
+    await assertBannerContentLane();
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
