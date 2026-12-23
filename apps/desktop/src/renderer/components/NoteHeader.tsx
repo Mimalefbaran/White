@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import type { NotePageImage } from "@kos/domain";
 import { ChevronDown, FolderClosed, Plus, Smile, Tag } from "lucide-react";
 import { calculateHeaderFlowLayout, type HeaderFlowLayout } from "./header-image-flow";
@@ -42,12 +42,7 @@ export function NoteHeader({
   imagesRef.current = images;
   layoutRef.current = layout;
 
-  useLayoutEffect(() => {
-    const header = headerRef.current;
-    const page = pageRef.current;
-    const container = header?.parentElement;
-    if (!header || !page || !container) return;
-
+  useEffect(() => {
     const measure = () => {
       const currentHeader = headerRef.current;
       const currentPage = pageRef.current;
@@ -88,7 +83,16 @@ export function NoteHeader({
       );
     };
 
+    // Register the callback before checking refs. In React's layout phase a
+    // child can run before the parent DOM ref is attached; the image-change
+    // layout effect must still be able to measure once that ref is available.
     measureRef.current = measure;
+
+    const header = headerRef.current;
+    const page = pageRef.current;
+    const container = header?.parentElement;
+    if (!header || !page || !container) return;
+
     measure();
 
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
@@ -121,15 +125,7 @@ export function NoteHeader({
   } as CSSProperties;
 
   return (
-    <header
-      ref={headerRef}
-      className="note-header"
-      style={headerStyle}
-      data-flow-image-count={images.length}
-      data-flow-left={layout.left}
-      data-flow-width={layout.width}
-      data-flow-top-offset={layout.topOffset}
-    >
+    <header ref={headerRef} className="note-header" style={headerStyle}>
       <div className="note-header__actions">
         <button type="button" className="note-action">
           <Glyph icon={Smile} size={12} stroke={1} />

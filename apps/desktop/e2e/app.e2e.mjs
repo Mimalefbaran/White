@@ -499,39 +499,18 @@ try {
         imageRect.left - headerRect.right,
         headerRect.left - imageRect.right,
       );
-      const computedHeaderStyle = getComputedStyle(header);
-      const paddingTop = Number.parseFloat(computedHeaderStyle.paddingTop) || 0;
-      const parentRect = header.parentElement.getBoundingClientRect();
+      const paddingTop = Number.parseFloat(getComputedStyle(header).paddingTop) || 0;
       return {
         verticalOverlap,
         horizontalGap,
-        headerWidth: headerRect.width,
-        headerHeight: headerRect.height,
-        headerScrollHeight: header.scrollHeight,
-        headerLeft: headerRect.left,
-        headerRight: headerRect.right,
-        parentLeft: parentRect.left,
-        parentWidth: parentRect.width,
-        headerTop: headerRect.top,
         headerContentTop: headerRect.top + paddingTop,
-        imageLeft: imageRect.left,
-        imageRight: imageRect.right,
         imageBottom: imageRect.bottom,
-        paddingTop,
-        marginLeft: computedHeaderStyle.marginLeft,
-        marginRight: computedHeaderStyle.marginRight,
-        direction: computedHeaderStyle.direction,
-        flowImageCount: header.dataset.flowImageCount,
-        flowLeft: header.dataset.flowLeft,
-        flowWidth: header.dataset.flowWidth,
-        flowTopOffset: header.dataset.flowTopOffset,
       };
     });
     assert.ok(
       !headerFlow.verticalOverlap || headerFlow.horizontalGap >= 17 ||
         headerFlow.headerContentTop >= headerFlow.imageBottom + 17,
-      "the header must use the clear side lane or move its content below the image: " +
-        JSON.stringify(headerFlow),
+      "the header must use the clear side lane or move its content below the image",
     );
   });
 
