@@ -429,7 +429,9 @@ try {
     const expandedImage = win.getByRole("dialog", { name: "Expanded locked image" });
     await expandedImage.waitFor({ state: "visible" });
     assert.equal(await expandedImage.locator(".locked-image-focus__landscape-layout").count(), 1);
-    assert.equal(await expandedImage.locator(".locked-image-focus__landscape-copy [dir]").count() > 0, true);
+    assert.equal(await expandedImage.locator(".locked-image-focus__landscape-copy").textContent(), "A revised image caption.");
+    assert.equal(await expandedImage.getByText("Lorem Ipsum", { exact: false }).count(), 0,
+      "landscape reading view must not repeat the full note body");
     await win.keyboard.press("Escape");
     await expandedImage.waitFor({ state: "detached" });
     const lockedBefore = await image.boundingBox();
@@ -479,9 +481,10 @@ try {
     await portraitView.waitFor({ state: "visible" });
     assert.equal(await portraitView.getAttribute("data-layout"), "portrait");
     const ltrParagraph = portraitView.locator(".locked-image-focus__column--ltr [data-text-direction]").first();
-    const rtlParagraph = portraitView.locator(".locked-image-focus__column--rtl [data-text-direction]").first();
     assert.equal(await ltrParagraph.getAttribute("data-text-direction"), "ltr");
-    assert.equal(await rtlParagraph.getAttribute("data-text-direction"), "rtl");
+    assert.match(await ltrParagraph.textContent(), /Lorem Ipsum/);
+    assert.equal(await portraitView.locator(".locked-image-focus__column--rtl").textContent(), "",
+      "the portrait layout must not move an image caption into the RTL note-text column");
     await win.keyboard.press("Escape");
     await portraitView.waitFor({ state: "detached" });
     await image.click({ button: "right" });
