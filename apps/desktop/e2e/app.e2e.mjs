@@ -452,6 +452,7 @@ try {
     assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 8);
 
     // A tall locked image opens a portrait layout with LTR and RTL text on their matching sides.
+    await image.scrollIntoViewIfNeeded();
     const portraitGrip = await image.locator('[data-resize="bottom"]').boundingBox();
     assert.ok(portraitGrip);
     await win.mouse.move(portraitGrip.x + portraitGrip.width / 2, portraitGrip.y + portraitGrip.height / 2);
@@ -492,6 +493,7 @@ try {
     const restoreCaptionInput = win.getByRole("textbox", { name: "Image caption" });
     await restoreCaptionInput.fill("A revised image caption.");
     await win.getByRole("button", { name: "Save caption" }).click();
+    await image.scrollIntoViewIfNeeded();
     const restoredGrip = await image.locator(".page-image__handle--bottom").boundingBox();
     assert.ok(restoredGrip);
     await win.mouse.move(restoredGrip.x + restoredGrip.width / 2, restoredGrip.y + restoredGrip.height / 2);
