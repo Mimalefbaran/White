@@ -625,6 +625,27 @@ try {
     );
     assert.equal(await highlightButton.getAttribute("aria-pressed"), "true");
     await highlightButton.click();
+    await win.locator(".note-body").evaluate((body) => {
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+      let target = walker.nextNode();
+      while (target && !target.textContent?.includes("text")) target = walker.nextNode();
+      if (!(target instanceof Text)) throw new Error("The unhighlighted text target is missing");
+      const start = target.textContent?.indexOf("text") ?? -1;
+      if (start < 0) throw new Error("The unhighlighted text target is missing");
+      body.focus();
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.collapse(target, start);
+    });
+    for (let index = 0; index < 4; index += 1) {
+      await win.keyboard.press("Shift+ArrowRight");
+    }
+    await win.waitForFunction(() => window.getSelection()?.toString() === "text");
+    await win.waitForTimeout(120);
+    const textStillHighlighted = await win.locator(".note-body mark.note-highlight").evaluateAll((marks) =>
+      marks.some((mark) => mark.textContent === "text"),
+    );
+    assert.equal(textStillHighlighted, false);
     assert.equal(await highlightButton.getAttribute("aria-pressed"), "false");
 
     await win.getByRole("button", { name: "Choose highlight color" }).click();
