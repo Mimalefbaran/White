@@ -44,14 +44,20 @@
 .note-header__actions {
   display: flex;
   align-items: center;
-  gap: 26.5px;
-  height: 22px;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  min-height: 28px;
+  height: auto;
   color: var(--fg-muted);
-  font-size: 11.8px;
+  font-size: 12px;
+  line-height: 18px;
 }
 
 .note-action {
-  gap: 3.5px;
+  gap: 6px;
+  min-height: 28px;
+  line-height: 18px;
+  white-space: nowrap;
 }
 
 .note-action span {
@@ -78,9 +84,11 @@
 .properties {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  height: 22px;
+  gap: 6px 8px;
+  min-height: 30px;
+  height: auto;
   margin-top: 14px;
 }
 
@@ -88,23 +96,42 @@
   position: absolute;
   inset-inline-start: -20px;
   width: 10px;
-  height: 22px;
+  height: 30px;
   color: var(--fg);
 }
 
 .chip {
-  display: flex;
+  display: inline-flex;
+  flex: 0 1 auto;
   align-items: center;
-  gap: 4px;
-  width: 89px;
-  height: 22px;
-  padding-left: 10px;
-  border-radius: 11px;
+  gap: 6px;
+  min-width: 0;
+  max-width: 180px;
+  min-height: 28px;
+  padding-inline: 10px;
+  border-radius: 14px;
   background: var(--chip-bg);
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 600;
+  line-height: 16px;
 }
 
+.note-action > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.chip > svg {
+  width: 12px;
+  height: 12px;
+}
+
+.chip > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .chip--strong {
   color: var(--fg);
 }
