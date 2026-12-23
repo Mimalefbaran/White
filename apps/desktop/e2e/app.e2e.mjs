@@ -368,7 +368,7 @@ try {
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    assert.equal(await menu.getByRole("menuitem").count(), 8);
+    assert.equal(await menu.getByRole("menuitem").count(), 9);
     assert.equal(await menu.getByRole("menuitem", { name: "Reset crop" }).isDisabled(), true);
     assert.equal(await menu.getByRole("menuitem", { name: "Duplicate image" }).isVisible(), true);
     assert.equal(await menu.getByRole("menuitem", { name: "Paste image" }).isDisabled(), true);
@@ -390,6 +390,13 @@ try {
     assert.equal(await caption.textContent(), "A quiet study in monochrome.");
     assert.equal(await image.getAttribute("aria-describedby"), await caption.getAttribute("id"));
 
+    // Clicking a caption must not select its image or reveal resize handles.
+    await image.press("Escape");
+    assert.equal(await image.evaluate((element) => element.classList.contains("page-image--selected")), false);
+    await caption.click();
+    assert.equal(await image.evaluate((element) => element.classList.contains("page-image--selected")), false);
+    assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 0);
+
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
     await menu.getByRole("menuitem", { name: "Edit caption" }).click();
@@ -410,6 +417,32 @@ try {
     await cancelledCaptionInput.press("Escape");
     assert.equal(await cancelledCaptionInput.count(), 0);
     assert.equal(await caption.textContent(), "A revised image caption.");
+
+    // Locking prevents movement, resizing and crop mode; unlocking restores grips.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Lock image" }).click();
+    assert.equal(await image.evaluate((element) => element.classList.contains("page-image--locked")), true);
+    assert.equal(await image.getAttribute("aria-roledescription"), "locked image");
+    assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 0);
+    const lockedBefore = await image.boundingBox();
+    assert.ok(lockedBefore);
+    await win.mouse.move(lockedBefore.x + lockedBefore.width / 2, lockedBefore.y + lockedBefore.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(lockedBefore.x + lockedBefore.width / 2 + 90, lockedBefore.y + lockedBefore.height / 2 + 70, { steps: 6 });
+    await win.mouse.up();
+    const lockedAfter = await image.boundingBox();
+    assert.ok(lockedAfter);
+    assert.equal(Math.round(lockedAfter.x), Math.round(lockedBefore.x));
+    assert.equal(Math.round(lockedAfter.y), Math.round(lockedBefore.y));
+    await image.dblclick();
+    assert.equal(await image.evaluate((element) => element.classList.contains("page-image--cropping")), false);
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Unlock image" }).click();
+    assert.equal(await image.evaluate((element) => element.classList.contains("page-image--locked")), false);
+    assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 8);
 
     // Reopen the image menu for the cover actions.
     await image.click({ button: "right" });
@@ -529,6 +562,16 @@ try {
     ), true);
     assert.equal(await image.locator("[data-banner-resize]").count(), 1);
     assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 0);
+
+    // Locking a banner also disables its dedicated resize grip.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Lock image" }).click();
+    assert.equal(await image.locator("[data-banner-resize]").count(), 0);
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Unlock image" }).click();
+    assert.equal(await image.locator("[data-banner-resize]").count(), 1);
 
     // In horizontal cover mode, the inline caption field follows the banner frame.
     await image.click({ button: "right" });
