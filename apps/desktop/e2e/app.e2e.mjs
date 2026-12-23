@@ -595,7 +595,7 @@ try {
     });
 
     await win.locator(".editing-toolbar__highlight-control .editing-toolbar__button").click();
-    assert.equal(await win.locator(".note-body mark.note-highlight").count(), 2);
+    assert.equal(await win.locator(".note-body mark.note-highlight").count(), 1);
     assert.equal(await win.locator(".note-body mark.note-highlight").textContent(), "is si");
 
     const highlightButton = win.getByRole("button", { name: "Highlight" });
