@@ -3334,3 +3334,9 @@ body.banner-customizing .main .note-banner {
   margin-inline-start: 0;
   margin-inline-end: var(--note-banner-vertical-width, 233px);
 }
+
+/* The toolbar itself now reserves the banner lane; do not offset the
+   breadcrumb a second time inside that already-constrained row. */
+.main--banner-vertical .editor-toolbar-row .breadcrumb {
+  margin-inline: 0;
+}
