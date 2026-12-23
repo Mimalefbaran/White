@@ -792,18 +792,14 @@ export function PageImageElement({
 
           <div className="page-image-context-menu__separator" role="separator" />
           <div className="page-image-context-menu__heading" aria-hidden="true">COVER</div>
-          <div
-            className="page-image-context-menu__submenu"
-            onMouseEnter={() => setCoverSubmenuOpen(true)}
-            onMouseLeave={() => setCoverSubmenuOpen(false)}
-          >
+          <div className="page-image-context-menu__submenu">
             <button
               type="button"
               role="menuitem"
               className="page-image-context-menu__submenu-trigger"
               aria-haspopup="menu"
               aria-expanded={coverSubmenuOpen}
-              onClick={() => setCoverSubmenuOpen(true)}
+              onClick={() => setCoverSubmenuOpen((open) => !open)}
             >
               Set as cover
             </button>
