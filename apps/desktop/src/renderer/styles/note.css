@@ -17,7 +17,7 @@
 }
 
 /* Wider editorial measure: leaves room for the prose to flow beside images. */
-.page > .note {
+.page>.note {
   width: min(760px, 100%);
 }
 
@@ -29,7 +29,7 @@
   border: 1px solid var(--line);
 }
 
-.note-banner > img {
+.note-banner>img {
   display: block;
   width: 100%;
   height: 100%;
@@ -178,9 +178,11 @@
   color: var(--fg-muted);
   font-size: 11.8px;
 }
+
 .note-action {
   gap: 3.5px;
 }
+
 .note-action span {
   position: relative;
   top: 1px;
@@ -210,6 +212,7 @@
   height: 22px;
   margin-top: 14px;
 }
+
 .properties__toggle {
   position: absolute;
   inset-inline-start: -20px;
@@ -230,9 +233,11 @@
   font-size: 8px;
   font-weight: 600;
 }
+
 .chip--strong {
   color: var(--fg);
 }
+
 .chip--muted {
   color: var(--fg-muted);
 }
@@ -264,15 +269,18 @@
   white-space: pre-wrap !important;
   word-wrap: break-word;
 }
+
 .note-body p {
   margin: 0;
 }
+
 .note-body hr {
   height: 0;
   margin: 29px 0;
   border: 0;
   border-top: 1px solid var(--fg);
 }
+
 .note-body strong {
   font-weight: 700;
 }
@@ -298,7 +306,7 @@
   pointer-events: auto;
 }
 
-.note-banner--fixed > img {
+.note-banner--fixed>img {
   object-fit: cover;
   object-position: center;
 }
@@ -439,7 +447,7 @@
   inset: calc(var(--topbar-h) + 1px) calc(var(--rail-right-w) + 1px) 0 auto;
 }
 
-.banner-reposition-frame > img {
+.banner-reposition-frame>img {
   display: block;
   width: 100%;
   height: 100%;
@@ -458,16 +466,16 @@
   pointer-events: none;
 }
 
-.banner-reposition-guides > span {
+.banner-reposition-guides>span {
   border-right: 1px solid rgb(255 255 255 / 30%);
   border-bottom: 1px solid rgb(255 255 255 / 30%);
 }
 
-.banner-reposition-guides > span:nth-child(3n) {
+.banner-reposition-guides>span:nth-child(3n) {
   border-right: 0;
 }
 
-.banner-reposition-guides > span:nth-child(n + 7) {
+.banner-reposition-guides>span:nth-child(n + 7) {
   border-bottom: 0;
 }
 
@@ -603,8 +611,8 @@
 
 /* Shared full-resolution image layer. Its rendered size follows the source
    aspect ratio; X/Y translation can therefore pan in both axes after zoom. */
-.note-banner > .banner-frame-image,
-.banner-reposition-frame > .banner-frame-image {
+.note-banner>.banner-frame-image,
+.banner-reposition-frame>.banner-frame-image {
   position: absolute;
   display: block;
   width: auto;
@@ -620,7 +628,10 @@
 
 /* Customize is a true live preview: the temporary full-page layout is rendered
    by App while the single editable frame sits over the banner position. */
-body.banner-customizing .main .note-banner { visibility: hidden; }
+body.banner-customizing .main .note-banner {
+  visibility: hidden;
+}
+
 .banner-reposition-frame--horizontal {
   inset: calc(var(--topbar-h) + 47px) calc(var(--rail-right-w) + 1px) auto calc(var(--rail-left-w) + 1px);
   height: var(--note-banner-horizontal-height);
@@ -757,7 +768,7 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
   overflow: visible;
 }
 
-.page > .note {
+.page>.note {
   position: relative;
   z-index: 1;
 }
@@ -1407,7 +1418,7 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
 }
 
 .locked-image-focus__column {
-  align-self: center;
+  align-self: flex-start;
   max-height: 78vh;
   overflow: auto;
   color: #ddd;
@@ -1459,7 +1470,6 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
 }
 
 .locked-image-focus__image-caption {
-  margin-top: 12px !important;
   color: #aaa;
   font-size: 12px;
 }
