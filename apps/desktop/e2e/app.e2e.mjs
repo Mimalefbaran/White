@@ -400,7 +400,13 @@ try {
       true,
     );
     assert.equal(await coverSubmenu.isVisible(), false);
+
+    // Escape closes the submenu first while keeping the main context menu open.
     await coverTrigger.click();
+    await coverTrigger.press("Escape");
+    assert.equal(await coverSubmenu.isVisible(), false);
+    assert.equal(await menu.isVisible(), true);
+    assert.equal(await coverTrigger.getAttribute("aria-expanded"), "false");
 
     // Menu navigation skips disabled commands and supports Home/End and arrow keys.
     await menu.getByRole("menuitem", { name: "Edit crop" }).focus();
