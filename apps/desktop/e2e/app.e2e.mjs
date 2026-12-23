@@ -519,8 +519,16 @@ try {
     const menu = win.getByRole("menu", { name: "Image actions" });
     const activateMenuItem = async (scope, name) => {
       const item = scope.getByRole("menuitem", { name });
-      await item.focus();
-      await win.keyboard.press("Enter");
+      await item.evaluate((button) => {
+        if (!(button instanceof HTMLButtonElement)) {
+          throw new Error("The requested menu action is not a button");
+        }
+        // The menu repositions after opening and may replace its item node.
+        // Activate the live native button directly so the real React click
+        // handler runs without waiting for pointer hit-testing or focus.
+        button.focus();
+        button.click();
+      });
     };
 
     await image.click({ button: "right" });
