@@ -600,7 +600,7 @@ try {
     assert.equal(await win.locator(".note-body mark.note-highlight").count(), 1);
     assert.equal(await win.locator(".note-body mark.note-highlight").textContent(), "is si");
 
-    const highlightButton = win.getByRole("button", { name: "Highlight" });
+    const highlightButton = win.getByRole("button", { name: "Highlight", exact: true });
     assert.equal(await highlightButton.getAttribute("aria-pressed"), "true");
     await win.locator(".note-body").evaluate((body) => {
       const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
