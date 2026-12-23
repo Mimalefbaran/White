@@ -18,6 +18,27 @@ export interface PageImageTextWrap {
 }
 
 const DEFAULT_TEXT_GAP = 18;
+export const PAGE_IMAGE_CAPTION_GAP = 8;
+const PAGE_IMAGE_CAPTION_LINE_HEIGHT = 16;
+const PAGE_IMAGE_CAPTION_AVERAGE_CHARACTER_WIDTH = 6;
+
+/** Estimates the caption's wrapped height using the same width and line height as its renderer. */
+export function estimatePageImageCaptionHeight(
+  image: Pick<NotePageImage, "caption" | "width">,
+): number {
+  const caption = image.caption?.trim();
+  if (!caption) return 0;
+
+  const charactersPerLine = Math.max(
+    1,
+    Math.floor(image.width / PAGE_IMAGE_CAPTION_AVERAGE_CHARACTER_WIDTH),
+  );
+  const lines = caption.split(/\\r?\\n/).reduce(
+    (total, line) => total + Math.max(1, Math.ceil(line.length / charactersPerLine)),
+    0,
+  );
+  return lines * PAGE_IMAGE_CAPTION_LINE_HEIGHT;
+}
 
 function exclusionPolygon(
   left: number,
@@ -52,7 +73,11 @@ export function calculatePageImageTextWraps(
       const imageLeft = page.left + image.x;
       const imageRight = imageLeft + image.width;
       const imageTop = page.top + image.y;
-      const imageBottom = imageTop + image.height;
+      const captionHeight = estimatePageImageCaptionHeight(image);
+      const captionBlockHeight = captionHeight > 0
+        ? PAGE_IMAGE_CAPTION_GAP + captionHeight
+        : 0;
+      const imageBottom = imageTop + image.height + captionBlockHeight;
 
       const overlapLeft = Math.max(text.left, imageLeft);
       const overlapRight = Math.min(textRight, imageRight);
