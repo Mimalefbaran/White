@@ -1540,6 +1540,7 @@
 
 .highlight-picker__swatch.is-selected {
   border-color: transparent;
+  background-clip: border-box;
   outline: 2px solid #fff;
   outline-offset: 1px;
 }
