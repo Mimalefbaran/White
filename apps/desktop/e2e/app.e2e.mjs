@@ -1955,7 +1955,6 @@ try {
       getComputedStyle(element).backgroundColor,
     );
 
-    await swatches.nth(1).click();
     await swatches.nth(1).hover();
     const hoverRing = await swatches.nth(1).evaluate((element) => {
       const style = getComputedStyle(element);
@@ -1970,6 +1969,24 @@ try {
     assert.equal(hoverRing.outlineWidth, "2px");
     assert.equal(hoverRing.outlineColor, "rgb(255, 255, 255)");
     assert.equal(hoverRing.outlineOffset, "1px");
+
+    await swatches.nth(1).click();
+    await win.locator(".highlight-picker__swatches h3").hover();
+    const persistentRing = await swatches.nth(1).evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        selected: element.classList.contains("is-selected"),
+        outlineStyle: style.outlineStyle,
+        outlineWidth: style.outlineWidth,
+        outlineColor: style.outlineColor,
+        outlineOffset: style.outlineOffset,
+      };
+    });
+    assert.equal(persistentRing.selected, true);
+    assert.equal(persistentRing.outlineStyle, "solid");
+    assert.equal(persistentRing.outlineWidth, "2px");
+    assert.equal(persistentRing.outlineColor, "rgb(255, 255, 255)");
+    assert.equal(persistentRing.outlineOffset, "1px");
 
     await win.getByRole("button", { name: "Add color" }).click();
     assert.equal(
