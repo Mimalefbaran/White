@@ -785,6 +785,10 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
   cursor: grabbing;
 }
 
+.page-image--locked {
+  cursor: default;
+}
+
 .page-image--cropping {
   cursor: grab;
   outline: 1px solid rgb(255 255 255 / 76%);
