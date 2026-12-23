@@ -394,6 +394,9 @@ try {
     await menu.waitFor({ state: "detached" });
     assert.equal(await caption.textContent(), "A revised image caption.");
 
+    // Reopen the context menu after saving the caption to continue with cover actions.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
     const coverTrigger = menu.getByRole("menuitem", { name: "Set as cover" });
     assert.equal(await coverTrigger.isVisible(), true);
     await coverTrigger.click();
