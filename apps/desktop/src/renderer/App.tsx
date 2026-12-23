@@ -74,7 +74,7 @@ export function App() {
     const element = Array.from(document.querySelectorAll<HTMLElement>(".page-image[data-image-id]"))
       .find((candidate) => candidate.dataset.imageId === image.id);
     const source = element?.querySelector<HTMLImageElement>("img");
-    const size = source?.naturalWidth && source.naturalHeight
+    const size = source && source.naturalWidth > 0 && source.naturalHeight > 0
       ? { width: source.naturalWidth, height: source.naturalHeight }
       : { width: image.width, height: image.height };
     imageNaturalSizesRef.current.set(image.id, size);
