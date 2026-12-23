@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
@@ -55,6 +55,8 @@ const LIST_NAMES: ListName[] = ["bulletList", "orderedList", "taskList"];
 const HEADING_LEVELS: HeadingLevel[] = [1, 2, 3, 4, 5, 6];
 const HEADING_LEVEL_STORAGE_KEY = "white:editing-toolbar:last-heading-level:v1";
 const HEADING_ICONS = [Heading1, Heading2, Heading3, Heading4, Heading5, Heading6] as const;
+const TOOLBAR_CONTROL_SELECTOR =
+  ".editing-toolbar__tools .editing-toolbar__button:not(:disabled), .editing-toolbar__tools .editing-toolbar__highlight-dropdown:not(:disabled)";
 
 function readLastHeadingLevel(): HeadingLevel | null {
   if (typeof window === "undefined") return null;
@@ -134,6 +136,7 @@ function ToolButton({
       type="button"
       className={active ? "editing-toolbar__button is-active" : "editing-toolbar__button"}
       aria-label={label}
+      tabIndex={-1}
       {...(active !== undefined ? { "aria-pressed": active } : {})}
       {...(hasPopup ? { "aria-haspopup": hasPopup, "aria-expanded": Boolean(expanded) } : {})}
       title={shortcut ? label + " (" + shortcut + ")" : label}
@@ -404,6 +407,7 @@ export function EditingToolbar({
   const [commentOffsets, setCommentOffsets] = useState<Record<string, number>>({});
   const [commentRailHeight, setCommentRailHeight] = useState(0);
   const commentRailRef = useRef<HTMLDivElement | null>(null);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
   const commentCardRefs = useRef(new Map<string, HTMLElement>());
   const [headingMenuOpen, setHeadingMenuOpen] = useState(false);
   const headingControlRef = useRef<HTMLDivElement | null>(null);
@@ -545,6 +549,57 @@ export function EditingToolbar({
   const editorReady = getReadyEditorView(editor) !== null;
   const hasList = state.activeList !== null;
   const alignment = state.alignment;
+
+  useEffect(() => {
+    const toolbar = toolbarRef.current;
+    if (!toolbar) return;
+    const controls = Array.from(
+      toolbar.querySelectorAll<HTMLButtonElement>(TOOLBAR_CONTROL_SELECTOR),
+    );
+    const active = controls.find((control) => control === document.activeElement);
+    const current = active ?? controls.find((control) => control.tabIndex === 0) ?? controls[0];
+    if (!current) return;
+    controls.forEach((control) => {
+      control.tabIndex = control === current ? 0 : -1;
+    });
+  }, [editorReady, state]);
+
+  const handleToolbarFocusCapture = (event: ReactFocusEvent<HTMLDivElement>) => {
+    const target = event.target;
+    if (!(target instanceof HTMLButtonElement) || !target.matches(TOOLBAR_CONTROL_SELECTOR)) return;
+    const controls = Array.from(
+      toolbarRef.current?.querySelectorAll<HTMLButtonElement>(TOOLBAR_CONTROL_SELECTOR) ?? [],
+    );
+    controls.forEach((control) => {
+      control.tabIndex = control === target ? 0 : -1;
+    });
+  };
+
+  const handleToolbarKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    const target = event.target;
+    if (!(target instanceof HTMLButtonElement) || !target.matches(TOOLBAR_CONTROL_SELECTOR)) return;
+
+    const controls = Array.from(
+      toolbarRef.current?.querySelectorAll<HTMLButtonElement>(TOOLBAR_CONTROL_SELECTOR) ?? [],
+    );
+    const currentIndex = controls.indexOf(target);
+    if (currentIndex < 0 || controls.length === 0) return;
+
+    const nextIndex = event.key === "Home"
+      ? 0
+      : event.key === "End"
+        ? controls.length - 1
+        : (currentIndex + (event.key === "ArrowRight" ? 1 : -1) + controls.length) % controls.length;
+    const next = controls[nextIndex];
+    if (!next) return;
+
+    controls.forEach((control) => {
+      control.tabIndex = control === next ? 0 : -1;
+    });
+    next.focus();
+    event.preventDefault();
+  };
 
   useEffect(() => {
     if (!highlightPickerOpen) return;
@@ -966,13 +1021,16 @@ export function EditingToolbar({
 
   return (
     <div
+      ref={toolbarRef}
       className="editing-toolbar"
       role="toolbar"
       aria-label="Note editing toolbar"
       aria-orientation="horizontal"
+      onFocusCapture={handleToolbarFocusCapture}
+      onKeyDown={handleToolbarKeyDown}
     >
       <div className="editing-toolbar__tools">
-        <div className="editing-toolbar__group" aria-label="History">
+        <div className="editing-toolbar__group" role="group" aria-label="History">
           <ToolButton
             label="Undo"
             shortcut="Ctrl/Cmd + Z"
@@ -995,9 +1053,9 @@ export function EditingToolbar({
           />
         </div>
 
-        <span className="editing-toolbar__separator" />
+        <span className="editing-toolbar__separator" aria-hidden="true" />
 
-        <div className="editing-toolbar__group" aria-label="Text formatting">
+        <div className="editing-toolbar__group" role="group" aria-label="Text formatting">
           <div className="editing-toolbar__heading-control" ref={headingControlRef}>
             <ToolButton
               label={lastHeadingLevel === null ? "Heading size" : `Heading ${lastHeadingLevel}`}
@@ -1110,6 +1168,7 @@ export function EditingToolbar({
                 type="button"
                 className="editing-toolbar__highlight-dropdown"
                 aria-label="Choose highlight color"
+                tabIndex={-1}
                 aria-expanded={highlightPickerOpen}
                 title="Choose highlight color"
                 disabled={!editorReady}
@@ -1142,9 +1201,9 @@ export function EditingToolbar({
           </div>
         </div>
 
-        <span className="editing-toolbar__separator" />
+        <span className="editing-toolbar__separator" aria-hidden="true" />
 
-        <div className="editing-toolbar__group" aria-label="Block formatting">
+        <div className="editing-toolbar__group" role="group" aria-label="Block formatting">
           <ToolButton
             label="Quote"
             icon={<Quote size={19} />}
@@ -1209,9 +1268,9 @@ export function EditingToolbar({
           />
         </div>
 
-        <span className="editing-toolbar__separator" />
+        <span className="editing-toolbar__separator" aria-hidden="true" />
 
-        <div className="editing-toolbar__group" aria-label="Insert">
+        <div className="editing-toolbar__group" role="group" aria-label="Insert">
           <ToolButton
             label="Link"
             icon={<Link size={18} />}
