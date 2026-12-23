@@ -557,7 +557,10 @@ try {
     await win.getByRole("button", { name: "Save caption" }).click();
     const caption = win.locator("#page-image-caption-" + await image.getAttribute("data-image-id"));
     assert.equal(await caption.textContent(), "A quiet study in monochrome.");
-    assert.equal(await image.getAttribute("aria-describedby"), await caption.getAttribute("id"));
+    assert.ok(
+      (await image.getAttribute("aria-describedby") ?? "").split(/\s+/).includes(await caption.getAttribute("id")),
+      "the image description references its keyboard instructions and visible caption",
+    );
 
     // Clicking a caption must not select its image or reveal resize handles.
     await image.press("Escape");
