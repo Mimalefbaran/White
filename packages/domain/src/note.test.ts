@@ -55,6 +55,25 @@ describe("ensureBlockIds", () => {
     expect(out.content![0]!.content![1]!.attrs).toBeUndefined();
   });
 
+  it("does not assign block ids to inline math expressions", () => {
+    const mathDoc: PMNode = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Energy: " },
+            { type: "mathExpression", attrs: { latex: "E=mc^2" } },
+          ],
+        },
+      ],
+    };
+
+    const out = ensureBlockIds(mathDoc, newId);
+    expect(out.content![0]!.attrs?.["id"]).toBeTypeOf("string");
+    expect(out.content![0]!.content![1]!.attrs).toEqual({ latex: "E=mc^2" });
+  });
+
   it("keeps existing ids stable and does not mutate its input", () => {
     const once = ensureBlockIds(doc, newId);
     const twice = ensureBlockIds(once, newId);

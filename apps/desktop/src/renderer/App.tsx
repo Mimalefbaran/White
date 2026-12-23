@@ -1,8 +1,10 @@
-import { useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
+import { useCallback, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
+import type { Editor } from "@tiptap/core";
 import { createPortal } from "react-dom";
 import type { NotePageImage } from "@kos/domain";
 import { createUuidV7Generator, MAX_NOTE_PAGE_IMAGES } from "@kos/domain";
 import { Breadcrumb } from "./components/Breadcrumb";
+import { EditingToolbar } from "./components/EditingToolbar";
 import { NoteEditor } from "./components/NoteEditor";
 import { NoteHeader } from "./components/NoteHeader";
 import { PageImageElement } from "./components/PageImageElement";
@@ -31,6 +33,14 @@ const newPageImageId = createUuidV7Generator({
 
 export function App() {
   const { note, title, images, setTitle, setDoc, setImages } = useNote();
+  const [editorBinding, setEditorBinding] = useState<{ noteId: string | null; editor: Editor | null }>({ noteId: null, editor: null });
+  const [commentSidebar, setCommentSidebar] = useState<{ noteId: string | null; visible: boolean }>({ noteId: null, visible: false });
+  const onEditorReady = useCallback((instance: Editor | null) => {
+    setEditorBinding({ noteId: note?.id ?? null, editor: instance });
+  }, [note?.id]);
+  const onCommentsVisibilityChange = useCallback((visible: boolean) => {
+    setCommentSidebar({ noteId: note?.id ?? null, visible });
+  }, [note?.id]);
   const pageRef = useRef<HTMLDivElement>(null);
   const imagesRef = useRef<NotePageImage[]>([]);
   const imageClipboardRef = useRef<NotePageImage | null>(null);
@@ -64,6 +74,8 @@ export function App() {
   if (!note) return null;
 
   const label = title.trim() === "" ? UNTITLED : title;
+  const editor = editorBinding.noteId === note.id ? editorBinding.editor : null;
+  const commentsVisible = commentSidebar.noteId === note.id && commentSidebar.visible;
   const expandedImage = expandedImageId
     ? images.find((image) => image.id === expandedImageId && image.locked) ?? null
     : null;
@@ -358,7 +370,14 @@ export function App() {
 
       <LeftRail />
       <main className={"main" + mainBannerClass} style={mainBannerStyle}>
-        <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
+        <div className="editor-toolbar-row">
+          <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
+          <EditingToolbar
+            key={note.id}
+            editor={editor}
+            onCommentsVisibilityChange={onCommentsVisibilityChange}
+          />
+        </div>
         <div
           className={"page" + (dragActive ? " page--drag-active" : "")}
           ref={pageRef}
@@ -429,7 +448,8 @@ export function App() {
           )}
 
           <article className={"note" + noteBannerClass}>
-            <div className="note-content">
+            <div className={commentsVisible ? "note-layout has-comments" : "note-layout"}>
+              <div className="note-content">
               <NoteHeader
                 title={title}
                 images={pageContentImages}
@@ -445,6 +465,15 @@ export function App() {
                 pageRef={pageRef}
                 layoutVersion={title}
                 onChange={setDoc}
+                onEditorReady={onEditorReady}
+              />
+              </div>
+              <aside
+                id="note-comments-sidebar"
+                className="note-comments-slot"
+                aria-label="Comments beside note text"
+                aria-hidden={!commentsVisible}
+                hidden={!commentsVisible}
               />
             </div>
           </article>

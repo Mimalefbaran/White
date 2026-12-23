@@ -22,7 +22,9 @@ if (!existsSync(join(appDir, "out", "main", "index.js"))) {
   throw new Error("Build the app first: pnpm build");
 }
 const dataDir = mkdtempSync(join(tmpdir(), "kos-e2e-"));
-const sandboxArgs = typeof process.getuid === "function" && process.getuid() === 0 ? ["--no-sandbox"] : [];
+const sandboxArgs = process.env.CI === "true" || (typeof process.getuid === "function" && process.getuid() === 0)
+  ? ["--no-sandbox"]
+  : [];
 
 const launch = () =>
   electron.launch({
@@ -143,6 +145,112 @@ try {
     assert.equal(await win.locator(".note-banner").count(), 0);
     assert.equal(await win.locator(".note-banner-picker").count(), 0);
     assert.deepEqual(await win.locator(".note-header__actions .note-action").allTextContents(), ["Add Icon"]);
+  });
+
+  await step("breadcrumb path only appears when it fits before toolbar controls", async () => {
+    const row = win.locator(".editor-toolbar-row");
+    const breadcrumb = win.locator(".breadcrumb");
+    const path = win.locator(".breadcrumb__path");
+
+    // A narrow toolbar must keep the breadcrumb path completely hidden.
+    await row.evaluate((element) => {
+      element.style.width = "600px";
+    });
+    await win.waitForFunction(() =>
+      !document.querySelector(".breadcrumb")?.classList.contains("breadcrumb--path-available"),
+    );
+    await breadcrumb.hover();
+    assert.equal(
+      await path.evaluate((element) => getComputedStyle(element).visibility),
+      "hidden",
+    );
+
+    // With ample room, the full path may appear, but it must stop before the first tool.
+    await row.evaluate((element) => {
+      element.style.width = "2200px";
+    });
+    await win.waitForFunction(() =>
+      document.querySelector(".breadcrumb")?.classList.contains("breadcrumb--path-available"),
+    );
+    await breadcrumb.hover();
+    await win.waitForFunction(() =>
+      getComputedStyle(document.querySelector(".breadcrumb__path")).visibility === "visible",
+    );
+
+    const pathBounds = await path.boundingBox();
+    const firstButtonBounds = await win.locator(".editing-toolbar__tools .editing-toolbar__button").first().boundingBox();
+    assert.ok(pathBounds && firstButtonBounds);
+    assert.ok(
+      pathBounds.x + pathBounds.width <= firstButtonBounds.x,
+      "The expanded breadcrumb path ends before the first toolbar button",
+    );
+
+    // Restore the natural application width for the remaining end-to-end checks.
+    await row.evaluate((element) => {
+      element.style.width = "100%";
+    });
+  });
+
+  await step("comment sidebar is hidden until a thread or composer needs it", async () => {
+    const sidebar = win.locator(".note-comments-slot");
+    const layout = win.locator(".note-layout");
+
+    const centerOffset = () => win.evaluate(() => {
+      const page = document.querySelector(".page");
+      const content = document.querySelector(".note-content");
+      if (!page || !content) throw new Error("The note page or content column is missing");
+      const pageRect = page.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      return Math.abs(
+        (pageRect.left + pageRect.width / 2) -
+        (contentRect.left + contentRect.width / 2),
+      );
+    });
+
+    assert.equal(await sidebar.evaluate((element) => element.hidden), true);
+    assert.equal(await layout.evaluate((element) => element.classList.contains("has-comments")), false);
+    assert.ok(await centerOffset() < 1, "The writing column is centered on the page without comments");
+
+    await win.getByRole("button", { name: "Comments" }).click();
+    await win.waitForFunction(() => {
+      const rail = document.querySelector(".note-comments-slot");
+      return rail instanceof HTMLElement &&
+        !rail.hidden &&
+        Boolean(document.querySelector(".note-comments__composer"));
+    });
+    assert.equal(await win.locator(".note-comments__composer").count(), 1);
+    assert.equal(await layout.evaluate((element) => element.classList.contains("has-comments")), true);
+    assert.ok(await centerOffset() < 1, "Opening the comment composer does not move the writing column");
+
+    await win.locator(".note-comments__composer").getByRole("button", { name: "Close" }).click();
+    await win.waitForFunction(() => {
+      const rail = document.querySelector(".note-comments-slot");
+      const noteLayout = document.querySelector(".note-layout");
+      return rail instanceof HTMLElement &&
+        rail.hidden &&
+        noteLayout instanceof HTMLElement &&
+        !noteLayout.classList.contains("has-comments");
+    });
+  });
+
+  await step("editing toolbar separator spacing is consistent across groups", async () => {
+    const gaps = await win.evaluate(() => {
+      const tools = document.querySelector(".editing-toolbar__tools");
+      if (!tools) throw new Error("The editing toolbar is missing");
+      const outerGap = getComputedStyle(tools).columnGap;
+      const groupGaps = Array.from(
+        tools.querySelectorAll(".editing-toolbar__group"),
+        (group) => getComputedStyle(group).columnGap,
+      );
+      return { outerGap, groupGaps };
+    });
+
+    assert.ok(gaps.groupGaps.length > 0);
+    assert.equal(await win.getByRole("button", { name: "More editing actions" }).count(), 0);
+    assert.ok(
+      gaps.groupGaps.every((gap) => gap === gaps.outerGap),
+      `Expected every toolbar group gap to match ${gaps.outerGap}, received ${gaps.groupGaps.join(", ")}`,
+    );
   });
 
   await step("tab groups can be created, styled, resized, reordered and ungrouped", async () => {
@@ -1412,7 +1520,7 @@ try {
     assert.equal(info.require, "undefined");
   });
 
-  await step("nothing can leave the device", async () => {
+  await step("renderer fetch requests are blocked by the network lockdown", async () => {
     const result = await win.evaluate(async () => {
       const out = {};
       for (const url of ["https://example.com/", "http://127.0.0.1:9/"]) {
@@ -1439,8 +1547,258 @@ try {
     assert.deepEqual(crumbs, ["Folder Name", "Persisted title"]);
   });
 
+  await step("checklists toggle with a click and expose keyboard-accessible styles", async () => {
+    await win.locator(".note-body").click();
+    await win.keyboard.press("ControlOrMeta+End");
+    await win.keyboard.press("Enter");
+    await win.getByRole("button", { name: "Checklist" }).click();
+    await win.keyboard.type("Checklist regression");
+
+    const checkbox = win.locator(".task-list__checkbox").last();
+    assert.equal(await checkbox.getAttribute("data-check-style"), "circle");
+    assert.equal(await checkbox.getAttribute("aria-checked"), "false");
+    assert.equal(await checkbox.getAttribute("aria-haspopup"), "menu");
+
+    await checkbox.click();
+    assert.equal(await checkbox.getAttribute("aria-checked"), "true");
+
+    await checkbox.click({ button: "right" });
+    assert.equal(
+      await win.getByRole("menuitemradio", { name: "Square" }).isVisible(),
+      true,
+    );
+
+    // Move focus with the keyboard, then activate the focused Checkmark option
+    // using a real pointer click. The menu closes after selection.
+    await win.getByRole("menuitemradio", { name: "Circle" }).focus();
+    await win.keyboard.press("ArrowDown");
+    assert.equal(
+      await win.evaluate(() => document.activeElement?.textContent?.trim()),
+      "Square",
+    );
+    await win.keyboard.press("ArrowDown");
+    assert.equal(
+      await win.evaluate(() => document.activeElement?.textContent?.trim()),
+      "Checkmark",
+    );
+
+    const checkOption = win.getByRole("menuitemradio", { name: "Checkmark" });
+    const checkBounds = await checkOption.boundingBox();
+    assert.ok(checkBounds, "The Checkmark option has a visible hit target");
+    await win.mouse.click(
+      checkBounds.x + checkBounds.width / 2,
+      checkBounds.y + checkBounds.height / 2,
+    );
+    await win.waitForFunction(
+      () => document.querySelector(".task-list__checkbox")?.getAttribute("data-check-style") === "check",
+    );
+    assert.equal(await checkbox.getAttribute("data-check-style"), "check");
+    assert.equal(await checkbox.getAttribute("aria-checked"), "true");
+  });
+
+  await step("highlight palette replaces a swatch without growing the palette", async () => {
+    await win.locator(".note-body").evaluate((body) => {
+      const text = body.querySelector("strong")?.nextSibling;
+      if (!(text instanceof Text)) throw new Error("The unbolded note text is missing");
+      const range = document.createRange();
+      range.setStart(text, 1);
+      range.setEnd(text, 6);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+
+    await win.locator(".editing-toolbar__highlight-control .editing-toolbar__button").click();
+    assert.equal(await win.locator(".note-body mark.note-highlight").count(), 1);
+    assert.equal(await win.locator(".note-body mark.note-highlight").textContent(), "is si");
+
+    await win.getByRole("button", { name: "Choose highlight color" }).click();
+    const swatches = win.locator(".highlight-picker__swatch");
+    assert.equal(await swatches.count(), 16);
+    const previousColor = await swatches.first().evaluate((element) =>
+      getComputedStyle(element).backgroundColor,
+    );
+
+    await win.getByRole("button", { name: "Add color" }).click();
+    assert.equal(
+      await win.locator(".highlight-picker__swatches h3").textContent(),
+      "Choose a color to replace",
+    );
+    await swatches.first().click();
+    assert.equal(await swatches.count(), 16);
+    assert.equal(
+      await win.locator(".highlight-picker__swatches h3").textContent(),
+      "Color palette",
+    );
+    const replacementColor = await swatches.first().evaluate((element) =>
+      getComputedStyle(element).backgroundColor,
+    );
+    assert.notEqual(replacementColor, previousColor);
+    assert.equal(await win.locator(".note-body mark.note-highlight").count(), 1);
+  });
+
+  await step("Drop cap enlarges the first letter of the current paragraph and toggles off", async () => {
+    const firstLetter = await win.locator(".note-body p").first().evaluate((paragraph) => {
+      const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+      let textNode = walker.nextNode();
+      while (textNode && !textNode.textContent?.trim()) textNode = walker.nextNode();
+      if (!(textNode instanceof Text)) throw new Error("The paragraph has no text to decorate");
+
+      const text = textNode.textContent ?? "";
+      const offset = text.search(/\S/u);
+      const letter = Array.from(text.slice(offset))[0];
+      if (!letter) throw new Error("The paragraph has no leading letter");
+
+      const range = document.createRange();
+      range.setStart(textNode, offset);
+      range.setEnd(textNode, offset + letter.length);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      return letter;
+    });
+
+    const dropCapButton = win.getByRole("button", { name: "Drop cap" });
+    await dropCapButton.click();
+    const decoratedLetter = win.locator(".note-body p .note-drop-cap").first();
+    assert.equal(await decoratedLetter.count(), 1);
+    assert.equal(await decoratedLetter.textContent(), firstLetter);
+
+    await dropCapButton.click();
+    assert.equal(await win.locator(".note-body .note-drop-cap").count(), 0);
+  });
+
+  await step("comments track edits, preserve threads when clearing formatting, and persist replies; LaTeX equations can be inserted and updated", async () => {
+    const boldText = win.locator(".note-body strong");
+    await boldText.click({ position: { x: 1, y: 7 } });
+    await win.keyboard.press("Home");
+    for (let index = 0; index < 5; index += 1) {
+      await win.keyboard.press("Shift+ArrowRight");
+    }
+    assert.equal(
+      await win.evaluate(() => window.getSelection()?.toString() ?? ""),
+      "Lorem",
+      "The initial comment selection is created through real keyboard input",
+    );
+
+    await win.getByRole("button", { name: "Comments" }).click();
+
+    // The composer auto-focuses its textarea. Focus the editable surface
+    // again and collapse the preserved selection to the start of the line.
+    // The saved comment range must move with the original text, not annotate X.
+    await win.locator(".note-body").press("Home");
+    await win.keyboard.type("X");
+    assert.match(await win.locator(".note-body strong").textContent(), /^XLorem/);
+
+    await win.locator("#new-comment-text").fill("Check this phrase.");
+    await win.getByRole("button", { name: "Add comment" }).click();
+    assert.equal(await win.locator(".note-body .note-comment").count(), 1);
+    assert.equal(await win.locator(".note-body .note-comment").textContent(), "Lorem");
+    assert.equal(await win.locator(".note-body strong").textContent(), "XLorem Ipsum");
+    assert.equal(await win.locator(".note-comments__root-text").textContent(), "Check this phrase.");
+
+    // Edit and delete through the actual comment-card controls.
+    const firstComment = win.locator(".note-comments__card").first();
+    await firstComment.getByRole("button", { name: "Edit" }).click();
+    await win.locator(".note-comments__composer--editing textarea").fill("Reviewed phrase.");
+    await firstComment.getByRole("button", { name: "Save" }).click();
+    assert.equal(await win.locator(".note-comments__root-text").textContent(), "Reviewed phrase.");
+    await firstComment.getByRole("button", { name: "Delete" }).click();
+    assert.equal(await win.locator(".note-body .note-comment").count(), 0);
+    await win.waitForFunction(() => {
+      const rail = document.querySelector(".note-comments-slot");
+      const layout = document.querySelector(".note-layout");
+      return rail instanceof HTMLElement &&
+        rail.hidden &&
+        layout instanceof HTMLElement &&
+        !layout.classList.contains("has-comments");
+    });
+
+    // Add a new thread to the original five letters after the inserted X.
+    await win.locator(".note-body").evaluate((body) => {
+      const text = body.querySelector("strong")?.firstChild;
+      if (!(text instanceof Text)) throw new Error("The edited bold text is missing");
+      const range = document.createRange();
+      range.setStart(text, 1);
+      range.setEnd(text, 6);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    await win.getByRole("button", { name: "Comments" }).click();
+    await win.locator("#new-comment-text").fill("Final comment.");
+    await win.getByRole("button", { name: "Add comment" }).click();
+    assert.equal(await win.locator(".note-comments__root-text").textContent(), "Final comment.");
+    await win.waitForFunction(() => {
+      const rail = document.querySelector(".note-comments-slot");
+      return rail instanceof HTMLElement && !rail.hidden;
+    });
+
+    const reply = win.getByRole("textbox", { name: "Reply to comment: Final comment." });
+    await reply.fill("Thanks for reviewing.");
+    await win.getByRole("button", { name: "Reply" }).click();
+    assert.equal(await win.locator(".note-comments__reply p").textContent(), "Thanks for reviewing.");
+
+    // Put the insertion point at the end so Math inserts a new inline node
+    // instead of replacing the commented text selection.
+    await win.locator(".note-body").click();
+    await win.keyboard.press("ControlOrMeta+End");
+    await win.getByRole("button", { name: "Math expression" }).click();
+    await win.locator("#math-latex-input").fill("\\frac{x_1}{\\sqrt{y}}");
+    assert.equal(await win.locator(".math-dialog__preview math").count(), 1);
+    await win.getByRole("button", { name: "Insert equation" }).click();
+    assert.equal(await win.locator(".note-body .note-math").getAttribute("data-latex"), "\\frac{x_1}{\\sqrt{y}}");
+
+    // Selecting an inline equation and invoking Math again edits that node.
+    await win.locator(".note-body .note-math").click();
+    await win.getByRole("button", { name: "Math expression" }).click();
+    assert.equal(await win.locator("#math-latex-input").inputValue(), "\\frac{x_1}{\\sqrt{y}}");
+    await win.locator("#math-latex-input").fill("E=mc^2");
+    await win.getByRole("button", { name: "Update equation" }).click();
+    assert.equal(await win.locator(".note-body .note-math").getAttribute("data-latex"), "E=mc^2");
+
+    // Clear ordinary styling on the annotated text without deleting its
+    // comment mark or the thread/replies attached to it.
+    await win.locator(".note-body").evaluate((body) => {
+      const annotation = body.querySelector(".note-comment");
+      if (!annotation) throw new Error("The final comment annotation is missing");
+      body.focus();
+      const range = document.createRange();
+      range.selectNodeContents(annotation);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    await win.getByRole("button", { name: "Clear formatting" }).click();
+    assert.equal(await win.locator(".note-body .note-comment").count(), 1);
+    assert.equal(await win.locator(".note-body .note-comment").textContent(), "Lorem");
+    assert.equal(await win.locator(".note-comments__reply p").textContent(), "Thanks for reviewing.");
+  });
+
+  await step("heading control remembers the last selected size and applies it on the next click", async () => {
+    const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
+    const icon = headingButton.locator("svg");
+
+    assert.match(await icon.getAttribute("class") ?? "", /lucide-letter-h/);
+    await headingButton.click({ button: "right" });
+    await win.getByRole("menuitemradio", { name: "H6" }).click();
+
+    assert.match(await icon.getAttribute("class") ?? "", /lucide-heading-6/);
+    assert.equal(await win.locator(".note-body h6").count(), 1);
+    assert.equal(await headingButton.getAttribute("aria-label"), "Heading 6");
+
+    // The main toolbar button toggles the remembered H6 style off and back on.
+    await headingButton.click();
+    assert.equal(await win.locator(".note-body h6").count(), 0);
+    await headingButton.click();
+    assert.equal(await win.locator(".note-body h6").count(), 1);
+    assert.match(await icon.getAttribute("class") ?? "", /lucide-heading-6/);
+  });
+
   await step("autosave, then a final edit is flushed when the window closes", async () => {
     await win.waitForTimeout(1500);
+    await win.locator(".note-body").click();
+    await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.type(" EDIT-2");
     await app.close();
   });
@@ -1451,9 +1809,21 @@ try {
 
   await step("everything is still there after a restart", async () => {
     assert.equal(await win.inputValue(".note-title"), "Persisted title");
+    const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
+    assert.equal(await headingButton.getAttribute("aria-label"), "Heading 6");
+    assert.match(await headingButton.locator("svg").getAttribute("class") ?? "", /lucide-heading-6/);
+    assert.equal(await win.locator(".note-body h6").count(), 1);
     const text = await win.textContent(".note-body");
     assert.ok(text.includes("EDIT-1") && text.includes("EDIT-2"));
     assert.equal(await win.locator(".note-body hr").count(), 1);
+    assert.equal(await win.locator(".note-body .note-comment").count(), 1);
+    await win.locator(".note-body .note-comment").click();
+    assert.equal(await win.locator(".note-comments__root-text").textContent(), "Final comment.");
+    assert.equal(await win.locator(".note-comments__reply p").textContent(), "Thanks for reviewing.");
+    assert.equal(await win.locator(".note-body .note-math").getAttribute("data-latex"), "E=mc^2");
+    const persistedCheckbox = win.locator(".task-list__checkbox").last();
+    assert.equal(await persistedCheckbox.getAttribute("data-check-style"), "check");
+    assert.equal(await persistedCheckbox.getAttribute("aria-checked"), "true");
     assert.equal(await win.locator(".page-image").count(), 1, "the free-positioned image should survive restart");
   });
 

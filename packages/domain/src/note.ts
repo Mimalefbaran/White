@@ -70,7 +70,7 @@ export const NOTE_BANNER_MIN_ZOOM = 1;
 export const NOTE_BANNER_MAX_ZOOM = 3;
 
 /** Inline nodes never carry block ids. */
-const INLINE_NODE_TYPES = new Set(["text", "hardBreak"]);
+const INLINE_NODE_TYPES = new Set(["text", "hardBreak", "mathExpression"]);
 const BANNER_DATA_URL = /^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
 
 export function emptyDoc(): PMNode {
