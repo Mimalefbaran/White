@@ -1531,17 +1531,19 @@
   transition: transform 120ms ease, border-color 120ms ease, filter 120ms ease;
 }
 
-.highlight-picker__swatch:hover {
+.highlight-picker__swatch:hover,
+.highlight-picker__swatch.is-selected {
   position: relative;
   z-index: 1;
+  border-color: transparent;
+  background-clip: border-box;
   outline: 2px solid #fff;
   outline-offset: 1px;
-  filter: brightness(1.06);
-  transform: scale(1.14);
 }
 
-.highlight-picker__swatch.is-selected {
-  border-color: #fff;
+.highlight-picker__swatch:hover {
+  filter: brightness(1.06);
+  transform: scale(1.14);
 }
 
 .highlight-picker__custom-actions {
@@ -1573,7 +1575,7 @@
   color: #e7e7e7;
 }
 
-.highlight-picker__swatch:focus-visible,
+.highlight-picker__swatch:focus-visible:not(:hover):not(.is-selected),
 .highlight-picker__add-color:focus-visible,
 .highlight-picker__hue:focus-visible,
 .highlight-picker__field:focus-visible {
