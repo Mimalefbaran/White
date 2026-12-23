@@ -1519,13 +1519,6 @@ body.banner-customizing .main .note-banner { visibility: hidden; }
     font-size: 12px;
   }
 
-  .locked-image-focus__arrow--previous {
-    left: 0;
-  }
-
-  .locked-image-focus__arrow--next {
-    right: 0;
-  }
 }
 
 
