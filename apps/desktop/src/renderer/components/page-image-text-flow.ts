@@ -17,10 +17,10 @@ export interface PageImageTextWrap {
   shapeOutside: string;
 }
 
-const DEFAULT_TEXT_GAP = 18;
+const DEFAULT_TEXT_GAP = 22;
 export const PAGE_IMAGE_CAPTION_GAP = 8;
-const PAGE_IMAGE_CAPTION_LINE_HEIGHT = 16;
-const PAGE_IMAGE_CAPTION_AVERAGE_CHARACTER_WIDTH = 6;
+const PAGE_IMAGE_CAPTION_LINE_HEIGHT = 19;
+const PAGE_IMAGE_CAPTION_AVERAGE_CHARACTER_WIDTH = 7;
 
 /** Estimates the caption's wrapped height using the same width and line height as its renderer. */
 export function estimatePageImageCaptionHeight(
@@ -47,6 +47,23 @@ function exclusionPolygon(
   bottom: number,
 ): string {
   return `polygon(${left}px ${top}px, ${right}px ${top}px, ${right}px ${bottom}px, ${left}px ${bottom}px)`;
+}
+
+const MIN_TEXT_WRAP_LANE_WIDTH = 360;
+
+function fullWidthTextBreak(
+  id: string,
+  textWidth: number,
+  top: number,
+  bottom: number,
+): PageImageTextWrap {
+  return {
+    id,
+    side: "left",
+    width: textWidth,
+    height: bottom,
+    shapeOutside: exclusionPolygon(0, top, textWidth, bottom),
+  };
 }
 
 /**
@@ -108,19 +125,16 @@ export function calculatePageImageTextWraps(
       // Near-full-width and centre-crossing images become editorial breaks,
       // with text resuming below them instead of switching float sides.
       if (overlapWidth >= text.width - gap * 2 || isCentered) {
-        return {
-          id: image.id,
-          side: "left",
-          width: text.width,
-          height,
-          shapeOutside: exclusionPolygon(0, top, text.width, bottom),
-        };
+        return fullWidthTextBreak(image.id, text.width, top, bottom);
       }
 
       if (side === "left") {
         // Anchor the float at the text column's left edge. Leave any area
         // between the column edge and the image available to the text.
         const width = Math.min(text.width, overlapRight - text.left + gap);
+        if (text.width - width < MIN_TEXT_WRAP_LANE_WIDTH) {
+          return fullWidthTextBreak(image.id, text.width, top, bottom);
+        }
         const shapeLeft = Math.max(0, overlapLeft - text.left - gap);
         return {
           id: image.id,
@@ -133,6 +147,9 @@ export function calculatePageImageTextWraps(
 
       // Anchor at the right edge and preserve the strip beyond the image.
       const width = Math.min(text.width, textRight - overlapLeft + gap);
+      if (text.width - width < MIN_TEXT_WRAP_LANE_WIDTH) {
+        return fullWidthTextBreak(image.id, text.width, top, bottom);
+      }
       const rightInset = Math.max(0, textRight - overlapRight - gap);
       const shapeRight = Math.max(0, width - rightInset);
       return {

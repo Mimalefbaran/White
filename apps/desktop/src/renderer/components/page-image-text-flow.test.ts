@@ -3,7 +3,7 @@ import type { NotePageImage } from "@kos/domain";
 import { calculatePageImageTextWraps, type PageFlowRect } from "./page-image-text-flow";
 
 const page: PageFlowRect = { left: 100, top: 50, width: 1000, height: 900 };
-const text: PageFlowRect = { left: 300, top: 250, width: 400, height: 120 };
+const text: PageFlowRect = { left: 300, top: 250, width: 640, height: 120 };
 
 function image(overrides: Partial<NotePageImage> = {}): NotePageImage {
   return {
@@ -25,15 +25,15 @@ describe("calculatePageImageTextWraps", () => {
     expect(wrap).toEqual({
       id: "image-1",
       side: "left",
-      width: 158,
-      height: 308,
-      shapeOutside: "polygon(0px 12px, 158px 12px, 158px 308px, 0px 308px)",
+      width: 162,
+      height: 312,
+      shapeOutside: "polygon(0px 8px, 162px 8px, 162px 312px, 0px 312px)",
     });
   });
 
   it("wraps a right-side image only from its own vertical position", () => {
     const [wrap] = calculatePageImageTextWraps(
-      [image({ x: 500, y: 420, height: 180 })],
+      [image({ x: 620, y: 420, height: 180 })],
       page,
       text,
     );
@@ -41,9 +41,25 @@ describe("calculatePageImageTextWraps", () => {
     expect(wrap).toEqual({
       id: "image-1",
       side: "right",
-      width: 118,
-      height: 418,
-      shapeOutside: "polygon(0px 202px, 118px 202px, 118px 418px, 0px 418px)",
+      width: 242,
+      height: 422,
+      shapeOutside: "polygon(0px 198px, 224px 198px, 224px 422px, 0px 422px)",
+    });
+  });
+
+  it("uses a full-width break when a float would leave a narrow text lane", () => {
+    const [wrap] = calculatePageImageTextWraps(
+      [image()],
+      page,
+      { ...text, width: 500 },
+    );
+
+    expect(wrap).toEqual({
+      id: "image-1",
+      side: "left",
+      width: 500,
+      height: 312,
+      shapeOutside: "polygon(0px 8px, 500px 8px, 500px 312px, 0px 312px)",
     });
   });
 
@@ -55,9 +71,9 @@ describe("calculatePageImageTextWraps", () => {
     );
 
     expect(wrap?.side).toBe("left");
-    expect(wrap?.width).toBe(218);
+    expect(wrap?.width).toBe(222);
     expect(wrap?.shapeOutside).toBe(
-      "polygon(2px 12px, 218px 12px, 218px 308px, 2px 308px)",
+      "polygon(0px 8px, 222px 8px, 222px 312px, 0px 312px)",
     );
   });
 
@@ -81,14 +97,14 @@ describe("calculatePageImageTextWraps", () => {
     expect(wrap).toEqual({
       id: "image-1",
       side: "left",
-      width: 400,
-      height: 218,
-      shapeOutside: "polygon(0px 0px, 400px 0px, 400px 218px, 0px 218px)",
+      width: 640,
+      height: 222,
+      shapeOutside: "polygon(0px 0px, 640px 0px, 640px 222px, 0px 222px)",
     });
   });
 
   it("keeps a centred image on a full-width break while it moves a few pixels", () => {
-    const wraps = [280, 300, 320].map((x) =>
+    const wraps = [410, 430, 450].map((x) =>
       calculatePageImageTextWraps(
         [image({ x, width: 180 })],
         page,
@@ -100,9 +116,9 @@ describe("calculatePageImageTextWraps", () => {
     expect(wraps[0]).toEqual([{
       id: "image-1",
       side: "left",
-      width: 400,
-      height: 308,
-      shapeOutside: "polygon(0px 12px, 400px 12px, 400px 308px, 0px 308px)",
+      width: 640,
+      height: 312,
+      shapeOutside: "polygon(0px 8px, 640px 8px, 640px 312px, 0px 312px)",
     }]);
   });
 
@@ -118,16 +134,16 @@ describe("calculatePageImageTextWraps", () => {
       text,
     );
 
-    expect(singleLine?.height).toBe(332);
+    expect(singleLine?.height).toBe(339);
     expect(singleLine?.shapeOutside).toBe(
-      "polygon(0px 12px, 158px 12px, 158px 332px, 0px 332px)",
+      "polygon(0px 8px, 162px 8px, 162px 339px, 0px 339px)",
     );
-    expect(multipleLines?.height).toBe(364);
+    expect(multipleLines?.height).toBe(377);
   });
 
   it("does not reserve caption space when no caption is set", () => {
     const [wrap] = calculatePageImageTextWraps([image()], page, text);
-    expect(wrap?.height).toBe(308);
+    expect(wrap?.height).toBe(312);
   });
 
   it("tracks different image heights without altering their top offsets", () => {
@@ -140,9 +156,9 @@ describe("calculatePageImageTextWraps", () => {
       text,
     );
 
-    expect(shortWrap?.height).toBe(168);
+    expect(shortWrap?.height).toBe(172);
     expect(shortWrap?.shapeOutside).toContain("12px");
-    expect(tallWrap?.height).toBe(468);
+    expect(tallWrap?.height).toBe(472);
     expect(tallWrap?.shapeOutside).toContain("12px");
   });
 
@@ -153,9 +169,9 @@ describe("calculatePageImageTextWraps", () => {
       { ...text, height: 20 },
     );
 
-    expect(wrap?.height).toBe(778);
+    expect(wrap?.height).toBe(782);
     expect(wrap?.shapeOutside).toBe(
-      "polygon(0px 482px, 158px 482px, 158px 778px, 0px 778px)",
+      "polygon(0px 478px, 162px 478px, 162px 782px, 0px 782px)",
     );
   });
 

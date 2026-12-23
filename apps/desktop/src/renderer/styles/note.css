@@ -8,7 +8,7 @@
   user-select: text;
 }
 
-/* 20px gutter (property toggle) + 397px column, centred in the page. */
+/* Centre the note column while preserving room for the properties rail. */
 .note {
   width: min(840px, 100%);
   max-width: 100%;
@@ -40,11 +40,6 @@
 
 .note-comments-slot[hidden] {
   display: none;
-}
-
-/* Wider editorial measure: leaves room for the prose to flow beside images. */
-.page>.note {
-  width: min(760px, 100%);
 }
 
 /* ---------- Per-note banners ---------- */
@@ -98,10 +93,10 @@
 }
 
 .note--banner-horizontal .note-content {
-  width: 417px;
-  max-width: 100%;
+  width: min(760px, 100%);
+  max-width: 760px;
   margin: 0 auto;
-  padding-left: 20px;
+  padding-inline: 0;
 }
 
 .note--banner-vertical {
@@ -285,26 +280,30 @@
 .note-body {
   box-sizing: border-box;
   min-height: 70vh;
+  max-width: 72ch;
+  margin-inline: auto;
   outline: none;
   color: var(--fg);
-  font-size: 12px;
-  line-height: 15px;
-  text-align: justify;
+  font-size: 16px;
+  line-height: 1.6;
+  text-align: start;
   cursor: text;
-  /* ProseMirror defaults to break-spaces, which makes justified lines end
-     a space short of the right edge; pre-wrap keeps editing semantics and
-     justifies flush, as designed. */
+  /* Preserve intentional spaces and line breaks without stretching word gaps. */
   white-space: pre-wrap !important;
-  word-wrap: break-word;
+  overflow-wrap: break-word;
 }
 
 .note-body p {
   margin: 0;
 }
 
+.note-body p + p {
+  margin-block-start: 0.85em;
+}
+
 .note-body hr {
   height: 0;
-  margin: 29px 0;
+  margin: 2em 0;
   border: 0;
   border-top: 1px solid var(--fg);
 }
@@ -400,57 +399,41 @@
 .note-body h4,
 .note-body h5,
 .note-body h6 {
-  margin: 16px 0 8px;
+  margin: 1.55em 0 0.55em;
   color: var(--fg);
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.2;
   text-align: start;
 }
 
-.note-body h1 {
-  font-size: 25px;
-}
-
-.note-body h2 {
-  font-size: 20px;
-}
-
-.note-body h3 {
-  font-size: 17px;
-}
-
-.note-body h4 {
-  font-size: 15px;
-}
-
-.note-body h5 {
-  font-size: 14px;
-}
-
-.note-body h6 {
-  font-size: 13px;
-}
+.note-body h1 { font-size: 34px; }
+.note-body h2 { font-size: 28px; }
+.note-body h3 { font-size: 23px; }
+.note-body h4 { font-size: 19px; }
+.note-body h5 { font-size: 17px; }
+.note-body h6 { font-size: 15px; }
 
 .note-body blockquote {
-  margin: 12px 0;
-  padding: 2px 0 2px 12px;
-  border-left: 2px solid #6d6d6d;
+  margin: 1.2em 0;
+  padding-block: 0.25em;
+  padding-inline-start: 16px;
+  border-inline-start: 2px solid #6d6d6d;
   color: #bdbdbd;
 }
 
 .note-body ul[data-type="bulletList"],
 .note-body ol[data-type="orderedList"] {
-  margin: 9px 0;
+  margin: 0.85em 0;
   padding-inline-start: 23px;
 }
 
 .note-body li {
-  margin: 4px 0;
+  margin: 0.35em 0;
   padding-inline-start: 2px;
 }
 
 .note-body ul[data-type="taskList"] {
-  margin: 9px 0;
+  margin: 0.85em 0;
   padding-inline-start: 0;
   list-style: none;
 }
@@ -459,7 +442,7 @@
   display: flex;
   align-items: flex-start;
   gap: 7px;
-  margin: 7px 0;
+  margin: 0.4em 0;
   padding: 0;
 }
 
@@ -1765,10 +1748,10 @@
 .note--banner-vertical .note-content {
   grid-column: auto;
   grid-row: auto;
-  width: 417px;
-  max-width: 100%;
+  width: min(760px, calc(100% - 48px));
+  max-width: 760px;
   margin: 0 auto;
-  padding-left: 20px;
+  padding-inline: 0;
 }
 
 @media (max-width: 900px) {
@@ -1777,8 +1760,8 @@
   }
 
   .main--banner-vertical .note--banner-vertical .note-content {
-    width: min(417px, 100%);
-    padding-inline: 16px 0;
+    width: min(760px, calc(100% - 32px));
+    padding-inline: 0;
   }
 }
 
@@ -1788,7 +1771,8 @@
   }
 
   .main--banner-vertical .note--banner-vertical .note-content {
-    padding-left: 12px;
+    width: calc(100% - 24px);
+    padding-inline: 0;
   }
 }
 
@@ -2222,9 +2206,9 @@ body.banner-customizing .main .note-banner {
   z-index: 4;
   margin: 0;
   color: #bdbdbd;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 400;
-  line-height: 16px;
+  line-height: 19px;
   text-align: center;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -2257,8 +2241,8 @@ body.banner-customizing .main .note-banner {
   border-top: 1px solid #444;
   background: #151515;
   color: #bdbdbd;
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 13px;
+  line-height: 19px;
   text-align: center;
   z-index: 8;
 }
@@ -3126,22 +3110,23 @@ body.banner-customizing .main .note-banner {
 .note--banner-vertical .note-content {
   grid-column: auto;
   grid-row: auto;
-  width: 417px;
-  max-width: 100%;
+  width: min(760px, calc(100% - 48px));
+  max-width: 760px;
   margin: 0 auto;
-  padding-left: 20px;
+  padding-inline: 0;
 }
 
 @media (max-width: 900px) {
   .main--banner-vertical .note--banner-vertical .note-content {
-    width: min(417px, 100%);
-    padding-inline: 16px 0;
+    width: min(760px, calc(100% - 32px));
+    padding-inline: 0;
   }
 }
 
 @media (max-width: 560px) {
   .main--banner-vertical .note--banner-vertical .note-content {
-    padding-left: 12px;
+    width: calc(100% - 24px);
+    padding-inline: 0;
   }
 }
 
@@ -3258,4 +3243,12 @@ body.banner-customizing .main .note-banner {
 .page-image__banner-resize:focus-visible {
   outline: 1px solid #8bc99d;
   outline-offset: -1px;
+}
+
+/* Keep long note titles balanced on narrow reading panes. */
+@media (max-width: 720px) {
+  .note-title {
+    font-size: clamp(32px, 7vw, 42px);
+    line-height: 1.12;
+  }
 }
