@@ -44,7 +44,7 @@ const step = async (name, fn) => {
 const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII=";
 
 const dropOnePixelImage = async (win, x = 240, y = 320) => {
-  await win.locator(".page").evaluate((page, position) => {
+  const dropState = await win.locator(".page").evaluate((page, position) => {
     const { base64, x, y } = position;
     const binary = atob(base64);
     const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
@@ -52,14 +52,21 @@ const dropOnePixelImage = async (win, x = 240, y = 320) => {
     const transfer = new DataTransfer();
     transfer.items.add(file);
     const bounds = page.getBoundingClientRect();
-    page.dispatchEvent(new DragEvent("drop", {
+    const eventInit = {
       bubbles: true,
       cancelable: true,
       dataTransfer: transfer,
       clientX: bounds.left + x,
       clientY: bounds.top + y,
-    }));
+    };
+    page.dispatchEvent(new DragEvent("dragenter", eventInit));
+    page.dispatchEvent(new DragEvent("dragover", eventInit));
+    page.dispatchEvent(new DragEvent("drop", eventInit));
+    return { fileCount: transfer.files.length, types: Array.from(transfer.types) };
   }, { base64: pngBase64, x, y });
+
+  assert.equal(dropState.fileCount, 1, "The synthetic drop must contain one file");
+  assert.ok(dropState.types.includes("Files"), "The synthetic drop must advertise the Files type");
 };
 
 const dropPortraitImage = async (win, x = 700, y = 235) => {
@@ -449,6 +456,9 @@ try {
 
   await step("a Windows-style image drop creates an independent page image", async () => {
     await dropOnePixelImage(win);
+    await win.locator(".page-image, .page-image-error").first().waitFor({ timeout: 10_000 });
+    const importError = await win.locator(".page-image-error").textContent().catch(() => null);
+    assert.equal(importError, null, importError ?? "The dropped image was not imported");
     await win.waitForSelector(".page-image", { timeout: 10_000 });
     const image = win.locator(".page-image");
     await image.waitFor();
