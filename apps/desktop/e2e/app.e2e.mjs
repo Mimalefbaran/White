@@ -573,12 +573,14 @@ try {
       const style = getComputedStyle(element);
       return {
         outlineStyle: style.outlineStyle,
+        backgroundClip: style.backgroundClip,
         outlineWidth: style.outlineWidth,
         outlineColor: style.outlineColor,
         outlineOffset: style.outlineOffset,
       };
     });
     assert.equal(selectedRing.outlineStyle, "solid");
+    assert.equal(selectedRing.backgroundClip, "border-box");
     assert.equal(selectedRing.outlineWidth, "2px");
     assert.equal(selectedRing.outlineColor, "rgb(255, 255, 255)");
     assert.equal(selectedRing.outlineOffset, "1px");
