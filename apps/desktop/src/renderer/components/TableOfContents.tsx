@@ -205,7 +205,7 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
           <span
             className="note-toc__indicator"
             aria-hidden="true"
-            style={{ transform: `translateY(${activeHeadingIndex * 38}px)` }}
+            style={{ transform: `translateY(${activeHeadingIndex * 34}px)` }}
           />
           {headings.map((heading) => (
             <li className="note-toc__item" key={heading.id}>
