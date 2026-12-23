@@ -280,6 +280,14 @@ try {
   });
 
   await step("editing toolbar sizing, spacing and keyboard navigation are consistent", async () => {
+    await win.waitForFunction(() => {
+      const tools = document.querySelector(".editing-toolbar__tools");
+      if (!tools) return false;
+      const controls = Array.from(tools.querySelectorAll(
+        ".editing-toolbar__button:not(:disabled), .editing-toolbar__highlight-dropdown:not(:disabled)",
+      ));
+      return controls.length > 2 && controls.filter((control) => control.tabIndex === 0).length === 1;
+    });
     const metrics = await win.evaluate(() => {
       const tools = document.querySelector(".editing-toolbar__tools");
       if (!tools) throw new Error("The editing toolbar is missing");
@@ -287,7 +295,7 @@ try {
         tools.querySelectorAll(".editing-toolbar__button, .editing-toolbar__highlight-dropdown"),
       );
       const enabledControls = Array.from(
-        tools.querySelectorAll(".editing-toolbar__tools .editing-toolbar__button:not(:disabled), .editing-toolbar__tools .editing-toolbar__highlight-dropdown:not(:disabled)"),
+        tools.querySelectorAll(".editing-toolbar__button:not(:disabled), .editing-toolbar__highlight-dropdown:not(:disabled)"),
       );
       const groups = Array.from(tools.querySelectorAll(".editing-toolbar__group"));
       const separators = Array.from(tools.querySelectorAll(".editing-toolbar__separator"));
@@ -322,7 +330,7 @@ try {
     await controls.first().press("ArrowRight");
     assert.equal(
       await win.locator(".editing-toolbar").evaluate((toolbar) =>
-        (document.activeElement as HTMLElement | null)?.getAttribute("aria-label"),
+        document.activeElement?.getAttribute("aria-label"),
       ),
       expectedNextLabel,
       "ArrowRight moves to the next enabled toolbar control",
@@ -332,7 +340,7 @@ try {
     const finalControlLabel = await controls.last().getAttribute("aria-label");
     assert.equal(
       await win.locator(".editing-toolbar").evaluate((toolbar) =>
-        (document.activeElement as HTMLElement | null)?.getAttribute("aria-label"),
+        document.activeElement?.getAttribute("aria-label"),
       ),
       finalControlLabel,
       "End moves to the last enabled toolbar control",
