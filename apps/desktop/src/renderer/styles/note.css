@@ -3395,3 +3395,10 @@ body.banner-customizing .main .note-banner {
     animation: none;
   }
 }
+
+
+/* Text ranges selected by secondary multi-cursors. */
+.note-body .note-multi-selection {
+  background: color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 2px;
+}
