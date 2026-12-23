@@ -519,6 +519,9 @@ try {
       element.classList.contains("page-image--banner-right")
     ), true);
     assert.equal(await image.evaluate((element) => getComputedStyle(element).position), "fixed");
+    assert.equal(await caption.isVisible(), true);
+    assert.equal(await caption.evaluate((element) => getComputedStyle(element).position), "fixed");
+    assert.equal(await image.evaluate((element) => getComputedStyle(element).bottom), "64px");
 
     // Duplicating a banner creates an ordinary image and leaves the original pinned.
     await image.click({ button: "right" });
