@@ -41,11 +41,17 @@ const step = async (name, fn) => {
 };
 
 
-const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII=";
-
 const dropOnePixelImage = async (win, x = 240, y = 320) => {
   const dropState = await win.locator(".page").evaluate((page, position) => {
-    const { base64, x, y } = position;
+    const canvas = document.createElement("canvas");
+    canvas.width = 32;
+    canvas.height = 32;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Could not create the PNG fixture");
+    context.fillStyle = "#345";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    const base64 = canvas.toDataURL("image/png").split(",")[1];
+    if (!base64) throw new Error("Could not encode the PNG fixture");
     const binary = atob(base64);
     const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
     const file = new File([bytes], "page-image.png", { type: "image/png" });
@@ -56,14 +62,14 @@ const dropOnePixelImage = async (win, x = 240, y = 320) => {
       bubbles: true,
       cancelable: true,
       dataTransfer: transfer,
-      clientX: bounds.left + x,
-      clientY: bounds.top + y,
+      clientX: bounds.left + position.x,
+      clientY: bounds.top + position.y,
     };
     page.dispatchEvent(new DragEvent("dragenter", eventInit));
     page.dispatchEvent(new DragEvent("dragover", eventInit));
     page.dispatchEvent(new DragEvent("drop", eventInit));
     return { fileCount: transfer.files.length, types: Array.from(transfer.types) };
-  }, { base64: pngBase64, x, y });
+  }, { x, y });
 
   assert.equal(dropState.fileCount, 1, "The synthetic drop must contain one file");
   assert.ok(dropState.types.includes("Files"), "The synthetic drop must advertise the Files type");
