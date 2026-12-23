@@ -11,7 +11,7 @@ export interface PageImageTextWrap {
   id: string;
   side: "left" | "right";
   width: number;
-  /** Height from the first ProseMirror line through the image's bottom gap. */
+  /** Height from the first ProseMirror line through the image, caption and bottom gap. */
   height: number;
   /** A polygon limits the float exclusion to the image's true vertical interval. */
   shapeOutside: string;
