@@ -345,6 +345,52 @@ try {
       finalControlLabel,
       "End moves to the last enabled toolbar control",
     );
+
+    const originalViewport = await win.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+    await win.setViewportSize({ width: 860, height: originalViewport.height });
+    await win.waitForFunction(() => window.innerWidth === 860);
+    await win.waitForFunction(() => {
+      const tools = document.querySelector(".editing-toolbar__tools");
+      const row = document.querySelector(".editor-toolbar-row");
+      return tools instanceof HTMLElement &&
+        row instanceof HTMLElement &&
+        getComputedStyle(tools).flexWrap === "wrap" &&
+        row.getBoundingClientRect().height > 46;
+    });
+
+    const compactLayout = await win.evaluate(() => {
+      const tools = document.querySelector(".editing-toolbar__tools");
+      if (!tools) throw new Error("The compact editing toolbar is missing");
+      const bounds = tools.getBoundingClientRect();
+      const groups = Array.from(tools.querySelectorAll(".editing-toolbar__group"));
+      const controls = Array.from(
+        tools.querySelectorAll(".editing-toolbar__button, .editing-toolbar__highlight-dropdown"),
+      );
+      return {
+        rows: new Set(groups.map((group) => Math.round(group.getBoundingClientRect().top))).size,
+        horizontalOverflow: tools.scrollWidth - tools.clientWidth,
+        allControlsVisible: controls.every((control) =>
+          control.getClientRects().length > 0 &&
+          getComputedStyle(control).display !== "none" &&
+          getComputedStyle(control).width === "32px" &&
+          getComputedStyle(control).height === "32px"
+        ),
+        controlsWithinLane: controls.every((control) => {
+          const rect = control.getBoundingClientRect();
+          return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+        }),
+      };
+    });
+    assert.ok(compactLayout.rows > 1, "compact toolbar groups wrap to additional rows");
+    assert.ok(compactLayout.horizontalOverflow <= 1, "compact toolbar does not clip horizontally");
+    assert.equal(compactLayout.allControlsVisible, true, "all controls retain their 32px size");
+    assert.equal(compactLayout.controlsWithinLane, true, "all controls stay inside the toolbar lane");
+
+    await win.setViewportSize(originalViewport);
+    await win.waitForFunction((width) => window.innerWidth === width, originalViewport.width);
   });
 
   await step("tab groups can be created, styled, resized, reordered and ungrouped", async () => {
