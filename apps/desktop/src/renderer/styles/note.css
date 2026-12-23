@@ -2716,6 +2716,7 @@ body.banner-customizing .main .note-banner {
 
 /* Expanded reading layout for locked images. */
 .locked-image-focus {
+  margin: 1px 1px 0px;
   position: fixed;
   z-index: 6200;
   inset: var(--topbar-h, 56px) var(--rail-right-w, 56px) 0 var(--rail-left-w, 56px);
@@ -2732,8 +2733,8 @@ body.banner-customizing .main .note-banner {
 
 .locked-image-focus__close {
   position: fixed;
-  top: calc(var(--topbar-h, 56px) + 14px);
-  right: calc(var(--rail-right-w, 56px) + 14px);
+  top: calc(var(--topbar-h, 56px) + 8px);
+  right: calc(var(--rail-right-w, 56px) + 8px);
   z-index: 3;
   width: 30px;
   height: 30px;
