@@ -654,9 +654,10 @@ export function PageImageElement({
         event.stopPropagation();
         onSelect();
         if (image.locked) {
+          const source = event.currentTarget.querySelector<HTMLImageElement>("img");
           onExpand({
-            width: naturalSize.width || image.width,
-            height: naturalSize.height || image.height,
+            width: source?.naturalWidth || naturalSize.width || image.width,
+            height: source?.naturalHeight || naturalSize.height || image.height,
           });
         }
       }}
