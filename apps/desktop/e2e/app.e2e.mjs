@@ -387,6 +387,7 @@ try {
     assert.ok(submenuBox.x >= triggerBox.x + triggerBox.width - 1, "cover orientation submenu must open to the right");
 
     // Menu navigation skips disabled commands and supports Home/End and arrow keys.
+    await menu.getByRole("menuitem", { name: "Edit crop" }).focus();
     await win.keyboard.press("ArrowDown");
     assert.match(
       await menu.locator('[role="menuitem"]:focus').textContent(),
