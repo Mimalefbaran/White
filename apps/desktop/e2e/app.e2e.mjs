@@ -397,6 +397,15 @@ try {
     // Reopen the context menu after saving the caption to continue with cover actions.
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
+    // Escape discards an unfinished edit without closing the main image menu.
+    await menu.getByRole("menuitem", { name: "Edit caption" }).click();
+    const cancelledCaptionInput = menu.getByRole("textbox", { name: "Image caption" });
+    await cancelledCaptionInput.fill("This edit should be discarded.");
+    await cancelledCaptionInput.press("Escape");
+    assert.equal(await menu.isVisible(), true);
+    assert.equal(await menu.getByRole("textbox", { name: "Image caption" }).count(), 0);
+    assert.equal(await caption.textContent(), "A revised image caption.");
+
     const coverTrigger = menu.getByRole("menuitem", { name: "Set as cover" });
     assert.equal(await coverTrigger.isVisible(), true);
     await coverTrigger.click();
