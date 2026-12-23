@@ -8,6 +8,10 @@ import { NoteHeader } from "./components/NoteHeader";
 import { PageImageElement } from "./components/PageImageElement";
 import { preparePageImage } from "./components/preparePageImage";
 import {
+  estimatePageImageCaptionHeight,
+  PAGE_IMAGE_CAPTION_GAP,
+} from "./components/page-image-text-flow";
+import {
   getPageImageSnapZone,
   snapPageImageToZone,
   type PageImageSnapBounds,
@@ -332,7 +336,13 @@ export function App() {
           style={{
             minHeight: Math.max(
               640,
-              ...images.filter((image) => !image.banner).map((image) => image.y + image.height + 140),
+              ...images.filter((image) => !image.banner).map((image) =>
+                image.y + image.height +
+                (estimatePageImageCaptionHeight(image) > 0
+                  ? PAGE_IMAGE_CAPTION_GAP + estimatePageImageCaptionHeight(image)
+                  : 0) +
+                140
+              ),
             ),
           }}
           aria-label="Note page. Drop image files here to add them."
