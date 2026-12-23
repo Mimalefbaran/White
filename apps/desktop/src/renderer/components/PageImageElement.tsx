@@ -411,6 +411,13 @@ export function PageImageElement({
     setContextMenu({ left, top });
   };
 
+  const focusSelectedImage = () => {
+    window.requestAnimationFrame(() => {
+      const selectedImage = document.querySelector<HTMLElement>(".page-image--selected");
+      (selectedImage ?? rootRef.current)?.focus();
+    });
+  };
+
   const handleContextMenu = (event: MouseEvent<HTMLElement>) => {
     event.preventDefault();
     event.stopPropagation();
@@ -856,7 +863,7 @@ export function PageImageElement({
       onContextMenu={handleContextMenu}
       onKeyDown={handleKeyDown}
       onFocus={(event) => {
-        if (event.target === event.currentTarget) onSelect();
+        if (event.target === event.currentTarget && !selected) onSelect();
       }}
       onClick={(event) => {
         event.stopPropagation();
@@ -1122,7 +1129,7 @@ export function PageImageElement({
             onClick={() => {
               setContextMenu(null);
               onDuplicate();
-              rootRef.current?.focus();
+              focusSelectedImage();
             }}
           >
             Duplicate image
@@ -1165,7 +1172,7 @@ export function PageImageElement({
             onClick={() => {
               setContextMenu(null);
               onPaste();
-              rootRef.current?.focus();
+              focusSelectedImage();
             }}
           >
             Paste image
