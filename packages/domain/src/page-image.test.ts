@@ -35,6 +35,12 @@ describe("page image banner metadata", () => {
     expect(isNotePageImage({ ...baseImage, alt: "Accessible description" })).toBe(true);
   });
 
+  it("accepts an optional boolean lock state", () => {
+    expect(isNotePageImage({ ...baseImage, locked: true })).toBe(true);
+    expect(isNotePageImage({ ...baseImage, locked: false })).toBe(true);
+    expect(isNotePageImage({ ...baseImage, locked: "locked" })).toBe(false);
+  });
+
   it("accepts horizontal banners without a side", () => {
     expect(isNotePageImageBanner({ layout: "horizontal" })).toBe(true);
     expect(isNotePageImage({ ...baseImage, banner: { layout: "horizontal" } })).toBe(true);
