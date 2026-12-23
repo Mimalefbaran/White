@@ -29,8 +29,8 @@ function getNodeText(node: PMNode): string {
 
 function getTextDirection(text: string): TextDirection {
   for (const character of text) {
-    if (RTL_CHAR.test(character)) return "rtl";
-    if (LETTER_CHAR.test(character)) return "ltr";
+    if (!LETTER_CHAR.test(character)) continue;
+    return RTL_CHAR.test(character) ? "rtl" : "ltr";
   }
   return "ltr";
 }
@@ -73,7 +73,7 @@ export function LockedImageFocusView({
   const activeIndex = lockedImages.findIndex((item) => item.id === image.id);
   const isPortrait = image.height > image.width;
   const paragraphs = useMemo(() => {
-    return (doc.content ?? [])
+    const result = (doc.content ?? [])
       .filter((node) => node.type === "paragraph")
       .map((node, index) => {
         const text = getNodeText(node);
@@ -85,7 +85,18 @@ export function LockedImageFocusView({
         };
       })
       .filter((paragraph) => paragraph.text.trim().length > 0);
-  }, [doc]);
+
+    const caption = image.caption?.trim();
+    if (caption) {
+      result.push({
+        id: "image-caption-" + image.id,
+        node: { type: "paragraph", content: [{ type: "text", text: caption }] },
+        text: caption,
+        direction: getTextDirection(caption),
+      });
+    }
+    return result;
+  }, [doc, image.caption, image.id]);
   const leftParagraphs = paragraphs.filter((paragraph) => paragraph.direction === "ltr");
   const rightParagraphs = paragraphs.filter((paragraph) => paragraph.direction === "rtl");
 
@@ -129,15 +140,6 @@ export function LockedImageFocusView({
       {paragraphs.map((paragraph) => (
         <FocusParagraphView key={paragraph.id} paragraph={paragraph} />
       ))}
-      {image.caption?.trim() && (
-        <p
-          className="locked-image-focus__image-caption"
-          dir={getTextDirection(image.caption)}
-          data-text-direction={getTextDirection(image.caption)}
-        >
-          {image.caption}
-        </p>
-      )}
     </div>
   );
 
@@ -145,6 +147,7 @@ export function LockedImageFocusView({
     <div
       ref={rootRef}
       className="locked-image-focus"
+      data-layout={isPortrait ? "portrait" : "landscape"}
       role="dialog"
       aria-modal="true"
       aria-label="Expanded locked image"
@@ -191,14 +194,6 @@ export function LockedImageFocusView({
 
           <figure className="locked-image-focus__figure" style={mediaStyle}>
             <img src={image.src} alt={image.alt} draggable={false} />
-            {image.caption?.trim() && (
-              <figcaption
-                dir={getTextDirection(image.caption)}
-                data-text-direction={getTextDirection(image.caption)}
-              >
-                {image.caption}
-              </figcaption>
-            )}
           </figure>
 
           <div className="locked-image-focus__column locked-image-focus__column--rtl" dir="rtl">
