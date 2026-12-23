@@ -481,23 +481,23 @@ try {
     assert.equal(await image.evaluate((element) => element.classList.contains("page-image--locked")), false);
     assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 8);
 
-    // A tall locked image opens a portrait layout with LTR and RTL text on their matching sides.
+    // A portrait frame must not override the square source image orientation.
     await image.scrollIntoViewIfNeeded();
-    const portraitGrip = await image.locator('[data-resize="bottom"]').boundingBox();
-    assert.ok(portraitGrip);
-    await win.mouse.move(portraitGrip.x + portraitGrip.width / 2, portraitGrip.y + portraitGrip.height / 2);
+    const frameBottomGrip = await image.locator('[data-resize="bottom"]').boundingBox();
+    assert.ok(frameBottomGrip);
+    await win.mouse.move(frameBottomGrip.x + frameBottomGrip.width / 2, frameBottomGrip.y + frameBottomGrip.height / 2);
     await win.mouse.down();
-    await win.mouse.move(portraitGrip.x + portraitGrip.width / 2, portraitGrip.y + portraitGrip.height / 2 + 160, { steps: 6 });
+    await win.mouse.move(frameBottomGrip.x + frameBottomGrip.width / 2, frameBottomGrip.y + frameBottomGrip.height / 2 + 160, { steps: 6 });
     await win.mouse.up();
-    const resizedPortrait = await image.evaluate((element) => ({
+    const resizedFrame = await image.evaluate((element) => ({
       width: element.getBoundingClientRect().width,
       height: element.getBoundingClientRect().height,
       sourceWidth: element.querySelector("img").naturalWidth,
       sourceHeight: element.querySelector("img").naturalHeight,
     }));
-    assert.ok(resizedPortrait.height > resizedPortrait.width, "the resized frame is portrait");
-    assert.ok(resizedPortrait.sourceWidth >= resizedPortrait.sourceHeight,
-      "the source fixture remains landscape despite its portrait frame");
+    assert.ok(resizedFrame.height > resizedFrame.width, "the resized frame is portrait");
+    assert.ok(resizedFrame.sourceWidth >= resizedFrame.sourceHeight,
+      "the source fixture remains square despite its portrait frame");
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
