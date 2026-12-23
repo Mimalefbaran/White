@@ -396,9 +396,7 @@ export function PageImageElement({
   const cancelCaptionEdit = () => {
     setCaptionDraft(image.caption ?? "");
     setCaptionEditorOpen(false);
-    contextMenuRef.current
-      ?.querySelector<HTMLButtonElement>(".page-image-context-menu__caption-trigger")
-      ?.focus();
+    rootRef.current?.focus();
   };
 
   useLayoutEffect(() => {
@@ -598,7 +596,8 @@ export function PageImageElement({
         image.banner?.layout === "horizontal" ? "page-image--banner-horizontal" : "",
         image.banner?.layout === "vertical" ? "page-image--banner-vertical" : "",
         image.banner?.layout === "vertical" && image.banner.side === "right" ? "page-image--banner-right" : "",
-        image.caption?.trim() ? "page-image--has-caption" : "",
+        image.caption?.trim() || captionEditorOpen ? "page-image--has-caption" : "",
+        captionEditorOpen ? "page-image--editing-caption" : "",
         selected ? "page-image--selected" : "",
         cropping ? "page-image--cropping" : "",
         dragging ? "page-image--dragging" : "",
@@ -687,7 +686,64 @@ export function PageImageElement({
         </>
       )}
     </div>
-      {image.caption?.trim() && (
+      {captionEditorOpen ? (
+        <div
+          className={[
+            "page-image__caption-editor",
+            image.banner?.layout === "horizontal"
+              ? "page-image__caption-editor--banner-horizontal"
+              : image.banner?.layout === "vertical"
+                ? "page-image__caption-editor--banner-vertical" +
+                  (image.banner.side === "right" ? " page-image__caption-editor--banner-right" : " page-image__caption-editor--banner-left")
+                : "page-image__caption-editor--floating",
+          ].join(" ")}
+          style={image.banner?.layout === "vertical"
+            ? { width: image.width }
+            : image.banner?.layout === "horizontal"
+              ? undefined
+              : {
+                  left: image.x,
+                  top: image.y + image.height + 8,
+                  width: image.width,
+                }}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <label htmlFor={"page-image-caption-input-" + image.id}>Caption</label>
+          <textarea
+            ref={captionInputRef}
+            id={"page-image-caption-input-" + image.id}
+            aria-label="Image caption"
+            rows={2}
+            maxLength={MAX_NOTE_PAGE_IMAGE_CAPTION_LENGTH}
+            value={captionDraft}
+            placeholder="Write a caption..."
+            onChange={(event) => setCaptionDraft(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                cancelCaptionEdit();
+              } else if (
+                (event.ctrlKey || event.metaKey) &&
+                event.key === "Enter"
+              ) {
+                event.preventDefault();
+                saveCaption();
+              }
+            }}
+          />
+          <div className="page-image__caption-actions">
+            <button type="button" onClick={cancelCaptionEdit}>Cancel</button>
+            <button
+              type="button"
+              onClick={saveCaption}
+              disabled={captionDraft.trim() === (image.caption ?? "").trim()}
+            >
+              Save caption
+            </button>
+          </div>
+        </div>
+      ) : image.caption?.trim() ? (
         <p
           id={"page-image-caption-" + image.id}
           className={[
@@ -713,7 +769,7 @@ export function PageImageElement({
         >
           {image.caption}
         </p>
-      )}
+      ) : null}
       {contextMenu && createPortal(
         <div
           ref={contextMenuRef}
@@ -726,22 +782,7 @@ export function PageImageElement({
             const rootMenu = contextMenuRef.current;
             if (!rootMenu) return;
 
-            const eventTarget = event.target as HTMLElement;
-            if (eventTarget.closest(".page-image-context-menu__caption-editor")) {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                cancelCaptionEdit();
-              } else if (
-                eventTarget.closest("textarea") &&
-                (event.ctrlKey || event.metaKey) &&
-                event.key === "Enter"
-              ) {
-                event.preventDefault();
-                saveCaption();
-              }
-              return;
-            }
-            if (eventTarget.closest("button:not([role='menuitem'])")) return;
+            if ((event.target as HTMLElement).closest("button:not([role='menuitem'])")) return;
 
             const focusedItem = document.activeElement as HTMLButtonElement;
             const activeMenu = focusedItem.closest<HTMLElement>('[role="menu"]') ?? rootMenu;
@@ -874,35 +915,12 @@ export function PageImageElement({
               setCaptionDraft(image.caption ?? "");
               setCoverSubmenuOpen(false);
               setCaptionEditorOpen(true);
+              setContextMenu(null);
             }}
           >
             {image.caption?.trim() ? "Edit caption" : "Add caption"}
           </button>
-          {captionEditorOpen && (
-            <div className="page-image-context-menu__caption-editor">
-              <label htmlFor={"page-image-caption-input-" + image.id}>Caption</label>
-              <textarea
-                ref={captionInputRef}
-                id={"page-image-caption-input-" + image.id}
-                aria-label="Image caption"
-                rows={3}
-                maxLength={MAX_NOTE_PAGE_IMAGE_CAPTION_LENGTH}
-                value={captionDraft}
-                placeholder="Write a caption..."
-                onChange={(event) => setCaptionDraft(event.currentTarget.value)}
-              />
-              <div className="page-image-context-menu__caption-actions">
-                <button type="button" onClick={cancelCaptionEdit}>Cancel</button>
-                <button
-                  type="button"
-                  onClick={saveCaption}
-                  disabled={captionDraft.trim() === (image.caption ?? "").trim()}
-                >
-                  Save caption
-                </button>
-              </div>
-            </div>
-          )}
+
 
           <div className="page-image-context-menu__separator" role="separator" />
           <div className="page-image-context-menu__heading" aria-hidden="true">COVER</div>
