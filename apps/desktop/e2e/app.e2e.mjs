@@ -477,8 +477,10 @@ try {
     const portraitView = win.getByRole("dialog", { name: "Expanded locked image" });
     await portraitView.waitFor({ state: "visible" });
     assert.equal(await portraitView.getAttribute("data-layout"), "portrait");
-    assert.equal(await portraitView.locator(".locked-image-focus__column--ltr [data-text-direction]").count() > 0, true);
-    assert.equal(await portraitView.locator(".locked-image-focus__column--rtl [data-text-direction]").count() > 0, true);
+    const ltrParagraph = portraitView.locator(".locked-image-focus__column--ltr [data-text-direction]").first();
+    const rtlParagraph = portraitView.locator(".locked-image-focus__column--rtl [data-text-direction]").first();
+    assert.equal(await ltrParagraph.getAttribute("data-text-direction"), "ltr");
+    assert.equal(await rtlParagraph.getAttribute("data-text-direction"), "rtl");
     await win.keyboard.press("Escape");
     await portraitView.waitFor({ state: "detached" });
     await image.click({ button: "right" });
