@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { isNotePageImage, isNotePageImageBanner } from "./page-image.js";
+import {
+  isNotePageImage,
+  isNotePageImageBanner,
+  MAX_NOTE_PAGE_IMAGE_CAPTION_LENGTH,
+} from "./page-image.js";
 
 const baseImage = {
   id: "image-1",
@@ -14,6 +18,21 @@ const baseImage = {
 describe("page image banner metadata", () => {
   it("keeps legacy free-positioned page images valid", () => {
     expect(isNotePageImage(baseImage)).toBe(true);
+  });
+
+  it("accepts and validates optional image captions independently of alt text", () => {
+    expect(isNotePageImage({ ...baseImage, caption: "A visible caption" })).toBe(true);
+    expect(isNotePageImage({ ...baseImage, caption: "" })).toBe(true);
+    expect(isNotePageImage({
+      ...baseImage,
+      caption: "x".repeat(MAX_NOTE_PAGE_IMAGE_CAPTION_LENGTH),
+    })).toBe(true);
+    expect(isNotePageImage({
+      ...baseImage,
+      caption: "x".repeat(MAX_NOTE_PAGE_IMAGE_CAPTION_LENGTH + 1),
+    })).toBe(false);
+    expect(isNotePageImage({ ...baseImage, caption: 42 })).toBe(false);
+    expect(isNotePageImage({ ...baseImage, alt: "Accessible description" })).toBe(true);
   });
 
   it("accepts horizontal banners without a side", () => {
