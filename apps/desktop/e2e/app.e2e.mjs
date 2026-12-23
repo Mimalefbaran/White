@@ -279,23 +279,63 @@ try {
     });
   });
 
-  await step("editing toolbar separator spacing is consistent across groups", async () => {
-    const gaps = await win.evaluate(() => {
+  await step("editing toolbar sizing, spacing and keyboard navigation are consistent", async () => {
+    const metrics = await win.evaluate(() => {
       const tools = document.querySelector(".editing-toolbar__tools");
       if (!tools) throw new Error("The editing toolbar is missing");
-      const outerGap = getComputedStyle(tools).columnGap;
-      const groupGaps = Array.from(
-        tools.querySelectorAll(".editing-toolbar__group"),
-        (group) => getComputedStyle(group).columnGap,
+      const buttons = Array.from(
+        tools.querySelectorAll(".editing-toolbar__button, .editing-toolbar__highlight-dropdown"),
       );
-      return { outerGap, groupGaps };
+      const enabledControls = Array.from(
+        tools.querySelectorAll(".editing-toolbar__tools .editing-toolbar__button:not(:disabled), .editing-toolbar__tools .editing-toolbar__highlight-dropdown:not(:disabled)"),
+      );
+      const groups = Array.from(tools.querySelectorAll(".editing-toolbar__group"));
+      const separators = Array.from(tools.querySelectorAll(".editing-toolbar__separator"));
+      const firstButton = buttons[0];
+      return {
+        outerGap: getComputedStyle(tools).columnGap,
+        groupGaps: groups.map((group) => getComputedStyle(group).columnGap),
+        separatorHeights: separators.map((separator) => getComputedStyle(separator).height),
+        separatorMargins: separators.map((separator) => getComputedStyle(separator).marginLeft),
+        buttonWidth: firstButton ? getComputedStyle(firstButton).width : null,
+        buttonHeight: firstButton ? getComputedStyle(firstButton).height : null,
+        tabStops: enabledControls.filter((control) => control.tabIndex === 0).length,
+        controlLabels: enabledControls.map((control) => control.getAttribute("aria-label")),
+        semanticGroups: groups.map((group) => group.getAttribute("role")),
+      };
     });
 
-    assert.ok(gaps.groupGaps.length > 0);
-    assert.equal(await win.getByRole("button", { name: "More editing actions" }).count(), 0);
-    assert.ok(
-      gaps.groupGaps.every((gap) => gap === gaps.outerGap),
-      `Expected every toolbar group gap to match ${gaps.outerGap}, received ${gaps.groupGaps.join(", ")}`,
+    assert.equal(metrics.outerGap, "10px");
+    assert.ok(metrics.groupGaps.length > 0);
+    assert.ok(metrics.groupGaps.every((gap) => gap === "6px"));
+    assert.ok(metrics.separatorHeights.every((height) => height === "20px"));
+    assert.ok(metrics.separatorMargins.every((margin) => margin === "2px"));
+    assert.equal(metrics.buttonWidth, "32px");
+    assert.equal(metrics.buttonHeight, "32px");
+    assert.equal(metrics.tabStops, 1, "the toolbar exposes one tab stop");
+    assert.ok(metrics.semanticGroups.every((role) => role === "group"));
+
+    const controls = win.locator(".editing-toolbar__tools .editing-toolbar__button:not(:disabled), .editing-toolbar__tools .editing-toolbar__highlight-dropdown:not(:disabled)");
+    assert.ok(await controls.count() > 2);
+    const expectedNextLabel = await controls.nth(1).getAttribute("aria-label");
+    await controls.first().focus();
+    await controls.first().press("ArrowRight");
+    assert.equal(
+      await win.locator(".editing-toolbar").evaluate((toolbar) =>
+        (document.activeElement as HTMLElement | null)?.getAttribute("aria-label"),
+      ),
+      expectedNextLabel,
+      "ArrowRight moves to the next enabled toolbar control",
+    );
+
+    await win.locator(".editing-toolbar__tools button[tabindex='0']").press("End");
+    const finalControlLabel = await controls.last().getAttribute("aria-label");
+    assert.equal(
+      await win.locator(".editing-toolbar").evaluate((toolbar) =>
+        (document.activeElement as HTMLElement | null)?.getAttribute("aria-label"),
+      ),
+      finalControlLabel,
+      "End moves to the last enabled toolbar control",
     );
   });
 
