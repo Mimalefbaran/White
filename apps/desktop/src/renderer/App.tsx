@@ -34,9 +34,11 @@ export function App() {
   const pageRef = useRef<HTMLDivElement>(null);
   const imagesRef = useRef<NotePageImage[]>([]);
   const imageClipboardRef = useRef<NotePageImage | null>(null);
+  const imageNaturalSizesRef = useRef(new Map<string, { width: number; height: number }>());
   const [hasCopiedImage, setHasCopiedImage] = useState(false);
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
   const [expandedImageId, setExpandedImageId] = useState<string | null>(null);
+  const [expandedImageSourceSize, setExpandedImageSourceSize] = useState<{ width: number; height: number } | null>(null);
   const [croppingImageId, setCroppingImageId] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -70,7 +72,12 @@ export function App() {
     const lockedImages = imagesRef.current.filter((image) => image.locked);
     const currentIndex = lockedImages.findIndex((image) => image.id === expandedImageId);
     const target = lockedImages[currentIndex + offset];
-    if (target) setExpandedImageId(target.id);
+    if (target) {
+      setExpandedImageSourceSize(
+        imageNaturalSizesRef.current.get(target.id) ?? { width: target.width, height: target.height },
+      );
+      setExpandedImageId(target.id);
+    }
   };
 
   const updateImage = (next: NotePageImage) => {
@@ -380,7 +387,13 @@ export function App() {
               cropping={croppingImageId === image.id}
               canPaste={hasCopiedImage}
               onSelect={() => setSelectedImageId(image.id)}
-              onExpand={() => image.locked && setExpandedImageId(image.id)}
+              onExpand={(sourceSize) => {
+                if (!image.locked) return;
+                imageNaturalSizesRef.current.set(image.id, sourceSize);
+                setExpandedImageSourceSize(sourceSize);
+                setExpandedImageId(image.id);
+              }}
+              onNaturalSizeChange={(sourceSize) => imageNaturalSizesRef.current.set(image.id, sourceSize)}
               onChange={updateImage}
               onCropToggle={() => setCroppingImageId((current) => current === image.id ? null : image.id)}
               onRemove={() => removeImage(image.id)}
@@ -466,8 +479,12 @@ export function App() {
         <LockedImageFocusView
           image={expandedImage}
           images={images}
+          sourceSize={expandedImageSourceSize ?? { width: expandedImage.width, height: expandedImage.height }}
           doc={note.doc}
-          onClose={() => setExpandedImageId(null)}
+          onClose={() => {
+            setExpandedImageId(null);
+            setExpandedImageSourceSize(null);
+          }}
           onPrevious={() => navigateExpandedImage(-1)}
           onNext={() => navigateExpandedImage(1)}
         />
