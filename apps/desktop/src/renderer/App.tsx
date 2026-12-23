@@ -68,14 +68,25 @@ export function App() {
     ? images.find((image) => image.id === expandedImageId && image.locked) ?? null
     : null;
 
+  const getImageSourceSize = (image: NotePageImage) => {
+    const cached = imageNaturalSizesRef.current.get(image.id);
+    if (cached) return cached;
+    const element = Array.from(document.querySelectorAll<HTMLElement>(".page-image[data-image-id]"))
+      .find((candidate) => candidate.dataset.imageId === image.id);
+    const source = element?.querySelector<HTMLImageElement>("img");
+    const size = source?.naturalWidth && source.naturalHeight
+      ? { width: source.naturalWidth, height: source.naturalHeight }
+      : { width: image.width, height: image.height };
+    imageNaturalSizesRef.current.set(image.id, size);
+    return size;
+  };
+
   const navigateExpandedImage = (offset: number) => {
     const lockedImages = imagesRef.current.filter((image) => image.locked);
     const currentIndex = lockedImages.findIndex((image) => image.id === expandedImageId);
     const target = lockedImages[currentIndex + offset];
     if (target) {
-      setExpandedImageSourceSize(
-        imageNaturalSizesRef.current.get(target.id) ?? { width: target.width, height: target.height },
-      );
+      setExpandedImageSourceSize(getImageSourceSize(target));
       setExpandedImageId(target.id);
     }
   };
