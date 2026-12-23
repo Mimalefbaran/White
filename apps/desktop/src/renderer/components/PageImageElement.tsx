@@ -36,6 +36,7 @@ interface PageImageElementProps {
   cropping: boolean;
   canPaste: boolean;
   onSelect: () => void;
+  onExpand: () => void;
   onChange: (image: NotePageImage) => void;
   onCropToggle: () => void;
   onRemove: () => void;
@@ -95,6 +96,7 @@ export function PageImageElement({
   cropping,
   canPaste,
   onSelect,
+  onExpand,
   onChange,
   onCropToggle,
   onRemove,
@@ -644,7 +646,11 @@ export function PageImageElement({
       onDoubleClick={handleDoubleClick}
       onContextMenu={handleContextMenu}
       onKeyDown={handleKeyDown}
-      onClick={(event) => { event.stopPropagation(); onSelect(); }}
+      onClick={(event) => {
+        event.stopPropagation();
+        onSelect();
+        if (image.locked) onExpand();
+      }}
     >
       <img
         className="page-image__content"
