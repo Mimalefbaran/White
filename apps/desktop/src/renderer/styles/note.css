@@ -1769,7 +1769,9 @@
 }
 
 .highlight-picker__swatch.is-selected {
-  border-color: #fff;
+  border-color: transparent;
+  outline: 2px solid #fff;
+  outline-offset: 1px;
 }
 
 .highlight-picker__custom-actions {
@@ -1801,7 +1803,7 @@
   color: #e7e7e7;
 }
 
-.highlight-picker__swatch:focus-visible,
+.highlight-picker__swatch:focus-visible:not(.is-selected),
 .highlight-picker__add-color:focus-visible,
 .highlight-picker__hue:focus-visible,
 .highlight-picker__field:focus-visible {
