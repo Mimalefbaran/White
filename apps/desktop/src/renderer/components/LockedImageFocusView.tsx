@@ -48,7 +48,11 @@ function renderInline(node: PMNode, key: string): ReactNode {
 
 function FocusParagraphView({ paragraph }: { paragraph: FocusParagraph }) {
   return (
-    <p dir={paragraph.direction} data-text-direction={paragraph.direction}>
+    <p
+      className={paragraph.id.startsWith("image-caption-") ? "locked-image-focus__image-caption" : undefined}
+      dir={paragraph.direction}
+      data-text-direction={paragraph.direction}
+    >
       {(paragraph.node.content ?? []).map((node, index) =>
         renderInline(node, paragraph.id + "-" + index)
       )}
