@@ -6,6 +6,7 @@ import { Breadcrumb } from "./components/Breadcrumb";
 import { NoteEditor } from "./components/NoteEditor";
 import { NoteHeader } from "./components/NoteHeader";
 import { PageImageElement } from "./components/PageImageElement";
+import { LockedImageFocusView } from "./components/LockedImageFocusView";
 import { preparePageImage } from "./components/preparePageImage";
 import {
   estimatePageImageCaptionHeight,
@@ -35,6 +36,7 @@ export function App() {
   const imageClipboardRef = useRef<NotePageImage | null>(null);
   const [hasCopiedImage, setHasCopiedImage] = useState(false);
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
+  const [expandedImageId, setExpandedImageId] = useState<string | null>(null);
   const [croppingImageId, setCroppingImageId] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -60,6 +62,16 @@ export function App() {
   if (!note) return null;
 
   const label = title.trim() === "" ? UNTITLED : title;
+  const expandedImage = expandedImageId
+    ? images.find((image) => image.id === expandedImageId && image.locked) ?? null
+    : null;
+
+  const navigateExpandedImage = (offset: number) => {
+    const lockedImages = imagesRef.current.filter((image) => image.locked);
+    const currentIndex = lockedImages.findIndex((image) => image.id === expandedImageId);
+    const target = lockedImages[currentIndex + offset];
+    if (target) setExpandedImageId(target.id);
+  };
 
   const updateImage = (next: NotePageImage) => {
     const updated = imagesRef.current.map((image) => image.id === next.id ? next : image);
@@ -368,6 +380,7 @@ export function App() {
               cropping={croppingImageId === image.id}
               canPaste={hasCopiedImage}
               onSelect={() => setSelectedImageId(image.id)}
+              onExpand={() => image.locked && setExpandedImageId(image.id)}
               onChange={updateImage}
               onCropToggle={() => setCroppingImageId((current) => current === image.id ? null : image.id)}
               onRemove={() => removeImage(image.id)}
@@ -449,6 +462,16 @@ export function App() {
         document.body,
       )}
       <RightRail />
+      {expandedImage && (
+        <LockedImageFocusView
+          image={expandedImage}
+          images={images}
+          doc={note.doc}
+          onClose={() => setExpandedImageId(null)}
+          onPrevious={() => navigateExpandedImage(-1)}
+          onNext={() => navigateExpandedImage(1)}
+        />
+      )}
     </div>
   );
 }
