@@ -551,21 +551,32 @@ try {
       const geometry = await win.evaluate(() => {
         const main = document.querySelector(".main");
         const page = main?.querySelector(".page");
+        const toolbar = main?.querySelector(".editor-toolbar-row");
         const content = document.querySelector(".note-content");
-        if (!main || !page || !content) {
-          throw new Error("The banner page or note content is missing");
+        const banner = main?.querySelector(".page-image--banner-vertical");
+        if (!main || !page || !toolbar || !content || !banner) {
+          throw new Error("The banner, toolbar, page or note content is missing");
         }
         const bannerWidth = Number.parseFloat(
           getComputedStyle(main).getPropertyValue("--note-banner-vertical-width"),
         );
         const pageRect = page.getBoundingClientRect();
+        const toolbarRect = toolbar.getBoundingClientRect();
         const contentRect = content.getBoundingClientRect();
+        const bannerRect = banner.getBoundingClientRect();
         return {
           bannerWidth,
           availableWidth: main.clientWidth - bannerWidth,
           pageWidth: pageRect.width,
           pageCenter: pageRect.left + pageRect.width / 2,
           contentCenter: contentRect.left + contentRect.width / 2,
+          toolbarWidth: toolbarRect.width,
+          toolbarCenter: toolbarRect.left + toolbarRect.width / 2,
+          toolbarLeft: toolbarRect.left,
+          toolbarRight: toolbarRect.right,
+          bannerLeft: bannerRect.left,
+          bannerRight: bannerRect.right,
+          bannerOnRight: main.classList.contains("main--banner-right"),
         };
       });
       assert.ok(Number.isFinite(geometry.bannerWidth) && geometry.bannerWidth > 0);
@@ -576,6 +587,20 @@ try {
       assert.ok(
         Math.abs(geometry.pageCenter - geometry.contentCenter) < 1.5,
         "the note content is centered inside the space remaining beside the banner",
+      );
+      assert.ok(
+        Math.abs(geometry.toolbarWidth - geometry.availableWidth) < 1.5,
+        "the editor toolbar width excludes the vertical banner lane",
+      );
+      assert.ok(
+        Math.abs(geometry.toolbarCenter - geometry.pageCenter) < 1.5,
+        "the editor toolbar aligns with the note page inside the remaining content lane",
+      );
+      assert.ok(
+        geometry.bannerOnRight
+          ? geometry.toolbarRight <= geometry.bannerLeft + 1
+          : geometry.toolbarLeft >= geometry.bannerRight - 1,
+        "the editor toolbar must not overlap the vertical banner",
       );
     };
 
