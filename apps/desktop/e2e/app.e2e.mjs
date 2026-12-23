@@ -362,19 +362,29 @@ try {
     );
   });
 
-  await step("the image context menu manages crops, duplicates and banner layouts", async () => {
+  await step("the image context menu manages crops, duplicates and cover layouts", async () => {
     const image = win.locator(".page-image").first();
     const menu = win.getByRole("menu", { name: "Image actions" });
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    assert.equal(await menu.getByRole("menuitem").count(), 9);
+    assert.equal(await menu.getByRole("menuitem").count(), 7);
     assert.equal(await menu.getByRole("menuitem", { name: "Reset crop" }).isDisabled(), true);
     assert.equal(await menu.getByRole("menuitem", { name: "Duplicate image" }).isVisible(), true);
     assert.equal(await menu.getByRole("menuitem", { name: "Paste image" }).isDisabled(), true);
-    assert.equal(await menu.getByRole("menuitem", { name: "Set as horizontal banner" }).isVisible(), true);
-    assert.equal(await menu.getByRole("menuitem", { name: "Set as vertical banner (left)" }).isVisible(), true);
-    assert.equal(await menu.getByRole("menuitem", { name: "Set as vertical banner (right)" }).isVisible(), true);
+    const coverTrigger = menu.getByRole("menuitem", { name: "Set as cover" });
+    assert.equal(await coverTrigger.isVisible(), true);
+    await coverTrigger.click();
+
+    const coverSubmenu = menu.getByRole("menu", { name: "Cover orientation" });
+    await coverSubmenu.waitFor({ state: "visible" });
+    assert.equal(await coverSubmenu.getByRole("menuitem").count(), 3);
+    assert.equal(await coverSubmenu.getByRole("menuitem", { name: "Horizontal" }).isVisible(), true);
+    assert.equal(await coverSubmenu.getByRole("menuitem", { name: "Vertical (left)" }).isVisible(), true);
+    assert.equal(await coverSubmenu.getByRole("menuitem", { name: "Vertical (right)" }).isVisible(), true);
+    const triggerBox = await coverTrigger.boundingBox();
+    const submenuBox = await coverSubmenu.boundingBox();
+    assert.ok(submenuBox.x >= triggerBox.x + triggerBox.width - 1, "cover orientation submenu must open to the right");
 
     // Menu navigation skips disabled commands and supports Home/End and arrow keys.
     await win.keyboard.press("ArrowDown");
@@ -438,7 +448,9 @@ try {
     // Convert to a top-of-page horizontal banner, then move it to a fixed right banner.
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await menu.getByRole("menuitem", { name: "Set as horizontal banner" }).click();
+    await menu.getByRole("menuitem", { name: "Set as cover" }).click();
+    await menu.getByRole("menu", { name: "Cover orientation" })
+      .getByRole("menuitem", { name: "Horizontal" }).click();
     assert.equal(await image.evaluate((element) =>
       element.classList.contains("page-image--banner-horizontal")
     ), true);
@@ -447,7 +459,9 @@ try {
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await menu.getByRole("menuitem", { name: "Set as vertical banner (right)" }).click();
+    await menu.getByRole("menuitem", { name: "Set as cover" }).click();
+    await menu.getByRole("menu", { name: "Cover orientation" })
+      .getByRole("menuitem", { name: "Vertical (right)" }).click();
     assert.equal(await image.evaluate((element) =>
       element.classList.contains("page-image--banner-right")
     ), true);
@@ -469,7 +483,9 @@ try {
     // Reposition a vertical banner to the other edge using the same menu.
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await menu.getByRole("menuitem", { name: "Set as vertical banner (left)" }).click();
+    await menu.getByRole("menuitem", { name: "Set as cover" }).click();
+    await menu.getByRole("menu", { name: "Cover orientation" })
+      .getByRole("menuitem", { name: "Vertical (left)" }).click();
     assert.equal(await image.evaluate((element) =>
       element.classList.contains("page-image--banner-vertical") &&
       !element.classList.contains("page-image--banner-right")
