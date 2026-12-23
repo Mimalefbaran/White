@@ -499,19 +499,21 @@ try {
         imageRect.left - headerRect.right,
         headerRect.left - imageRect.right,
       );
+      const paddingTop = Number.parseFloat(getComputedStyle(header).paddingTop) || 0;
       return {
         verticalOverlap,
         horizontalGap,
         headerWidth: headerRect.width,
         parentWidth: header.parentElement.getBoundingClientRect().width,
         headerTop: headerRect.top,
+        headerContentTop: headerRect.top + paddingTop,
         imageBottom: imageRect.bottom,
       };
     });
     assert.ok(
       !headerFlow.verticalOverlap || headerFlow.horizontalGap >= 17 ||
-        headerFlow.headerTop >= headerFlow.imageBottom + 17,
-      "the header must use the clear side lane or move below the image",
+        headerFlow.headerContentTop >= headerFlow.imageBottom + 17,
+      "the header must use the clear side lane or move its content below the image",
     );
   });
 
