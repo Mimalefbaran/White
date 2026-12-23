@@ -141,11 +141,11 @@ export function LockedImageFocusView({
 
   const previousArrowStyle: CSSProperties = {
     top: viewport.height / 2,
-    left: Math.max(8, (viewport.width - mediaStyle.width) / 2 - 76),
+    left: Math.max(8, (viewport.width - mediaStyle.width) / 2 - 66),
   };
   const nextArrowStyle: CSSProperties = {
     top: viewport.height / 2,
-    left: Math.min(viewport.width - 56, (viewport.width + mediaStyle.width) / 2 + 28),
+    left: Math.min(viewport.width - 56, (viewport.width + mediaStyle.width) / 2 + 18),
   };
 
   const landscapeCopy = (
