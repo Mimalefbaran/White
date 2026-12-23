@@ -812,16 +812,47 @@ try {
     }));
     assert.ok(sourceSize.height > sourceSize.width, "the image file itself is portrait");
 
-    await portraitImage.click({ button: "right" });
     const menu = win.getByRole("menu", { name: "Image actions" });
+    await portraitImage.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Add caption" }).click();
+    const rtlCaption = win.getByRole("textbox", { name: "Image caption" });
+    await rtlCaption.fill("این کپشن فارسی باید در ستون راست باشد.");
+    await win.getByRole("button", { name: "Save caption" }).click();
+
+    await portraitImage.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
     await menu.getByRole("menuitem", { name: "Lock image" }).click();
     await portraitImage.click();
     const viewer = win.getByRole("dialog", { name: "Expanded locked image" });
     await viewer.waitFor({ state: "visible" });
     assert.equal(await viewer.getAttribute("data-layout"), "portrait");
-    assert.equal(await viewer.locator(".locked-image-focus__column--ltr [data-text-direction]").count() > 0, true);
-    assert.equal(await viewer.locator(".locked-image-focus__landscape-layout").count(), 0);
+    assert.equal(await viewer.locator(".locked-image-focus__column--ltr").textContent(), "",
+      "an RTL caption must not appear in the LTR column");
+    assert.equal(await viewer.locator(".locked-image-focus__column--rtl").textContent(), "این کپشن فارسی باید در ستون راست باشد.");
+    assert.equal(await viewer.getByText("Lorem Ipsum", { exact: false }).count(), 0,
+      "the portrait image view must never render the note article");
+    await win.keyboard.press("Escape");
+    await viewer.waitFor({ state: "detached" });
+
+    await portraitImage.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Unlock image" }).click();
+    await portraitImage.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Edit caption" }).click();
+    const ltrCaption = win.getByRole("textbox", { name: "Image caption" });
+    await ltrCaption.fill("This English caption belongs on the left.");
+    await win.getByRole("button", { name: "Save caption" }).click();
+    await portraitImage.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Lock image" }).click();
+    await portraitImage.click();
+    await viewer.waitFor({ state: "visible" });
+    assert.equal(await viewer.locator(".locked-image-focus__column--ltr").textContent(), "This English caption belongs on the left.");
+    assert.equal(await viewer.locator(".locked-image-focus__column--rtl").textContent(), "",
+      "an LTR caption must not appear in the RTL column");
+    assert.equal(await viewer.getByText("Lorem Ipsum", { exact: false }).count(), 0);
     await win.keyboard.press("Escape");
     await viewer.waitFor({ state: "detached" });
 
