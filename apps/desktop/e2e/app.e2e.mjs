@@ -368,10 +368,32 @@ try {
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    assert.equal(await menu.getByRole("menuitem").count(), 7);
+    assert.equal(await menu.getByRole("menuitem").count(), 8);
     assert.equal(await menu.getByRole("menuitem", { name: "Reset crop" }).isDisabled(), true);
     assert.equal(await menu.getByRole("menuitem", { name: "Duplicate image" }).isVisible(), true);
     assert.equal(await menu.getByRole("menuitem", { name: "Paste image" }).isDisabled(), true);
+    const captionTrigger = menu.getByRole("menuitem", { name: "Add caption" });
+    assert.equal(await captionTrigger.isVisible(), true);
+    await captionTrigger.click();
+
+    const captionInput = menu.getByRole("textbox", { name: "Image caption" });
+    await captionInput.fill("A quiet study in monochrome.");
+    await menu.getByRole("button", { name: "Save caption" }).click();
+    await menu.waitFor({ state: "detached" });
+    const caption = win.locator("#page-image-caption-" + await image.getAttribute("data-image-id"));
+    assert.equal(await caption.textContent(), "A quiet study in monochrome.");
+    assert.equal(await image.getAttribute("aria-describedby"), await caption.getAttribute("id"));
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Edit caption" }).click();
+    const editCaptionInput = menu.getByRole("textbox", { name: "Image caption" });
+    assert.equal(await editCaptionInput.inputValue(), "A quiet study in monochrome.");
+    await editCaptionInput.fill("A revised image caption.");
+    await menu.getByRole("button", { name: "Save caption" }).click();
+    await menu.waitFor({ state: "detached" });
+    assert.equal(await caption.textContent(), "A revised image caption.");
+
     const coverTrigger = menu.getByRole("menuitem", { name: "Set as cover" });
     assert.equal(await coverTrigger.isVisible(), true);
     await coverTrigger.click();
@@ -453,6 +475,10 @@ try {
     const pasted = win.locator('.page-image[data-image-id="' + pastedId + '"]');
     assert.equal(await pasted.locator("img").getAttribute("src"), originalSrc);
     assert.equal(await pasted.getAttribute("aria-roledescription"), "movable image");
+    assert.equal(
+      await win.locator("#page-image-caption-" + pastedId).textContent(),
+      "A revised image caption.",
+    );
     await pasted.press("Delete");
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
 
@@ -465,6 +491,10 @@ try {
     assert.ok(shortcutPasteId);
     const shortcutPasted = win.locator('.page-image[data-image-id="' + shortcutPasteId + '"]');
     assert.equal(await shortcutPasted.locator("img").getAttribute("src"), originalSrc);
+    assert.equal(
+      await win.locator("#page-image-caption-" + shortcutPasteId).textContent(),
+      "A revised image caption.",
+    );
     await shortcutPasted.press("Delete");
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
 
