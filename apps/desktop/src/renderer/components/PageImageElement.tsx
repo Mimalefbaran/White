@@ -679,8 +679,14 @@ export function PageImageElement({
 
             if (event.key === "ArrowRight" && focusedItem.classList.contains("page-image-context-menu__submenu-trigger")) {
               event.preventDefault();
-              focusCoverSubmenuOnOpen.current = true;
-              setCoverSubmenuOpen(true);
+              if (coverSubmenuOpen) {
+                coverSubmenuRef.current
+                  ?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
+                  ?.focus();
+              } else {
+                focusCoverSubmenuOnOpen.current = true;
+                setCoverSubmenuOpen(true);
+              }
               return;
             }
 
@@ -797,7 +803,6 @@ export function PageImageElement({
               className="page-image-context-menu__submenu-trigger"
               aria-haspopup="menu"
               aria-expanded={coverSubmenuOpen}
-              onFocus={() => setCoverSubmenuOpen(true)}
               onClick={() => setCoverSubmenuOpen(true)}
             >
               Set as cover
