@@ -89,7 +89,7 @@ describe("calculatePageImageTextWraps", () => {
 
   it("uses a full-width text break for near-full-width images", () => {
     const [wrap] = calculatePageImageTextWraps(
-      [image({ x: 200, y: 100, width: 380, height: 300 })],
+      [image({ x: 330, y: 100, width: 380, height: 300 })],
       page,
       text,
     );
@@ -157,9 +157,9 @@ describe("calculatePageImageTextWraps", () => {
     );
 
     expect(shortWrap?.height).toBe(172);
-    expect(shortWrap?.shapeOutside).toContain("12px");
+    expect(shortWrap?.shapeOutside).toContain("8px");
     expect(tallWrap?.height).toBe(472);
-    expect(tallWrap?.shapeOutside).toContain("12px");
+    expect(tallWrap?.shapeOutside).toContain("8px");
   });
 
   it("keeps the full vertical offset for images below the current text", () => {
@@ -182,9 +182,10 @@ describe("calculatePageImageTextWraps", () => {
       text,
     );
 
-    expect(wrap?.height).toBe(158);
+    expect(wrap?.width).toBe(162);
+    expect(wrap?.height).toBe(162);
     expect(wrap?.shapeOutside).toBe(
-      "polygon(0px 0px, 158px 0px, 158px 158px, 0px 158px)",
+      "polygon(0px 0px, 162px 0px, 162px 162px, 0px 162px)",
     );
   });
 });
