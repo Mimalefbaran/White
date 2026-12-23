@@ -421,6 +421,7 @@ export function EditingToolbar({
     }
   };
   const [highlightPickerOpen, setHighlightPickerOpen] = useState(false);
+  const [highlightModeEnabled, setHighlightModeEnabled] = useState(false);
   const [highlightColor, setHighlightColor] = useState("rgba(204, 169, 79, 0.38)");
   const highlightControlRef = useRef<HTMLDivElement | null>(null);
   const [mathOpen, setMathOpen] = useState(false);
@@ -623,6 +624,43 @@ export function EditingToolbar({
   }, [highlightPickerOpen]);
 
   useEffect(() => {
+    if (!editor || !highlightModeEnabled) return;
+
+    let pendingTimer: ReturnType<typeof window.setTimeout> | null = null;
+    const applyCurrentSelection = () => {
+      if (pendingTimer !== null) window.clearTimeout(pendingTimer);
+      pendingTimer = window.setTimeout(() => {
+        pendingTimer = null;
+        const view = getReadyEditorView(editor);
+        if (!view) return;
+        const { state: editorState } = view;
+        const { selection } = editorState;
+        const markType = editorState.schema.marks.highlight;
+        if (selection.empty || !markType) return;
+
+        view.dispatch(
+          editorState.tr.addMark(
+            selection.from,
+            selection.to,
+            markType.create({ color: highlightColor }),
+          ),
+        );
+      }, 70);
+    };
+    const stopHighlightMode = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setHighlightModeEnabled(false);
+    };
+
+    editor.on("selectionUpdate", applyCurrentSelection);
+    document.addEventListener("keydown", stopHighlightMode);
+    return () => {
+      editor.off("selectionUpdate", applyCurrentSelection);
+      document.removeEventListener("keydown", stopHighlightMode);
+      if (pendingTimer !== null) window.clearTimeout(pendingTimer);
+    };
+  }, [editor, highlightModeEnabled, highlightColor]);
+
+  useEffect(() => {
     if (!headingMenuOpen) return;
 
     const onPointerDown = (event: PointerEvent) => {
@@ -645,17 +683,50 @@ export function EditingToolbar({
 
   const applyHighlightColor = (color: string) => {
     setHighlightColor(color);
-    if (!editor || !getReadyEditorView(editor)) return;
-    editor.chain().focus().setMark("highlight", { color }).run();
+    const view = getReadyEditorView(editor);
+    if (!view) return;
+    const { state: editorState } = view;
+    const { selection } = editorState;
+    const markType = editorState.schema.marks.highlight;
+    if (selection.empty || !markType) return;
+
+    view.dispatch(
+      editorState.tr.addMark(
+        selection.from,
+        selection.to,
+        markType.create({ color }),
+      ).scrollIntoView(),
+    );
   };
 
   const toggleHighlight = () => {
-    if (!editor || !getReadyEditorView(editor)) return;
-    if (editor.isActive("highlight")) {
-      editor.chain().focus().unsetMark("highlight").run();
-    } else {
-      editor.chain().focus().setMark("highlight", { color: highlightColor }).run();
+    const view = getReadyEditorView(editor);
+    if (!view) return;
+
+    if (highlightModeEnabled) {
+      setHighlightModeEnabled(false);
+      return;
     }
+
+    const { state: editorState } = view;
+    const { selection } = editorState;
+    if (!selection.empty && editor.isActive("highlight")) {
+      editor.chain().focus().unsetMark("highlight").run();
+      return;
+    }
+
+    setHighlightModeEnabled(true);
+    const markType = editorState.schema.marks.highlight;
+    if (!selection.empty && markType) {
+      view.dispatch(
+        editorState.tr.addMark(
+          selection.from,
+          selection.to,
+          markType.create({ color: highlightColor }),
+        ).scrollIntoView(),
+      );
+    }
+    view.focus();
   };
 
   const toggleHighlightPicker = () => {
@@ -1159,7 +1230,8 @@ export function EditingToolbar({
             <ToolButton
               label="Highlight"
               icon={<Highlighter size={18} />}
-              active={state.highlight || highlightPickerOpen}
+              active={highlightModeEnabled || highlightPickerOpen}
+              shortcut={highlightModeEnabled ? "Esc to exit" : undefined}
               disabled={!editorReady}
               onClick={toggleHighlight}
             />
