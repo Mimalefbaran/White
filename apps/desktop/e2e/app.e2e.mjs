@@ -1210,6 +1210,29 @@ try {
     assert.ok(zoomOutCoverage.image[1] <= zoomOutCoverage.frame[1] + 1);
     assert.ok(zoomOutCoverage.image[2] >= zoomOutCoverage.frame[2] - 1);
     assert.ok(zoomOutCoverage.image[3] >= zoomOutCoverage.frame[3] - 1, "zooming out must not reveal the #111 background");
+
+    // Clicking at minimum crop zoom must not trigger the deferred pan-headroom zoom.
+    const minimumZoomLayout = await image.locator("img").evaluate((element) => ({
+      width: element.style.width,
+      height: element.style.height,
+      left: element.style.left,
+      top: element.style.top,
+    }));
+    const minimumZoomFrame = await image.boundingBox();
+    assert.ok(minimumZoomFrame);
+    await win.mouse.click(
+      minimumZoomFrame.x + minimumZoomFrame.width / 2,
+      minimumZoomFrame.y + minimumZoomFrame.height / 2,
+    );
+    const layoutAfterSimpleClick = await image.locator("img").evaluate((element) => ({
+      width: element.style.width,
+      height: element.style.height,
+      left: element.style.left,
+      top: element.style.top,
+    }));
+    assert.deepEqual(layoutAfterSimpleClick, minimumZoomLayout,
+      "a simple click at minimum crop zoom must not zoom the image in");
+
     // Restore a known persisted zoom level after verifying the minimum zoom.
     for (let index = 0; index < 3; index += 1) await win.mouse.wheel(0, -100);
 
