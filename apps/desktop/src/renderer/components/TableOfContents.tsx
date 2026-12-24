@@ -188,8 +188,9 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
         window.clearTimeout(navigationTimerRef.current);
         navigationTimerRef.current = null;
       }
+      // Keep the clicked destination active after smooth scrolling completes.
+      // Manual scrolling will resume normal position-based section tracking.
       navigationTargetRef.current = null;
-      updateActiveHeading();
     };
     finishNavigationRef.current = finishNavigation;
 
