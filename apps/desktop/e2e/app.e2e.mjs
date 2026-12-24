@@ -1310,7 +1310,8 @@ try {
       const content = document.querySelector(".note-content");
       const outline = document.querySelector(".note-toc");
       const comments = document.querySelector(".note-comments-slot");
-      if (!page || !content || !outline || !comments) {
+      const layout = document.querySelector(".note-layout");
+      if (!page || !content || !outline || !comments || !layout) {
         throw new Error("The combined outline/article/comments layout is incomplete");
       }
 
@@ -1320,6 +1321,7 @@ try {
       const commentsRect = comments.getBoundingClientRect();
 
       return {
+        layoutFontSize: getComputedStyle(layout).fontSize,
         contentWidth: contentRect.width,
         centerOffset: Math.abs(
           (contentRect.left + contentRect.width / 2) -
