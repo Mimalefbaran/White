@@ -1115,7 +1115,7 @@ export function PageImageElement({
                 ? typedKey
                 : previous.query + typedKey;
               const query = /^(.)\1+$/.test(accumulated) ? typedKey : accumulated;
-              menuTypeaheadRef.current = { query: accumulated, timestamp: now };
+              menuTypeaheadRef.current = { query, timestamp: now };
 
               const orderedItems = currentIndex >= 0
                 ? [...items.slice(currentIndex + 1), ...items.slice(0, currentIndex + 1)]
