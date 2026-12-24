@@ -3100,6 +3100,13 @@ body.banner-customizing .main .note-banner {
   background: rgb(242 139 130 / 12%);
 }
 
+@media (max-height: 520px) {
+  .page-image-context-menu:not(.page-image-context-menu--submenu-open) {
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+}
+
 @media (max-width: 640px) {
   .page-image-context-menu {
     min-width: min(250px, calc(100vw - 16px));
