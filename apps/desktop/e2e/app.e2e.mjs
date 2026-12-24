@@ -1209,6 +1209,10 @@ try {
       const element = document.querySelector(".note-toc");
       return element instanceof HTMLElement && getComputedStyle(element).display !== "none";
     });
+    await win.locator(".main").evaluate((element) => { element.scrollTop = 0; });
+    await win.waitForFunction(() =>
+      document.querySelector(".note-toc__link")?.getAttribute("aria-current") === "location",
+    );
 
     const outlineMetrics = await win.evaluate(() => {
       const page = document.querySelector(".page");
