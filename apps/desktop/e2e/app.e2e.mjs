@@ -1344,7 +1344,12 @@ try {
       "Clicking the final heading never leaves the previous heading active",
     );
 
-    // A real scroll to the document boundary must also activate the final section.
+    // Verify the final section becomes active from scroll position alone,
+    // not only because its TOC item was clicked.
+    await win.locator(".main").evaluate((element) => { element.scrollTop = 0; });
+    await win.waitForFunction(() =>
+      document.querySelector(".note-toc__link")?.getAttribute("aria-current") === "location",
+    );
     await win.locator(".main").evaluate((element) => { element.scrollTop = element.scrollHeight; });
     await win.waitForFunction((index) =>
       document.querySelectorAll(".note-toc__link")[index]?.getAttribute("aria-current") === "location",
