@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feat/editing-toolbar
+      - feat/note-table-of-contents
   pull_request:
     branches:
       - main
