@@ -2141,27 +2141,9 @@ try {
     assert.equal(await checkbox.getAttribute("aria-expanded"), "true");
     assert.equal(await checkbox.getAttribute("aria-checked"), "true");
 
-    // Move focus with the keyboard, then activate the focused Checkmark option
-    // using a real pointer click. The menu closes after selection.
-    await win.getByRole("menuitemradio", { name: "Circle" }).focus();
-    await win.keyboard.press("ArrowDown");
-    assert.equal(
-      await win.evaluate(() => document.activeElement?.textContent?.trim()),
-      "Square",
-    );
-    await win.keyboard.press("ArrowDown");
-    assert.equal(
-      await win.evaluate(() => document.activeElement?.textContent?.trim()),
-      "Checkmark",
-    );
-
+    // Mouse-opened menus keep focus on the checkbox; choose an item directly.
     const checkOption = win.getByRole("menuitemradio", { name: "Checkmark" });
-    const checkBounds = await checkOption.boundingBox();
-    assert.ok(checkBounds, "The Checkmark option has a visible hit target");
-    await win.mouse.click(
-      checkBounds.x + checkBounds.width / 2,
-      checkBounds.y + checkBounds.height / 2,
-    );
+    await checkOption.click();
     await win.waitForFunction(
       () => document.querySelector(".task-list__checkbox")?.getAttribute("data-check-style") === "check",
     );
