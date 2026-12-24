@@ -745,6 +745,7 @@ try {
     await win.waitForTimeout(300);
     assert.equal(await checklistStyleMenu.isVisible(), true);
     assert.equal(await checkbox.getAttribute("aria-expanded"), "true");
+    assert.equal(await checkbox.getAttribute("aria-checked"), "true");
 
     // Move focus with the keyboard, then activate the focused Checkmark option
     // using a real pointer click. The menu closes after selection.
