@@ -1698,39 +1698,58 @@ try {
     await image.waitFor({ state: "visible" });
     assert.equal(await image.evaluate((element) => element.classList.contains("page-image--cropping")), true);
     assert.equal(await image.locator(".page-image__guides").count(), 1);
-    const before = await image.locator("img").evaluate((element) => element.style.transform);
+    const readImageLayout = () => image.locator("img").evaluate((element) => ({
+      width: Number.parseFloat(element.style.width),
+      height: Number.parseFloat(element.style.height),
+      left: Number.parseFloat(element.style.left),
+      top: Number.parseFloat(element.style.top),
+    }));
 
     const bounds = await image.boundingBox();
     assert.ok(bounds);
     const centerX = bounds.x + bounds.width / 2;
     const centerY = bounds.y + bounds.height / 2;
+    const beforeClick = await readImageLayout();
 
-    // A click with a small amount of pointer jitter must not start a crop
-    // gesture or add the automatic zoom used to create panning headroom.
-    await win.mouse.move(centerX, centerY);
-    await win.mouse.down();
-    await win.mouse.move(centerX + 4, centerY + 2);
-    await win.mouse.up();
-    const afterClick = await image.locator("img").evaluate((element) => element.style.transform);
-    assert.equal(afterClick, before, "clicking in crop mode must not change the crop zoom or position");
+    await win.mouse.click(centerX, centerY);
+    assert.deepEqual(
+      await readImageLayout(),
+      beforeClick,
+      "clicking in crop mode must not change the crop zoom or position",
+    );
 
     await win.mouse.move(centerX, centerY);
     await win.mouse.down();
     await win.mouse.move(centerX + 28, centerY + 18, { steps: 4 });
     await win.mouse.up();
-    const after = await image.locator("img").evaluate((element) => element.style.transform);
-    assert.notEqual(after, before, "dragging inside crop guides visibly pans the image");
-    assert.ok(after.includes("scale(1.2)"), "the editor adds panning room when the image initially fills the frame");
+    const afterDefaultZoomDrag = await readImageLayout();
+    assert.equal(afterDefaultZoomDrag.width, beforeClick.width,
+      "dragging must not automatically increase the crop image width");
+    assert.equal(afterDefaultZoomDrag.height, beforeClick.height,
+      "dragging must not automatically increase the crop image height");
 
-    await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await win.mouse.move(centerX, centerY);
     const main = win.locator(".main");
     const scrollBeforeZoom = await main.evaluate((element) => element.scrollTop);
-    const zoomBeforeWheel = await image.locator("img").evaluate((element) => element.style.transform);
     await win.mouse.wheel(0, -100);
-    const zoom = await image.locator("img").evaluate((element) => element.style.transform);
+    const afterWheelZoom = await readImageLayout();
     const scrollAfterZoom = await main.evaluate((element) => element.scrollTop);
-    assert.notEqual(zoom, zoomBeforeWheel, "the wheel must zoom the image in crop mode");
-    assert.ok(zoom.includes("scale(1.3)"));
+    assert.ok(afterWheelZoom.width > afterDefaultZoomDrag.width,
+      "the wheel must zoom the image in crop mode");
+    assert.ok(afterWheelZoom.height > afterDefaultZoomDrag.height,
+      "the wheel must zoom the image in crop mode");
+    assert.ok(Math.abs(afterWheelZoom.width / afterDefaultZoomDrag.width - 1.1) < 0.02,
+      "one wheel step should apply only the requested 10 percent zoom");
+
+    await win.mouse.move(centerX, centerY);
+    await win.mouse.down();
+    await win.mouse.move(centerX + 20, centerY + 14, { steps: 4 });
+    await win.mouse.up();
+    const afterPan = await readImageLayout();
+    assert.ok(afterPan.left !== afterWheelZoom.left || afterPan.top !== afterWheelZoom.top,
+      "dragging after an explicit zoom visibly pans the image");
+    assert.equal(afterPan.width, afterWheelZoom.width);
+    assert.equal(afterPan.height, afterWheelZoom.height);
     assert.equal(scrollAfterZoom, scrollBeforeZoom,
       "the same wheel gesture must not scroll the main text pane");
 
