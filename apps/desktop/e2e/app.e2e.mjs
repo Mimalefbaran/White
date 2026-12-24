@@ -311,8 +311,8 @@ try {
       width: window.innerWidth,
       height: window.innerHeight,
     }));
-    await win.setViewportSize({ width: 700, height: originalViewport.height });
-    await win.waitForFunction(() => window.innerWidth === 700);
+    await win.setViewportSize({ width: 900, height: originalViewport.height });
+    await win.waitForFunction(() => window.innerWidth === 900);
 
     const mobileMetrics = await win.evaluate(() => {
       const layoutElement = document.querySelector(".note-layout");
