@@ -497,7 +497,7 @@ try {
     assert.deepEqual(crumbs, ["Folder Name", "Persisted title"]);
   });
 
-  await step("multiple cursors insert and delete text at every active position", async () => {
+  await step("multiple cursors support independent and column selections", async () => {
     const strong = win.locator(".note-body strong").first();
     const points = await strong.evaluate((element) => {
       const node = element.firstChild;
@@ -571,7 +571,7 @@ try {
     );
     assert.equal(await strong.textContent(), "Lorem Ipsum");
 
-    // Alt+Shift+Drag adds independently sized secondary selections and keeps
+    // Alt+Drag adds independently sized secondary selections and keeps
     // earlier ranges active rather than forcing every cursor to select equally.
     const dragRanges = await strong.evaluate((element) => {
       const node = element.firstChild;
@@ -609,12 +609,10 @@ try {
 
     const addDraggedSelection = async (range) => {
       await win.keyboard.down("Alt");
-      await win.keyboard.down("Shift");
       await win.mouse.move(range.start.x, range.start.y);
       await win.mouse.down();
       await win.mouse.move(range.end.x, range.end.y, { steps: 4 });
       await win.mouse.up();
-      await win.keyboard.up("Shift");
       await win.keyboard.up("Alt");
     };
 
@@ -658,6 +656,69 @@ try {
     await win.keyboard.type("Lorem Ipsum");
     await win.waitForFunction(() =>
       document.querySelector(".note-body strong")?.textContent === "Lorem Ipsum",
+    );
+
+    // Alt+Shift+Drag is reserved for rectangular/column selection. Matching
+    // lines make the same horizontal columns resolve to the same text range.
+    await win.locator(".note-body").evaluate((body) => body.focus());
+    await win.keyboard.press("ControlOrMeta+End");
+    await win.keyboard.press("Enter");
+    await win.keyboard.type("ABCDEFGHIJ");
+    await win.keyboard.press("Enter");
+    await win.keyboard.type("ABCDEFGHIJ");
+
+    const columnDrag = await win.locator(".note-body").evaluate((body) => {
+      const matching = Array.from(body.querySelectorAll("p"))
+        .filter((paragraph) => paragraph.textContent === "ABCDEFGHIJ");
+      if (matching.length !== 2) throw new Error("The two column-selection test lines are missing");
+      const firstNode = matching[0]?.firstChild;
+      const lastNode = matching[1]?.firstChild;
+      if (!(firstNode instanceof Text) || !(lastNode instanceof Text)) {
+        throw new Error("The column-selection test text nodes are missing");
+      }
+
+      const firstCharacter = document.createRange();
+      firstCharacter.setStart(firstNode, 1);
+      firstCharacter.setEnd(firstNode, 2);
+      const lastCharacter = document.createRange();
+      lastCharacter.setStart(firstNode, 3);
+      lastCharacter.setEnd(firstNode, 4);
+      const firstLine = firstCharacter.getBoundingClientRect();
+      const lastColumn = lastCharacter.getBoundingClientRect();
+      const secondLineRange = document.createRange();
+      secondLineRange.setStart(lastNode, 1);
+      secondLineRange.setEnd(lastNode, 2);
+      const secondLine = secondLineRange.getBoundingClientRect();
+
+      return {
+        start: { x: firstLine.left + 0.25, y: (firstLine.top + firstLine.bottom) / 2 },
+        end: { x: lastColumn.right - 0.25, y: (secondLine.top + secondLine.bottom) / 2 },
+      };
+    });
+
+    await win.keyboard.down("Alt");
+    await win.keyboard.down("Shift");
+    await win.mouse.move(columnDrag.start.x, columnDrag.start.y);
+    await win.mouse.down();
+    await win.mouse.move(columnDrag.end.x, columnDrag.end.y, { steps: 5 });
+    await win.mouse.up();
+    await win.keyboard.up("Shift");
+    await win.keyboard.up("Alt");
+
+    await win.waitForFunction(() =>
+      window.getSelection()?.toString() === "BCD" &&
+      document.querySelectorAll(".note-body .note-multi-selection").length === 1,
+    );
+    assert.equal(
+      await win.locator(".note-body .note-multi-selection").textContent(),
+      "BCD",
+    );
+
+    // The column selection also edits each row at the same horizontal columns.
+    await win.keyboard.type("X");
+    await win.waitForFunction(() =>
+      Array.from(document.querySelectorAll(".note-body p"))
+        .filter((paragraph) => paragraph.textContent === "AXEFGHIJ").length === 2,
     );
   });
 
