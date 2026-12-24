@@ -465,14 +465,14 @@ export function PageImageElement({
     let minTop = 8;
     let maxTop = Math.max(8, viewportHeight - menuRect.height - 8);
 
-    if (coverSubmenuOpen && placement !== "below" && submenuRect) {
+    if (coverSubmenuOpen && submenuRect) {
       const submenuOffsetTop = submenuRect.top - menuRect.top;
       minTop = Math.max(minTop, 8 - submenuOffsetTop);
       maxTop = Math.min(
         maxTop,
         viewportHeight - 8 - submenuOffsetTop - submenuHeight,
       );
-      if (maxTop < minTop) {
+      if (maxTop < minTop && placement !== "below") {
         setCoverSubmenuPlacement("below");
         return;
       }
@@ -1052,7 +1052,7 @@ export function PageImageElement({
         <div
           ref={contextMenuRef}
           id={"page-image-menu-" + image.id}
-          className="page-image-context-menu"
+          className={"page-image-context-menu" + (coverSubmenuOpen ? " page-image-context-menu--submenu-open" : "")}
           role="menu"
           aria-label="Image actions"
           style={{ left: contextMenu.left, top: contextMenu.top }}
@@ -1062,6 +1062,33 @@ export function PageImageElement({
             if (!rootMenu) return;
 
             if ((event.target as HTMLElement).closest("button:not([role='menuitem'])")) return;
+
+            if (event.key === "Tab") {
+              event.preventDefault();
+              const selector = [
+                "a[href]",
+                "button:not(:disabled)",
+                "input:not(:disabled)",
+                "textarea:not(:disabled)",
+                "select:not(:disabled)",
+                "[tabindex]:not([tabindex='-1'])",
+              ].join(",");
+              const focusable = Array.from(document.querySelectorAll<HTMLElement>(selector))
+                .filter((element) =>
+                  !contextMenuRef.current?.contains(element) &&
+                  element.getClientRects().length > 0 &&
+                  !element.hasAttribute("aria-hidden")
+                );
+              const originIndex = focusable.indexOf(rootRef.current as HTMLElement);
+              const direction = event.shiftKey ? -1 : 1;
+              const nextIndex = originIndex < 0
+                ? (event.shiftKey ? focusable.length - 1 : 0)
+                : (originIndex + direction + focusable.length) % focusable.length;
+              setContextMenu(null);
+              setCoverSubmenuOpen(false);
+              focusable[nextIndex]?.focus();
+              return;
+            }
 
             const focusedItem = document.activeElement as HTMLButtonElement;
             const activeMenu = focusedItem.closest<HTMLElement>('[role="menu"]') ?? rootMenu;
@@ -1087,7 +1114,7 @@ export function PageImageElement({
               const accumulated = now - previous.timestamp > 750
                 ? typedKey
                 : previous.query + typedKey;
-              const query = /^(.)\\1+$/.test(accumulated) ? typedKey : accumulated;
+              const query = /^(.)\1+$/.test(accumulated) ? typedKey : accumulated;
               menuTypeaheadRef.current = { query: accumulated, timestamp: now };
 
               const orderedItems = currentIndex >= 0
@@ -1235,7 +1262,10 @@ export function PageImageElement({
               aria-haspopup="menu"
               aria-expanded={coverSubmenuOpen}
               aria-controls={"page-image-cover-submenu-" + image.id}
-              onClick={() => setCoverSubmenuOpen((open) => !open)}
+              onClick={() => {
+                focusCoverSubmenuOnOpen.current = !coverSubmenuOpen;
+                setCoverSubmenuOpen((open) => !open);
+              }}
             >
               Set as cover
             </button>
