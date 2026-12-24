@@ -746,6 +746,7 @@ try {
 
     await checkbox.click({ button: "right" });
     const checklistStyleMenu = win.getByRole("menuitemradio", { name: "Square" });
+    console.log("Checklist menu state:", await win.locator("body").getAttribute("data-checklist-debug"), await checkbox.getAttribute("aria-expanded"));
     assert.equal(await checklistStyleMenu.isVisible(), true);
     assert.equal(await checkbox.getAttribute("aria-expanded"), "true");
     // The menu must survive the remainder of the native right-click sequence.
