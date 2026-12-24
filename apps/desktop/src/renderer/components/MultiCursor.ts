@@ -363,6 +363,7 @@ export const MultiCursor = Extension.create({
   name: "multiCursor",
 
   addProseMirrorPlugins() {
+    let dragCleanup: (() => void) | null = null;
     return [
       new Plugin<SecondarySelection[]>({
         key: multiCursorKey,
@@ -439,6 +440,59 @@ export const MultiCursor = Extension.create({
           handleDOMEvents: {
             mousedown(view, event) {
               const selections = multiCursorKey.getState(view.state) ?? [];
+
+              // Alt+Shift+Drag adds an independent secondary text range while
+              // preserving every range that was selected before this gesture.
+              if (event.altKey && event.shiftKey && event.button === 0) {
+                const hit = view.posAtCoords({ left: event.clientX, top: event.clientY });
+                if (!hit) return false;
+
+                const anchor = textCursorPosition(view.state.doc, hit.pos);
+                if (anchor === null) return false;
+
+                event.preventDefault();
+                view.focus();
+                dragCleanup?.();
+
+                const ownerDocument = view.dom.ownerDocument;
+                const existingSelections = [...selections];
+                let head = anchor;
+
+                const updateSelection = (clientX: number, clientY: number) => {
+                  const currentHit = view.posAtCoords({ left: clientX, top: clientY });
+                  if (currentHit) {
+                    const nextHead = textCursorPosition(view.state.doc, currentHit.pos);
+                    if (nextHead !== null) head = nextHead;
+                  }
+
+                  view.dispatch(
+                    view.state.tr.setMeta(multiCursorKey, {
+                      type: "set",
+                      selections: [...existingSelections, { anchor, head }],
+                    } satisfies CursorMeta),
+                  );
+                };
+
+                const onMouseMove = (moveEvent: MouseEvent) => {
+                  updateSelection(moveEvent.clientX, moveEvent.clientY);
+                };
+                const cleanup = () => {
+                  ownerDocument.removeEventListener("mousemove", onMouseMove, true);
+                  ownerDocument.removeEventListener("mouseup", onMouseUp, true);
+                  if (dragCleanup === cleanup) dragCleanup = null;
+                };
+                const onMouseUp = (upEvent: MouseEvent) => {
+                  updateSelection(upEvent.clientX, upEvent.clientY);
+                  cleanup();
+                };
+
+                dragCleanup = cleanup;
+                ownerDocument.addEventListener("mousemove", onMouseMove, true);
+                ownerDocument.addEventListener("mouseup", onMouseUp, true);
+                updateSelection(event.clientX, event.clientY);
+                return true;
+              }
+
               if (event.altKey && event.button === 0) {
                 const hit = view.posAtCoords({ left: event.clientX, top: event.clientY });
                 if (!hit) return false;
@@ -622,6 +676,14 @@ export const MultiCursor = Extension.create({
 
             return false;
           },
+        },
+        view() {
+          return {
+            destroy() {
+              dragCleanup?.();
+              dragCleanup = null;
+            },
+          };
         },
       }),
     ];
