@@ -1397,6 +1397,8 @@
   .note-layout.has-comments {
     position: relative;
     display: grid;
+    /* Keep ch-based tracks aligned with the article's 16px reading font. */
+    font-size: 16px;
     grid-template-columns:
       minmax(140px, 1fr)
       72ch
