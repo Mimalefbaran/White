@@ -1243,6 +1243,8 @@ try {
 
 
   await step("table of contents follows a long mixed-level specimen and keeps the selected heading stable", async () => {
+    // The test measures in-flight smooth scrolling; do not inherit a headless runner preference that disables it.
+    await win.emulateMedia({ reducedMotion: "no-preference" });
     const toc = win.locator(".note-toc");
     const noteBody = win.locator(".note-body");
     const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
