@@ -1964,6 +1964,95 @@ try {
       document.querySelector(".note-body strong")?.textContent === "Lorem Ipsum",
     );
     assert.equal(await strong.textContent(), "Lorem Ipsum");
+
+    // Alt+Shift+Drag adds independently sized secondary selections and keeps
+    // earlier ranges active rather than forcing every cursor to select equally.
+    const dragRanges = await strong.evaluate((element) => {
+      const node = element.firstChild;
+      if (!(node instanceof Text) || node.textContent !== "Lorem Ipsum") {
+        throw new Error("The starter text is missing for independent multi-selection");
+      }
+
+      const pointsForRange = (from, to) => {
+        const first = document.createRange();
+        first.setStart(node, from);
+        first.setEnd(node, from + 1);
+        const firstRect = first.getBoundingClientRect();
+
+        const last = document.createRange();
+        last.setStart(node, to - 1);
+        last.setEnd(node, to);
+        const lastRect = last.getBoundingClientRect();
+
+        return {
+          start: { x: firstRect.left + 0.25, y: (firstRect.top + firstRect.bottom) / 2 },
+          end: { x: lastRect.right - 0.25, y: (lastRect.top + lastRect.bottom) / 2 },
+        };
+      };
+
+      return [pointsForRange(1, 4), pointsForRange(8, 11)];
+    });
+
+    await strong.evaluate((element) => {
+      const node = element.firstChild;
+      if (!(node instanceof Text)) throw new Error("The starter text node is missing");
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.collapse(node, 5);
+    });
+
+    const addDraggedSelection = async (range) => {
+      await win.keyboard.down("Alt");
+      await win.keyboard.down("Shift");
+      await win.mouse.move(range.start.x, range.start.y);
+      await win.mouse.down();
+      await win.mouse.move(range.end.x, range.end.y, { steps: 4 });
+      await win.mouse.up();
+      await win.keyboard.up("Shift");
+      await win.keyboard.up("Alt");
+    };
+
+    await addDraggedSelection(dragRanges[0]);
+    await win.waitForFunction(() =>
+      document.querySelectorAll(".note-body .note-multi-selection").length === 1,
+    );
+    assert.equal(
+      await win.locator(".note-body .note-multi-selection").first().textContent(),
+      "ore",
+    );
+
+    await addDraggedSelection(dragRanges[1]);
+    await win.waitForFunction(() =>
+      document.querySelectorAll(".note-body .note-multi-selection").length === 2,
+    );
+    assert.deepEqual(
+      await win.locator(".note-body .note-multi-selection").evaluateAll((ranges) =>
+        ranges.map((range) => range.textContent),
+      ),
+      ["ore", "sum"],
+    );
+
+    // A single edit replaces both independent selections and inserts at the
+    // primary caret without collapsing or skipping either secondary range.
+    await win.keyboard.type("Z");
+    await win.waitForFunction(() =>
+      document.querySelector(".note-body strong")?.textContent === "LZemZ IpZ",
+    );
+    assert.equal(await strong.textContent(), "LZemZ IpZ");
+
+    await win.keyboard.press("Escape");
+    assert.equal(await win.locator(".note-multi-cursor").count(), 0);
+    await strong.evaluate((element) => {
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    await win.keyboard.type("Lorem Ipsum");
+    await win.waitForFunction(() =>
+      document.querySelector(".note-body strong")?.textContent === "Lorem Ipsum",
+    );
   });
 
   await step("checklists toggle with a click and expose keyboard-accessible styles", async () => {
