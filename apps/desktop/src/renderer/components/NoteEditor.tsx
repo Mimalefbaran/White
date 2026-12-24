@@ -412,6 +412,7 @@ const TaskItem = TiptapNode.create({
       };
 
       const onDocumentClick = (event: MouseEvent) => {
+        document.body.dataset.checklistDebug = "document-click:" + String(event.button) + ":" + String(event.detail) + ":" + String((event.target as Element | null)?.tagName);
         // A context-menu gesture does not produce a primary click. Only a
         // real left-click outside the checklist or its menu dismisses it.
         if (event.button !== 0) return;
@@ -424,7 +425,10 @@ const TaskItem = TiptapNode.create({
           target instanceof Node &&
           !dom.contains(target) &&
           !menu.contains(target)
-        ) closeMenu();
+        ) {
+          document.body.dataset.checklistDebug += ":outside";
+          closeMenu();
+        }
       };
 
       const onDocumentKeyDown = (event: KeyboardEvent) => {
@@ -484,6 +488,7 @@ const TaskItem = TiptapNode.create({
 
       const openMenu = (focusOption = true) => {
         if (menuOpen) return;
+        document.body.dataset.checklistDebug = "open:" + String(focusOption);
         menuOpen = true;
         // Render outside ProseMirror's editable DOM so menu interactions never
         // change the text selection or cause the task item's NodeView to redraw.
@@ -602,6 +607,7 @@ const TaskItem = TiptapNode.create({
           return true;
         },
         destroy() {
+          document.body.dataset.checklistDebug = "destroy:" + (document.body.dataset.checklistDebug ?? "");
           closeMenu();
           checkbox.removeEventListener("pointerdown", onControlPointerDown);
           checkbox.removeEventListener("mousedown", onControlMouseDown);
