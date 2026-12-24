@@ -1066,6 +1066,22 @@ export function PageImageElement({
             }
           }}
         >
+          <div className="page-image-context-menu__heading" aria-hidden="true">CAPTION</div>
+          <button
+            type="button"
+            role="menuitem"
+            className="page-image-context-menu__caption-trigger"
+            onClick={() => {
+              setCaptionDraft(image.caption ?? "");
+              setCoverSubmenuOpen(false);
+              setCaptionEditorOpen(true);
+              setContextMenu(null);
+            }}
+          >
+            {image.caption?.trim() ? "Edit caption" : "Add caption"}
+          </button>
+
+          <div className="page-image-context-menu__separator" role="separator" />
           <div className="page-image-context-menu__heading" aria-hidden="true">IMAGE</div>
           <button
             type="button"
@@ -1082,32 +1098,6 @@ export function PageImageElement({
           <button
             type="button"
             role="menuitem"
-            disabled={Boolean(image.locked) || (crop.x === 50 && crop.y === 50 && crop.zoom === 1)}
-            onClick={() => {
-              setContextMenu(null);
-              onChange({ ...image, crop: DEFAULT_CROP });
-              rootRef.current?.focus();
-            }}
-          >
-            Reset crop
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            aria-keyshortcuts="Control+D Meta+D"
-            onClick={() => {
-              setContextMenu(null);
-              onDuplicate();
-              focusSelectedImage();
-            }}
-          >
-            Duplicate image
-            <span className="page-image-context-menu__shortcut">Ctrl / ⌘ + D</span>
-          </button>
-
-          <button
-            type="button"
-            role="menuitem"
             onClick={() => {
               setContextMenu(null);
               setCoverSubmenuOpen(false);
@@ -1118,6 +1108,7 @@ export function PageImageElement({
           >
             {image.locked ? "Unlock image" : "Lock image"}
           </button>
+
           <div className="page-image-context-menu__separator" role="separator" />
           <div className="page-image-context-menu__heading" aria-hidden="true">CLIPBOARD</div>
           <button
@@ -1147,23 +1138,6 @@ export function PageImageElement({
             Paste image
             <span className="page-image-context-menu__shortcut">Ctrl / ⌘ + V</span>
           </button>
-
-          <div className="page-image-context-menu__separator" role="separator" />
-          <div className="page-image-context-menu__heading" aria-hidden="true">CAPTION</div>
-          <button
-            type="button"
-            role="menuitem"
-            className="page-image-context-menu__caption-trigger"
-            onClick={() => {
-              setCaptionDraft(image.caption ?? "");
-              setCoverSubmenuOpen(false);
-              setCaptionEditorOpen(true);
-              setContextMenu(null);
-            }}
-          >
-            {image.caption?.trim() ? "Edit caption" : "Add caption"}
-          </button>
-
 
           <div className="page-image-context-menu__separator" role="separator" />
           <div className="page-image-context-menu__heading" aria-hidden="true">COVER</div>
