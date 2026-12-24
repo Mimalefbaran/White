@@ -719,7 +719,17 @@ const TaskItem = TiptapNode.create({
           return true;
         },
         destroy() {
-          closeMenu();
+          // Keep the body-level menu alive if ProseMirror rebuilds this NodeView
+          // during the right-click gesture. Its own outside-click/Escape handlers
+          // will close it, and option actions resolve the task item by stable ID.
+          if (!menuOpen) {
+            closeMenu();
+            menu.removeEventListener("keydown", onMenuKeyDown);
+            for (const option of styleButtons.values()) {
+              option.removeEventListener("pointerdown", onControlPointerDown);
+              option.removeEventListener("mousedown", onControlMouseDown);
+            }
+          }
           checkbox.removeEventListener("pointerdown", onControlPointerDown);
           checkbox.removeEventListener("mousedown", onControlMouseDown);
           checkbox.removeEventListener("click", onCheckboxClick);
