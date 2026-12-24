@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/core";
 
 interface TableOfContentsHeading {
@@ -114,6 +114,11 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
   const [headings, setHeadings] = useState<TableOfContentsHeading[]>([]);
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
   const [summaryHeadingId, setSummaryHeadingId] = useState<string | null>(null);
+  const [indicatorGeometry, setIndicatorGeometry] = useState({ top: 0, height: 34 });
+  const tocListRef = useRef<HTMLOListElement | null>(null);
+  const navigationTargetRef = useRef<string | null>(null);
+  const navigationTimerRef = useRef<number | null>(null);
+  const finishNavigationRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) {
@@ -149,6 +154,17 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
     if (!(scrollContainer instanceof HTMLElement)) return;
 
     const updateActiveHeading = () => {
+      const maxScrollTop = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
+      const isAtBottom = scrollContainer.scrollTop >= maxScrollTop - 2;
+
+      // The final heading may never cross the activation line because scrolling
+      // is clamped at the bottom of the document. Treat the bottom boundary as
+      // belonging to the final section so it cannot leave the previous title active.
+      if (isAtBottom) {
+        setActiveHeadingId(headings[headings.length - 1]?.id ?? null);
+        return;
+      }
+
       const rootTop = scrollContainer.getBoundingClientRect().top;
       const activationLine = rootTop + Math.min(220, scrollContainer.clientHeight * 0.28);
       let activeId = headings[0]?.id ?? null;
@@ -167,15 +183,71 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
       setActiveHeadingId(activeId);
     };
 
+    const finishNavigation = () => {
+      if (navigationTimerRef.current !== null) {
+        window.clearTimeout(navigationTimerRef.current);
+        navigationTimerRef.current = null;
+      }
+      navigationTargetRef.current = null;
+      updateActiveHeading();
+    };
+    finishNavigationRef.current = finishNavigation;
+
+    const handleScroll = () => {
+      // While a TOC click is animating, keep its destination selected. Re-reading
+      // the activation line on every animation frame made the marker jump back
+      // to earlier headings and then chase the destination down the page.
+      if (navigationTargetRef.current) {
+        if (navigationTimerRef.current !== null) {
+          window.clearTimeout(navigationTimerRef.current);
+        }
+        navigationTimerRef.current = window.setTimeout(finishNavigation, 180);
+        return;
+      }
+
+      updateActiveHeading();
+    };
+
     updateActiveHeading();
-    scrollContainer.addEventListener("scroll", updateActiveHeading, { passive: true });
+    scrollContainer.addEventListener("scroll", handleScroll, { passive: true });
     window.addEventListener("resize", updateActiveHeading);
 
     return () => {
-      scrollContainer.removeEventListener("scroll", updateActiveHeading);
+      scrollContainer.removeEventListener("scroll", handleScroll);
       window.removeEventListener("resize", updateActiveHeading);
+      if (navigationTimerRef.current !== null) {
+        window.clearTimeout(navigationTimerRef.current);
+        navigationTimerRef.current = null;
+      }
+      navigationTargetRef.current = null;
+      finishNavigationRef.current = () => {};
     };
   }, [editor, headings]);
+
+  useLayoutEffect(() => {
+    const list = tocListRef.current;
+    if (!list) return;
+
+    const activeLink = Array.from(
+      list.querySelectorAll<HTMLButtonElement>(".note-toc__link"),
+    ).find((link) => link.getAttribute("aria-current") === "location");
+    const activeItem = activeLink?.closest<HTMLElement>(".note-toc__item");
+    if (!activeItem) return;
+
+    const listRect = list.getBoundingClientRect();
+    const itemRect = activeItem.getBoundingClientRect();
+    const nextGeometry = {
+      top: itemRect.top - listRect.top,
+      height: itemRect.height,
+    };
+
+    setIndicatorGeometry((current) =>
+      Math.abs(current.top - nextGeometry.top) < 0.25 &&
+      Math.abs(current.height - nextGeometry.height) < 0.25
+        ? current
+        : nextGeometry,
+    );
+  }, [activeHeadingId, headings]);
 
   if (!editor || headings.length === 0) return null;
 
@@ -183,29 +255,38 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
     const element = editor.view.nodeDOM(heading.pos);
     if (!(element instanceof HTMLElement)) return;
 
+    navigationTargetRef.current = heading.id;
+    setActiveHeadingId(heading.id);
+
+    if (navigationTimerRef.current !== null) {
+      window.clearTimeout(navigationTimerRef.current);
+    }
+    // A fallback also covers browsers that do not emit scroll events when the
+    // target is already in view. Real scrolling resets this timer until it stops.
+    navigationTimerRef.current = window.setTimeout(() => {
+      finishNavigationRef.current();
+    }, 1200);
+
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     element.scrollIntoView({
       behavior: reducedMotion ? "auto" : "smooth",
       block: "center",
     });
-    setActiveHeadingId(heading.id);
   };
-
-  const activeHeadingIndex = Math.max(
-    0,
-    headings.findIndex((heading) => heading.id === activeHeadingId),
-  );
   const summaryHeading = headings.find((heading) => heading.id === summaryHeadingId) ?? null;
   const summary = summaryHeading && editor ? summarizeHeading(editor, summaryHeading) : "";
 
   return (
     <aside className="note-toc">
       <nav className="note-toc__nav" aria-label="Table of contents">
-        <ol className="note-toc__list">
+        <ol className="note-toc__list" ref={tocListRef}>
           <span
             className="note-toc__indicator"
             aria-hidden="true"
-            style={{ transform: `translateY(${activeHeadingIndex * 34}px)` }}
+            style={{
+              height: `${indicatorGeometry.height}px`,
+              transform: `translateY(${indicatorGeometry.top}px)`,
+            }}
           />
           {headings.map((heading) => (
             <li className="note-toc__item" key={heading.id}>
