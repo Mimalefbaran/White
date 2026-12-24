@@ -500,6 +500,11 @@ const TaskItem = TiptapNode.create({
         document.removeEventListener("keydown", onDocumentKeyDown, true);
         window.removeEventListener("resize", positionMenu);
         window.removeEventListener("scroll", positionMenu, true);
+        menu.removeEventListener("keydown", onMenuKeyDown);
+        for (const option of styleButtons.values()) {
+          option.removeEventListener("pointerdown", onControlPointerDown);
+          option.removeEventListener("mousedown", onControlMouseDown);
+        }
       };
 
       const onDocumentClick = (event: MouseEvent) => {
