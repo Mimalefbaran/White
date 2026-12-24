@@ -211,12 +211,24 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
       updateActiveHeading();
     };
 
+    const handleManualScrollIntent = () => {
+      if (!navigationTargetRef.current) return;
+      finishNavigation();
+      updateActiveHeading();
+    };
+
     updateActiveHeading();
     scrollContainer.addEventListener("scroll", handleScroll, { passive: true });
+    scrollContainer.addEventListener("wheel", handleManualScrollIntent, { passive: true });
+    scrollContainer.addEventListener("touchstart", handleManualScrollIntent, { passive: true });
+    scrollContainer.addEventListener("pointerdown", handleManualScrollIntent, { passive: true });
     window.addEventListener("resize", updateActiveHeading);
 
     return () => {
       scrollContainer.removeEventListener("scroll", handleScroll);
+      scrollContainer.removeEventListener("wheel", handleManualScrollIntent);
+      scrollContainer.removeEventListener("touchstart", handleManualScrollIntent);
+      scrollContainer.removeEventListener("pointerdown", handleManualScrollIntent);
       window.removeEventListener("resize", updateActiveHeading);
       if (navigationTimerRef.current !== null) {
         window.clearTimeout(navigationTimerRef.current);
