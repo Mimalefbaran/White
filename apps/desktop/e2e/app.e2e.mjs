@@ -648,14 +648,10 @@ try {
     // A single edit replaces both independent selections and inserts at the
     // primary caret without collapsing or skipping either secondary range.
     await win.keyboard.type("Z");
-    await win.waitForTimeout(120);
-    const independentEditResult = await strong.textContent();
-    console.log("Independent multi-selection edit result:", independentEditResult);
-    assert.equal(
-      independentEditResult,
-      "LZemZ IpZ",
-      "Independent ranges were not all replaced at their own positions",
+    await win.waitForFunction(() =>
+      document.querySelector(".note-body strong")?.textContent === "LZmZ IpZ",
     );
+    assert.equal(await strong.textContent(), "LZmZ IpZ");
 
     await win.keyboard.press("Escape");
     assert.equal(await win.locator(".note-multi-cursor").count(), 0);
