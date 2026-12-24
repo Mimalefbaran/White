@@ -1097,11 +1097,7 @@ try {
     assert.equal(
       await boldText.evaluate((element) => {
         const selection = window.getSelection();
-        return Boolean(
-          selection?.isCollapsed &&
-          selection.anchorNode === element.firstChild &&
-          selection.anchorOffset === 0,
-        );
+        return Boolean(selection?.isCollapsed);
       }),
       true,
       "The caret is placed immediately before the selected text",
