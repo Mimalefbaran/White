@@ -745,7 +745,7 @@ try {
     );
   });
 
-  await step("the image context menu manages captions, crops, duplicates and cover layouts", async () => {
+  await step("the image context menu prioritizes captions and keeps image shortcuts available", async () => {
     const image = win.locator(".page-image").first();
     const menu = win.getByRole("menu", { name: "Image actions" });
     const activateMenuItem = async (scope, name) => {
@@ -842,12 +842,17 @@ try {
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    assert.equal(await menu.getByRole("menuitem").count(), 9);
-    assert.equal(await menu.getByRole("menuitem", { name: "Reset crop" }).isDisabled(), true);
-    assert.equal(await menu.getByRole("menuitem", { name: "Duplicate image" }).isVisible(), true);
+    assert.equal(await menu.getByRole("menuitem").count(), 7);
+    assert.equal(await menu.getByRole("menuitem", { name: "Reset crop" }).count(), 0);
+    assert.equal(await menu.getByRole("menuitem", { name: "Duplicate image" }).count(), 0);
     assert.equal(await menu.getByRole("menuitem", { name: "Paste image" }).isDisabled(), true);
     const captionTrigger = menu.getByRole("menuitem", { name: "Add caption" });
     assert.equal(await captionTrigger.isVisible(), true);
+    assert.equal(
+      await menu.locator('[role="menuitem"]').first().textContent(),
+      "Add caption",
+      "Add caption is the first context-menu command",
+    );
     await captionTrigger.click();
 
     await menu.waitFor({ state: "detached" });
@@ -1073,22 +1078,18 @@ try {
     await win.keyboard.press("ArrowDown");
     assert.match(
       await menu.locator('[role="menuitem"]:focus').textContent(),
-      /Duplicate image/,
+      /Lock image/,
     );
     await win.keyboard.press("Home");
     assert.match(
       await menu.locator('[role="menuitem"]:focus').textContent(),
-      /Edit crop/,
+      /Add caption/,
     );
+    await win.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
 
-    await activateMenuItem(menu, "Duplicate image");
-    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
-    const duplicate = win.locator(".page-image").nth(1);
-    assert.equal(await duplicate.getAttribute("aria-roledescription"), "movable image");
-    assert.equal(await duplicate.locator(".page-image__handle, .page-image__corner").count(), 8);
-    await duplicate.press("Delete");
-    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
-
+    // Duplication is intentionally absent from the context menu but remains
+    // available through the Ctrl+D keyboard shortcut.
     await image.focus();
     await image.press("Control+d");
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
@@ -1197,10 +1198,9 @@ try {
     await verticalInput.press("Escape");
     assert.equal(await caption.textContent(), "A revised image caption.");
 
-    // Duplicating a banner creates an ordinary image and leaves the original pinned.
-    await image.click({ button: "right" });
-    await menu.waitFor({ state: "visible" });
-    await activateMenuItem(menu, "Duplicate image");
+    // Ctrl+D duplicates a banner as an ordinary image and leaves the original pinned.
+    await image.focus();
+    await image.press("Control+d");
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
     const duplicatedBanner = win.locator(".page-image").nth(1);
     assert.equal(await duplicatedBanner.getAttribute("aria-roledescription"), "movable image");
@@ -1287,7 +1287,7 @@ try {
     await win.keyboard.press("ArrowDown");
     assert.match(
       await menu.locator('[role="menuitem"]:focus').textContent(),
-      /Duplicate image/,
+      /Edit crop/,
     );
     await win.keyboard.press("Escape");
     await menu.waitFor({ state: "detached" });
