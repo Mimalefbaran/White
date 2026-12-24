@@ -63,9 +63,9 @@ try {
     );
 
     assert.match(await win.textContent(".note-body"), /^Lorem Ipsum is simply dummy text/);
-    assert.equal(await win.locator(".note-toc").count(), 0);
     assert.equal(await win.locator(".note-body hr").count(), 1);
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
+    assert.equal(await win.locator(".note-toc").count(), 0);
   });
 
   await step("breadcrumb path only appears when it fits before toolbar controls", async () => {
@@ -224,6 +224,56 @@ try {
         "The compact layout preserves the article's original reading width",
       );
     }
+
+    const originalViewport = await win.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+    await win.setViewportSize({ width: 900, height: originalViewport.height });
+    await win.waitForFunction(() => window.innerWidth === 900);
+
+    const mobileMetrics = await win.evaluate(() => {
+      const layoutElement = document.querySelector(".note-layout");
+      const content = document.querySelector(".note-content");
+      const sidebarElement = document.querySelector(".note-comments-slot");
+      const page = document.querySelector(".page");
+      if (!layoutElement || !content || !sidebarElement || !page) {
+        throw new Error("The compact note layout is incomplete");
+      }
+
+      const layoutStyle = getComputedStyle(layoutElement);
+      const note = document.querySelector(".note");
+      if (!note) throw new Error("The note shell is missing");
+      const noteRect = note.getBoundingClientRect();
+      const noteStyle = getComputedStyle(note);
+      const paddingLeft = parseFloat(noteStyle.paddingLeft);
+      const paddingRight = parseFloat(noteStyle.paddingRight);
+      const readingAreaCenter = noteRect.left + paddingLeft +
+        (noteRect.width - paddingLeft - paddingRight) / 2;
+      const contentRect = content.getBoundingClientRect();
+      const sidebarRect = sidebarElement.getBoundingClientRect();
+
+      return {
+        columns: layoutStyle.gridTemplateColumns.split(" ").length,
+        sidebarTop: sidebarRect.top,
+        contentBottom: contentRect.bottom,
+        contentWidth: contentRect.width,
+        contentCenterOffset: Math.abs(
+          (contentRect.left + contentRect.width / 2) - readingAreaCenter,
+        ),
+      };
+    });
+
+    assert.equal(mobileMetrics.columns, 1, "The compact layout stacks the comments below the article");
+    assert.ok(mobileMetrics.sidebarTop >= mobileMetrics.contentBottom + 16, "The stacked comments keep vertical breathing room");
+    assert.ok(mobileMetrics.contentCenterOffset < 1.5, "The article remains centred on a narrow window");
+    assert.ok(
+      Math.abs(mobileMetrics.contentWidth - initialReadingWidth) < 1.5,
+      "The stacked comment layout preserves the original article width",
+    );
+
+    await win.setViewportSize(originalViewport);
+    await win.waitForFunction((width) => window.innerWidth === width, originalViewport.width);
 
     await win.locator(".note-comments__composer").getByRole("button", { name: "Close" }).click();
     await win.waitForFunction(() => {
@@ -558,6 +608,7 @@ try {
       if (!(node instanceof Text) || node.textContent !== "Lorem Ipsum") {
         throw new Error("The initial bold text is unavailable for the multi-cursor test");
       }
+
       return [0, 6].map((offset) => {
         const range = document.createRange();
         range.setStart(node, offset);
@@ -566,16 +617,23 @@ try {
         return { x: rect.left + 0.25, y: (rect.top + rect.bottom) / 2 };
       });
     });
+
     await win.mouse.click(points[0].x, points[0].y);
     await win.keyboard.down("Alt");
     await win.mouse.click(points[1].x, points[1].y);
     await win.keyboard.up("Alt");
     await win.waitForFunction(() => document.querySelectorAll(".note-multi-cursor").length === 1);
+
     await win.keyboard.type("X");
-    await win.waitForFunction(() => document.querySelector(".note-body strong")?.textContent === "XLorem XIpsum");
+    await win.waitForFunction(() =>
+      document.querySelector(".note-body strong")?.textContent === "XLorem XIpsum",
+    );
     assert.equal(await strong.textContent(), "XLorem XIpsum");
+
     await win.keyboard.press("Backspace");
-    await win.waitForFunction(() => document.querySelector(".note-body strong")?.textContent === "Lorem Ipsum");
+    await win.waitForFunction(() =>
+      document.querySelector(".note-body strong")?.textContent === "Lorem Ipsum",
+    );
     assert.equal(await strong.textContent(), "Lorem Ipsum");
 
     // Shift+Right must extend both the primary and secondary selections.
@@ -834,6 +892,7 @@ try {
       let target = walker.nextNode();
       while (target && !target.textContent?.includes("dummy")) target = walker.nextNode();
       if (!(target instanceof Text)) throw new Error("The second highlight target is missing");
+
       const start = target.textContent?.indexOf("dummy") ?? -1;
       if (start < 0) throw new Error("The second highlight target is missing");
       body.focus();
@@ -841,10 +900,13 @@ try {
       selection?.removeAllRanges();
       selection?.collapse(target, start);
     });
-    for (let index = 0; index < 5; index += 1) await win.keyboard.press("Shift+ArrowRight");
+    for (let index = 0; index < 5; index += 1) {
+      await win.keyboard.press("Shift+ArrowRight");
+    }
     await win.waitForFunction(() => window.getSelection()?.toString() === "dummy");
     await win.waitForFunction(() =>
-      Array.from(document.querySelectorAll(".note-body mark.note-highlight")).some((mark) => mark.textContent === "dummy"),
+      Array.from(document.querySelectorAll(".note-body mark.note-highlight"))
+        .some((mark) => mark.textContent === "dummy"),
     );
     assert.equal(await highlightButton.getAttribute("aria-pressed"), "true");
     assert.equal(await highlightButton.evaluate((button) => button.classList.contains("is-active")), true);
@@ -1116,38 +1178,6 @@ try {
     assert.equal(await win.locator(".note-comments__reply p").textContent(), "Thanks for reviewing.");
   });
 
-  await step("autosave, then a final edit is flushed when the window closes", async () => {
-    await win.waitForTimeout(1500);
-    await win.locator(".note-body").click();
-    await win.keyboard.press("ControlOrMeta+End");
-    await win.keyboard.type(" EDIT-2");
-    await app.close();
-  });
-
-  app = await launch();
-  win = await app.firstWindow();
-  await win.waitForSelector(".note-body", { timeout: 30_000 });
-
-  await step("everything is still there after a restart", async () => {
-    assert.equal(await win.inputValue(".note-title"), "Persisted title");
-    const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
-    assert.equal(await headingButton.getAttribute("aria-label"), "Heading 6");
-    assert.match(await headingButton.locator("svg").getAttribute("class") ?? "", /lucide-heading-6/);
-    assert.equal(await win.locator(".note-body h6").count(), 2);
-    const body = await win.textContent(".note-body");
-    assert.ok(body.includes("EDIT-1") && body.includes("EDIT-2"));
-    assert.equal(await win.locator(".note-body hr").count(), 1);
-    assert.equal(await win.locator(".note-body .note-comment").count(), 1);
-    await win.locator(".note-body .note-comment").click();
-    assert.equal(await win.locator(".note-comments__root-text").textContent(), "Final comment.");
-    assert.equal(await win.locator(".note-comments__reply p").textContent(), "Thanks for reviewing.");
-    assert.equal(await win.locator(".note-body .note-math").getAttribute("data-latex"), "E=mc^2");
-    const persistedCheckbox = win.locator(".task-list__checkbox").last();
-    assert.equal(await persistedCheckbox.getAttribute("data-check-style"), "check");
-    assert.equal(await persistedCheckbox.getAttribute("aria-checked"), "true");
-  });
-
-
   await step("heading control remembers the last selected size and applies it on the next click", async () => {
     const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
     const icon = headingButton.locator("svg");
@@ -1179,6 +1209,38 @@ try {
     );
     assert.equal(await win.locator(".note-body h6").count(), 2);
   });
+
+  await step("autosave, then a final edit is flushed when the window closes", async () => {
+    await win.waitForTimeout(1500);
+    await win.locator(".note-body").click();
+    await win.keyboard.press("ControlOrMeta+End");
+    await win.keyboard.type(" EDIT-2");
+    await app.close();
+  });
+
+  app = await launch();
+  win = await app.firstWindow();
+  await win.waitForSelector(".note-body", { timeout: 30_000 });
+
+  await step("everything is still there after a restart", async () => {
+    assert.equal(await win.inputValue(".note-title"), "Persisted title");
+    const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
+    assert.equal(await headingButton.getAttribute("aria-label"), "Heading 6");
+    assert.match(await headingButton.locator("svg").getAttribute("class") ?? "", /lucide-heading-6/);
+    assert.equal(await win.locator(".note-body h6").count(), 2);
+    const body = await win.textContent(".note-body");
+    assert.ok(body.includes("EDIT-1") && body.includes("EDIT-2"));
+    assert.equal(await win.locator(".note-body hr").count(), 1);
+    assert.equal(await win.locator(".note-body .note-comment").count(), 1);
+    await win.locator(".note-body .note-comment").click();
+    assert.equal(await win.locator(".note-comments__root-text").textContent(), "Final comment.");
+    assert.equal(await win.locator(".note-comments__reply p").textContent(), "Thanks for reviewing.");
+    assert.equal(await win.locator(".note-body .note-math").getAttribute("data-latex"), "E=mc^2");
+    const persistedCheckbox = win.locator(".task-list__checkbox").last();
+    assert.equal(await persistedCheckbox.getAttribute("data-check-style"), "check");
+    assert.equal(await persistedCheckbox.getAttribute("aria-checked"), "true");
+  });
+
 
   await step("table of contents follows a long mixed-level specimen and keeps the selected heading stable", async () => {
     const toc = win.locator(".note-toc");
