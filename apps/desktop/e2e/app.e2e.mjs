@@ -156,6 +156,9 @@ try {
     assert.equal(await sidebar.evaluate((element) => element.hidden), true);
     assert.equal(await layout.evaluate((element) => element.classList.contains("has-comments")), false);
     assert.ok(await centerOffset() < 1, "The writing column is centered on the page without comments");
+    const initialReadingWidth = await win.locator(".note-content").evaluate(
+      (element) => element.getBoundingClientRect().width,
+    );
     await assertReadingColumnAlignment();
 
     await win.getByRole("button", { name: "Comments" }).click();
@@ -201,12 +204,22 @@ try {
       };
     });
 
-    if (panelMetrics.innerWidth >= 1040) {
+    if (panelMetrics.innerWidth >= 1120) {
       assert.equal(panelMetrics.columns, 3, "Wide notes reserve balanced lanes for the article and comment rail");
       assert.ok(panelMetrics.contentWidth >= 500, "The article keeps a comfortable reading width beside comments");
+      assert.ok(
+        Math.abs(panelMetrics.contentWidth - initialReadingWidth) < 1.5,
+        "Opening comments never reduces the article's original reading width",
+      );
       assert.ok(panelMetrics.contentCenterOffset < 1.5, "The article remains centred when comments are open");
       assert.ok(Math.abs(panelMetrics.panelGap - 32) < 2, "The comment rail keeps a consistent 32px gap");
       assert.ok(panelMetrics.sidebarWidth >= 200, "The comment rail keeps enough width for its thread");
+    } else {
+      assert.equal(panelMetrics.columns, 1, "Side panels stack when there is not enough room beside the article");
+      assert.ok(
+        Math.abs(panelMetrics.contentWidth - initialReadingWidth) < 1.5,
+        "The compact layout preserves the article's original reading width",
+      );
     }
 
     const originalViewport = await win.evaluate(() => ({
@@ -241,6 +254,7 @@ try {
         columns: layoutStyle.gridTemplateColumns.split(" ").length,
         sidebarTop: sidebarRect.top,
         contentBottom: contentRect.bottom,
+        contentWidth: contentRect.width,
         contentCenterOffset: Math.abs(
           (contentRect.left + contentRect.width / 2) - readingAreaCenter,
         ),
@@ -250,6 +264,10 @@ try {
     assert.equal(mobileMetrics.columns, 1, "The compact layout stacks the comments below the article");
     assert.ok(mobileMetrics.sidebarTop >= mobileMetrics.contentBottom + 16, "The stacked comments keep vertical breathing room");
     assert.ok(mobileMetrics.contentCenterOffset < 1.5, "The article remains centred on a narrow window");
+    assert.ok(
+      Math.abs(mobileMetrics.contentWidth - initialReadingWidth) < 1.5,
+      "The stacked comment layout preserves the original article width",
+    );
 
     await win.setViewportSize(originalViewport);
     await win.waitForFunction((width) => window.innerWidth === width, originalViewport.width);
