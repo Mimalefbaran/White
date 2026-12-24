@@ -2132,10 +2132,13 @@ try {
     assert.equal(await checkbox.getAttribute("aria-checked"), "true");
 
     await checkbox.click({ button: "right" });
-    assert.equal(
-      await win.getByRole("menuitemradio", { name: "Square" }).isVisible(),
-      true,
-    );
+    const checklistStyleMenu = win.getByRole("menuitemradio", { name: "Square" });
+    assert.equal(await checklistStyleMenu.isVisible(), true);
+    assert.equal(await checkbox.getAttribute("aria-expanded"), "true");
+    // The menu must survive the remainder of the native right-click sequence.
+    await win.waitForTimeout(300);
+    assert.equal(await checklistStyleMenu.isVisible(), true);
+    assert.equal(await checkbox.getAttribute("aria-expanded"), "true");
 
     // Move focus with the keyboard, then activate the focused Checkmark option
     // using a real pointer click. The menu closes after selection.
