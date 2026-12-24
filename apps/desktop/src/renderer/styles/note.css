@@ -10,6 +10,8 @@
 
 /* Centre the note column while preserving room for the properties rail. */
 .note {
+  container-type: inline-size;
+  container-name: note-shell;
   width: min(840px, 100%);
   max-width: 100%;
   margin: 0 auto;
@@ -1319,7 +1321,7 @@
 
 @media (min-width: 1200px) {
   .note {
-    width: min(1184px, 100%);
+    width: min(1320px, 100%);
     padding-inline: 20px;
   }
 
@@ -3403,4 +3405,61 @@ body.banner-customizing .main .note-banner {
 .note-body .note-multi-selection {
   background: color-mix(in srgb, currentColor 22%, transparent);
   border-radius: 2px;
+}
+
+
+/* Keep the reading column centred while giving the side rails their own lanes.
+   Banner-specific layouts retain their dedicated image/text geometry. */
+@container note-shell (min-width: 1040px) {
+  .note:not(.note--banner-horizontal):not(.note--banner-vertical) .note-layout.has-comments {
+    display: grid;
+    grid-template-columns:
+      minmax(0, 1fr)
+      minmax(0, min(72ch, calc(100% - 504px)))
+      minmax(0, 1fr);
+    column-gap: 32px;
+    align-items: start;
+  }
+
+  .note:not(.note--banner-horizontal):not(.note--banner-vertical) .note-layout.has-comments .note-content {
+    grid-column: 2;
+    width: 100%;
+    max-width: 72ch;
+    margin: 0;
+  }
+
+  .note:not(.note--banner-horizontal):not(.note--banner-vertical) .note-layout.has-comments .note-comments-slot {
+    position: relative;
+    grid-column: 3;
+    top: auto;
+    left: auto;
+    width: min(280px, 100%);
+    margin: 0;
+    justify-self: start;
+  }
+}
+
+/* On narrow windows, place the comment thread below the article. */
+@media (max-width: 720px) {
+  .note-layout.has-comments {
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 0;
+    row-gap: 18px;
+  }
+
+  .note-layout.has-comments .note-content {
+    grid-column: 1;
+    width: min(72ch, 100%);
+    max-width: 72ch;
+    margin-inline: auto;
+  }
+
+  .note-layout.has-comments .note-comments-slot {
+    position: relative;
+    grid-column: 1;
+    top: auto;
+    left: auto;
+    width: 100%;
+    margin: 0;
+  }
 }
