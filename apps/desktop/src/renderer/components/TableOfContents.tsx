@@ -212,10 +212,14 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
     };
 
     const handleScrollEnd = () => {
-      // Chromium emits scrollend after the complete smooth-scroll animation.
-      // Keep the clicked destination active until this event instead of guessing
-      // completion from short gaps between scroll frames.
-      if (navigationTargetRef.current) finishNavigation();
+      // Keep the clicked destination active briefly after scrollend as Chromium
+      // may still deliver a trailing scroll event. Unlocking in the scrollend
+      // handler itself let that final event immediately select the prior heading.
+      if (!navigationTargetRef.current) return;
+      if (navigationTimerRef.current !== null) {
+        window.clearTimeout(navigationTimerRef.current);
+      }
+      navigationTimerRef.current = window.setTimeout(finishNavigation, 500);
     };
 
     const handleManualScrollIntent = () => {
