@@ -976,131 +976,6 @@ try {
     assert.equal(await win.locator(".note-body .note-drop-cap").count(), 0);
   });
 
-  await step("comments preserve note typography, track edits, preserve threads and persist replies; LaTeX equations can be inserted and updated", async () => {
-    const boldText = win.locator(".note-body strong");
-    const initialBodyFontSize = await win.locator(".note-body").evaluate(
-      (element) => getComputedStyle(element).fontSize,
-    );
-    const initialTextFontSize = await boldText.evaluate(
-      (element) => getComputedStyle(element).fontSize,
-    );
-    await boldText.click({ position: { x: 1, y: 7 } });
-    await win.keyboard.press("Home");
-    for (let index = 0; index < 5; index += 1) {
-      await win.keyboard.press("Shift+ArrowRight");
-    }
-    assert.equal(
-      await win.evaluate(() => window.getSelection()?.toString() ?? ""),
-      "Lorem",
-      "The initial comment selection is created through real keyboard input",
-    );
-
-    await win.getByRole("button", { name: "Comments" }).click();
-    assert.equal(
-      await win.locator(".note-body").evaluate((element) => getComputedStyle(element).fontSize),
-      initialBodyFontSize,
-      "Opening the comment composer must not reduce the note font size",
-    );
-
-    // The composer auto-focuses its textarea. Focus the editable surface
-    // again and collapse the preserved selection to the start of the line.
-    // The saved comment range must move with the original text, not annotate X.
-    await win.locator(".note-body").press("Home");
-    await win.keyboard.type("X");
-    assert.match(await win.locator(".note-body strong").textContent(), /^XLorem/);
-
-    await win.locator("#new-comment-text").fill("Check this phrase.");
-    await win.getByRole("button", { name: "Add comment" }).click();
-    assert.equal(await win.locator(".note-body .note-comment").count(), 1);
-    assert.equal(await win.locator(".note-body .note-comment").textContent(), "Lorem");
-    assert.equal(
-      await win.locator(".note-body .note-comment").evaluate(
-        (element) => getComputedStyle(element).fontSize,
-      ),
-      initialTextFontSize,
-      "Applying an inline comment must preserve the annotated text font size",
-    );
-    assert.equal(await win.locator(".note-body strong").textContent(), "XLorem Ipsum");
-    assert.equal(await win.locator(".note-comments__root-text").textContent(), "Check this phrase.");
-
-    // Edit and delete through the actual comment-card controls.
-    const firstComment = win.locator(".note-comments__card").first();
-    await firstComment.getByRole("button", { name: "Edit" }).click();
-    await win.locator(".note-comments__composer--editing textarea").fill("Reviewed phrase.");
-    await firstComment.getByRole("button", { name: "Save" }).click();
-    assert.equal(await win.locator(".note-comments__root-text").textContent(), "Reviewed phrase.");
-    await firstComment.getByRole("button", { name: "Delete" }).click();
-    assert.equal(await win.locator(".note-body .note-comment").count(), 0);
-    await win.waitForFunction(() => {
-      const rail = document.querySelector(".note-comments-slot");
-      const layout = document.querySelector(".note-layout");
-      return rail instanceof HTMLElement &&
-        rail.hidden &&
-        layout instanceof HTMLElement &&
-        !layout.classList.contains("has-comments");
-    });
-
-    // Add a new thread to the original five letters after the inserted X.
-    await win.locator(".note-body").evaluate((body) => {
-      const text = body.querySelector("strong")?.firstChild;
-      if (!(text instanceof Text)) throw new Error("The edited bold text is missing");
-      const range = document.createRange();
-      range.setStart(text, 1);
-      range.setEnd(text, 6);
-      const selection = window.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-    });
-    await win.getByRole("button", { name: "Comments" }).click();
-    await win.locator("#new-comment-text").fill("Final comment.");
-    await win.getByRole("button", { name: "Add comment" }).click();
-    assert.equal(await win.locator(".note-comments__root-text").textContent(), "Final comment.");
-    await win.waitForFunction(() => {
-      const rail = document.querySelector(".note-comments-slot");
-      return rail instanceof HTMLElement && !rail.hidden;
-    });
-
-    const reply = win.getByRole("textbox", { name: "Reply to comment: Final comment." });
-    await reply.fill("Thanks for reviewing.");
-    await win.getByRole("button", { name: "Reply" }).click();
-    assert.equal(await win.locator(".note-comments__reply p").textContent(), "Thanks for reviewing.");
-
-    // Put the insertion point at the end so Math inserts a new inline node
-    // instead of replacing the commented text selection.
-    await win.locator(".note-body").click();
-    await win.keyboard.press("ControlOrMeta+End");
-    await win.getByRole("button", { name: "Math expression" }).click();
-    await win.locator("#math-latex-input").fill("\\frac{x_1}{\\sqrt{y}}");
-    assert.equal(await win.locator(".math-dialog__preview math").count(), 1);
-    await win.getByRole("button", { name: "Insert equation" }).click();
-    assert.equal(await win.locator(".note-body .note-math").getAttribute("data-latex"), "\\frac{x_1}{\\sqrt{y}}");
-
-    // Selecting an inline equation and invoking Math again edits that node.
-    await win.locator(".note-body .note-math").click();
-    await win.getByRole("button", { name: "Math expression" }).click();
-    assert.equal(await win.locator("#math-latex-input").inputValue(), "\\frac{x_1}{\\sqrt{y}}");
-    await win.locator("#math-latex-input").fill("E=mc^2");
-    await win.getByRole("button", { name: "Update equation" }).click();
-    assert.equal(await win.locator(".note-body .note-math").getAttribute("data-latex"), "E=mc^2");
-
-    // Clear ordinary styling on the annotated text without deleting its
-    // comment mark or the thread/replies attached to it.
-    await win.locator(".note-body").evaluate((body) => {
-      const annotation = body.querySelector(".note-comment");
-      if (!annotation) throw new Error("The final comment annotation is missing");
-      body.focus();
-      const range = document.createRange();
-      range.selectNodeContents(annotation);
-      const selection = window.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-    });
-    await win.getByRole("button", { name: "Clear formatting" }).click();
-    assert.equal(await win.locator(".note-body .note-comment").count(), 1);
-    assert.equal(await win.locator(".note-body .note-comment").textContent(), "Lorem");
-    assert.equal(await win.locator(".note-comments__reply p").textContent(), "Thanks for reviewing.");
-  });
-
   await step("heading control remembers the last selected size and applies it on the next click", async () => {
     const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
     const icon = headingButton.locator("svg");
@@ -1449,6 +1324,131 @@ try {
     await win.waitForFunction((width) => window.innerWidth === width, originalViewport.width);
 
     await win.locator(".note-comments__composer").getByRole("button", { name: "Close" }).click();
+  });
+
+  await step("comments preserve note typography, track edits, preserve threads and persist replies; LaTeX equations can be inserted and updated", async () => {
+    const boldText = win.locator(".note-body strong");
+    const initialBodyFontSize = await win.locator(".note-body").evaluate(
+      (element) => getComputedStyle(element).fontSize,
+    );
+    const initialTextFontSize = await boldText.evaluate(
+      (element) => getComputedStyle(element).fontSize,
+    );
+    await boldText.click({ position: { x: 1, y: 7 } });
+    await win.keyboard.press("Home");
+    for (let index = 0; index < 5; index += 1) {
+      await win.keyboard.press("Shift+ArrowRight");
+    }
+    assert.equal(
+      await win.evaluate(() => window.getSelection()?.toString() ?? ""),
+      "Lorem",
+      "The initial comment selection is created through real keyboard input",
+    );
+
+    await win.getByRole("button", { name: "Comments" }).click();
+    assert.equal(
+      await win.locator(".note-body").evaluate((element) => getComputedStyle(element).fontSize),
+      initialBodyFontSize,
+      "Opening the comment composer must not reduce the note font size",
+    );
+
+    // The composer auto-focuses its textarea. Focus the editable surface
+    // again and collapse the preserved selection to the start of the line.
+    // The saved comment range must move with the original text, not annotate X.
+    await win.locator(".note-body").press("Home");
+    await win.keyboard.type("X");
+    assert.match(await win.locator(".note-body strong").textContent(), /^XLorem/);
+
+    await win.locator("#new-comment-text").fill("Check this phrase.");
+    await win.getByRole("button", { name: "Add comment" }).click();
+    assert.equal(await win.locator(".note-body .note-comment").count(), 1);
+    assert.equal(await win.locator(".note-body .note-comment").textContent(), "Lorem");
+    assert.equal(
+      await win.locator(".note-body .note-comment").evaluate(
+        (element) => getComputedStyle(element).fontSize,
+      ),
+      initialTextFontSize,
+      "Applying an inline comment must preserve the annotated text font size",
+    );
+    assert.equal(await win.locator(".note-body strong").textContent(), "XLorem Ipsum");
+    assert.equal(await win.locator(".note-comments__root-text").textContent(), "Check this phrase.");
+
+    // Edit and delete through the actual comment-card controls.
+    const firstComment = win.locator(".note-comments__card").first();
+    await firstComment.getByRole("button", { name: "Edit" }).click();
+    await win.locator(".note-comments__composer--editing textarea").fill("Reviewed phrase.");
+    await firstComment.getByRole("button", { name: "Save" }).click();
+    assert.equal(await win.locator(".note-comments__root-text").textContent(), "Reviewed phrase.");
+    await firstComment.getByRole("button", { name: "Delete" }).click();
+    assert.equal(await win.locator(".note-body .note-comment").count(), 0);
+    await win.waitForFunction(() => {
+      const rail = document.querySelector(".note-comments-slot");
+      const layout = document.querySelector(".note-layout");
+      return rail instanceof HTMLElement &&
+        rail.hidden &&
+        layout instanceof HTMLElement &&
+        !layout.classList.contains("has-comments");
+    });
+
+    // Add a new thread to the original five letters after the inserted X.
+    await win.locator(".note-body").evaluate((body) => {
+      const text = body.querySelector("strong")?.firstChild;
+      if (!(text instanceof Text)) throw new Error("The edited bold text is missing");
+      const range = document.createRange();
+      range.setStart(text, 1);
+      range.setEnd(text, 6);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    await win.getByRole("button", { name: "Comments" }).click();
+    await win.locator("#new-comment-text").fill("Final comment.");
+    await win.getByRole("button", { name: "Add comment" }).click();
+    assert.equal(await win.locator(".note-comments__root-text").textContent(), "Final comment.");
+    await win.waitForFunction(() => {
+      const rail = document.querySelector(".note-comments-slot");
+      return rail instanceof HTMLElement && !rail.hidden;
+    });
+
+    const reply = win.getByRole("textbox", { name: "Reply to comment: Final comment." });
+    await reply.fill("Thanks for reviewing.");
+    await win.getByRole("button", { name: "Reply" }).click();
+    assert.equal(await win.locator(".note-comments__reply p").textContent(), "Thanks for reviewing.");
+
+    // Put the insertion point at the end so Math inserts a new inline node
+    // instead of replacing the commented text selection.
+    await win.locator(".note-body").click();
+    await win.keyboard.press("ControlOrMeta+End");
+    await win.getByRole("button", { name: "Math expression" }).click();
+    await win.locator("#math-latex-input").fill("\\frac{x_1}{\\sqrt{y}}");
+    assert.equal(await win.locator(".math-dialog__preview math").count(), 1);
+    await win.getByRole("button", { name: "Insert equation" }).click();
+    assert.equal(await win.locator(".note-body .note-math").getAttribute("data-latex"), "\\frac{x_1}{\\sqrt{y}}");
+
+    // Selecting an inline equation and invoking Math again edits that node.
+    await win.locator(".note-body .note-math").click();
+    await win.getByRole("button", { name: "Math expression" }).click();
+    assert.equal(await win.locator("#math-latex-input").inputValue(), "\\frac{x_1}{\\sqrt{y}}");
+    await win.locator("#math-latex-input").fill("E=mc^2");
+    await win.getByRole("button", { name: "Update equation" }).click();
+    assert.equal(await win.locator(".note-body .note-math").getAttribute("data-latex"), "E=mc^2");
+
+    // Clear ordinary styling on the annotated text without deleting its
+    // comment mark or the thread/replies attached to it.
+    await win.locator(".note-body").evaluate((body) => {
+      const annotation = body.querySelector(".note-comment");
+      if (!annotation) throw new Error("The final comment annotation is missing");
+      body.focus();
+      const range = document.createRange();
+      range.selectNodeContents(annotation);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    await win.getByRole("button", { name: "Clear formatting" }).click();
+    assert.equal(await win.locator(".note-body .note-comment").count(), 1);
+    assert.equal(await win.locator(".note-body .note-comment").textContent(), "Lorem");
+    assert.equal(await win.locator(".note-comments__reply p").textContent(), "Thanks for reviewing.");
   });
 
   await step("autosave, then a final edit is flushed when the window closes", async () => {
