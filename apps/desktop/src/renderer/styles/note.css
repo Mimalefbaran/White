@@ -1353,7 +1353,7 @@
 
 @media (min-width: 1200px) {
   .note {
-    width: min(1184px, 100%);
+    width: min(1320px, 100%);
     padding-inline: 20px;
   }
 
@@ -1385,41 +1385,42 @@
 @container note-shell (min-width: 1040px) {
   .note-toc {
     display: block;
+    grid-column: 1;
+    width: min(200px, 100%);
+    margin-inline-start: auto;
+    justify-self: end;
   }
 
-  .note-layout:has(.note-toc) {
+  .note-layout:has(.note-toc),
+  .note-layout.has-comments {
+    position: relative;
     display: grid;
-    grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
+    grid-template-columns:
+      minmax(0, 1fr)
+      minmax(0, min(72ch, calc(100% - 504px)))
+      minmax(0, 1fr);
     column-gap: 32px;
     align-items: start;
   }
 
-  .note-layout:has(.note-toc) .note-content {
-    width: min(72ch, 100%);
-    max-width: 72ch;
-    margin-inline: auto;
-  }
-
-  .note-layout.has-comments:has(.note-toc) {
-    grid-template-columns: minmax(200px, 240px) minmax(0, 1fr) minmax(240px, 300px);
-    column-gap: 24px;
-  }
-
-  .note-layout.has-comments:has(.note-toc) .note-content {
-    width: min(72ch, 100%);
-    max-width: 72ch;
-    margin-inline: auto;
-  }
-
-  .note-layout.has-comments:has(.note-toc) .note-comments-slot {
-    position: relative;
-    top: auto;
-    left: auto;
+  .note-layout:has(.note-toc) .note-content,
+  .note-layout.has-comments .note-content {
+    grid-column: 2;
     width: 100%;
+    max-width: 72ch;
     margin: 0;
   }
-}
 
+  .note-layout.has-comments .note-comments-slot {
+    position: relative;
+    grid-column: 3;
+    top: auto;
+    left: auto;
+    width: min(280px, 100%);
+    margin: 0;
+    justify-self: start;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .note-toc__indicator {
     transition: none;
