@@ -1698,6 +1698,19 @@ try {
     await image.waitFor({ state: "visible" });
     assert.equal(await image.evaluate((element) => element.classList.contains("page-image--cropping")), true);
     assert.equal(await image.locator(".page-image__guides").count(), 1);
+
+    // Clicking anywhere outside the active image exits crop mode. A click
+    // inside the image (tested below) must continue to support crop gestures.
+    await win.locator(".breadcrumb").click();
+    assert.equal(
+      await image.evaluate((element) => element.classList.contains("page-image--cropping")),
+      false,
+      "clicking outside the image exits crop mode",
+    );
+    assert.equal(await image.locator(".page-image__guides").count(), 0);
+    await image.dblclick();
+    assert.equal(await image.evaluate((element) => element.classList.contains("page-image--cropping")), true);
+
     const readImageLayout = () => image.locator("img").evaluate((element) => ({
       width: Number.parseFloat(element.style.width),
       height: Number.parseFloat(element.style.height),
