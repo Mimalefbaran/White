@@ -3463,3 +3463,31 @@ body.banner-customizing .main .note-banner {
     margin: 0;
   }
 }
+
+
+/* Keep banner-specific page geometry intact when the available width is tight.
+   For ordinary notes, stack comments before the article becomes too narrow. */
+@container note-shell (max-width: 1039px) {
+  .note:not(.note--banner-horizontal):not(.note--banner-vertical) .note-layout.has-comments {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 0;
+    row-gap: 18px;
+  }
+
+  .note:not(.note--banner-horizontal):not(.note--banner-vertical) .note-layout.has-comments .note-content {
+    grid-column: 1;
+    width: min(72ch, 100%);
+    max-width: 72ch;
+    margin-inline: auto;
+  }
+
+  .note:not(.note--banner-horizontal):not(.note--banner-vertical) .note-layout.has-comments .note-comments-slot {
+    position: relative;
+    grid-column: 1;
+    top: auto;
+    left: auto;
+    width: 100%;
+    margin: 0;
+  }
+}
