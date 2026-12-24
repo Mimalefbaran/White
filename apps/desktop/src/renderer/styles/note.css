@@ -84,10 +84,12 @@
   left: 0;
   width: 2px;
   height: 34px;
+  border-radius: 999px;
   background: var(--fg);
   pointer-events: none;
-  will-change: transform;
-  transition: transform 220ms cubic-bezier(0.2, 0.75, 0.25, 1);
+  transition-property: transform;
+  transition-duration: 260ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .note-toc__item {
