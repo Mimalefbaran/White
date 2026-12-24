@@ -337,7 +337,6 @@ const TaskItem = TiptapNode.create({
     return ({ node, editor, getPos }) => {
       let currentNode = node;
       let menuOpen = false;
-      let outsidePointerTimer: ReturnType<typeof window.setTimeout> | null = null;
 
       const dom = document.createElement("li");
       dom.className = "task-list__item";
@@ -406,20 +405,16 @@ const TaskItem = TiptapNode.create({
         menu.hidden = true;
         menu.remove();
         checkbox.setAttribute("aria-expanded", "false");
-        if (outsidePointerTimer !== null) {
-          window.clearTimeout(outsidePointerTimer);
-          outsidePointerTimer = null;
-        }
-        document.removeEventListener("pointerdown", onDocumentPointerDown, true);
+        document.removeEventListener("click", onDocumentClick, true);
         document.removeEventListener("keydown", onDocumentKeyDown, true);
         window.removeEventListener("resize", positionMenu);
         window.removeEventListener("scroll", positionMenu, true);
       };
 
-      const onDocumentPointerDown = (event: PointerEvent) => {
-        // The right-button pointer sequence belongs to the context-menu gesture
-        // itself and must never dismiss the menu it just opened.
-        if (event.button === 2) return;
+      const onDocumentClick = (event: MouseEvent) => {
+        // A context-menu gesture does not produce a primary click. Only a
+        // real left-click outside the checklist or its menu dismisses it.
+        if (event.button !== 0) return;
 
         const path = event.composedPath();
         if (path.includes(dom) || path.includes(menu)) return;
@@ -496,16 +491,7 @@ const TaskItem = TiptapNode.create({
         menu.hidden = false;
         positionMenu();
         checkbox.setAttribute("aria-expanded", "true");
-        // Install the outside-click listener after the right-click event
-        // sequence has finished. Otherwise a trailing pointer event can be
-        // mistaken for a click outside and close the menu immediately.
-        if (outsidePointerTimer !== null) window.clearTimeout(outsidePointerTimer);
-        outsidePointerTimer = window.setTimeout(() => {
-          outsidePointerTimer = null;
-          if (menuOpen) {
-            document.addEventListener("pointerdown", onDocumentPointerDown, true);
-          }
-        }, 0);
+        document.addEventListener("click", onDocumentClick, true);
         document.addEventListener("keydown", onDocumentKeyDown, true);
         window.addEventListener("resize", positionMenu);
         window.addEventListener("scroll", positionMenu, true);
