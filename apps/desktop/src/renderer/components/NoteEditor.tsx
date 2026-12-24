@@ -800,7 +800,6 @@ export function NoteEditor({ initialDoc, images, pageRef, layoutVersion, onChang
   );
   const extensions = useMemo(() => [
       MultiCursor,
-      MultiCursor,
       Document,
       Paragraph.configure({ HTMLAttributes: { dir: "auto" } }),
       Heading,
