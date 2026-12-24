@@ -171,6 +171,45 @@ try {
     assert.ok(await centerOffset() < 1, "Opening the comment composer does not move the writing column");
     await assertReadingColumnAlignment();
 
+    const panelMetrics = await win.evaluate(() => {
+      const note = document.querySelector(".note");
+      const layoutElement = document.querySelector(".note-layout");
+      const content = document.querySelector(".note-content");
+      const sidebarElement = document.querySelector(".note-comments-slot");
+      const page = document.querySelector(".page");
+      if (!note || !layoutElement || !content || !sidebarElement || !page) {
+        throw new Error("The note layout or comment rail is missing");
+      }
+
+      const noteStyle = getComputedStyle(note);
+      const innerWidth = note.clientWidth -
+        parseFloat(noteStyle.paddingLeft) - parseFloat(noteStyle.paddingRight);
+      const layoutStyle = getComputedStyle(layoutElement);
+      const contentRect = content.getBoundingClientRect();
+      const sidebarRect = sidebarElement.getBoundingClientRect();
+      const pageRect = page.getBoundingClientRect();
+
+      return {
+        innerWidth,
+        columns: layoutStyle.gridTemplateColumns.split(" ").length,
+        contentWidth: contentRect.width,
+        contentCenterOffset: Math.abs(
+          (contentRect.left + contentRect.width / 2) -
+          (pageRect.left + pageRect.width / 2),
+        ),
+        panelGap: sidebarRect.left - contentRect.right,
+        sidebarWidth: sidebarRect.width,
+      };
+    });
+
+    if (panelMetrics.innerWidth >= 1040) {
+      assert.equal(panelMetrics.columns, 3, "Wide notes reserve balanced lanes for the article and comment rail");
+      assert.ok(panelMetrics.contentWidth >= 500, "The article keeps a comfortable reading width beside comments");
+      assert.ok(panelMetrics.contentCenterOffset < 1.5, "The article remains centred when comments are open");
+      assert.ok(Math.abs(panelMetrics.panelGap - 32) < 2, "The comment rail keeps a consistent 32px gap");
+      assert.ok(panelMetrics.sidebarWidth >= 200, "The comment rail keeps enough width for its thread");
+    }
+
     await win.locator(".note-comments__composer").getByRole("button", { name: "Close" }).click();
     await win.waitForFunction(() => {
       const rail = document.querySelector(".note-comments-slot");
@@ -1103,6 +1142,29 @@ try {
       return element instanceof HTMLElement && getComputedStyle(element).display !== "none";
     });
 
+    const outlineMetrics = await win.evaluate(() => {
+      const page = document.querySelector(".page");
+      const content = document.querySelector(".note-content");
+      const outline = document.querySelector(".note-toc");
+      if (!page || !content || !outline) throw new Error("The outline layout is incomplete");
+
+      const pageRect = page.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      const outlineRect = outline.getBoundingClientRect();
+
+      return {
+        contentWidth: contentRect.width,
+        centerOffset: Math.abs(
+          (contentRect.left + contentRect.width / 2) -
+          (pageRect.left + pageRect.width / 2),
+        ),
+        outlineGap: contentRect.left - outlineRect.right,
+      };
+    });
+    assert.ok(outlineMetrics.contentWidth >= 500, "The article keeps a comfortable width beside the outline");
+    assert.ok(outlineMetrics.centerOffset < 1.5, "The article remains centred when the outline is visible");
+    assert.ok(Math.abs(outlineMetrics.outlineGap - 32) < 2, "The outline keeps a consistent 32px gap");
+
     const sticky = await toc.evaluate((element) => ({
       position: getComputedStyle(element).position,
       alignSelf: getComputedStyle(element).alignSelf,
@@ -1160,12 +1222,47 @@ try {
     await noteBody.evaluate((element) => { element.style.minHeight = ""; });
     await win.locator(".main").evaluate((element) => { element.scrollTop = 0; });
     await link.click();
+    await win.getByRole("button", { name: "Comments" }).click();
     await win.waitForFunction(() => {
-      const target = document.querySelector(".note-body h6");
-      if (!(target instanceof HTMLElement)) return false;
-      const { top } = target.getBoundingClientRect();
-      return top >= 46 && top < innerHeight - 46;
+      const rail = document.querySelector(".note-comments-slot");
+      return rail instanceof HTMLElement &&
+        !rail.hidden &&
+        Boolean(document.querySelector(".note-comments__composer"));
     });
+
+    const combinedMetrics = await win.evaluate(() => {
+      const page = document.querySelector(".page");
+      const content = document.querySelector(".note-content");
+      const outline = document.querySelector(".note-toc");
+      const comments = document.querySelector(".note-comments-slot");
+      if (!page || !content || !outline || !comments) {
+        throw new Error("The combined outline/article/comments layout is incomplete");
+      }
+
+      const pageRect = page.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      const outlineRect = outline.getBoundingClientRect();
+      const commentsRect = comments.getBoundingClientRect();
+
+      return {
+        contentWidth: contentRect.width,
+        centerOffset: Math.abs(
+          (contentRect.left + contentRect.width / 2) -
+          (pageRect.left + pageRect.width / 2),
+        ),
+        outlineGap: contentRect.left - outlineRect.right,
+        commentsGap: commentsRect.left - contentRect.right,
+        commentsWidth: commentsRect.width,
+      };
+    });
+
+    assert.ok(combinedMetrics.contentWidth >= 500, "Opening both side panels does not crush the article column");
+    assert.ok(combinedMetrics.centerOffset < 1.5, "The article stays centred between the two side panels");
+    assert.ok(Math.abs(combinedMetrics.outlineGap - 32) < 2, "The outline stays 32px from the article");
+    assert.ok(Math.abs(combinedMetrics.commentsGap - 32) < 2, "Comments stay 32px from the article");
+    assert.ok(combinedMetrics.commentsWidth >= 200, "The comments panel remains readable");
+
+    await win.locator(".note-comments__composer").getByRole("button", { name: "Close" }).click();
   });
 
   await step("autosave, then a final edit is flushed when the window closes", async () => {
