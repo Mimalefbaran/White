@@ -117,6 +117,7 @@ export function PageImageElement({
   const [frameSize, setFrameSize] = useState({ width: 0, height: 0 });
   const [contextMenu, setContextMenu] = useState<{ left: number; top: number } | null>(null);
   const [coverSubmenuOpen, setCoverSubmenuOpen] = useState(false);
+  const [coverSubmenuPlacement, setCoverSubmenuPlacement] = useState<"right" | "left" | "below">("right");
   const [captionEditorOpen, setCaptionEditorOpen] = useState(false);
   const [captionDraft, setCaptionDraft] = useState(image.caption ?? "");
   const [accessibilityAnnouncement, setAccessibilityAnnouncement] = useState("");
@@ -124,6 +125,7 @@ export function PageImageElement({
   const captionInputRef = useRef<HTMLTextAreaElement>(null);
   const coverSubmenuRef = useRef<HTMLDivElement>(null);
   const focusCoverSubmenuOnOpen = useRef(false);
+  const menuTypeaheadRef = useRef({ query: "", timestamp: 0 });
   const crop = normalizeImageCrop(image.crop ?? DEFAULT_CROP);
   const frameWidth = frameSize.width || image.width;
   const frameHeight = frameSize.height || image.height;
@@ -375,6 +377,8 @@ export function PageImageElement({
 
   const openContextMenuAt = (left: number, top: number) => {
     setCoverSubmenuOpen(false);
+    setCoverSubmenuPlacement("right");
+    menuTypeaheadRef.current = { query: "", timestamp: 0 };
     setCaptionEditorOpen(false);
     setCaptionDraft(image.caption ?? "");
     setContextMenu({ left, top });
@@ -419,20 +423,66 @@ export function PageImageElement({
 
     const viewportWidth = document.documentElement.clientWidth;
     const viewportHeight = document.documentElement.clientHeight;
-    const submenuRect = coverSubmenuRef.current?.getBoundingClientRect();
+    const submenuRect = coverSubmenuOpen
+      ? coverSubmenuRef.current?.getBoundingClientRect()
+      : undefined;
     const submenuWidth = submenuRect?.width ?? 0;
-    const submenuGap = submenuRect ? 14 : 0;
-    const rightOverflow = submenuRect
-      ? Math.max(0, submenuRect.right + 8 - viewportWidth)
-      : 0;
-    const maxLeft = Math.max(8, viewportWidth - menuRect.width - submenuWidth - submenuGap - 8);
-    const left = clamp(contextMenu.left - rightOverflow, 8, maxLeft);
-    const top = clamp(contextMenu.top, 8, Math.max(8, viewportHeight - menuRect.height - 8));
+    const submenuHeight = submenuRect?.height ?? 0;
+    let placement: "right" | "left" | "below" = "right";
 
+    if (coverSubmenuOpen && submenuRect) {
+      const availableRight = viewportWidth - menuRect.right - 8;
+      const availableLeft = menuRect.left - 8;
+      const combinedWidth = menuRect.width + submenuWidth + 32;
+
+      if (viewportWidth <= 640 || combinedWidth > viewportWidth - 16) {
+        placement = "below";
+      } else if (availableRight >= submenuWidth + 8) {
+        placement = "right";
+      } else if (availableLeft >= submenuWidth + 8) {
+        placement = "left";
+      } else {
+        placement = "below";
+      }
+
+      // Let the browser apply the new placement before measuring its final
+      // geometry. This avoids positioning from the submenu's previous side.
+      if (placement !== coverSubmenuPlacement) {
+        setCoverSubmenuPlacement(placement);
+        return;
+      }
+    }
+
+    let minLeft = 8;
+    let maxLeft = Math.max(8, viewportWidth - menuRect.width - 8);
+    if (coverSubmenuOpen && placement === "right") {
+      maxLeft = Math.max(8, maxLeft - submenuWidth - 8);
+    } else if (coverSubmenuOpen && placement === "left") {
+      minLeft = submenuWidth + 16;
+    }
+
+    const left = clamp(contextMenu.left, minLeft, maxLeft);
+    let minTop = 8;
+    let maxTop = Math.max(8, viewportHeight - menuRect.height - 8);
+
+    if (coverSubmenuOpen && placement !== "below" && submenuRect) {
+      const submenuOffsetTop = submenuRect.top - menuRect.top;
+      minTop = Math.max(minTop, 8 - submenuOffsetTop);
+      maxTop = Math.min(
+        maxTop,
+        viewportHeight - 8 - submenuOffsetTop - submenuHeight,
+      );
+      if (maxTop < minTop) {
+        setCoverSubmenuPlacement("below");
+        return;
+      }
+    }
+
+    const top = clamp(contextMenu.top, minTop, Math.max(minTop, maxTop));
     if (Math.abs(left - contextMenu.left) > 0.5 || Math.abs(top - contextMenu.top) > 0.5) {
       setContextMenu({ left, top });
     }
-  }, [contextMenu, coverSubmenuOpen, captionEditorOpen]);
+  }, [contextMenu, coverSubmenuOpen, coverSubmenuPlacement, captionEditorOpen]);
 
   useLayoutEffect(() => {
     if (captionEditorOpen) captionInputRef.current?.focus();
@@ -1022,6 +1072,38 @@ export function PageImageElement({
             );
             const currentIndex = items.indexOf(focusedItem);
 
+            // Typeahead cycles through visible items in the currently active
+            // menu, using a short timeout to distinguish successive searches.
+            if (
+              event.key.length === 1 &&
+              event.key !== " " &&
+              !event.ctrlKey &&
+              !event.metaKey &&
+              !event.altKey
+            ) {
+              const now = Date.now();
+              const previous = menuTypeaheadRef.current;
+              const typedKey = event.key.toLocaleLowerCase();
+              const accumulated = now - previous.timestamp > 750
+                ? typedKey
+                : previous.query + typedKey;
+              const query = /^(.)\\1+$/.test(accumulated) ? typedKey : accumulated;
+              menuTypeaheadRef.current = { query: accumulated, timestamp: now };
+
+              const orderedItems = currentIndex >= 0
+                ? [...items.slice(currentIndex + 1), ...items.slice(0, currentIndex + 1)]
+                : items;
+              const match = orderedItems.find((item) =>
+                (item.getAttribute("aria-label") ?? item.textContent ?? "")
+                  .trim()
+                  .toLocaleLowerCase()
+                  .startsWith(query)
+              );
+              event.preventDefault();
+              match?.focus();
+              return;
+            }
+
             if (event.key === "ArrowRight" && focusedItem.classList.contains("page-image-context-menu__submenu-trigger")) {
               event.preventDefault();
               if (coverSubmenuOpen) {
@@ -1145,9 +1227,14 @@ export function PageImageElement({
             <button
               type="button"
               role="menuitem"
-              className="page-image-context-menu__submenu-trigger"
+              className={[
+                "page-image-context-menu__submenu-trigger",
+                coverSubmenuPlacement === "left" ? "page-image-context-menu__submenu-trigger--opens-left" : "",
+                coverSubmenuPlacement === "below" ? "page-image-context-menu__submenu-trigger--opens-below" : "",
+              ].filter(Boolean).join(" ")}
               aria-haspopup="menu"
               aria-expanded={coverSubmenuOpen}
+              aria-controls={"page-image-cover-submenu-" + image.id}
               onClick={() => setCoverSubmenuOpen((open) => !open)}
             >
               Set as cover
@@ -1155,7 +1242,8 @@ export function PageImageElement({
             {coverSubmenuOpen && (
               <div
                 ref={coverSubmenuRef}
-                className="page-image-context-menu__submenu-panel"
+                id={"page-image-cover-submenu-" + image.id}
+                className={"page-image-context-menu__submenu-panel page-image-context-menu__submenu-panel--" + coverSubmenuPlacement}
                 role="menu"
                 aria-label="Cover orientation"
               >
