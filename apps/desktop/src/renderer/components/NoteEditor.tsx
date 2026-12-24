@@ -523,6 +523,7 @@ const TaskItem = TiptapNode.create({
       };
 
       const onCheckboxClick = (event: MouseEvent) => {
+        document.body.dataset.checklistDebug = "click:" + String(event.button) + ":" + String(event.detail);
         // Right-click opens the checklist style menu and must not also toggle
         // the checkbox or trigger a ProseMirror NodeView update.
         if (event.button !== 0) return;
@@ -532,6 +533,7 @@ const TaskItem = TiptapNode.create({
       };
 
       const onCheckboxContextMenu = (event: MouseEvent) => {
+        document.body.dataset.checklistDebug = "contextmenu:" + String(event.button) + ":" + String(event.detail);
         event.preventDefault();
         event.stopPropagation();
         openMenu();
@@ -599,6 +601,7 @@ const TaskItem = TiptapNode.create({
           return true;
         },
         destroy() {
+          document.body.dataset.checklistDebug = "nodeview-destroy:" + (document.body.dataset.checklistDebug ?? "");
           closeMenu();
           checkbox.removeEventListener("pointerdown", onControlPointerDown);
           checkbox.removeEventListener("mousedown", onControlMouseDown);
