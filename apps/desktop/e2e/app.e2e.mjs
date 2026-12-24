@@ -750,6 +750,7 @@ try {
     assert.equal(await checkbox.getAttribute("aria-expanded"), "true");
     // The menu must survive the remainder of the native right-click sequence.
     await win.waitForTimeout(300);
+    console.log("Checklist menu close reason:", await win.locator("body").getAttribute("data-checklist-menu-close-reason"));
     assert.equal(await checklistStyleMenu.isVisible(), true);
     assert.equal(await checkbox.getAttribute("aria-expanded"), "true");
 
