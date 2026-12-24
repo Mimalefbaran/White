@@ -1262,6 +1262,43 @@ try {
     assert.ok(Math.abs(combinedMetrics.commentsGap - 32) < 2, "Comments stay 32px from the article");
     assert.ok(combinedMetrics.commentsWidth >= 200, "The comments panel remains readable");
 
+    const originalViewport = await win.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+    await win.setViewportSize({ width: 700, height: originalViewport.height });
+    await win.waitForFunction(() => window.innerWidth === 700);
+
+    const compactCombinedMetrics = await win.evaluate(() => {
+      const layoutElement = document.querySelector(".note-layout");
+      const content = document.querySelector(".note-content");
+      const outline = document.querySelector(".note-toc");
+      const comments = document.querySelector(".note-comments-slot");
+      if (!layoutElement || !content || !outline || !comments) {
+        throw new Error("The compact combined layout is incomplete");
+      }
+
+      const contentRect = content.getBoundingClientRect();
+      const commentsRect = comments.getBoundingClientRect();
+
+      return {
+        columns: getComputedStyle(layoutElement).gridTemplateColumns.split(" ").length,
+        outlineDisplay: getComputedStyle(outline).display,
+        commentsTop: commentsRect.top,
+        contentBottom: contentRect.bottom,
+      };
+    });
+
+    assert.equal(compactCombinedMetrics.columns, 1, "The compact layout stacks the comments below the article");
+    assert.equal(compactCombinedMetrics.outlineDisplay, "none", "The outline yields its space on narrow windows");
+    assert.ok(
+      compactCombinedMetrics.commentsTop >= compactCombinedMetrics.contentBottom + 16,
+      "The stacked comment rail keeps vertical breathing room",
+    );
+
+    await win.setViewportSize(originalViewport);
+    await win.waitForFunction((width) => window.innerWidth === width, originalViewport.width);
+
     await win.locator(".note-comments__composer").getByRole("button", { name: "Close" }).click();
   });
 
