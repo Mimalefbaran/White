@@ -42,7 +42,7 @@ function summarizeText(text: string): string {
 
     selected = sentences
       .map((sentence, index) => {
-        const words = sentenceWords[index].filter((word) => !stopWords.has(word));
+        const words = (sentenceWords[index] ?? []).filter((word) => !stopWords.has(word));
         const score = words.reduce((sum, word) => sum + (frequencies.get(word) ?? 0), 0);
         return { sentence, index, score: score / Math.sqrt(Math.max(1, words.length)) };
       })
