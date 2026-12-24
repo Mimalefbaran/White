@@ -26,8 +26,6 @@ interface PointerOrigin {
   image: NotePageImage;
   panX: number;
   panY: number;
-  cropHeadroomPending: boolean;
-  cropDragStarted: boolean;
   bounds: PageImageBounds | null;
   moveNotified: boolean;
 }
@@ -56,7 +54,6 @@ interface PageImageElementProps {
 const DEFAULT_CROP: NotePageImageCrop = { x: 50, y: 50, zoom: 1 };
 const MIN_SIZE = 32;
 const MAX_SIZE = 8192;
-const MIN_CROP_ZOOM = 1.2;
 const MAX_CROP_ZOOM = 3;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -178,17 +175,12 @@ export function PageImageElement({
 
     const startImage: NotePageImage = { ...image, crop: { ...crop } };
     let pan = { x: 0, y: 0 };
-    let cropHeadroomPending = false;
 
     if (kind === "crop") {
       const source = event.currentTarget.querySelector('img');
       const naturalWidth = source?.naturalWidth || naturalSize.width || image.width;
       const naturalHeight = source?.naturalHeight || naturalSize.height || image.height;
       pan = calculateCropPanLimits(frameWidth, frameHeight, naturalWidth, naturalHeight, crop.zoom);
-
-      // Defer adding panning headroom until an actual drag begins. A click at
-      // minimum zoom must never change the persisted crop zoom by itself.
-      cropHeadroomPending = pan.x < 1 || pan.y < 1;
     }
 
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -200,8 +192,6 @@ export function PageImageElement({
       image: startImage,
       panX: pan.x,
       panY: pan.y,
-      cropHeadroomPending,
-      cropDragStarted: false,
       bounds: kind === "crop" || kind.startsWith("banner-") ? null : getImageBounds(event.currentTarget, startImage),
       moveNotified: false,
     };
@@ -265,35 +255,7 @@ export function PageImageElement({
     }
 
     if (origin.kind === "crop") {
-      // Do not interpret a click or minor pointer jitter as a crop drag. In
-      // particular, adding the minimum pan zoom must wait for an intentional
-      // drag instead of changing the image when the user simply clicks it.
-      if (!origin.cropDragStarted) {
-        if (Math.hypot(dx, dy) < 6) return;
-        origin.cropDragStarted = true;
-      }
-
-      if (origin.cropHeadroomPending) {
-        const initialCrop = original.crop ?? DEFAULT_CROP;
-        const zoom = Math.max(initialCrop.zoom, MIN_CROP_ZOOM);
-        original = { ...original, crop: { ...initialCrop, zoom } };
-
-        const source = event.currentTarget.querySelector("img");
-        const naturalWidth = source?.naturalWidth || naturalSize.width || original.width;
-        const naturalHeight = source?.naturalHeight || naturalSize.height || original.height;
-        const pan = calculateCropPanLimits(
-          frameWidth,
-          frameHeight,
-          naturalWidth,
-          naturalHeight,
-          zoom,
-        );
-
-        origin.image = original;
-        origin.panX = pan.x;
-        origin.panY = pan.y;
-        origin.cropHeadroomPending = false;
-      }
+      if (Math.abs(dx) <= 3 && Math.abs(dy) <= 3) return;
 
       const initialCrop = original.crop ?? DEFAULT_CROP;
       onChange({
