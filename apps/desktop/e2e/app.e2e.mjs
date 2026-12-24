@@ -157,6 +157,9 @@ try {
     assert.equal(await sidebar.evaluate((element) => element.hidden), true);
     assert.equal(await layout.evaluate((element) => element.classList.contains("has-comments")), false);
     assert.ok(await centerOffset() < 1, "The writing column is centered on the page without comments");
+    const initialReadingWidth = await win.locator(".note-content").evaluate(
+      (element) => element.getBoundingClientRect().width,
+    );
     await assertReadingColumnAlignment();
 
     await win.getByRole("button", { name: "Comments" }).click();
@@ -202,12 +205,22 @@ try {
       };
     });
 
-    if (panelMetrics.innerWidth >= 1040) {
+    if (panelMetrics.innerWidth >= 1120) {
       assert.equal(panelMetrics.columns, 3, "Wide notes reserve balanced lanes for the article and comment rail");
       assert.ok(panelMetrics.contentWidth >= 500, "The article keeps a comfortable reading width beside comments");
+      assert.ok(
+        Math.abs(panelMetrics.contentWidth - initialReadingWidth) < 1.5,
+        "Opening comments never reduces the article's original reading width",
+      );
       assert.ok(panelMetrics.contentCenterOffset < 1.5, "The article remains centred when comments are open");
       assert.ok(Math.abs(panelMetrics.panelGap - 32) < 2, "The comment rail keeps a consistent 32px gap");
       assert.ok(panelMetrics.sidebarWidth >= 200, "The comment rail keeps enough width for its thread");
+    } else {
+      assert.equal(panelMetrics.columns, 1, "Side panels stack when there is not enough room beside the article");
+      assert.ok(
+        Math.abs(panelMetrics.contentWidth - initialReadingWidth) < 1.5,
+        "The compact layout preserves the article's original reading width",
+      );
     }
 
     await win.locator(".note-comments__composer").getByRole("button", { name: "Close" }).click();
@@ -1316,6 +1329,10 @@ try {
     });
 
     assert.ok(combinedMetrics.contentWidth >= 500, "Opening both side panels does not crush the article column");
+    assert.ok(
+      Math.abs(combinedMetrics.contentWidth - outlineMetrics.contentWidth) < 1.5,
+      "Opening comments beside the TOC does not reduce the article's existing reading width",
+    );
     assert.ok(combinedMetrics.centerOffset < 1.5, "The article stays centred between the two side panels");
     assert.ok(Math.abs(combinedMetrics.outlineGap - 32) < 2, "The outline stays 32px from the article");
     assert.ok(Math.abs(combinedMetrics.commentsGap - 32) < 2, "Comments stay 32px from the article");
@@ -1353,6 +1370,7 @@ try {
         outlineDisplay: getComputedStyle(outline).display,
         commentsTop: commentsRect.top,
         contentBottom: contentRect.bottom,
+        contentWidth: contentRect.width,
         contentCenterOffset: Math.abs(
           (contentRect.left + contentRect.width / 2) - readingAreaCenter,
         ),
@@ -1362,6 +1380,10 @@ try {
     assert.equal(compactCombinedMetrics.columns, 1, "The compact layout stacks the comments below the article");
     assert.equal(compactCombinedMetrics.outlineDisplay, "none", "The outline yields its space on narrow windows");
     assert.ok(compactCombinedMetrics.contentCenterOffset < 1.5, "The article remains centred within its available reading area");
+    assert.ok(
+      Math.abs(compactCombinedMetrics.contentWidth - outlineMetrics.contentWidth) < 1.5,
+      "Hiding the side panels on a compact window preserves the article's reading width",
+    );
     assert.ok(
       compactCombinedMetrics.commentsTop >= compactCombinedMetrics.contentBottom + 16,
       "The stacked comment rail keeps vertical breathing room",
