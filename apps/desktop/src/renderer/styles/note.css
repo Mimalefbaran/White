@@ -8,9 +8,9 @@
 
 /* Centre the note column while preserving room for the properties rail. */
 .note {
+  width: min(840px, 100%);
   container-type: inline-size;
   container-name: note-shell;
-  width: min(840px, 100%);
   max-width: 100%;
   margin: 0 auto;
   padding: 110px 0 120px 20px;
@@ -35,6 +35,192 @@
   margin-inline: auto;
   min-width: 0;
   font-size: 16px;
+}
+
+/* ---------- Automatic note table of contents ---------- */
+.note-toc {
+  display: none;
+  position: sticky;
+  top: 86px;
+  align-self: start;
+  min-width: 0;
+  padding-top: 122px;
+}
+
+.note-toc__nav {
+  position: relative;
+  max-height: calc(100vh - 232px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.note-toc__nav::-webkit-scrollbar {
+  display: none;
+}
+
+.note-toc__list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note-toc__list::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: #292929;
+}
+
+.note-toc__indicator {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  width: 2px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--fg);
+  pointer-events: none;
+  transition-property: transform;
+  transition-duration: 260ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.note-toc__item {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.note-toc__link {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 34px;
+  min-height: 34px;
+  padding-block: 0;
+  padding-inline: 14px 10px;
+  border: 0;
+  color: var(--fg-muted);
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 20px;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.note-toc__link[data-level="1"] {
+  padding-inline-start: 14px;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 20px;
+}
+
+.note-toc__link[data-level="2"] { padding-inline-start: 26px; }
+.note-toc__link[data-level="3"] { padding-inline-start: 38px; }
+.note-toc__link[data-level="4"] { padding-inline-start: 50px; font-size: 13px; }
+.note-toc__link[data-level="5"] { padding-inline-start: 62px; font-size: 13px; }
+.note-toc__link[data-level="6"] { padding-inline-start: 74px; font-size: 13px; }
+
+.note-toc__link[aria-current="location"] {
+  color: var(--fg);
+}
+
+.note-toc__link:hover {
+  color: var(--fg);
+}
+
+.note-toc__link:focus-visible {
+  outline: 1px solid #777;
+  outline-offset: -2px;
+}
+
+.note-toc__summary {
+  margin-top: 18px;
+  padding: 12px;
+  border: 1px solid #303030;
+  border-radius: 5px;
+  background: #0b0b0b;
+  color: var(--fg);
+  animation: note-toc-summary-in 150ms ease-out both;
+}
+
+.note-toc__summary-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.note-toc__summary-title {
+  color: var(--fg-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.note-toc__summary-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  color: var(--fg-muted);
+  background: transparent;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.note-toc__summary-close:hover {
+  color: var(--fg);
+  background: #242424;
+}
+
+.note-toc__summary-heading {
+  margin: 10px 0 6px;
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.note-toc__summary-text {
+  margin: 0;
+  color: #b7b7b7;
+  font-size: 12px;
+  line-height: 1.55;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+@keyframes note-toc-summary-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note-toc__summary {
+    animation: none;
+  }
 }
 
 .note-comments-slot {
@@ -1196,6 +1382,55 @@
   }
 }
 
+
+/* Show the outline only when the note itself has room for both columns. */
+@container note-shell (min-width: 1040px) {
+  .note-toc {
+    display: block;
+    grid-column: 1;
+    width: min(200px, 100%);
+    margin-inline-start: auto;
+    justify-self: end;
+  }
+
+  .note-layout:has(.note-toc),
+  .note-layout.has-comments {
+    position: relative;
+    display: grid;
+    /* Keep ch-based tracks aligned with the article's 16px reading font. */
+    font-size: 16px;
+    grid-template-columns:
+      minmax(140px, 1fr)
+      72ch
+      minmax(140px, 1fr);
+    column-gap: 32px;
+    align-items: start;
+  }
+
+  .note-layout:has(.note-toc) .note-content,
+  .note-layout.has-comments .note-content {
+    grid-column: 2;
+    width: 100%;
+    max-width: 72ch;
+    margin: 0;
+  }
+
+  .note-layout.has-comments .note-comments-slot {
+    position: relative;
+    grid-column: 3;
+    top: auto;
+    left: auto;
+    width: min(280px, 100%);
+    margin: 0;
+    justify-self: start;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .note-toc__indicator {
+    transition: none;
+  }
+}
+
 @media (max-width: 900px) {
   .note-layout.has-comments {
     grid-template-columns: minmax(0, 1fr) 250px;
@@ -1634,41 +1869,10 @@
 }
 
 
-/* Keep the reading column centred while giving the side rails their own lanes. */
-@container note-shell (min-width: 1040px) {
-  .note-layout.has-comments {
-    display: grid;
-    /* Keep ch-based tracks aligned with the article's 16px reading font. */
-    font-size: 16px;
-    grid-template-columns:
-      minmax(140px, 1fr)
-      72ch
-      minmax(140px, 1fr);
-    column-gap: 32px;
-    align-items: start;
-  }
-
-  .note-layout.has-comments .note-content {
-    grid-column: 2;
-    width: 100%;
-    max-width: 72ch;
-    margin: 0;
-  }
-
-  .note-layout.has-comments .note-comments-slot {
-    position: relative;
-    grid-column: 3;
-    top: auto;
-    left: auto;
-    width: min(280px, 100%);
-    margin: 0;
-    justify-self: start;
-  }
-}
-
-/* On narrow windows, place the comment thread below the article. */
+/* Keep the comment thread below the article on narrow reading panes. */
 @media (max-width: 720px) {
   .note-layout.has-comments {
+    display: grid;
     grid-template-columns: minmax(0, 1fr);
     column-gap: 0;
     row-gap: 18px;
@@ -1695,6 +1899,13 @@
 /* If the article container cannot support three balanced lanes, keep the full
    reading width and move comments underneath instead of squeezing the text. */
 @container note-shell (max-width: 1039px) {
+  /* Do not compress the article to make room for side panels. On narrower
+     reading panes, keep the full text measure and move panels below it. */
+  .note-toc {
+    display: none;
+  }
+
+  .note-layout:has(.note-toc),
   .note-layout.has-comments {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -1702,6 +1913,7 @@
     row-gap: 18px;
   }
 
+  .note-layout:has(.note-toc) .note-content,
   .note-layout.has-comments .note-content {
     grid-column: 1;
     width: min(72ch, 100%);

@@ -65,6 +65,7 @@ try {
     assert.match(await win.textContent(".note-body"), /^Lorem Ipsum is simply dummy text/);
     assert.equal(await win.locator(".note-body hr").count(), 1);
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
+    assert.equal(await win.locator(".note-toc").count(), 0);
   });
 
   await step("breadcrumb path only appears when it fits before toolbar controls", async () => {
@@ -1078,10 +1079,15 @@ try {
       "Opening the comment composer must not reduce the note font size",
     );
 
-    // The composer auto-focuses its textarea. Focus the editable surface
-    // again and collapse the preserved selection to the start of the line.
-    // The saved comment range must move with the original text, not annotate X.
-    await win.locator(".note-body").press("Home");
+    // The composer auto-focuses its textarea. Collapse the still-preserved
+    // "Lorem" selection to its start with a real keyboard action; the saved
+    // comment range must then move forward when X is inserted before it.
+    await win.locator(".note-body").press("ArrowLeft");
+    assert.equal(
+      await win.evaluate(() => window.getSelection()?.toString() ?? ""),
+      "",
+      "ArrowLeft collapses the selected text to its start",
+    );
     await win.keyboard.type("X");
     assert.match(await win.locator(".note-body strong").textContent(), /^XLorem/);
 
@@ -1195,6 +1201,18 @@ try {
     await headingButton.click();
     assert.equal(await win.locator(".note-body h6").count(), 1);
     assert.match(await icon.getAttribute("class") ?? "", /lucide-heading-6/);
+
+    // Add a second heading so the active rail indicator can be checked as it moves.
+    await win.locator(".note-body").click();
+    await win.keyboard.press("ControlOrMeta+End");
+    await win.keyboard.press("Enter");
+    await headingButton.click();
+    await win.keyboard.type("Second section");
+    await win.keyboard.press("Enter");
+    await win.keyboard.type(
+      "This paragraph explains the second section and its main idea. It gives the reader a concise overview of the topic.",
+    );
+    assert.equal(await win.locator(".note-body h6").count(), 2);
   });
 
   await step("autosave, then a final edit is flushed when the window closes", async () => {
@@ -1214,7 +1232,7 @@ try {
     const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
     assert.equal(await headingButton.getAttribute("aria-label"), "Heading 6");
     assert.match(await headingButton.locator("svg").getAttribute("class") ?? "", /lucide-heading-6/);
-    assert.equal(await win.locator(".note-body h6").count(), 1);
+    assert.equal(await win.locator(".note-body h6").count(), 2);
     const body = await win.textContent(".note-body");
     assert.ok(body.includes("EDIT-1") && body.includes("EDIT-2"));
     assert.equal(await win.locator(".note-body hr").count(), 1);
@@ -1227,6 +1245,388 @@ try {
     assert.equal(await persistedCheckbox.getAttribute("data-check-style"), "check");
     assert.equal(await persistedCheckbox.getAttribute("aria-checked"), "true");
   });
+
+
+  await step("table of contents follows a long mixed-level specimen and keeps the selected heading stable", async () => {
+    // The test measures in-flight smooth scrolling; do not inherit a headless runner preference that disables it.
+    await win.emulateMedia({ reducedMotion: "no-preference" });
+    const toc = win.locator(".note-toc");
+    const noteBody = win.locator(".note-body");
+    const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
+    const specimenHeadings = [
+      {
+        level: 1,
+        title: "Lorem Ipsum — Advanced Text Specimen",
+        paragraph: "Dolor sit amet, consectetur adipiscing elit. Integer nec odio. Praesent libero. Sed cursus ante dapibus diam.",
+      },
+      {
+        level: 2,
+        title: "1. Introduction",
+        paragraph: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Vestibulum ante ipsum primis in faucibus orci luctus et ultrices posuere cubilia curae. Mauris viverra, sem at tincidunt consequat.",
+      },
+      {
+        level: 2,
+        title: "2. Detailed Content",
+        paragraph: "Donec euismod, nisl eget consectetur sagittis, nisl nunc consequat nisi. Curabitur vitae libero sed arcu facilisis tristique.",
+      },
+      {
+        level: 3,
+        title: "2.1. Paragraph Structure",
+        paragraph: "Praesent vitae sem sed arcu elementum tincidunt. Integer feugiat neque a lorem tincidunt, vitae commodo justo tempus. Aliquam erat volutpat.",
+      },
+      {
+        level: 3,
+        title: "2.2. Lists and Enumerations",
+        paragraph: "Lorem ipsum dolor sit amet. Consectetur adipiscing elit. Integer nec odio praesent libero. Sed cursus ante dapibus diam.",
+      },
+      {
+        level: 3,
+        title: "2.3. Quotation",
+        paragraph: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Vivamus elementum semper nisi. Aenean vulputate eleifend tellus.",
+      },
+      {
+        level: 2,
+        title: "3. Data and Measurements",
+        paragraph: "Parameter sample value description. Lorem Index 128.45. Progress 75%. Quantity 1,024. Price €249.99. Date 24/12/2026.",
+      },
+      {
+        level: 2,
+        title: "4. Extended Paragraph",
+        paragraph: "Quisque rutrum. Aenean imperdiet. Etiam ultricies nisi vel augue. Nam quam nunc, blandit vel, luctus pulvinar, hendrerit id, lorem.",
+      },
+      {
+        level: 2,
+        title: "5. Technical and Special Characters",
+        paragraph: "Latin characters ABCDEFGHIJKLMNOPQRSTUVWXYZ. Accented characters À Á Â Ã Ä Å Æ Ç. Mathematical symbols ± × ÷ = ≠ ≤ ≥ ∞ √ ∑ ∫ π.",
+      },
+      {
+        level: 2,
+        title: "6. Final Section",
+        paragraph: "Fusce vulputate eleifend sapien. Vestibulum purus quam, scelerisque ut, mollis sed, nonummy id, metus. Finis.",
+      },
+    ];
+
+    // Build the supplied specimen hierarchy through the same editor controls
+    // a user uses, preserving real heading nodes and their document positions.
+    for (const section of specimenHeadings) {
+      await noteBody.click();
+      await win.keyboard.press("ControlOrMeta+End");
+      await win.keyboard.press("Enter");
+      await headingButton.click({ button: "right" });
+      await win.getByRole("menuitemradio", { name: `H${section.level}` }).click();
+      await win.keyboard.type(section.title);
+      await win.keyboard.press("Enter");
+      await win.keyboard.type(section.paragraph.repeat(2));
+    }
+
+    const heading = win.locator(".note-body h6").first();
+
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".note-toc");
+      return element instanceof HTMLElement && getComputedStyle(element).display !== "none";
+    });
+    await win.locator(".main").evaluate((element) => { element.scrollTop = 0; });
+    await win.waitForFunction(() =>
+      document.querySelector(".note-toc__link")?.getAttribute("aria-current") === "location",
+    );
+
+    const outlineMetrics = await win.evaluate(() => {
+      const page = document.querySelector(".page");
+      const content = document.querySelector(".note-content");
+      const outline = document.querySelector(".note-toc");
+      if (!page || !content || !outline) throw new Error("The outline layout is incomplete");
+
+      const pageRect = page.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      const outlineRect = outline.getBoundingClientRect();
+
+      return {
+        layoutFontSize: getComputedStyle(document.querySelector(".note-layout")).fontSize,
+        contentWidth: contentRect.width,
+        centerOffset: Math.abs(
+          (contentRect.left + contentRect.width / 2) -
+          (pageRect.left + pageRect.width / 2),
+        ),
+        outlineGap: contentRect.left - outlineRect.right,
+      };
+    });
+    assert.ok(outlineMetrics.contentWidth >= 500, "The article keeps a comfortable width beside the outline");
+    assert.ok(outlineMetrics.centerOffset < 1.5, "The article remains centred when the outline is visible");
+    assert.ok(Math.abs(outlineMetrics.outlineGap - 32) < 2, "The outline keeps a consistent 32px gap");
+
+    const sticky = await toc.evaluate((element) => ({
+      position: getComputedStyle(element).position,
+      alignSelf: getComputedStyle(element).alignSelf,
+    }));
+    assert.equal(sticky.position, "sticky");
+    assert.equal(sticky.alignSelf, "start");
+
+    const indicator = toc.locator(".note-toc__indicator");
+    assert.equal(await indicator.count(), 1);
+    const indicatorMotion = await indicator.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { property: style.transitionProperty, duration: style.transitionDuration };
+    });
+    assert.match(indicatorMotion.property, /transform/);
+    assert.ok(parseFloat(indicatorMotion.duration) > 0);
+
+    const links = toc.locator(".note-toc__link");
+    const expectedSpecimenTitles = specimenHeadings.map((section) => section.title);
+    assert.equal(await links.count(), 2 + expectedSpecimenTitles.length);
+    assert.deepEqual(
+      (await links.allTextContents()).slice(2),
+      expectedSpecimenTitles,
+      "The TOC mirrors all heading levels and labels from the supplied specimen",
+    );
+    const link = links.first();
+    const headingText = (await heading.textContent() ?? "").trim();
+    assert.equal((await link.textContent() ?? "").trim(), headingText);
+    assert.equal(await link.getAttribute("aria-current"), "location");
+
+    await noteBody.evaluate((element) => { element.style.minHeight = "1400px"; });
+    await win.locator(".main").evaluate((element) => { element.scrollTop = 300; });
+    await win.waitForFunction(() => {
+      const tocElement = document.querySelector(".note-toc");
+      const mainElement = document.querySelector(".main");
+      if (!(tocElement instanceof HTMLElement) || !(mainElement instanceof HTMLElement)) return false;
+      const expectedTop = mainElement.getBoundingClientRect().top + 86;
+      return Math.abs(tocElement.getBoundingClientRect().top - expectedTop) < 2;
+    });
+
+    const waitForIndicatorAt = async (index) => {
+      await win.waitForFunction((targetIndex) => {
+        const list = document.querySelector(".note-toc__list");
+        const items = Array.from(document.querySelectorAll(".note-toc__item"));
+        const item = items[targetIndex];
+        const marker = document.querySelector(".note-toc__indicator");
+        if (!(list instanceof HTMLElement) || !(item instanceof HTMLElement) ||
+            !(marker instanceof HTMLElement)) return false;
+
+        const linkElement = item.querySelector(".note-toc__link");
+        if (!(linkElement instanceof HTMLElement) ||
+            linkElement.getAttribute("aria-current") !== "location") return false;
+
+        const transform = getComputedStyle(marker).transform;
+        const actualTop = transform === "none"
+          ? 0
+          : new DOMMatrixReadOnly(transform).m42;
+        const expectedTop = item.getBoundingClientRect().top - list.getBoundingClientRect().top;
+        return Math.abs(actualTop - expectedTop) < 1 &&
+          Math.abs(marker.getBoundingClientRect().height - item.getBoundingClientRect().height) < 1;
+      }, index);
+    };
+
+    await links.nth(1).click();
+    await win.waitForFunction(() =>
+      document.querySelectorAll(".note-toc__link")[1]?.getAttribute("aria-current") === "location",
+    );
+    await waitForIndicatorAt(1);
+
+    await links.nth(1).dblclick();
+    const summary = toc.locator(".note-toc__summary");
+    assert.equal(await summary.count(), 1);
+    assert.equal(await summary.locator(".note-toc__summary-title").textContent(), "Summary");
+    assert.match(
+      await summary.locator(".note-toc__summary-text").textContent() ?? "",
+      /This paragraph explains the second section/,
+    );
+    await summary.getByRole("button", { name: "Close summary" }).click();
+    assert.equal(await toc.locator(".note-toc__summary").count(), 0);
+
+    // A TOC click must remain selected throughout smooth scrolling; the scroll
+    // listener must not pull the white indicator back to the previous section.
+    const technicalSectionIndex = 2 + expectedSpecimenTitles.indexOf("5. Technical and Special Characters");
+    await links.nth(technicalSectionIndex).click();
+    await win.waitForFunction((index) =>
+      document.querySelectorAll(".note-toc__link")[index]?.getAttribute("aria-current") === "location",
+    technicalSectionIndex);
+    await win.waitForTimeout(80);
+    assert.equal(
+      await links.nth(technicalSectionIndex).getAttribute("aria-current"),
+      "location",
+      "The clicked heading stays active while smooth scrolling is in progress",
+    );
+    await waitForIndicatorAt(technicalSectionIndex);
+
+    const lastSectionIndex = 2 + expectedSpecimenTitles.length - 1;
+
+    // Start from the first row so this exercises the longest possible marker
+    // travel. The marker must glide continuously as one element, not flicker
+    // across intermediate rows or leave duplicate white segments behind.
+    await win.waitForTimeout(1400);
+    await win.locator(".main").evaluate((element) => { element.scrollTop = 0; });
+    await win.waitForFunction(() =>
+      document.querySelector(".note-toc__link")?.getAttribute("aria-current") === "location",
+    );
+    await waitForIndicatorAt(0);
+
+    const indicatorStart = await indicator.evaluate((element) => {
+      const list = element.closest(".note-toc__list");
+      if (!(list instanceof HTMLElement)) throw new Error("The TOC list is missing");
+      return element.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    });
+    const indicatorDestination = await win.locator(".note-toc__item").nth(lastSectionIndex).evaluate((item) => {
+      const list = item.closest(".note-toc__list");
+      if (!(list instanceof HTMLElement)) throw new Error("The TOC list is missing");
+      return item.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    });
+
+    await links.nth(lastSectionIndex).click();
+    await win.waitForFunction((index) =>
+      document.querySelectorAll(".note-toc__link")[index]?.getAttribute("aria-current") === "location",
+    lastSectionIndex);
+
+    assert.equal(await indicator.count(), 1, "Only one white progress indicator exists");
+    assert.equal(
+      await toc.locator('.note-toc__link[aria-current="location"]').count(),
+      1,
+      "Only the clicked destination is active while the indicator travels",
+    );
+    const longJumpDuration = await indicator.evaluate((element) =>
+      parseFloat(getComputedStyle(element).transitionDuration),
+    );
+    assert.ok(longJumpDuration >= 0.5, "A long jump receives a proportionally longer transition");
+
+    await win.waitForTimeout(120);
+    const progressSample = await indicator.evaluate((element) => {
+      const list = element.closest(".note-toc__list");
+      if (!(list instanceof HTMLElement)) throw new Error("The TOC list is missing");
+      return element.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    });
+    assert.ok(
+      progressSample > indicatorStart + 1 && progressSample < indicatorDestination - 1,
+      "The indicator is visibly in motion between the first and final headings",
+    );
+
+    await waitForIndicatorAt(lastSectionIndex);
+    // Let the native smooth scroll finish before simulating a separate manual
+    // scroll back to the top of the document.
+    await win.waitForTimeout(1300);
+    assert.equal(
+      await links.nth(lastSectionIndex).getAttribute("aria-current"),
+      "location",
+      "Clicking the final heading never leaves the previous heading active",
+    );
+
+    // Verify the final section becomes active from scroll position alone,
+    // not only because its TOC item was clicked.
+    await win.locator(".main").evaluate((element) => { element.scrollTop = 0; });
+    await win.waitForFunction(() =>
+      document.querySelector(".note-toc__link")?.getAttribute("aria-current") === "location",
+    );
+    await win.locator(".main").evaluate((element) => { element.scrollTop = element.scrollHeight; });
+    await win.waitForFunction((index) =>
+      document.querySelectorAll(".note-toc__link")[index]?.getAttribute("aria-current") === "location",
+    lastSectionIndex);
+    await waitForIndicatorAt(lastSectionIndex);
+
+    await noteBody.evaluate((element) => { element.style.minHeight = ""; });
+    await win.locator(".main").evaluate((element) => { element.scrollTop = 0; });
+    await link.click();
+    await win.getByRole("button", { name: "Comments" }).click();
+    await win.waitForFunction(() => {
+      const rail = document.querySelector(".note-comments-slot");
+      return rail instanceof HTMLElement &&
+        !rail.hidden &&
+        Boolean(document.querySelector(".note-comments__composer"));
+    });
+
+    const combinedMetrics = await win.evaluate(() => {
+      const page = document.querySelector(".page");
+      const content = document.querySelector(".note-content");
+      const outline = document.querySelector(".note-toc");
+      const comments = document.querySelector(".note-comments-slot");
+      const layout = document.querySelector(".note-layout");
+      if (!page || !content || !outline || !comments || !layout) {
+        throw new Error("The combined outline/article/comments layout is incomplete");
+      }
+
+      const pageRect = page.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      const outlineRect = outline.getBoundingClientRect();
+      const commentsRect = comments.getBoundingClientRect();
+
+      return {
+        layoutFontSize: getComputedStyle(layout).fontSize,
+        contentWidth: contentRect.width,
+        centerOffset: Math.abs(
+          (contentRect.left + contentRect.width / 2) -
+          (pageRect.left + pageRect.width / 2),
+        ),
+        outlineGap: contentRect.left - outlineRect.right,
+        commentsGap: commentsRect.left - contentRect.right,
+        commentsWidth: commentsRect.width,
+      };
+    });
+
+    assert.equal(combinedMetrics.layoutFontSize, "16px", "The combined side-rail grid uses the article's 16px reading font");
+    assert.ok(combinedMetrics.contentWidth >= 500, "Opening both side panels does not crush the article column");
+    assert.ok(
+      Math.abs(combinedMetrics.contentWidth - outlineMetrics.contentWidth) < 1.5,
+      "Opening comments beside the TOC does not reduce the article's existing reading width",
+    );
+    assert.ok(combinedMetrics.centerOffset < 1.5, "The article stays centred between the two side panels");
+    assert.ok(Math.abs(combinedMetrics.outlineGap - 32) < 2, "The outline stays 32px from the article");
+    assert.ok(Math.abs(combinedMetrics.commentsGap - 32) < 2, "Comments stay 32px from the article");
+    assert.ok(combinedMetrics.commentsWidth >= 130, "The comments panel remains readable");
+
+    const originalViewport = await win.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+    await win.setViewportSize({ width: 900, height: originalViewport.height });
+    await win.waitForFunction(() => window.innerWidth === 900);
+
+    const compactCombinedMetrics = await win.evaluate(() => {
+      const layoutElement = document.querySelector(".note-layout");
+      const content = document.querySelector(".note-content");
+      const outline = document.querySelector(".note-toc");
+      const comments = document.querySelector(".note-comments-slot");
+      if (!layoutElement || !content || !outline || !comments) {
+        throw new Error("The compact combined layout is incomplete");
+      }
+
+      const contentRect = content.getBoundingClientRect();
+      const commentsRect = comments.getBoundingClientRect();
+      const note = document.querySelector(".note");
+      if (!note) throw new Error("The note shell is missing");
+      const noteRect = note.getBoundingClientRect();
+      const noteStyle = getComputedStyle(note);
+      const paddingLeft = parseFloat(noteStyle.paddingLeft);
+      const paddingRight = parseFloat(noteStyle.paddingRight);
+      const readingAreaCenter = noteRect.left + paddingLeft +
+        (noteRect.width - paddingLeft - paddingRight) / 2;
+
+      return {
+        columns: getComputedStyle(layoutElement).gridTemplateColumns.split(" ").length,
+        outlineDisplay: getComputedStyle(outline).display,
+        commentsTop: commentsRect.top,
+        contentBottom: contentRect.bottom,
+        contentWidth: contentRect.width,
+        contentCenterOffset: Math.abs(
+          (contentRect.left + contentRect.width / 2) - readingAreaCenter,
+        ),
+      };
+    });
+
+    assert.equal(compactCombinedMetrics.columns, 1, "The compact layout stacks the comments below the article");
+    assert.equal(compactCombinedMetrics.outlineDisplay, "none", "The outline yields its space on narrow windows");
+    assert.ok(compactCombinedMetrics.contentCenterOffset < 1.5, "The article remains centred within its available reading area");
+    assert.ok(
+      Math.abs(compactCombinedMetrics.contentWidth - outlineMetrics.contentWidth) < 1.5,
+      "Hiding the side panels on a compact window preserves the article's reading width",
+    );
+    assert.ok(
+      compactCombinedMetrics.commentsTop >= compactCombinedMetrics.contentBottom + 16,
+      "The stacked comment rail keeps vertical breathing room",
+    );
+
+    await win.setViewportSize(originalViewport);
+    await win.waitForFunction((width) => window.innerWidth === width, originalViewport.width);
+
+    await win.locator(".note-comments__composer").getByRole("button", { name: "Close" }).click();
+  });
+
 
   await app.close();
   console.log(`\n${steps.length} end-to-end checks passed`);
