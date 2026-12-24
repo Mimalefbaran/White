@@ -937,8 +937,14 @@ try {
     assert.equal(await win.locator(".note-body .note-drop-cap").count(), 0);
   });
 
-  await step("comments track edits, preserve threads when clearing formatting, and persist replies; LaTeX equations can be inserted and updated", async () => {
+  await step("comments preserve note typography, track edits, preserve threads and persist replies; LaTeX equations can be inserted and updated", async () => {
     const boldText = win.locator(".note-body strong");
+    const initialBodyFontSize = await win.locator(".note-body").evaluate(
+      (element) => getComputedStyle(element).fontSize,
+    );
+    const initialTextFontSize = await boldText.evaluate(
+      (element) => getComputedStyle(element).fontSize,
+    );
     await boldText.click({ position: { x: 1, y: 7 } });
     await win.keyboard.press("Home");
     for (let index = 0; index < 5; index += 1) {
@@ -951,6 +957,11 @@ try {
     );
 
     await win.getByRole("button", { name: "Comments" }).click();
+    assert.equal(
+      await win.locator(".note-body").evaluate((element) => getComputedStyle(element).fontSize),
+      initialBodyFontSize,
+      "Opening the comment composer must not reduce the note font size",
+    );
 
     // The composer auto-focuses its textarea. Focus the editable surface
     // again and collapse the preserved selection to the start of the line.
@@ -963,6 +974,13 @@ try {
     await win.getByRole("button", { name: "Add comment" }).click();
     assert.equal(await win.locator(".note-body .note-comment").count(), 1);
     assert.equal(await win.locator(".note-body .note-comment").textContent(), "Lorem");
+    assert.equal(
+      await win.locator(".note-body .note-comment").evaluate(
+        (element) => getComputedStyle(element).fontSize,
+      ),
+      initialTextFontSize,
+      "Applying an inline comment must preserve the annotated text font size",
+    );
     assert.equal(await win.locator(".note-body strong").textContent(), "XLorem Ipsum");
     assert.equal(await win.locator(".note-comments__root-text").textContent(), "Check this phrase.");
 
