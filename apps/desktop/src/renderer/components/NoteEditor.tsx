@@ -496,6 +496,14 @@ const TaskItem = TiptapNode.create({
         menu.hidden = true;
         menu.remove();
         checkbox.setAttribute("aria-expanded", "false");
+        const taskNodeId = menu.dataset.taskId;
+        if (taskNodeId) {
+          document.querySelectorAll<HTMLButtonElement>(".task-list__checkbox").forEach((candidate) => {
+            if (candidate.dataset.taskNodeId === taskNodeId) {
+              candidate.setAttribute("aria-expanded", "false");
+            }
+          });
+        }
         document.removeEventListener("click", onDocumentClick, true);
         document.removeEventListener("keydown", onDocumentKeyDown, true);
         window.removeEventListener("resize", positionMenu);
@@ -583,6 +591,10 @@ const TaskItem = TiptapNode.create({
         menuOpen = true;
         // Render outside ProseMirror's editable DOM so menu interactions never
         // change the text selection or cause the task item's NodeView to redraw.
+        const taskNodeId = typeof currentNode.attrs.id === "string"
+          ? currentNode.attrs.id
+          : "";
+        menu.dataset.taskId = taskNodeId;
         document.body.append(menu);
         menu.hidden = false;
         positionMenu();
@@ -607,6 +619,15 @@ const TaskItem = TiptapNode.create({
         dom.dataset.checkStyle = style;
         checkbox.dataset.checked = String(checked);
         checkbox.dataset.checkStyle = style;
+        const taskNodeId = typeof currentNode.attrs.id === "string"
+          ? currentNode.attrs.id
+          : "";
+        checkbox.dataset.taskNodeId = taskNodeId;
+        const matchingOpenMenu = taskNodeId
+          ? Array.from(document.querySelectorAll<HTMLElement>(".task-list__style-menu"))
+              .some((candidate) => candidate.dataset.taskId === taskNodeId && !candidate.hidden)
+          : false;
+        checkbox.setAttribute("aria-expanded", String(menuOpen || matchingOpenMenu));
         checkbox.setAttribute("aria-checked", String(checked));
         checkbox.setAttribute(
           "aria-label",
