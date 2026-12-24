@@ -268,6 +268,45 @@ try {
     assert.ok(await centerOffset() < 1, "Opening the comment composer does not move the writing column");
     await assertReadingColumnAlignment();
 
+    const panelMetrics = await win.evaluate(() => {
+      const note = document.querySelector(".note");
+      const layoutElement = document.querySelector(".note-layout");
+      const content = document.querySelector(".note-content");
+      const sidebarElement = document.querySelector(".note-comments-slot");
+      const page = document.querySelector(".page");
+      if (!note || !layoutElement || !content || !sidebarElement || !page) {
+        throw new Error("The note layout or comment rail is missing");
+      }
+
+      const noteStyle = getComputedStyle(note);
+      const innerWidth = note.clientWidth -
+        parseFloat(noteStyle.paddingLeft) - parseFloat(noteStyle.paddingRight);
+      const layoutStyle = getComputedStyle(layoutElement);
+      const contentRect = content.getBoundingClientRect();
+      const sidebarRect = sidebarElement.getBoundingClientRect();
+      const pageRect = page.getBoundingClientRect();
+
+      return {
+        innerWidth,
+        columns: layoutStyle.gridTemplateColumns.split(" ").length,
+        contentWidth: contentRect.width,
+        contentCenterOffset: Math.abs(
+          (contentRect.left + contentRect.width / 2) -
+          (pageRect.left + pageRect.width / 2),
+        ),
+        panelGap: sidebarRect.left - contentRect.right,
+        sidebarWidth: sidebarRect.width,
+      };
+    });
+
+    if (panelMetrics.innerWidth >= 1040) {
+      assert.equal(panelMetrics.columns, 3, "Wide notes reserve balanced lanes for the article and comment rail");
+      assert.ok(panelMetrics.contentWidth >= 500, "The article keeps a comfortable reading width beside comments");
+      assert.ok(panelMetrics.contentCenterOffset < 1.5, "The article remains centred when comments are open");
+      assert.ok(Math.abs(panelMetrics.panelGap - 32) < 2, "The comment rail keeps a consistent 32px gap");
+      assert.ok(panelMetrics.sidebarWidth >= 200, "The comment rail keeps enough width for its thread");
+    }
+
     await win.locator(".note-comments__composer").getByRole("button", { name: "Close" }).click();
     await win.waitForFunction(() => {
       const rail = document.querySelector(".note-comments-slot");
