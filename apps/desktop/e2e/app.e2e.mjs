@@ -1133,8 +1133,76 @@ try {
     assert.equal(await win.locator(".note-body h6").count(), 2);
   });
 
-  await step("table of contents follows headings and navigates to the matching section", async () => {
+  await step("table of contents follows a long mixed-level specimen and keeps the selected heading stable", async () => {
     const toc = win.locator(".note-toc");
+    const noteBody = win.locator(".note-body");
+    const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
+    const specimenHeadings = [
+      {
+        level: 1,
+        title: "Lorem Ipsum — Advanced Text Specimen",
+        paragraph: "Dolor sit amet, consectetur adipiscing elit. Integer nec odio. Praesent libero. Sed cursus ante dapibus diam.",
+      },
+      {
+        level: 2,
+        title: "1. Introduction",
+        paragraph: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Vestibulum ante ipsum primis in faucibus orci luctus et ultrices posuere cubilia curae. Mauris viverra, sem at tincidunt consequat.",
+      },
+      {
+        level: 2,
+        title: "2. Detailed Content",
+        paragraph: "Donec euismod, nisl eget consectetur sagittis, nisl nunc consequat nisi. Curabitur vitae libero sed arcu facilisis tristique.",
+      },
+      {
+        level: 3,
+        title: "2.1. Paragraph Structure",
+        paragraph: "Praesent vitae sem sed arcu elementum tincidunt. Integer feugiat neque a lorem tincidunt, vitae commodo justo tempus. Aliquam erat volutpat.",
+      },
+      {
+        level: 3,
+        title: "2.2. Lists and Enumerations",
+        paragraph: "Lorem ipsum dolor sit amet. Consectetur adipiscing elit. Integer nec odio praesent libero. Sed cursus ante dapibus diam.",
+      },
+      {
+        level: 3,
+        title: "2.3. Quotation",
+        paragraph: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Vivamus elementum semper nisi. Aenean vulputate eleifend tellus.",
+      },
+      {
+        level: 2,
+        title: "3. Data and Measurements",
+        paragraph: "Parameter sample value description. Lorem Index 128.45. Progress 75%. Quantity 1,024. Price €249.99. Date 24/12/2026.",
+      },
+      {
+        level: 2,
+        title: "4. Extended Paragraph",
+        paragraph: "Quisque rutrum. Aenean imperdiet. Etiam ultricies nisi vel augue. Nam quam nunc, blandit vel, luctus pulvinar, hendrerit id, lorem.",
+      },
+      {
+        level: 2,
+        title: "5. Technical and Special Characters",
+        paragraph: "Latin characters ABCDEFGHIJKLMNOPQRSTUVWXYZ. Accented characters À Á Â Ã Ä Å Æ Ç. Mathematical symbols ± × ÷ = ≠ ≤ ≥ ∞ √ ∑ ∫ π.",
+      },
+      {
+        level: 2,
+        title: "6. Final Section",
+        paragraph: "Fusce vulputate eleifend sapien. Vestibulum purus quam, scelerisque ut, mollis sed, nonummy id, metus. Finis.",
+      },
+    ];
+
+    // Build the supplied specimen hierarchy through the same editor controls
+    // a user uses, preserving real heading nodes and their document positions.
+    for (const section of specimenHeadings) {
+      await noteBody.click();
+      await win.keyboard.press("ControlOrMeta+End");
+      await win.keyboard.press("Enter");
+      await headingButton.click({ button: "right" });
+      await win.getByRole("menuitemradio", { name: `H${section.level}` }).click();
+      await win.keyboard.type(section.title);
+      await win.keyboard.press("Enter");
+      await win.keyboard.type(section.paragraph.repeat(2));
+    }
+
     const heading = win.locator(".note-body h6").first();
 
     await win.waitForFunction(() => {
@@ -1182,13 +1250,18 @@ try {
     assert.ok(parseFloat(indicatorMotion.duration) > 0);
 
     const links = toc.locator(".note-toc__link");
-    assert.equal(await links.count(), 2);
+    const expectedSpecimenTitles = specimenHeadings.map((section) => section.title);
+    assert.equal(await links.count(), 2 + expectedSpecimenTitles.length);
+    assert.deepEqual(
+      (await links.allTextContents()).slice(2),
+      expectedSpecimenTitles,
+      "The TOC mirrors all heading levels and labels from the supplied specimen",
+    );
     const link = links.first();
     const headingText = (await heading.textContent() ?? "").trim();
     assert.equal((await link.textContent() ?? "").trim(), headingText);
     assert.equal(await link.getAttribute("aria-current"), "location");
 
-    const noteBody = win.locator(".note-body");
     await noteBody.evaluate((element) => { element.style.minHeight = "1400px"; });
     await win.locator(".main").evaluate((element) => { element.scrollTop = 300; });
     await win.waitForFunction(() => {
@@ -1199,14 +1272,34 @@ try {
       return Math.abs(tocElement.getBoundingClientRect().top - expectedTop) < 2;
     });
 
+    const waitForIndicatorAt = async (index) => {
+      await win.waitForFunction((targetIndex) => {
+        const list = document.querySelector(".note-toc__list");
+        const items = Array.from(document.querySelectorAll(".note-toc__item"));
+        const item = items[targetIndex];
+        const marker = document.querySelector(".note-toc__indicator");
+        if (!(list instanceof HTMLElement) || !(item instanceof HTMLElement) ||
+            !(marker instanceof HTMLElement)) return false;
+
+        const linkElement = item.querySelector(".note-toc__link");
+        if (!(linkElement instanceof HTMLElement) ||
+            linkElement.getAttribute("aria-current") !== "location") return false;
+
+        const transform = getComputedStyle(marker).transform;
+        const actualTop = transform === "none"
+          ? 0
+          : new DOMMatrixReadOnly(transform).m42;
+        const expectedTop = item.getBoundingClientRect().top - list.getBoundingClientRect().top;
+        return Math.abs(actualTop - expectedTop) < 1 &&
+          Math.abs(marker.getBoundingClientRect().height - item.getBoundingClientRect().height) < 1;
+      }, index);
+    };
+
     await links.nth(1).click();
-    await win.waitForFunction(() => {
-      const marker = document.querySelector(".note-toc__indicator");
-      if (!(marker instanceof HTMLElement)) return false;
-      const transform = getComputedStyle(marker).transform;
-      const translateY = transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42;
-      return Math.abs(translateY - 38) < 1;
-    });
+    await win.waitForFunction(() =>
+      document.querySelectorAll(".note-toc__link")[1]?.getAttribute("aria-current") === "location",
+    );
+    await waitForIndicatorAt(1);
 
     await links.nth(1).dblclick();
     const summary = toc.locator(".note-toc__summary");
@@ -1218,6 +1311,41 @@ try {
     );
     await summary.getByRole("button", { name: "Close summary" }).click();
     assert.equal(await toc.locator(".note-toc__summary").count(), 0);
+
+    // A TOC click must remain selected throughout smooth scrolling; the scroll
+    // listener must not pull the white indicator back to the previous section.
+    const technicalSectionIndex = 2 + expectedSpecimenTitles.indexOf("5. Technical and Special Characters");
+    await links.nth(technicalSectionIndex).click();
+    await win.waitForFunction((index) =>
+      document.querySelectorAll(".note-toc__link")[index]?.getAttribute("aria-current") === "location",
+    technicalSectionIndex);
+    await win.waitForTimeout(80);
+    assert.equal(
+      await links.nth(technicalSectionIndex).getAttribute("aria-current"),
+      "location",
+      "The clicked heading stays active while smooth scrolling is in progress",
+    );
+    await waitForIndicatorAt(technicalSectionIndex);
+
+    const lastSectionIndex = 2 + expectedSpecimenTitles.length - 1;
+    await links.nth(lastSectionIndex).click();
+    await win.waitForFunction((index) =>
+      document.querySelectorAll(".note-toc__link")[index]?.getAttribute("aria-current") === "location",
+    lastSectionIndex);
+    await waitForIndicatorAt(lastSectionIndex);
+    await win.waitForTimeout(250);
+    assert.equal(
+      await links.nth(lastSectionIndex).getAttribute("aria-current"),
+      "location",
+      "Clicking the final heading never leaves the previous heading active",
+    );
+
+    // A real scroll to the document boundary must also activate the final section.
+    await win.locator(".main").evaluate((element) => { element.scrollTop = element.scrollHeight; });
+    await win.waitForFunction((index) =>
+      document.querySelectorAll(".note-toc__link")[index]?.getAttribute("aria-current") === "location",
+    lastSectionIndex);
+    await waitForIndicatorAt(lastSectionIndex);
 
     await noteBody.evaluate((element) => { element.style.minHeight = ""; });
     await win.locator(".main").evaluate((element) => { element.scrollTop = 0; });
