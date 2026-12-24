@@ -1280,17 +1280,29 @@ try {
 
       const contentRect = content.getBoundingClientRect();
       const commentsRect = comments.getBoundingClientRect();
+      const note = document.querySelector(".note");
+      if (!note) throw new Error("The note shell is missing");
+      const noteRect = note.getBoundingClientRect();
+      const noteStyle = getComputedStyle(note);
+      const paddingLeft = parseFloat(noteStyle.paddingLeft);
+      const paddingRight = parseFloat(noteStyle.paddingRight);
+      const readingAreaCenter = noteRect.left + paddingLeft +
+        (noteRect.width - paddingLeft - paddingRight) / 2;
 
       return {
         columns: getComputedStyle(layoutElement).gridTemplateColumns.split(" ").length,
         outlineDisplay: getComputedStyle(outline).display,
         commentsTop: commentsRect.top,
         contentBottom: contentRect.bottom,
+        contentCenterOffset: Math.abs(
+          (contentRect.left + contentRect.width / 2) - readingAreaCenter,
+        ),
       };
     });
 
     assert.equal(compactCombinedMetrics.columns, 1, "The compact layout stacks the comments below the article");
     assert.equal(compactCombinedMetrics.outlineDisplay, "none", "The outline yields its space on narrow windows");
+    assert.ok(compactCombinedMetrics.contentCenterOffset < 1.5, "The article remains centred within its available reading area");
     assert.ok(
       compactCombinedMetrics.commentsTop >= compactCombinedMetrics.contentBottom + 16,
       "The stacked comment rail keeps vertical breathing room",
