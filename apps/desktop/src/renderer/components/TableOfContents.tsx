@@ -154,8 +154,10 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
     if (!(scrollContainer instanceof HTMLElement)) return;
 
     const updateActiveHeading = () => {
+      if (navigationTargetRef.current) return;
+
       const maxScrollTop = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
-      const isAtBottom = scrollContainer.scrollTop >= maxScrollTop - 2;
+      const isAtBottom = maxScrollTop > 0 && scrollContainer.scrollTop >= maxScrollTop - 2;
 
       // The final heading may never cross the activation line because scrolling
       // is clamped at the bottom of the document. Treat the bottom boundary as
