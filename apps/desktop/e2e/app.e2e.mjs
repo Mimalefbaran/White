@@ -1207,13 +1207,58 @@ try {
     await waitForIndicatorAt(technicalSectionIndex);
 
     const lastSectionIndex = 2 + expectedSpecimenTitles.length - 1;
+
+    // Start from the first row so this exercises the longest possible marker
+    // travel. The marker must glide continuously as one element, not flicker
+    // across intermediate rows or leave duplicate white segments behind.
+    await win.waitForTimeout(1400);
+    await win.locator(".main").evaluate((element) => { element.scrollTop = 0; });
+    await win.waitForFunction(() =>
+      document.querySelector(".note-toc__link")?.getAttribute("aria-current") === "location",
+    );
+    await waitForIndicatorAt(0);
+
+    const indicatorStart = await indicator.evaluate((element) => {
+      const list = element.closest(".note-toc__list");
+      if (!(list instanceof HTMLElement)) throw new Error("The TOC list is missing");
+      return element.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    });
+    const indicatorDestination = await win.locator(".note-toc__item").nth(lastSectionIndex).evaluate((item) => {
+      const list = item.closest(".note-toc__list");
+      if (!(list instanceof HTMLElement)) throw new Error("The TOC list is missing");
+      return item.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    });
+
     await links.nth(lastSectionIndex).click();
     await win.waitForFunction((index) =>
       document.querySelectorAll(".note-toc__link")[index]?.getAttribute("aria-current") === "location",
     lastSectionIndex);
+
+    assert.equal(await indicator.count(), 1, "Only one white progress indicator exists");
+    assert.equal(
+      await toc.locator('.note-toc__link[aria-current="location"]').count(),
+      1,
+      "Only the clicked destination is active while the indicator travels",
+    );
+    const longJumpDuration = await indicator.evaluate((element) =>
+      parseFloat(getComputedStyle(element).transitionDuration),
+    );
+    assert.ok(longJumpDuration >= 0.5, "A long jump receives a proportionally longer transition");
+
+    await win.waitForTimeout(120);
+    const progressSample = await indicator.evaluate((element) => {
+      const list = element.closest(".note-toc__list");
+      if (!(list instanceof HTMLElement)) throw new Error("The TOC list is missing");
+      return element.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    });
+    assert.ok(
+      progressSample > indicatorStart + 1 && progressSample < indicatorDestination - 1,
+      "The indicator is visibly in motion between the first and final headings",
+    );
+
     await waitForIndicatorAt(lastSectionIndex);
-    // Let the smooth-scroll idle/fallback complete before simulating a separate
-    // manual scroll back to the top of the document.
+    // Let the native smooth scroll finish before simulating a separate manual
+    // scroll back to the top of the document.
     await win.waitForTimeout(1300);
     assert.equal(
       await links.nth(lastSectionIndex).getAttribute("aria-current"),
