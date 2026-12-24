@@ -114,7 +114,7 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
   const [headings, setHeadings] = useState<TableOfContentsHeading[]>([]);
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
   const [summaryHeadingId, setSummaryHeadingId] = useState<string | null>(null);
-  const [indicatorGeometry, setIndicatorGeometry] = useState({ top: 0, height: 34 });
+  const [indicatorGeometry, setIndicatorGeometry] = useState({ top: 0, height: 34, duration: 260 });
   const tocListRef = useRef<HTMLOListElement | null>(null);
   const navigationTargetRef = useRef<string | null>(null);
   const navigationTimerRef = useRef<number | null>(null);
@@ -204,11 +204,18 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
         if (navigationTimerRef.current !== null) {
           window.clearTimeout(navigationTimerRef.current);
         }
-        navigationTimerRef.current = window.setTimeout(finishNavigation, 180);
+        navigationTimerRef.current = window.setTimeout(finishNavigation, 500);
         return;
       }
 
       updateActiveHeading();
+    };
+
+    const handleScrollEnd = () => {
+      // Chromium emits scrollend after the complete smooth-scroll animation.
+      // Keep the clicked destination active until this event instead of guessing
+      // completion from short gaps between scroll frames.
+      if (navigationTargetRef.current) finishNavigation();
     };
 
     const handleManualScrollIntent = () => {
@@ -219,6 +226,7 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
 
     updateActiveHeading();
     scrollContainer.addEventListener("scroll", handleScroll, { passive: true });
+    scrollContainer.addEventListener("scrollend", handleScrollEnd);
     scrollContainer.addEventListener("wheel", handleManualScrollIntent, { passive: true });
     scrollContainer.addEventListener("touchstart", handleManualScrollIntent, { passive: true });
     scrollContainer.addEventListener("pointerdown", handleManualScrollIntent, { passive: true });
@@ -226,6 +234,7 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
 
     return () => {
       scrollContainer.removeEventListener("scroll", handleScroll);
+      scrollContainer.removeEventListener("scrollend", handleScrollEnd);
       scrollContainer.removeEventListener("wheel", handleManualScrollIntent);
       scrollContainer.removeEventListener("touchstart", handleManualScrollIntent);
       scrollContainer.removeEventListener("pointerdown", handleManualScrollIntent);
@@ -256,12 +265,20 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
       height: itemRect.height,
     };
 
-    setIndicatorGeometry((current) =>
-      Math.abs(current.top - nextGeometry.top) < 0.25 &&
-      Math.abs(current.height - nextGeometry.height) < 0.25
-        ? current
-        : nextGeometry,
-    );
+    setIndicatorGeometry((current) => {
+      if (
+        Math.abs(current.top - nextGeometry.top) < 0.25 &&
+        Math.abs(current.height - nextGeometry.height) < 0.25
+      ) {
+        return current;
+      }
+
+      // Keep a steady visual pace: longer jumps receive proportionally more
+      // time, with sensible bounds for short and very long outlines.
+      const distance = Math.abs(current.top - nextGeometry.top);
+      const duration = Math.min(1000, Math.max(260, Math.round(distance * 2)));
+      return { ...nextGeometry, duration };
+    });
   }, [activeHeadingId, headings]);
 
   if (!editor || headings.length === 0) return null;
@@ -280,7 +297,7 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
     // target is already in view. Real scrolling resets this timer until it stops.
     navigationTimerRef.current = window.setTimeout(() => {
       finishNavigationRef.current();
-    }, 1200);
+    }, 2000);
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     element.scrollIntoView({
@@ -301,6 +318,7 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
             style={{
               height: `${indicatorGeometry.height}px`,
               transform: `translateY(${indicatorGeometry.top}px)`,
+              transitionDuration: `${indicatorGeometry.duration}ms`,
             }}
           />
           {headings.map((heading) => (
