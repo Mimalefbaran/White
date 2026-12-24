@@ -27,6 +27,7 @@ interface PointerOrigin {
   panX: number;
   panY: number;
   cropHeadroomPending: boolean;
+  cropDragStarted: boolean;
   bounds: PageImageBounds | null;
   moveNotified: boolean;
 }
@@ -200,6 +201,7 @@ export function PageImageElement({
       panX: pan.x,
       panY: pan.y,
       cropHeadroomPending,
+      cropDragStarted: false,
       bounds: kind === "crop" || kind.startsWith("banner-") ? null : getImageBounds(event.currentTarget, startImage),
       moveNotified: false,
     };
@@ -263,10 +265,15 @@ export function PageImageElement({
     }
 
     if (origin.kind === "crop") {
-      if (origin.cropHeadroomPending) {
-        // A click without meaningful pointer movement is not a crop gesture.
-        if (Math.abs(dx) <= 3 && Math.abs(dy) <= 3) return;
+      // Do not interpret a click or minor pointer jitter as a crop drag. In
+      // particular, adding the minimum pan zoom must wait for an intentional
+      // drag instead of changing the image when the user simply clicks it.
+      if (!origin.cropDragStarted) {
+        if (Math.hypot(dx, dy) < 6) return;
+        origin.cropDragStarted = true;
+      }
 
+      if (origin.cropHeadroomPending) {
         const initialCrop = original.crop ?? DEFAULT_CROP;
         const zoom = Math.max(initialCrop.zoom, MIN_CROP_ZOOM);
         original = { ...original, crop: { ...initialCrop, zoom } };
