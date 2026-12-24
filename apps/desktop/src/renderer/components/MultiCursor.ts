@@ -353,6 +353,123 @@ function splitAtAllSelections(
   return true;
 }
 
+interface VisualLine {
+  top: number;
+  bottom: number;
+  center: number;
+}
+
+function visibleTextLines(view: EditorView): VisualLine[] {
+  const ownerDocument = view.dom.ownerDocument;
+  const walker = ownerDocument.createTreeWalker(view.dom, NodeFilter.SHOW_TEXT);
+  const range = ownerDocument.createRange();
+  const lines: VisualLine[] = [];
+  let node: Node | null;
+
+  while ((node = walker.nextNode())) {
+    if (!node.textContent) continue;
+    range.selectNodeContents(node);
+
+    for (const rect of Array.from(range.getClientRects())) {
+      if (rect.height <= 0 || rect.width <= 0) continue;
+      const center = (rect.top + rect.bottom) / 2;
+      const existing = lines.find((line) => Math.abs(line.center - center) <= 2);
+
+      if (existing) {
+        existing.top = Math.min(existing.top, rect.top);
+        existing.bottom = Math.max(existing.bottom, rect.bottom);
+        existing.center = (existing.top + existing.bottom) / 2;
+      } else {
+        lines.push({ top: rect.top, bottom: rect.bottom, center });
+      }
+    }
+  }
+
+  return lines.sort((left, right) => left.center - right.center);
+}
+
+function selectColumnAt(
+  view: EditorView,
+  anchorX: number,
+  anchorY: number,
+  headX: number,
+  headY: number,
+) {
+  const lines = visibleTextLines(view);
+  if (lines.length === 0) return false;
+
+  const nearestLineIndex = (y: number) => {
+    let bestIndex = 0;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    lines.forEach((line, index) => {
+      const distance = Math.abs(line.center - y);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestIndex = index;
+      }
+    });
+    return bestIndex;
+  };
+
+  const anchorLine = nearestLineIndex(anchorY);
+  const headLine = nearestLineIndex(headY);
+  const firstLine = Math.min(anchorLine, headLine);
+  const lastLine = Math.max(anchorLine, headLine);
+  const leftX = Math.min(anchorX, headX);
+  const rightX = Math.max(anchorX, headX);
+  const forward = anchorX <= headX;
+
+  const ranges = lines.slice(firstLine, lastLine + 1).flatMap((line) => {
+    const leftHit = view.posAtCoords({ left: leftX, top: line.center });
+    const rightHit = view.posAtCoords({ left: rightX, top: line.center });
+    if (!leftHit || !rightHit) return [];
+
+    const left = textCursorPosition(view.state.doc, leftHit.pos, 1);
+    const right = textCursorPosition(view.state.doc, rightHit.pos, -1);
+    if (left === null || right === null) return [];
+
+    return [{
+      anchor: forward ? left : right,
+      head: forward ? right : left,
+      center: line.center,
+    }];
+  });
+
+  if (ranges.length === 0) return false;
+
+  const primaryIndex = ranges.reduce((best, range, index) =>
+    Math.abs(range.center - anchorY) < Math.abs(ranges[best]!.center - anchorY)
+      ? index
+      : best,
+  0);
+  const primaryRange = ranges[primaryIndex];
+  if (!primaryRange) return false;
+
+  try {
+    const primary = TextSelection.create(
+      view.state.doc,
+      primaryRange.anchor,
+      primaryRange.head,
+    );
+    const secondary = ranges
+      .filter((_range, index) => index !== primaryIndex)
+      .map(({ anchor, head }) => ({ anchor, head }));
+
+    view.dispatch(
+      view.state.tr
+        .setSelection(primary)
+        .setMeta(multiCursorKey, {
+          type: "set",
+          selections: secondary,
+        } satisfies CursorMeta)
+        .setMeta(multiCursorActionMeta, true),
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function secondarySelectionForPrimary(
   selection: { anchor: number; head: number },
 ): SecondarySelection {
@@ -440,94 +557,101 @@ export const MultiCursor = Extension.create({
           handleDOMEvents: {
             mousedown(view, event) {
               const selections = multiCursorKey.getState(view.state) ?? [];
-
-              // Alt+Shift+Drag adds an independent secondary text range while
-              // preserving every range that was selected before this gesture.
-              if (event.altKey && event.shiftKey && event.button === 0) {
-                const hit = view.posAtCoords({ left: event.clientX, top: event.clientY });
-                if (!hit) return false;
-
-                const anchor = textCursorPosition(view.state.doc, hit.pos);
-                if (anchor === null) return false;
-
-                event.preventDefault();
-                view.focus();
-                dragCleanup?.();
-
-                const ownerDocument = view.dom.ownerDocument;
-                const existingSelections = [...selections];
-                let head = anchor;
-
-                const updateSelection = (clientX: number, clientY: number) => {
-                  const currentHit = view.posAtCoords({ left: clientX, top: clientY });
-                  if (currentHit) {
-                    const nextHead = textCursorPosition(view.state.doc, currentHit.pos);
-                    if (nextHead !== null) head = nextHead;
-                  }
-
+              if (!event.altKey || event.button !== 0) {
+                if (selections.length > 0) {
                   view.dispatch(
-                    view.state.tr.setMeta(multiCursorKey, {
-                      type: "set",
-                      selections: [...existingSelections, { anchor, head }],
-                    } satisfies CursorMeta),
+                    view.state.tr.setMeta(multiCursorKey, { type: "clear" } satisfies CursorMeta),
                   );
-                };
-
-                const onMouseMove = (moveEvent: MouseEvent) => {
-                  updateSelection(moveEvent.clientX, moveEvent.clientY);
-                };
-                const cleanup = () => {
-                  ownerDocument.removeEventListener("mousemove", onMouseMove, true);
-                  ownerDocument.removeEventListener("mouseup", onMouseUp, true);
-                  if (dragCleanup === cleanup) dragCleanup = null;
-                };
-                const onMouseUp = (upEvent: MouseEvent) => {
-                  updateSelection(upEvent.clientX, upEvent.clientY);
-                  cleanup();
-                };
-
-                dragCleanup = cleanup;
-                ownerDocument.addEventListener("mousemove", onMouseMove, true);
-                ownerDocument.addEventListener("mouseup", onMouseUp, true);
-                updateSelection(event.clientX, event.clientY);
-                return true;
+                }
+                return false;
               }
 
-              if (event.altKey && event.button === 0) {
-                const hit = view.posAtCoords({ left: event.clientX, top: event.clientY });
-                if (!hit) return false;
+              const hit = view.posAtCoords({ left: event.clientX, top: event.clientY });
+              if (!hit) return false;
+              const anchor = textCursorPosition(view.state.doc, hit.pos);
+              if (anchor === null) return false;
 
-                const clickedPosition = textCursorPosition(view.state.doc, hit.pos);
-                if (clickedPosition === null) return false;
+              event.preventDefault();
+              view.focus();
+              dragCleanup?.();
 
-                event.preventDefault();
-                view.focus();
+              const ownerDocument = view.dom.ownerDocument;
+              const anchorX = event.clientX;
+              const anchorY = event.clientY;
+              const columnMode = event.shiftKey;
+              const existingSelections = [...selections];
+              let head = anchor;
+              let moved = false;
 
-                const primaryPosition = view.state.selection.head;
-                const next = [...selections];
-                const existing = next.findIndex((selection) =>
-                  selection.anchor === clickedPosition && selection.head === clickedPosition,
-                );
-                if (existing >= 0) next.splice(existing, 1);
-                else if (clickedPosition !== primaryPosition) {
-                  next.push({ anchor: clickedPosition, head: clickedPosition });
+              const updateIndependentSelection = (clientX: number, clientY: number) => {
+                if (Math.hypot(clientX - anchorX, clientY - anchorY) > 3) moved = true;
+                const currentHit = view.posAtCoords({ left: clientX, top: clientY });
+                if (currentHit) {
+                  const nextHead = textCursorPosition(view.state.doc, currentHit.pos);
+                  if (nextHead !== null) head = nextHead;
                 }
+                if (!moved) return;
 
                 view.dispatch(
                   view.state.tr.setMeta(multiCursorKey, {
                     type: "set",
-                    selections: next,
+                    selections: [...existingSelections, { anchor, head }],
                   } satisfies CursorMeta),
                 );
-                return true;
-              }
+              };
 
-              if (selections.length > 0) {
-                view.dispatch(
-                  view.state.tr.setMeta(multiCursorKey, { type: "clear" } satisfies CursorMeta),
-                );
+              const updateColumnSelection = (clientX: number, clientY: number) => {
+                selectColumnAt(view, anchorX, anchorY, clientX, clientY);
+              };
+
+              const onMouseMove = (moveEvent: MouseEvent) => {
+                if (columnMode) {
+                  updateColumnSelection(moveEvent.clientX, moveEvent.clientY);
+                } else {
+                  updateIndependentSelection(moveEvent.clientX, moveEvent.clientY);
+                }
+              };
+
+              const cleanup = () => {
+                ownerDocument.removeEventListener("mousemove", onMouseMove, true);
+                ownerDocument.removeEventListener("mouseup", onMouseUp, true);
+                if (dragCleanup === cleanup) dragCleanup = null;
+              };
+
+              const onMouseUp = (upEvent: MouseEvent) => {
+                if (columnMode) {
+                  updateColumnSelection(upEvent.clientX, upEvent.clientY);
+                } else {
+                  updateIndependentSelection(upEvent.clientX, upEvent.clientY);
+                  if (!moved) {
+                    const primaryPosition = view.state.selection.head;
+                    const next = [...existingSelections];
+                    const existing = next.findIndex((selection) =>
+                      selection.anchor === anchor && selection.head === anchor,
+                    );
+                    if (existing >= 0) next.splice(existing, 1);
+                    else if (anchor !== primaryPosition) {
+                      next.push({ anchor, head: anchor });
+                    }
+
+                    view.dispatch(
+                      view.state.tr.setMeta(multiCursorKey, {
+                        type: "set",
+                        selections: next,
+                      } satisfies CursorMeta),
+                    );
+                  }
+                }
+                cleanup();
+              };
+
+              dragCleanup = cleanup;
+              ownerDocument.addEventListener("mousemove", onMouseMove, true);
+              ownerDocument.addEventListener("mouseup", onMouseUp, true);
+              if (columnMode) {
+                updateColumnSelection(event.clientX, event.clientY);
               }
-              return false;
+              return true;
             },
           },
 
