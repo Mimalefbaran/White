@@ -1079,10 +1079,33 @@ try {
       "Opening the comment composer must not reduce the note font size",
     );
 
-    // The composer auto-focuses its textarea. Focus the editable surface
-    // again and collapse the preserved selection to the start of the line.
-    // The saved comment range must move with the original text, not annotate X.
-    await win.locator(".note-body").press("Home");
+    // The composer auto-focuses its textarea. Place a real caret immediately
+    // before the selected word; inserting there must move the saved range rather
+    // than replacing its first character.
+    const firstGlyphPoint = await boldText.evaluate((element) => {
+      const textNode = element.firstChild;
+      if (!(textNode instanceof Text) || textNode.length === 0) {
+        throw new Error("The selected text has no leading text node");
+      }
+      const range = document.createRange();
+      range.setStart(textNode, 0);
+      range.setEnd(textNode, 1);
+      const rect = range.getBoundingClientRect();
+      return { x: rect.left + 0.25, y: rect.top + rect.height / 2 };
+    });
+    await win.mouse.click(firstGlyphPoint.x, firstGlyphPoint.y);
+    assert.equal(
+      await boldText.evaluate((element) => {
+        const selection = window.getSelection();
+        return Boolean(
+          selection?.isCollapsed &&
+          selection.anchorNode === element.firstChild &&
+          selection.anchorOffset === 0,
+        );
+      }),
+      true,
+      "The caret is placed immediately before the selected text",
+    );
     await win.keyboard.type("X");
     assert.match(await win.locator(".note-body strong").textContent(), /^XLorem/);
 
