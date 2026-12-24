@@ -3413,6 +3413,8 @@ body.banner-customizing .main .note-banner {
 @container note-shell (min-width: 1040px) {
   .note:not(.note--banner-horizontal):not(.note--banner-vertical) .note-layout.has-comments {
     display: grid;
+    /* Keep ch-based tracks aligned with the article's 16px reading font. */
+    font-size: 16px;
     grid-template-columns:
       minmax(140px, 1fr)
       72ch
