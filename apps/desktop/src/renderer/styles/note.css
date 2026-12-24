@@ -1384,7 +1384,7 @@
 
 
 /* Show the outline only when the note itself has room for both columns. */
-@container note-shell (min-width: 1120px) {
+@container note-shell (min-width: 1040px) {
   .note-toc {
     display: block;
     grid-column: 1;
@@ -1398,9 +1398,9 @@
     position: relative;
     display: grid;
     grid-template-columns:
-      minmax(0, 1fr)
-      minmax(0, 72ch)
-      minmax(0, 1fr);
+      minmax(140px, 1fr)
+      72ch
+      minmax(140px, 1fr);
     column-gap: 32px;
     align-items: start;
   }
@@ -1894,7 +1894,7 @@
 
 /* If the article container cannot support three balanced lanes, keep the full
    reading width and move comments underneath instead of squeezing the text. */
-@container note-shell (max-width: 1119px) {
+@container note-shell (max-width: 1039px) {
   /* Do not compress the article to make room for side panels. On narrower
      reading panes, keep the full text measure and move panels below it. */
   .note-toc {
