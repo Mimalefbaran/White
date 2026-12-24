@@ -1702,9 +1702,21 @@ try {
 
     const bounds = await image.boundingBox();
     assert.ok(bounds);
-    await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    const centerX = bounds.x + bounds.width / 2;
+    const centerY = bounds.y + bounds.height / 2;
+
+    // A click with a small amount of pointer jitter must not start a crop
+    // gesture or add the automatic zoom used to create panning headroom.
+    await win.mouse.move(centerX, centerY);
     await win.mouse.down();
-    await win.mouse.move(bounds.x + bounds.width / 2 + 28, bounds.y + bounds.height / 2 + 18, { steps: 4 });
+    await win.mouse.move(centerX + 4, centerY + 2);
+    await win.mouse.up();
+    const afterClick = await image.locator("img").evaluate((element) => element.style.transform);
+    assert.equal(afterClick, before, "clicking in crop mode must not change the crop zoom or position");
+
+    await win.mouse.move(centerX, centerY);
+    await win.mouse.down();
+    await win.mouse.move(centerX + 28, centerY + 18, { steps: 4 });
     await win.mouse.up();
     const after = await image.locator("img").evaluate((element) => element.style.transform);
     assert.notEqual(after, before, "dragging inside crop guides visibly pans the image");
