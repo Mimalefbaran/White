@@ -1079,28 +1079,14 @@ try {
       "Opening the comment composer must not reduce the note font size",
     );
 
-    // The composer auto-focuses its textarea. Place a real caret immediately
-    // before the selected word; inserting there must move the saved range rather
-    // than replacing its first character.
-    const firstGlyphPoint = await boldText.evaluate((element) => {
-      const textNode = element.firstChild;
-      if (!(textNode instanceof Text) || textNode.length === 0) {
-        throw new Error("The selected text has no leading text node");
-      }
-      const range = document.createRange();
-      range.setStart(textNode, 0);
-      range.setEnd(textNode, 1);
-      const rect = range.getBoundingClientRect();
-      return { x: rect.left + 0.25, y: rect.top + rect.height / 2 };
-    });
-    await win.mouse.click(firstGlyphPoint.x, firstGlyphPoint.y);
+    // The composer auto-focuses its textarea. Collapse the still-preserved
+    // "Lorem" selection to its start with a real keyboard action; the saved
+    // comment range must then move forward when X is inserted before it.
+    await win.locator(".note-body").press("ArrowLeft");
     assert.equal(
-      await boldText.evaluate((element) => {
-        const selection = window.getSelection();
-        return Boolean(selection?.isCollapsed);
-      }),
-      true,
-      "The caret is placed immediately before the selected text",
+      await win.evaluate(() => window.getSelection()?.toString() ?? ""),
+      "",
+      "ArrowLeft collapses the selected text to its start",
     );
     await win.keyboard.type("X");
     assert.match(await win.locator(".note-body strong").textContent(), /^XLorem/);
