@@ -209,6 +209,45 @@ try {
       assert.ok(panelMetrics.sidebarWidth >= 200, "The comment rail keeps enough width for its thread");
     }
 
+    const originalViewport = await win.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+    await win.setViewportSize({ width: 700, height: originalViewport.height });
+    await win.waitForFunction(() => window.innerWidth === 700);
+
+    const mobileMetrics = await win.evaluate(() => {
+      const layoutElement = document.querySelector(".note-layout");
+      const content = document.querySelector(".note-content");
+      const sidebarElement = document.querySelector(".note-comments-slot");
+      const page = document.querySelector(".page");
+      if (!layoutElement || !content || !sidebarElement || !page) {
+        throw new Error("The compact note layout is incomplete");
+      }
+
+      const layoutStyle = getComputedStyle(layoutElement);
+      const contentRect = content.getBoundingClientRect();
+      const sidebarRect = sidebarElement.getBoundingClientRect();
+      const pageRect = page.getBoundingClientRect();
+
+      return {
+        columns: layoutStyle.gridTemplateColumns.split(" ").length,
+        sidebarTop: sidebarRect.top,
+        contentBottom: contentRect.bottom,
+        contentCenterOffset: Math.abs(
+          (contentRect.left + contentRect.width / 2) -
+          (pageRect.left + pageRect.width / 2),
+        ),
+      };
+    });
+
+    assert.equal(mobileMetrics.columns, 1, "The compact layout stacks the comments below the article");
+    assert.ok(mobileMetrics.sidebarTop >= mobileMetrics.contentBottom + 16, "The stacked comments keep vertical breathing room");
+    assert.ok(mobileMetrics.contentCenterOffset < 1.5, "The article remains centred on a narrow window");
+
+    await win.setViewportSize(originalViewport);
+    await win.waitForFunction((width) => window.innerWidth === width, originalViewport.width);
+
     await win.locator(".note-comments__composer").getByRole("button", { name: "Close" }).click();
     await win.waitForFunction(() => {
       const rail = document.querySelector(".note-comments-slot");
