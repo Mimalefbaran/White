@@ -3410,12 +3410,12 @@ body.banner-customizing .main .note-banner {
 
 /* Keep the reading column centred while giving the side rails their own lanes.
    Banner-specific layouts retain their dedicated image/text geometry. */
-@container note-shell (min-width: 1040px) {
+@container note-shell (min-width: 1120px) {
   .note:not(.note--banner-horizontal):not(.note--banner-vertical) .note-layout.has-comments {
     display: grid;
     grid-template-columns:
       minmax(0, 1fr)
-      minmax(0, min(72ch, calc(100% - 504px)))
+      minmax(0, 72ch)
       minmax(0, 1fr);
     column-gap: 32px;
     align-items: start;
@@ -3467,7 +3467,7 @@ body.banner-customizing .main .note-banner {
 
 /* Keep banner-specific page geometry intact when the available width is tight.
    For ordinary notes, stack comments before the article becomes too narrow. */
-@container note-shell (max-width: 1039px) {
+@container note-shell (max-width: 1119px) {
   .note:not(.note--banner-horizontal):not(.note--banner-vertical) .note-layout.has-comments {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
