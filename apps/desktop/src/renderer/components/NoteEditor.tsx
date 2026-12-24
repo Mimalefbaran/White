@@ -528,7 +528,9 @@ const TaskItem = TiptapNode.create({
           target instanceof Node &&
           !dom.contains(target) &&
           !menu.contains(target)
-        ) closeMenu();
+        ) {
+          closeMenu();
+        }
       };
 
       const onDocumentKeyDown = (event: KeyboardEvent) => {
@@ -797,6 +799,7 @@ export function NoteEditor({ initialDoc, images, pageRef, layoutVersion, onChang
     [],
   );
   const extensions = useMemo(() => [
+      MultiCursor,
       MultiCursor,
       Document,
       Paragraph.configure({ HTMLAttributes: { dir: "auto" } }),

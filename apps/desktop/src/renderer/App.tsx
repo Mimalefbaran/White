@@ -6,6 +6,7 @@ import { createUuidV7Generator, MAX_NOTE_PAGE_IMAGES } from "@kos/domain";
 import { Breadcrumb } from "./components/Breadcrumb";
 import { EditingToolbar } from "./components/EditingToolbar";
 import { NoteEditor } from "./components/NoteEditor";
+import { TableOfContents } from "./components/TableOfContents";
 import { NoteHeader } from "./components/NoteHeader";
 import { PageImageElement } from "./components/PageImageElement";
 import { LockedImageFocusView } from "./components/LockedImageFocusView";
@@ -455,6 +456,7 @@ export function App() {
 
           <article className={"note" + noteBannerClass}>
             <div className={commentsVisible ? "note-layout has-comments" : "note-layout"}>
+              <TableOfContents editor={editor} />
               <div className="note-content">
               <NoteHeader
                 title={title}
