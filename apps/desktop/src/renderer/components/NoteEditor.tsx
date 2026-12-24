@@ -546,7 +546,7 @@ const TaskItem = TiptapNode.create({
         openMenu();
       };
 
-      const openMenu = () => {
+      const openMenu = (focusOption = true) => {
         if (menuOpen) return;
         menuOpen = true;
         // Render outside ProseMirror's editable DOM so menu interactions never
@@ -559,7 +559,10 @@ const TaskItem = TiptapNode.create({
         document.addEventListener("keydown", onDocumentKeyDown, true);
         window.addEventListener("resize", positionMenu);
         window.addEventListener("scroll", positionMenu, true);
-        focusSelectedMenuOption();
+        // Moving focus out of the editor while opening from a mouse
+        // context-menu can cause the owning note view to unmount. Keep mouse
+        // focus on the checkbox; keyboard invocation can focus the options.
+        if (focusOption) focusSelectedMenuOption();
       };
 
       const syncState = () => {
@@ -598,7 +601,7 @@ const TaskItem = TiptapNode.create({
       const onCheckboxContextMenu = (event: MouseEvent) => {
         event.preventDefault();
         event.stopPropagation();
-        openMenu();
+        openMenu(false);
       };
 
       const onControlPointerDown = (event: PointerEvent) => {
