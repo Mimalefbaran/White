@@ -399,9 +399,8 @@ const TaskItem = TiptapNode.create({
         );
       };
 
-      const closeMenu = (reason: string) => {
+      const closeMenu = () => {
         if (!menuOpen) return;
-        document.body.dataset.checklistMenuCloseReason = reason;
         menuOpen = false;
         menu.hidden = true;
         menu.remove();
@@ -425,12 +424,12 @@ const TaskItem = TiptapNode.create({
           target instanceof Node &&
           !dom.contains(target) &&
           !menu.contains(target)
-        ) closeMenu("outside-click:" + String(event.button) + ":" + String(event.detail) + ":" + String(target));
+        ) closeMenu();
       };
 
       const onDocumentKeyDown = (event: KeyboardEvent) => {
         if (event.key === "Escape") {
-          closeMenu("document-escape");
+          closeMenu();
           checkbox.focus();
         }
       };
@@ -460,13 +459,13 @@ const TaskItem = TiptapNode.create({
         } else if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
-          closeMenu("menu-escape");
+          closeMenu();
           checkbox.focus();
           return;
         } else if (event.key === "Tab") {
           // Let the browser move focus naturally, but don't leave a stale menu
           // open after keyboard users tab out of it.
-          closeMenu("menu-tab");
+          closeMenu();
           return;
         }
 
@@ -485,7 +484,6 @@ const TaskItem = TiptapNode.create({
 
       const openMenu = () => {
         if (menuOpen) return;
-        document.body.dataset.checklistMenuCloseReason = "open";
         menuOpen = true;
         // Render outside ProseMirror's editable DOM so menu interactions never
         // change the text selection or cause the task item's NodeView to redraw.
@@ -525,6 +523,9 @@ const TaskItem = TiptapNode.create({
       };
 
       const onCheckboxClick = (event: MouseEvent) => {
+        // Right-click opens the checklist style menu and must not also toggle
+        // the checkbox or trigger a ProseMirror NodeView update.
+        if (event.button !== 0) return;
         event.preventDefault();
         event.stopPropagation();
         setNodeAttributes({ checked: !Boolean(currentNode.attrs.checked) });
@@ -577,7 +578,7 @@ const TaskItem = TiptapNode.create({
           event.preventDefault();
           event.stopPropagation();
           setNodeAttributes({ checkStyle: style });
-          closeMenu("select-option");
+          closeMenu();
           checkbox.focus();
         });
         styleButtons.set(style, option);
@@ -598,7 +599,7 @@ const TaskItem = TiptapNode.create({
           return true;
         },
         destroy() {
-          closeMenu("nodeview-destroy");
+          closeMenu();
           checkbox.removeEventListener("pointerdown", onControlPointerDown);
           checkbox.removeEventListener("mousedown", onControlMouseDown);
           checkbox.removeEventListener("click", onCheckboxClick);
