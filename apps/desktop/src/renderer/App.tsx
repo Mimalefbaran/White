@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
 import type { Editor } from "@tiptap/core";
 import { createPortal } from "react-dom";
 import type { NotePageImage } from "@kos/domain";
@@ -51,6 +51,28 @@ export function App() {
   const [expandedImageId, setExpandedImageId] = useState<string | null>(null);
   const [expandedImageSourceSize, setExpandedImageSourceSize] = useState<{ width: number; height: number } | null>(null);
   const [croppingImageId, setCroppingImageId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!croppingImageId) return;
+
+    const handleOutsidePointerDown = (event: globalThis.PointerEvent) => {
+      if (event.button !== 0) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+
+      // Keep crop mode while interacting with the active image or its
+      // portalled context menu. Any primary click elsewhere exits crop mode.
+      const image = target.closest<HTMLElement>(".page-image[data-image-id]");
+      if (image?.dataset.imageId === croppingImageId) return;
+      if (target.closest(".page-image-context-menu")) return;
+
+      setCroppingImageId(null);
+    };
+
+    document.addEventListener("pointerdown", handleOutsidePointerDown, true);
+    return () => document.removeEventListener("pointerdown", handleOutsidePointerDown, true);
+  }, [croppingImageId]);
+
   const [dragActive, setDragActive] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const [draggingPageImageId, setDraggingPageImageId] = useState<string | null>(null);
