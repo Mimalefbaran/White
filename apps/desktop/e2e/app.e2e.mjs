@@ -195,6 +195,7 @@ try {
       return {
         innerWidth,
         columns: layoutStyle.gridTemplateColumns.split(" ").length,
+        layoutFontSize: layoutStyle.fontSize,
         contentWidth: contentRect.width,
         contentCenterOffset: Math.abs(
           (contentRect.left + contentRect.width / 2) -
@@ -207,6 +208,7 @@ try {
 
     if (panelMetrics.innerWidth >= 1040) {
       assert.equal(panelMetrics.columns, 3, "Wide notes reserve balanced lanes for the article and comment rail");
+      assert.equal(panelMetrics.layoutFontSize, "16px", "The 72ch grid track uses the article's 16px reading font");
       assert.ok(panelMetrics.contentWidth >= 500, "The article keeps a comfortable reading width beside comments");
       assert.ok(
         Math.abs(panelMetrics.contentWidth - initialReadingWidth) < 1.5,
@@ -1113,6 +1115,7 @@ try {
       const outlineRect = outline.getBoundingClientRect();
 
       return {
+        layoutFontSize: getComputedStyle(document.querySelector(".note-layout")).fontSize,
         contentWidth: contentRect.width,
         centerOffset: Math.abs(
           (contentRect.left + contentRect.width / 2) -
@@ -1328,6 +1331,7 @@ try {
       };
     });
 
+    assert.equal(combinedMetrics.layoutFontSize, "16px", "The combined side-rail grid uses the article's 16px reading font");
     assert.ok(combinedMetrics.contentWidth >= 500, "Opening both side panels does not crush the article column");
     assert.ok(
       Math.abs(combinedMetrics.contentWidth - outlineMetrics.contentWidth) < 1.5,
