@@ -324,17 +324,23 @@ try {
       }
 
       const layoutStyle = getComputedStyle(layoutElement);
+      const note = document.querySelector(".note");
+      if (!note) throw new Error("The note shell is missing");
+      const noteRect = note.getBoundingClientRect();
+      const noteStyle = getComputedStyle(note);
+      const paddingLeft = parseFloat(noteStyle.paddingLeft);
+      const paddingRight = parseFloat(noteStyle.paddingRight);
+      const readingAreaCenter = noteRect.left + paddingLeft +
+        (noteRect.width - paddingLeft - paddingRight) / 2;
       const contentRect = content.getBoundingClientRect();
       const sidebarRect = sidebarElement.getBoundingClientRect();
-      const pageRect = page.getBoundingClientRect();
 
       return {
         columns: layoutStyle.gridTemplateColumns.split(" ").length,
         sidebarTop: sidebarRect.top,
         contentBottom: contentRect.bottom,
         contentCenterOffset: Math.abs(
-          (contentRect.left + contentRect.width / 2) -
-          (pageRect.left + pageRect.width / 2),
+          (contentRect.left + contentRect.width / 2) - readingAreaCenter,
         ),
       };
     });
