@@ -1212,7 +1212,9 @@ try {
       document.querySelectorAll(".note-toc__link")[index]?.getAttribute("aria-current") === "location",
     lastSectionIndex);
     await waitForIndicatorAt(lastSectionIndex);
-    await win.waitForTimeout(250);
+    // Let the smooth-scroll idle/fallback complete before simulating a separate
+    // manual scroll back to the top of the document.
+    await win.waitForTimeout(1300);
     assert.equal(
       await links.nth(lastSectionIndex).getAttribute("aria-current"),
       "location",
