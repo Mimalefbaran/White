@@ -366,7 +366,7 @@ const TaskItem = TiptapNode.create({
       const styleButtons = new Map<TaskCheckStyle, HTMLButtonElement>();
 
       const positionMenu = () => {
-        if (!menu.isConnected) return;
+        if (!menu.isConnected || !checkbox.isConnected) return;
         const checkboxRect = checkbox.getBoundingClientRect();
         const menuRect = menu.getBoundingClientRect();
         const preferredTop = checkboxRect.bottom + 4;
@@ -382,18 +382,45 @@ const TaskItem = TiptapNode.create({
       };
 
       const setNodeAttributes = (attributes: Record<string, unknown>) => {
+        if (editor.isDestroyed) return;
+
+        const nodeId = currentNode.attrs.id;
         let position: number | undefined;
         try {
           const currentPosition = getPos();
           if (typeof currentPosition === "number") position = currentPosition;
         } catch {
-          return;
+          // A right-click can cause ProseMirror to rebuild this NodeView while
+          // its menu remains open. Resolve the item again by its stable ID.
         }
-        if (typeof position !== "number" || editor.isDestroyed) return;
+
+        const doc = editor.state.doc;
+        if (typeof position === "number") {
+          const nodeAtPosition = doc.nodeAt(position);
+          if (
+            !nodeAtPosition ||
+            nodeAtPosition.type !== currentNode.type ||
+            (typeof nodeId === "string" && nodeAtPosition.attrs.id !== nodeId)
+          ) position = undefined;
+        }
+
+        if (typeof position !== "number" && typeof nodeId === "string" && nodeId) {
+          doc.descendants((candidate, candidatePosition) => {
+            if (candidate.type === currentNode.type && candidate.attrs.id === nodeId) {
+              position = candidatePosition;
+              return false;
+            }
+            return true;
+          });
+        }
+
+        if (typeof position !== "number") return;
+        const latestNode = doc.nodeAt(position);
+        if (!latestNode || latestNode.type !== currentNode.type) return;
 
         editor.view.dispatch(
-          editor.state.tr.setNodeMarkup(position, currentNode.type, {
-            ...currentNode.attrs,
+          editor.state.tr.setNodeMarkup(position, latestNode.type, {
+            ...latestNode.attrs,
             ...attributes,
           }),
         );
@@ -412,7 +439,6 @@ const TaskItem = TiptapNode.create({
       };
 
       const onDocumentClick = (event: MouseEvent) => {
-        document.body.dataset.checklistDebug = "document-click:" + String(event.button) + ":" + String(event.detail) + ":" + String((event.target as Element | null)?.tagName);
         // A context-menu gesture does not produce a primary click. Only a
         // real left-click outside the checklist or its menu dismisses it.
         if (event.button !== 0) return;
@@ -434,7 +460,7 @@ const TaskItem = TiptapNode.create({
       const onDocumentKeyDown = (event: KeyboardEvent) => {
         if (event.key === "Escape") {
           closeMenu();
-          checkbox.focus();
+          if (checkbox.isConnected) checkbox.focus();
         }
       };
 
@@ -464,7 +490,7 @@ const TaskItem = TiptapNode.create({
           event.preventDefault();
           event.stopPropagation();
           closeMenu();
-          checkbox.focus();
+          if (checkbox.isConnected) checkbox.focus();
           return;
         } else if (event.key === "Tab") {
           // Let the browser move focus naturally, but don't leave a stale menu
@@ -488,7 +514,6 @@ const TaskItem = TiptapNode.create({
 
       const openMenu = (focusOption = true) => {
         if (menuOpen) return;
-        document.body.dataset.checklistDebug = "open:" + String(focusOption);
         menuOpen = true;
         // Render outside ProseMirror's editable DOM so menu interactions never
         // change the text selection or cause the task item's NodeView to redraw.
@@ -587,7 +612,7 @@ const TaskItem = TiptapNode.create({
           event.stopPropagation();
           setNodeAttributes({ checkStyle: style });
           closeMenu();
-          checkbox.focus();
+          if (checkbox.isConnected) checkbox.focus();
         });
         styleButtons.set(style, option);
         menu.append(option);
@@ -607,18 +632,22 @@ const TaskItem = TiptapNode.create({
           return true;
         },
         destroy() {
-          document.body.dataset.checklistDebug = "destroy:" + (document.body.dataset.checklistDebug ?? "");
-          closeMenu();
+          // Keep the body-level menu alive if ProseMirror rebuilds this NodeView
+          // during the right-click gesture. Its own outside-click/Escape handlers
+          // will close it, and option actions resolve the task item by stable ID.
+          if (!menuOpen) {
+            closeMenu();
+            menu.removeEventListener("keydown", onMenuKeyDown);
+            for (const option of styleButtons.values()) {
+              option.removeEventListener("pointerdown", onControlPointerDown);
+              option.removeEventListener("mousedown", onControlMouseDown);
+            }
+          }
           checkbox.removeEventListener("pointerdown", onControlPointerDown);
           checkbox.removeEventListener("mousedown", onControlMouseDown);
           checkbox.removeEventListener("click", onCheckboxClick);
           checkbox.removeEventListener("contextmenu", onCheckboxContextMenu);
           checkbox.removeEventListener("keydown", onCheckboxKeyDown);
-          menu.removeEventListener("keydown", onMenuKeyDown);
-          for (const option of styleButtons.values()) {
-            option.removeEventListener("pointerdown", onControlPointerDown);
-            option.removeEventListener("mousedown", onControlMouseDown);
-          }
         },
       };
     };
