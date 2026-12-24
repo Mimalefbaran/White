@@ -711,6 +711,8 @@
 }
 
 .note-body .note-comment {
+  /* Comment annotations decorate text without changing its typography. */
+  font-size: inherit;
   border-bottom: 1px solid #d2c15c;
   background: rgba(210, 193, 92, 0.055);
   cursor: pointer;
