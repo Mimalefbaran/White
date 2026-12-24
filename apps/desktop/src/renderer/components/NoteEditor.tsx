@@ -587,6 +587,9 @@ const TaskItem = TiptapNode.create({
       };
 
       const onCheckboxClick = (event: MouseEvent) => {
+        // Right-click opens the checklist style menu and must not also toggle
+        // the checkbox or trigger a ProseMirror NodeView update.
+        if (event.button !== 0) return;
         event.preventDefault();
         event.stopPropagation();
         setNodeAttributes({ checked: !Boolean(currentNode.attrs.checked) });
