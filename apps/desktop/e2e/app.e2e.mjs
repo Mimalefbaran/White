@@ -774,25 +774,38 @@ try {
         rect.width > 0 && rect.height > 0
       );
       const imageRects = images.map((image) => image.getBoundingClientRect());
-      const overlapCount = textRects.filter((textRect) =>
-        imageRects.some((imageRect) =>
+      const overlaps = textRects.flatMap((textRect) =>
+        imageRects.flatMap((imageRect, imageIndex) =>
           textRect.right > imageRect.left + 1 &&
           textRect.left < imageRect.right - 1 &&
           textRect.bottom > imageRect.top + 1 &&
           textRect.top < imageRect.bottom - 1
+            ? [{ imageIndex, text: [textRect.left, textRect.top, textRect.right, textRect.bottom],
+                image: [imageRect.left, imageRect.top, imageRect.right, imageRect.bottom] }]
+            : []
         )
-      ).length;
+      );
       const shape = getComputedStyle(floats[0]).shapeOutside;
       return {
         floatCount: floats.length,
         shape,
+        float: floats.map((element) => {
+          const rect = element.getBoundingClientRect();
+          return [rect.left, rect.top, rect.width, rect.height, getComputedStyle(element).cssFloat];
+        }),
+        images: imageRects.map((rect) => [rect.left, rect.top, rect.right, rect.bottom]),
         subpathCount: (shape.match(/M /g) ?? []).length,
-        overlapCount,
+        overlapCount: overlaps.length,
+        overlaps: overlaps.slice(0, 6),
       };
     });
     assert.equal(sameSideFlow.floatCount, 1);
     assert.ok(sameSideFlow.subpathCount >= 2, "one float must combine both image rectangles");
-    assert.equal(sameSideFlow.overlapCount, 0, "text must not overlap either same-side image");
+    assert.equal(
+      sameSideFlow.overlapCount,
+      0,
+      "text must not overlap either same-side image: " + JSON.stringify(sameSideFlow),
+    );
 
     const extraLeftImage = win.locator(".page-image").nth(1);
     await extraLeftImage.click();
