@@ -90,7 +90,7 @@ export async function preparePdfPages(
         context.fillStyle = "#ffffff";
         context.fillRect(0, 0, canvas.width, canvas.height);
 
-        await page.render({ canvasContext: context, viewport }).promise;
+        await page.render({ canvas, canvasContext: context, viewport }).promise;
 
         const textContent = await page.getTextContent();
         let pageText = "";
