@@ -41,14 +41,13 @@ describe("SearchService", () => {
     expect(core.search.searchNotes("café release").map((result) => result.id)).toEqual([match.id]);
   });
 
-  it("returns recent notes for an empty query", () => {
-    const clock = fakeClock();
-    const { core } = openReplica({ clock });
-    const older = core.capture.createNote({ title: "Older note", doc: document(["First"]) });
-    clock.advance(10);
-    const newer = core.capture.createNote({ title: "Newer note", doc: document(["Second"]) });
+  it("does not show recent notes before the user enters a search term", () => {
+    const { core } = openReplica();
+    core.capture.createNote({ title: "Current note", doc: document(["Some content"]) });
 
-    expect(core.search.searchNotes("").map((result) => result.id)).toEqual([newer.id, older.id]);
+    expect(core.search.searchNotes("")).toEqual([]);
+    expect(core.search.searchNotes("   ")).toEqual([]);
+    expect(core.search.searchNotes("، ـ")).toEqual([]);
   });
 
   it("returns no result for an unmatched term and respects the result limit", () => {
@@ -70,6 +69,17 @@ describe("SearchService", () => {
     });
 
     expect(core.search.searchNotes("كِتابخانه محلی").map((result) => result.id)).toEqual([note.id]);
+  });
+
+  it("matches Persian text across Arabic letter variants, diacritics and half-spaces", () => {
+    const { core } = openReplica();
+    const note = core.capture.createNote({
+      title: "آیین‌نامهٔ کتابخانه",
+      doc: document(["این کتاب‌ها برای مراجعه‌کنندگان نگهداری می‌شوند"]),
+    });
+
+    expect(core.search.searchNotes("ايين نامهٔ كتابخانه").map((result) => result.id)).toEqual([note.id]);
+    expect(core.search.searchNotes("کتاب ها").map((result) => result.id)).toEqual([note.id]);
   });
 
   it("keeps excerpts aligned when Persian diacritics are removed", () => {

@@ -33,6 +33,7 @@ export class SearchService {
 
     const normalizedQuery = normalize(query.trim());
     const terms = [...new Set(normalizedQuery.split(/\s+/).filter(Boolean))];
+    if (terms.length === 0) return [];
     if (terms.length > MAX_QUERY_TERMS) {
       throw new Error("Too many search terms");
     }
@@ -79,15 +80,28 @@ export class SearchService {
   }
 }
 
-function normalize(value: string): string {
+/**
+ * Canonicalizes Persian/Arabic text before matching. NFKD exposes optional
+ * vowel/hamza marks so they can be ignored; formatting controls (including
+ * ZWNJ) and punctuation become word boundaries rather than breaking matches.
+ */
+function normalizeSegment(value: string): string {
   return value.normalize("NFKC")
-    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .normalize("NFKD")
+    .replace(/\p{M}+/gu, "")
+    .replace(/\p{Cf}/gu, " ")
+    .replace(/[\u0640]/g, "")
+    .replace(/ٱ/g, "ا")
+    .replace(/[ك]/g, "ک")
     .replace(/[يى]/g, "ی")
-    .replace(/ك/g, "ک")
-    .replace(/\u200c/g, "")
+    .replace(/[ةۀە]/g, "ه")
     .toLocaleLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/[\p{P}\p{S}]+/gu, " ")
+    .replace(/\s+/g, " ");
+}
+
+function normalize(value: string): string {
+  return normalizeSegment(value).trim();
 }
 
 function extractPlainText(node: PMNode): string {
@@ -132,13 +146,7 @@ function normalizeWithOffsets(value: string): { text: string; offsets: number[] 
 
   for (const match of value.matchAll(/\P{M}\p{M}*/gu)) {
     const sourceStart = match.index ?? 0;
-    const normalizedSegment = match[0]!
-      .normalize("NFKC")
-      .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
-      .replace(/[يى]/g, "ی")
-      .replace(/ك/g, "ک")
-      .replace(/\u200c/g, "")
-      .toLocaleLowerCase();
+    const normalizedSegment = normalizeSegment(match[0]!);
 
     for (const character of normalizedSegment) {
       if (/\s/u.test(character)) {

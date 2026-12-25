@@ -124,6 +124,13 @@ export function App() {
 
   useEffect(() => {
     if (!searchOpen) return;
+    if (!searchQuery.trim()) {
+      setSearchResults([]);
+      setSearchLoading(false);
+      setSearchError(null);
+      return;
+    }
+
     let cancelled = false;
     setSearchLoading(true);
     setSearchError(null);

@@ -64,7 +64,7 @@ export function SearchPanel({
     ? "No canvases yet"
     : query.trim()
       ? "No results found"
-      : "No notes yet";
+      : "Type to search your notes";
 
   return (
     <aside
