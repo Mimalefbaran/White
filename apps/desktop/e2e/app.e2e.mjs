@@ -840,13 +840,15 @@ try {
       return {
         floatCount: floats.length,
         floatWidths: floats.map((element) => element.getBoundingClientRect().width),
+        bodyWidth: body.getBoundingClientRect().width,
         overlapCount,
       };
     });
     assert.equal(centeredFlow.floatCount, 2);
-    assert.ok(Math.abs(centeredFlow.floatWidths[0] + centeredFlow.floatWidths[1] -
-      await win.locator(".note-body").evaluate((element) => element.getBoundingClientRect().width)) < 2,
-    "the two coordinated floats must span the reading column");
+    assert.ok(
+      Math.abs(centeredFlow.floatWidths[0] + centeredFlow.floatWidths[1] - centeredFlow.bodyWidth) < 2,
+      "the two coordinated floats must span the reading column",
+    );
     assert.equal(centeredFlow.overlapCount, 0, "a centred image must not overlap flowing text");
 
     const centeredImage = win.locator(".page-image").nth(1);
