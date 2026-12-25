@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import {
   ensureBlockIds,
   hashNoteBody,
@@ -10,6 +11,7 @@ import {
   type NoteBanner,
   type NoteBody,
   type NotePageImage,
+  type NoteImageMediaType,
   type PMNode,
 } from "@kos/domain";
 import type { ServiceContext } from "./context.js";
@@ -46,6 +48,8 @@ export interface SaveResult {
 
 const MAX_TITLE_LENGTH = 1000;
 const ACTOR_USER = "user";
+const IMAGE_DATA_URL = /^data:(image\\/(?:webp|png|jpeg));base64,([A-Za-z0-9+/]+={0,2})$/;
+const IMAGE_BLOB_REF = /^blob:([0-9a-f]{64})$/;
 
 /**
  * Capture and editing of notes.
@@ -101,8 +105,13 @@ export class CaptureService {
       workspaceId: item.workspaceId,
       title: body.title,
       doc: body.doc,
-      images: body.images ?? [],
-      ...(body.banner ? { banner: body.banner } : {}),
+      images: (body.images ?? []).map((image) => ({
+        ...image,
+        src: this.resolveImageSource(image.src),
+      })),
+      ...(body.banner
+        ? { banner: { ...body.banner, src: this.resolveImageSource(body.banner.src) } }
+        : {}),
       versionId: head.id,
       contentHash: head.contentHash,
       updatedHlc: head.hlc,
@@ -126,13 +135,50 @@ export class CaptureService {
     if (!isPMNode(input.doc) || input.doc.type !== "doc") throw new Error("Invalid note document");
     if (input.banner !== undefined && !isNoteBanner(input.banner)) throw new Error("Invalid note banner");
     if (input.images !== undefined && !isNotePageImageArray(input.images)) throw new Error("Invalid note page images");
+    const images = input.images?.map((image) => ({
+      ...image,
+      src: this.storeImageSource(image.src),
+    }));
+    const banner = input.banner
+      ? { ...input.banner, src: this.storeImageSource(input.banner.src) }
+      : undefined;
+
     return {
       schema: NOTE_BODY_SCHEMA,
       title: input.title,
       doc: ensureBlockIds(input.doc, () => this.ctx.ids.newId()),
-      ...(input.images && input.images.length > 0 ? { images: input.images } : {}),
-      ...(input.banner ? { banner: input.banner } : {}),
+      ...(images && images.length > 0 ? { images } : {}),
+      ...(banner ? { banner } : {}),
     };
+  }
+
+  /**
+   * Moves image bytes out of immutable event/version JSON. A BLAKE3 key makes
+   * repeated autosaves and identical images share the exact same blob.
+   */
+  private storeImageSource(src: string): string {
+    if (IMAGE_BLOB_REF.test(src)) return src;
+
+    const match = IMAGE_DATA_URL.exec(src);
+    if (!match) throw new Error("Unsupported note image source");
+    const mediaType = match[1] as NoteImageMediaType;
+    const encoded = match[2] as string;
+    const bytes = Buffer.from(encoded, "base64");
+    if (bytes.toString("base64") !== encoded) throw new Error("Invalid base64 image data");
+
+    const hash = this.ctx.storage.putBlob(new Uint8Array(bytes), mediaType);
+    return "blob:" + hash;
+  }
+
+  /** Materialises blob references for the renderer while old inline notes remain readable. */
+  private resolveImageSource(src: string): string {
+    const match = IMAGE_BLOB_REF.exec(src);
+    if (!match) return src;
+
+    const hash = match[1] as string;
+    const blob = this.ctx.storage.getBlob(hash);
+    if (!blob) throw new Error("Missing note image blob: " + hash);
+    return "data:" + blob.mediaType + ";base64," + Buffer.from(blob.bytes).toString("base64");
   }
 
   private append(e: Pick<Extract<DomainEvent, { type: "item.created" | "item.version_added" }>, "type" | "payload">): void {
