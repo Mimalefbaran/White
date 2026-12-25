@@ -14,7 +14,7 @@ import {
   type NotePageImageCrop,
 } from "@kos/domain";
 import { createPortal } from "react-dom";
-import { calculatePageImageBounds, type PageImageBounds } from "./page-image-bounds";
+import { calculatePageImageBounds, clampPageImageX, type PageImageBounds } from "./page-image-bounds";
 import { calculateCropImageLayout, calculateCropPanLimits, normalizeImageCrop } from "./page-image-crop";
 
 type ResizeHandle =
@@ -120,6 +120,7 @@ export function PageImageElement({
   const [dragging, setDragging] = useState(false);
   const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
   const [frameSize, setFrameSize] = useState({ width: 0, height: 0 });
+  const [renderedX, setRenderedX] = useState(image.x);
   const [contextMenu, setContextMenu] = useState<{ left: number; top: number } | null>(null);
   const [coverSubmenuOpen, setCoverSubmenuOpen] = useState(false);
   const [coverSubmenuPlacement, setCoverSubmenuPlacement] = useState<"right" | "left" | "below">("right");
@@ -158,6 +159,40 @@ export function PageImageElement({
     return () => observer.disconnect();
   }, []);
 
+  // Keep the frame visible when the reading column becomes narrower than the
+  // stored page coordinates. This is a render-only clamp: image.x remains the
+  // original value and is restored automatically when the column widens.
+  useLayoutEffect(() => {
+    const element = rootRef.current;
+    if (!element || image.banner) {
+      setRenderedX(image.x);
+      return;
+    }
+
+    const page = element.closest<HTMLElement>(".page");
+    const main = element.closest<HTMLElement>(".main");
+    const measure = () => {
+      const bounds = getImageBounds(element, image);
+      const nextX = clampPageImageX(image.x, bounds);
+      setRenderedX((current) =>
+        Math.abs(current - nextX) < 0.5 ? current : nextX,
+      );
+    };
+
+    measure();
+    const observer = typeof ResizeObserver === "undefined"
+      ? null
+      : new ResizeObserver(measure);
+    if (page) observer?.observe(page);
+    if (main) observer?.observe(main);
+    window.addEventListener("resize", measure);
+
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [image.x, image.width, image.banner]);
+
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
@@ -185,7 +220,14 @@ export function PageImageElement({
     else event.currentTarget.focus();
     if (kind === "locked") return;
 
-    const startImage: NotePageImage = { ...image, crop: { ...crop } };
+    const bounds = kind === "crop" || kind.startsWith("banner-")
+      ? null
+      : getImageBounds(event.currentTarget, image);
+    const startImage: NotePageImage = {
+      ...image,
+      x: bounds ? clampPageImageX(image.x, bounds) : image.x,
+      crop: { ...crop },
+    };
     let pan = { x: 0, y: 0 };
 
     if (kind === "crop") {
@@ -204,7 +246,7 @@ export function PageImageElement({
       image: startImage,
       panX: pan.x,
       panY: pan.y,
-      bounds: kind === "crop" || kind.startsWith("banner-") ? null : getImageBounds(event.currentTarget, startImage),
+      bounds,
       moveNotified: false,
     };
     setDragging(true);
@@ -646,7 +688,8 @@ export function PageImageElement({
       const bounds = rootRef.current ? getImageBounds(rootRef.current, image) : null;
       if (!bounds) return;
 
-      let next = { ...image };
+      const currentX = clampPageImageX(image.x, bounds);
+      let next = { ...image, x: currentX };
       let handled = true;
 
       if (resizeHandle === "right" || resizeHandle === "left") {
@@ -655,10 +698,10 @@ export function PageImageElement({
           : event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
         if (!direction) return;
         if (resizeHandle === "right") {
-          const maxWidth = Math.max(MIN_SIZE, Math.min(MAX_SIZE, bounds.rightEdge - image.x));
+          const maxWidth = Math.max(MIN_SIZE, Math.min(MAX_SIZE, bounds.rightEdge - currentX));
           next.width = Math.round(clamp(image.width + direction * step, MIN_SIZE, maxWidth));
         } else {
-          const fixedRight = image.x + image.width;
+          const fixedRight = currentX + image.width;
           const minX = Math.max(bounds.minX, fixedRight - MAX_SIZE);
           const maxX = fixedRight - MIN_SIZE;
           next.x = clamp(image.x + direction * step, minX, maxX);
@@ -691,8 +734,8 @@ export function PageImageElement({
         const isLeft = resizeHandle.endsWith("left");
         const isTop = resizeHandle.startsWith("top");
         const availableWidth = isLeft
-          ? image.x + image.width - bounds.minX
-          : bounds.rightEdge - image.x;
+          ? currentX + image.width - bounds.minX
+          : bounds.rightEdge - currentX;
         const availableHeight = isTop
           ? image.y + image.height - bounds.minY
           : bounds.bottomEdge - image.y;
@@ -710,7 +753,7 @@ export function PageImageElement({
         );
         next.width = Math.round(image.width * scale);
         next.height = Math.round(image.height * scale);
-        if (isLeft) next.x = image.x + image.width - next.width;
+        if (isLeft) next.x = currentX + image.width - next.width;
         if (isTop) next.y = image.y + image.height - next.height;
         if (next.width === image.width && next.height === image.height) handled = false;
       }
@@ -789,7 +832,8 @@ export function PageImageElement({
       if (!bounds) return;
       const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
       const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
-      const x = clamp(image.x + dx, bounds.minX, bounds.maxX);
+      const currentX = clampPageImageX(image.x, bounds);
+      const x = clamp(currentX + dx, bounds.minX, bounds.maxX);
       const y = clamp(image.y + dy, bounds.minY, bounds.maxY);
       if (x !== image.x || y !== image.y) {
         event.preventDefault();
@@ -902,7 +946,7 @@ export function PageImageElement({
           ? { width: "100%", height: image.height, zIndex: selected ? 8 : 0 }
           : { width: image.width, height: "auto", zIndex: selected ? 8 : 0 }
         : {
-            left: image.x,
+            left: renderedX,
             top: image.y,
             width: image.width,
             height: image.height,
@@ -910,6 +954,8 @@ export function PageImageElement({
           }}
       role={image.locked ? "button" : "group"}
       data-image-id={image.id}
+      data-stored-x={image.x}
+      data-rendered-x={renderedX}
       aria-label={image.locked
         ? "Expand image: " + (image.alt || "Page image")
         : image.alt || "Page image"}
@@ -1039,7 +1085,7 @@ export function PageImageElement({
             : image.banner?.layout === "horizontal"
               ? undefined
               : {
-                  left: image.x,
+                  left: renderedX,
                   top: image.y + image.height + 8,
                   width: image.width,
                 }}
@@ -1097,7 +1143,7 @@ export function PageImageElement({
             : image.banner?.layout === "horizontal"
               ? undefined
               : {
-                  left: image.x,
+                  left: renderedX,
                   top: image.y + image.height + 8,
                   width: image.width,
                 }}
