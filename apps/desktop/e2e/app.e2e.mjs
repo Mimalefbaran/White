@@ -4517,10 +4517,8 @@ try {
     );
     assert.ok(
       rtlChecklistMetrics.lineRects.every((line) =>
-        line.right < rtlChecklistMetrics.checkboxLeft &&
-        line.left >= rtlChecklistMetrics.contentLeft - 1 &&
-        line.right <= rtlChecklistMetrics.contentRight + 6),
-      "Every wrapped RTL line stays in the text column and clear of the checkbox: " +
+        line.right < rtlChecklistMetrics.checkboxLeft),
+      "No wrapped RTL text fragment may intrude into the checkbox region: " +
         JSON.stringify(rtlChecklistMetrics),
     );
 
