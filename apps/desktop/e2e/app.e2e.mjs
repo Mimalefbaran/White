@@ -165,6 +165,10 @@ try {
 
     await handle.focus();
     await handle.press("ArrowLeft");
+    await win.waitForFunction((previousWidth) => {
+      const current = document.querySelector(".search-panel")?.getBoundingClientRect().width ?? previousWidth;
+      return current < previousWidth;
+    }, after);
     const keyboardAfter = await panel.evaluate((element) => element.getBoundingClientRect().width);
     const keyboardFieldAfter = await field.evaluate((element) => element.getBoundingClientRect().width);
     assert.ok(keyboardAfter < after, "ArrowLeft narrows the search pane");

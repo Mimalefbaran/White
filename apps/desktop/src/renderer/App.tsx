@@ -94,13 +94,15 @@ export function App() {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
 
-    const nextWidth = event.key === "Home"
-      ? MIN_SEARCH_PANEL_WIDTH
-      : event.key === "End"
-        ? maxSearchPanelWidth
-        : currentSearchPanelWidth + (event.key === "ArrowRight" ? 16 : -16);
-
-    setSearchPanelWidth(Math.min(maxSearchPanelWidth, Math.max(MIN_SEARCH_PANEL_WIDTH, nextWidth)));
+    setSearchPanelWidth((currentWidth) => {
+      const width = currentWidth ?? defaultSearchPanelWidth;
+      const nextWidth = event.key === "Home"
+        ? MIN_SEARCH_PANEL_WIDTH
+        : event.key === "End"
+          ? maxSearchPanelWidth
+          : width + (event.key === "ArrowRight" ? 16 : -16);
+      return Math.min(maxSearchPanelWidth, Math.max(MIN_SEARCH_PANEL_WIDTH, nextWidth));
+    });
   };
 
   useEffect(() => {
