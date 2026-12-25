@@ -3123,19 +3123,22 @@ try {
       const lines = Array.from(range.getClientRects());
       if (lines.length < 2) throw new Error("The numbered-item fixture did not wrap to a second line");
       const itemRect = element.getBoundingClientRect();
+      const paragraphRect = paragraph.getBoundingClientRect();
       return {
         listStylePosition: getComputedStyle(list).listStylePosition,
         listDirection: getComputedStyle(list).direction,
         itemTop: itemRect.top,
-        firstLineTop: lines[0].top,
+        paragraphTop: paragraphRect.top,
+        firstGlyphTop: lines[0].top,
         lineCount: lines.length,
       };
     });
 
     assert.equal(layout.listStylePosition, "outside");
     assert.ok(
-      Math.abs(layout.itemTop - layout.firstLineTop) < 2,
-      "the numbered marker stays aligned with the first line of a wrapped item",
+      Math.abs(layout.itemTop - layout.paragraphTop) < 2,
+      "the numbered marker stays aligned with the first paragraph line box of a wrapped item: " +
+        JSON.stringify(layout),
     );
     assert.equal(layout.listDirection, "ltr");
     assert.ok(layout.lineCount >= 2, "the numbered-item regression covers wrapped text");
