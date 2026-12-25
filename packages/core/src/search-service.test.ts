@@ -122,7 +122,7 @@ describe("SearchService", () => {
     const { core } = openReplica();
     const note = core.capture.createNote({
       title: "Phrase count",
-      doc: document(["tincidunt consequat; tincidunt; consequat; tincidunt consequat"]),
+      doc: document(["tincidunt consequat; tincidunt alone; consequat alone; tincidunt consequat"]),
     });
 
     const result = core.search.searchNotes("tincidunt consequat").find((item) => item.id === note.id);
