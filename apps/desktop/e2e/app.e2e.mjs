@@ -1862,14 +1862,21 @@ try {
     await win.locator(".search-result").first().click();
     await win.waitForSelector(".note-body .note-search-highlight");
     const editorMatches = win.locator(".note-body .note-search-highlight");
-    assert.equal(await editorMatches.count(), 1);
-    assert.equal(await editorMatches.first().textContent(), "tincidunt consequat");
+    assert.equal(await editorMatches.count(), 3);
+    assert.deepEqual(
+      await editorMatches.allTextContents(),
+      ["tincidunt consequat", "tincidunt consequat", "tincidunt consequat"],
+    );
     assert.equal(await win.locator(".search-panel").count(), 1);
-    assert.equal(await win.locator(".search-panel__match-navigation").count(), 0);
-    await win.waitForSelector(".note-body .note-search-highlight", {
-      state: "detached",
-      timeout: 5000,
-    });
+    assert.equal(await win.locator(".search-panel__match-navigation").count(), 1);
+    assert.equal((await win.locator(".search-panel__match-position").textContent())?.trim(), "1 / 3");
+
+    await win.getByRole("button", { name: "Next match" }).click();
+    await win.waitForFunction(() =>
+      document.querySelector(".search-panel__match-position")?.textContent?.trim() === "2 / 3",
+    );
+    await win.waitForTimeout(2600);
+    assert.equal(await editorMatches.count(), 3, "Phrase highlights persist until the query is cleared");
 
     await win.locator(".topbar__search-input").press("Escape");
     await win.waitForSelector(".search-panel", { state: "detached" });
