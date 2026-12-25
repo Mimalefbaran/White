@@ -207,6 +207,12 @@ try {
     });
     await win.waitForFunction(() => document.querySelector(".pdf-page-total")?.textContent?.trim() === "of 2");
     await win.waitForFunction(() => document.querySelector(".pdf-page-canvas")?.getAttribute("data-rendered-page") === "1");
+    await step("the save action is explicitly an annotated PDF copy", async () => {
+      await win.click('button[aria-label="More document actions"]');
+      const menu = win.locator(".pdf-more-menu--rail");
+      await menu.getByRole("button", { name: "Save annotated copy…" }).waitFor();
+      await win.click('button[aria-label="More document actions"]');
+    });
     assert.equal(await win.inputValue(".pdf-page-input"), "1");
     await win.click('button[aria-label="Next page"]');
     assert.equal(await win.inputValue(".pdf-page-input"), "2");
