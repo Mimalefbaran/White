@@ -3673,10 +3673,25 @@ try {
   });
 
   await step("a snapped horizontal banner stays fixed after an application restart", async () => {
+    const main = win.locator(".main");
     const image = win.locator(".page-image");
-    const mainBounds = await win.locator(".main").boundingBox();
+    // The persisted free image may be lower on the page after earlier
+    // geometry tests. Bring both the image and the snap target into view
+    // before issuing a real pointer drag.
+    await main.evaluate((element) => { element.scrollTop = 0; });
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".main");
+      return element instanceof HTMLElement && element.scrollTop === 0;
+    });
+    await image.scrollIntoViewIfNeeded();
+    const mainBounds = await main.boundingBox();
     const imageBounds = await image.boundingBox();
     assert.ok(mainBounds && imageBounds);
+    assert.ok(
+      imageBounds.y >= 0 && imageBounds.y < (await win.evaluate(() => window.innerHeight)),
+      "the persisted image must be in the viewport before banner snapping: " +
+        JSON.stringify({mainBounds, imageBounds}),
+    );
     await win.mouse.move(imageBounds.x + imageBounds.width / 2, imageBounds.y + imageBounds.height / 2);
     await win.mouse.down();
     await win.mouse.move(
@@ -3685,6 +3700,9 @@ try {
       { steps: 10 },
     );
     await win.mouse.up();
+    await win.waitForFunction(() =>
+      document.querySelector(".page-image")?.classList.contains("page-image--banner-horizontal"),
+    );
     assert.equal(await image.evaluate((element) =>
       element.classList.contains("page-image--banner-horizontal")
     ), true);
