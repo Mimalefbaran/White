@@ -382,6 +382,12 @@ try {
       await firstOverlay.waitFor();
       await secondOverlay.waitFor();
       await secondOverlay.scrollIntoViewIfNeeded();
+      const existingPageTwoAreas = await secondOverlay.locator(".pdf-annotation-area").count();
+      const savedPageTwoAreaCount = () => win.evaluate(() => Object.keys(localStorage)
+        .filter((key) => key.startsWith("kos:pdf-annotations:v1:"))
+        .reduce((count, key) => count + JSON.parse(localStorage.getItem(key) ?? "[]")
+          .filter((item) => item.page === 2 && item.kind === "area").length, 0));
+      const savedBaseline = await savedPageTwoAreaCount();
       await win.click('button[aria-label="Area selection"]');
       const bounds = await secondOverlay.boundingBox();
       assert.ok(bounds && bounds.width > 100 && bounds.height > 100, "the second page has an annotation surface");
@@ -389,20 +395,26 @@ try {
       await win.mouse.down();
       await win.mouse.move(bounds.x + 200, bounds.y + 195);
       await win.mouse.up();
-      await win.waitForFunction(() => Object.keys(localStorage)
+      await win.waitForFunction((baseline) => Object.keys(localStorage)
         .filter((key) => key.startsWith("kos:pdf-annotations:v1:"))
-        .some((key) => {
-          const saved = JSON.parse(localStorage.getItem(key) ?? "[]");
-          return saved.some((item) => item.page === 2 && item.kind === "area");
-        }));
-      assert.equal(await secondOverlay.locator(".pdf-annotation-area").count(), 1, "the new mark is visible on page two");
+        .reduce((count, key) => count + JSON.parse(localStorage.getItem(key) ?? "[]")
+          .filter((item) => item.page === 2 && item.kind === "area").length, 0) > baseline, savedBaseline);
+      assert.equal(
+        await secondOverlay.locator(".pdf-annotation-area").count(),
+        existingPageTwoAreas + 1,
+        "the new mark is visible on page two",
+      );
 
       await win.click('button[aria-label="More document actions"]');
       await win.getByRole("button", { name: "Single page", exact: true }).click();
       await win.click('button[aria-label="Next page"]');
       await win.waitForFunction(() => document.querySelector('.pdf-page-frame[data-page-number="2"] .pdf-page-canvas')?.getAttribute("data-rendered-page") === "2");
       const pageTwoOverlay = win.locator('.pdf-page-frame[data-page-number="2"] .pdf-annotation-overlay');
-      assert.equal(await pageTwoOverlay.locator(".pdf-annotation-area").count(), 1, "the page-two mark remains visible in single-page mode");
+      assert.equal(
+        await pageTwoOverlay.locator(".pdf-annotation-area").count(),
+        existingPageTwoAreas + 1,
+        "the page-two mark remains visible in single-page mode",
+      );
     });
 
     await win.click('button[aria-label="Back to notes"]');
