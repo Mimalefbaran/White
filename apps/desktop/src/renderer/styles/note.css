@@ -140,6 +140,25 @@
 .note-toc__link[data-level="5"] { padding-inline-start: 62px; font-size: 13px; }
 .note-toc__link[data-level="6"] { padding-inline-start: 74px; font-size: 13px; }
 
+.note-layout[dir="rtl"] .note-toc {
+  justify-self: start;
+  margin-inline-start: 0;
+  margin-inline-end: auto;
+  direction: rtl;
+  text-align: right;
+}
+
+.note-layout[dir="rtl"] .note-toc__list::before,
+.note-layout[dir="rtl"] .note-toc__indicator {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+
+.note-layout[dir="rtl"] .note-toc__link {
+  direction: rtl;
+  text-align: right;
+}
+
 .note-toc__link[aria-current="location"] {
   color: var(--fg);
 }
@@ -678,8 +697,31 @@
 .note-body ol[data-type="orderedList"] {
   margin: 0.85em 0;
   padding-inline-start: 23px;
-  /* Keep bullets and numbers inside the same float-aware line boxes as item text. */
   list-style-position: inside;
+}
+
+.note-body[dir="rtl"] ul[data-type="bulletList"],
+.note-body[dir="rtl"] ol[data-type="orderedList"] {
+  direction: rtl;
+  text-align: right;
+  padding-inline-start: 23px;
+}
+
+.note-body[dir="rtl"] ul[data-type="bulletList"] > li,
+.note-body[dir="rtl"] ol[data-type="orderedList"] > li {
+  direction: rtl;
+  text-align: right;
+}
+
+.note-body[dir="rtl"] blockquote {
+  direction: rtl;
+  text-align: right;
+}
+
+.note-body[dir="rtl"] ul[data-type="taskList"],
+.note-body[dir="rtl"] .task-list__item {
+  direction: rtl;
+  text-align: right;
 }
 
 .note-body li {

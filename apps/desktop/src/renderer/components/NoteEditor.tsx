@@ -299,7 +299,7 @@ const Blockquote = TiptapNode.create({
   parseHTML: () => [{ tag: "blockquote" }],
   renderHTML: ({ HTMLAttributes }) => [
     "blockquote",
-    mergeAttributes(HTMLAttributes, { dir: "auto" }),
+    mergeAttributes(HTMLAttributes),
     0,
   ],
 });
@@ -309,7 +309,7 @@ const ListItem = TiptapNode.create({
   content: "paragraph block*",
   defining: true,
   parseHTML: () => [{ tag: "li:not([data-type='taskItem'])" }],
-  renderHTML: ({ HTMLAttributes }) => ["li", mergeAttributes(HTMLAttributes, { dir: "auto" }), 0],
+  renderHTML: ({ HTMLAttributes }) => ["li", mergeAttributes(HTMLAttributes), 0],
 });
 
 const BulletList = TiptapNode.create({
@@ -322,7 +322,7 @@ const BulletList = TiptapNode.create({
   ],
   renderHTML: ({ HTMLAttributes }) => [
     "ul",
-    mergeAttributes(HTMLAttributes, { "data-type": "bulletList", dir: "auto" }),
+    mergeAttributes(HTMLAttributes, { "data-type": "bulletList" }),
     0,
   ],
 });
@@ -346,7 +346,7 @@ const OrderedList = TiptapNode.create({
   ],
   renderHTML: ({ HTMLAttributes }) => [
     "ol",
-    mergeAttributes(HTMLAttributes, { "data-type": "orderedList", dir: "auto" }),
+    mergeAttributes(HTMLAttributes, { "data-type": "orderedList" }),
     0,
   ],
 });
@@ -393,7 +393,6 @@ const TaskItem = TiptapNode.create({
   renderHTML: ({ node, HTMLAttributes }) => [
     "li",
     mergeAttributes(HTMLAttributes, {
-      dir: "auto",
       "data-type": "taskItem",
       "data-checked": String(Boolean(node.attrs.checked)),
       "data-check-style": isTaskCheckStyle(node.attrs.checkStyle)
@@ -409,7 +408,6 @@ const TaskItem = TiptapNode.create({
 
       const dom = document.createElement("li");
       dom.className = "task-list__item";
-      dom.dir = "auto";
 
       const markerWrap = document.createElement("span");
       markerWrap.className = "task-list__marker-wrap";
@@ -425,7 +423,6 @@ const TaskItem = TiptapNode.create({
 
       const contentDOM = document.createElement("div");
       contentDOM.className = "task-list__content";
-      contentDOM.dir = "auto";
 
       const menu = document.createElement("div");
       menu.className = "task-list__style-menu";
@@ -756,7 +753,7 @@ const TaskList = TiptapNode.create({
   parseHTML: () => [{ tag: "ul[data-type='taskList']" }],
   renderHTML: ({ HTMLAttributes }) => [
     "ul",
-    mergeAttributes(HTMLAttributes, { "data-type": "taskList", dir: "auto" }),
+    mergeAttributes(HTMLAttributes, { "data-type": "taskList" }),
     0,
   ],
 });
@@ -784,6 +781,7 @@ const TextAlignment = Extension.create({
 
 interface NoteEditorProps {
   initialDoc: PMNode;
+  direction: "rtl" | "ltr";
   images: NotePageImage[];
   pageRef: RefObject<HTMLDivElement | null>;
   /** Re-measure when content above the editor changes its vertical position. */
@@ -796,7 +794,7 @@ interface NoteEditorProps {
  * The note body and its persisted Tiptap schema. Every block keeps a stable
  * UUIDv7 id; inline formatting is stored as ordinary ProseMirror marks/nodes.
  */
-export function NoteEditor({ initialDoc, images, pageRef, layoutVersion, onChange, onEditorReady }: NoteEditorProps) {
+export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersion, onChange, onEditorReady }: NoteEditorProps) {
   const wrapsRef = useRef<PageImageTextWrap[]>([]);
   const imagesRef = useRef(images);
   const measureRef = useRef<() => void>(() => {});
@@ -856,7 +854,7 @@ export function NoteEditor({ initialDoc, images, pageRef, layoutVersion, onChang
     editorProps: {
       attributes: {
         class: "note-body",
-        dir: "auto",
+        dir: direction,
         spellcheck: "false",
         "aria-label": "Note body",
       },

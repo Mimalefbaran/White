@@ -27,6 +27,25 @@ import { DESIGN_FIXTURE, UNTITLED } from "./design";
 import { useNote } from "./useNote";
 
 const PAGE_IMAGE_DEFAULT_WIDTH = 480;
+
+function getDocumentText(node: unknown): string {
+  if (Array.isArray(node)) return node.map(getDocumentText).join("");
+  if (!node || typeof node !== "object") return "";
+
+  const value = node as Record<string, unknown>;
+  if (typeof value.text === "string") return value.text;
+  return getDocumentText(value.content);
+}
+
+function getNoteDirection(doc: unknown): "rtl" | "ltr" {
+  const firstLetter = Array.from(getDocumentText(doc)).find((character) =>
+    /\\p{L}/u.test(character),
+  );
+  return firstLetter && /[\\u0590-\\u08ff\\ufb1d-\\ufdff\\ufe70-\\ufeff]/iu.test(firstLetter)
+    ? "rtl"
+    : "ltr";
+}
+
 const newPageImageId = createUuidV7Generator({
   nowMs: () => Date.now(),
   randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
@@ -147,6 +166,7 @@ export function App() {
   if (!note) return null;
 
   const label = title.trim() === "" ? UNTITLED : title;
+  const noteDirection = getNoteDirection(note.doc);
   const editor = editorBinding.noteId === note.id ? editorBinding.editor : null;
   const commentsVisible = commentSidebar.noteId === note.id && commentSidebar.visible;
   const expandedImage = expandedImageId
@@ -568,9 +588,9 @@ export function App() {
           <article className={"note" + noteBannerClass}>
             <div
               className={commentsVisible ? "note-layout has-comments" : "note-layout"}
-              dir="auto"
+              dir={noteDirection}
             >
-              <TableOfContents editor={editor} />
+              <TableOfContents editor={editor} direction={noteDirection} />
               <div className="note-content">
               <NoteHeader
                 title={title}
@@ -583,6 +603,7 @@ export function App() {
               <NoteEditor
                 key={note.id}
                 initialDoc={note.doc}
+                direction={noteDirection}
                 images={pageContentImages}
                 pageRef={pageRef}
                 layoutVersion={title}
