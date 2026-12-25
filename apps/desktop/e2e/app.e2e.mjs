@@ -375,8 +375,8 @@ try {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath });
     }, savedPdfPath);
     await win.click('button[aria-label="More document actions"]');
-    await win.getByRole("button", { name: "Save a copy…" }).click();
-    await win.getByText("PDF copy saved.").waitFor({ timeout: 10_000 });
+    await win.getByRole("button", { name: "Save annotated copy…" }).click();
+    await win.getByText("Annotated PDF copy saved (5 annotations).").waitFor({ timeout: 10_000 });
     assert.equal(existsSync(savedPdfPath + ".pdf"), true);
     assert.equal(readFileSync(savedPdfPath + ".pdf").subarray(0, 5).toString("ascii"), "%PDF-");
 
