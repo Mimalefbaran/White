@@ -539,6 +539,8 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
         : Math.min(zoom / 83, Math.max(0.45, (viewportWidth - 150) / 586));
   const openFile = async (file?: File) => {
     if (!file) return;
+    // Reject invalid selections before creating a new request ID. An invalid
+    // file must never supersede a valid PDF that is already being opened.
     if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
       setFileError("Please choose a PDF file.");
       if (fileInput.current) fileInput.current.value = "";
@@ -591,6 +593,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
       pdfDocumentTaskRef.current = loadingTask;
       pdfLoadingTaskRef.current = null;
       loadedAnnotationsRef.current = loadedAnnotations.annotations;
+      setFileError(null);
       setPdfDocument(nextDocument);
       setFileName(file.name);
       setLoadedFile(file);

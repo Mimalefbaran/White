@@ -421,6 +421,53 @@ try {
     await win.waitForSelector(".note-body", { timeout: 10_000 });
   });
 
+  await step("an invalid selection does not cancel an in-flight valid PDF open or leave loading stuck", async () => {
+    await win.click(".tabs__new");
+    await win.waitForSelector(".pdf-app", { timeout: 10_000 });
+
+    await win.evaluate(() => {
+      const original = window.crypto.subtle.digest.bind(window.crypto.subtle);
+      window.__pdfDigestOriginal = original;
+      window.__pdfDigestStarted = false;
+      window.crypto.subtle.digest = async (...args) => {
+        window.__pdfDigestStarted = true;
+        await new Promise((resolve) => setTimeout(resolve, 1800));
+        return original(...args);
+      };
+    });
+
+    const validName = "slow-valid-open.pdf";
+    await win.setInputFiles(".pdf-file-input", {
+      name: validName,
+      mimeType: "application/pdf",
+      buffer: createTwoPagePdf(),
+    });
+    await win.waitForFunction(() => window.__pdfDigestStarted === true, null, { timeout: 10_000 });
+    await win.getByText("Opening PDF…").waitFor();
+
+    await win.setInputFiles(".pdf-file-input", {
+      name: "not-a-pdf.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("This is not a PDF."),
+    });
+    await win.locator(".pdf-file-error").waitFor();
+    assert.match(await win.locator(".pdf-file-error").textContent(), /choose a PDF/i);
+    assert.equal(await win.getByText("Opening PDF…").count(), 1, "rejecting the invalid file must not clear the valid request's loading state");
+
+    await win.evaluate(() => {
+      window.crypto.subtle.digest = window.__pdfDigestOriginal;
+      delete window.__pdfDigestOriginal;
+    });
+    await win.locator(".pdf-breadcrumb span").filter({ hasText: validName }).waitFor({ timeout: 15_000 });
+    await win.waitForFunction(() => document.querySelector(".pdf-page-total")?.textContent?.trim() === "of 2");
+    await win.waitForFunction(() => document.querySelector(".pdf-page-canvas")?.getAttribute("data-rendered-page") === "1");
+    await win.locator(".pdf-file-status").waitFor({ state: "detached", timeout: 10_000 });
+    assert.equal(await win.locator(".pdf-file-error").count(), 0, "the successful PDF open clears the earlier invalid-file error");
+
+    await win.click('button[aria-label="Back to notes"]');
+    await win.waitForSelector(".note-body", { timeout: 10_000 });
+  });
+
   await step("a scanned PDF gets an offline OCR text layer: selectable, translatable and searchable", async () => {
     // Record what hover translation would send instead of contacting Google.
     await app.evaluate(({ ipcMain }) => {
