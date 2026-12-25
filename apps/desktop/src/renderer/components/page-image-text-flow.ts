@@ -92,7 +92,7 @@ function exclusionPolygon(
     const band = {
       top,
       bottom,
-      left: Math.max(0, Math.min(...active.map((rect) => rect.left))),
+      left: Math.min(...active.map((rect) => rect.left)),
       right: Math.min(width, Math.max(...active.map((rect) => rect.right))),
     };
     if (band.right <= band.left) continue;
@@ -132,7 +132,14 @@ function exclusionPolygon(
   }
 
   // The final vertex closes onto the first one; omit that duplicate.
-  const vertices = points.slice(0, -1).map(({ x, y }) => `${x}px ${y}px`);
+  const compact = points.filter((point, index) => {
+    const previous = points[index - 1];
+    return !previous || previous.x !== point.x || previous.y !== point.y;
+  });
+  const first = compact[0];
+  const last = compact[compact.length - 1];
+  if (first && last && first.x === last.x && first.y === last.y) compact.pop();
+  const vertices = compact.map(({ x, y }) => `${x}px ${y}px`);
   return vertices.length >= 3 ? `polygon(evenodd, ${vertices.join(", ")})` : "none";
 }
 
