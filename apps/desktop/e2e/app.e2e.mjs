@@ -1043,20 +1043,57 @@ try {
 
     const coverSubmenu = menu.getByRole("menu", { name: "Cover orientation" });
     await coverSubmenu.waitFor({ state: "visible" });
-    assert.equal(await coverSubmenu.getByRole("menuitem").count(), 3);
+    assert.equal(await coverSubmenu.getByRole("menuitem").count(), 2);
     assert.equal(await coverSubmenu.getByRole("menuitem", { name: "Horizontal" }).isVisible(), true);
-    assert.equal(await coverSubmenu.getByRole("menuitem", { name: "Vertical (left)" }).isVisible(), true);
-    assert.equal(await coverSubmenu.getByRole("menuitem", { name: "Vertical (right)" }).isVisible(), true);
+    const verticalTrigger = coverSubmenu.getByRole("menuitem", { name: "Vertical" });
+    assert.equal(await verticalTrigger.isVisible(), true);
+
     const triggerBox = await coverTrigger.boundingBox();
     const submenuBox = await coverSubmenu.boundingBox();
-    assert.ok(submenuBox.x >= triggerBox.x + triggerBox.width - 1, "cover orientation submenu must open to the right");
-
-    // The submenu supports directional keyboard navigation in both directions.
-    await coverTrigger.focus();
-    await coverTrigger.press("ArrowRight");
+    assert.ok(
+      triggerBox.x + triggerBox.width - submenuBox.x >= 8 &&
+      triggerBox.x + triggerBox.width - submenuBox.x <= 20,
+      "cover orientation submenu should overlap its parent by about 12px",
+    );
     assert.equal(
-      await coverSubmenu.getByRole("menuitem", { name: "Horizontal" })
+      await coverTrigger.locator(":scope > svg").evaluate((icon) => getComputedStyle(icon).transform),
+      "none",
+      "the submenu chevron must keep pointing right",
+    );
+
+    await activateMenuItem(coverSubmenu, "Vertical");
+    const verticalSubmenu = menu.getByRole("menu", { name: "Vertical banner side" });
+    await verticalSubmenu.waitFor({ state: "visible" });
+    assert.equal(await verticalSubmenu.getByRole("menuitem").count(), 2);
+    assert.equal(await verticalSubmenu.getByRole("menuitem", { name: "Left" }).isVisible(), true);
+    assert.equal(await verticalSubmenu.getByRole("menuitem", { name: "Right" }).isVisible(), true);
+    const verticalTriggerBox = await verticalTrigger.boundingBox();
+    const verticalSubmenuBox = await verticalSubmenu.boundingBox();
+    const nestedRightOverlap = verticalTriggerBox.x + verticalTriggerBox.width - verticalSubmenuBox.x;
+    const nestedLeftOverlap = verticalSubmenuBox.x + verticalSubmenuBox.width - verticalTriggerBox.x;
+    assert.ok(
+      (nestedRightOverlap >= 8 && nestedRightOverlap <= 20) ||
+      (nestedLeftOverlap >= 8 && nestedLeftOverlap <= 20),
+      "the vertical side submenu should overlap its parent from either side",
+    );
+    assert.equal(
+      await verticalTrigger.locator(":scope > svg").evaluate((icon) => getComputedStyle(icon).transform),
+      "none",
+      "the nested submenu chevron must always point right",
+    );
+
+    // Arrow keys enter and leave both submenu levels without losing focus.
+    await verticalTrigger.focus();
+    await verticalTrigger.press("ArrowRight");
+    assert.equal(
+      await verticalSubmenu.getByRole("menuitem", { name: "Left" })
         .evaluate((element) => element === document.activeElement),
+      true,
+    );
+    await verticalSubmenu.getByRole("menuitem", { name: "Left" }).press("ArrowLeft");
+    assert.equal(await verticalSubmenu.isVisible(), false);
+    assert.equal(
+      await verticalTrigger.evaluate((element) => element === document.activeElement),
       true,
     );
     await coverSubmenu.getByRole("menuitem", { name: "Horizontal" }).press("ArrowLeft");
@@ -1173,7 +1210,9 @@ try {
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
     await activateMenuItem(menu, "Set as cover");
-    await activateMenuItem(menu.getByRole("menu", { name: "Cover orientation" }), "Vertical (right)");
+    const rightCoverMenu = menu.getByRole("menu", { name: "Cover orientation" });
+    await activateMenuItem(rightCoverMenu, "Vertical");
+    await activateMenuItem(menu.getByRole("menu", { name: "Vertical banner side" }), "Right");
     assert.equal(await image.evaluate((element) =>
       element.classList.contains("page-image--banner-right")
     ), true);
@@ -1214,7 +1253,9 @@ try {
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
     await activateMenuItem(menu, "Set as cover");
-    await activateMenuItem(menu.getByRole("menu", { name: "Cover orientation" }), "Vertical (left)");
+    const leftCoverMenu = menu.getByRole("menu", { name: "Cover orientation" });
+    await activateMenuItem(leftCoverMenu, "Vertical");
+    await activateMenuItem(menu.getByRole("menu", { name: "Vertical banner side" }), "Left");
     assert.equal(await image.evaluate((element) =>
       element.classList.contains("page-image--banner-vertical") &&
       !element.classList.contains("page-image--banner-right")
