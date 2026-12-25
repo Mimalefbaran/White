@@ -18,6 +18,18 @@ export interface PageImageBounds {
 }
 
 /**
+ * Returns a render-only horizontal position that keeps a frame inside the
+ * visible main column. The persisted image.x is deliberately not modified:
+ * widening the window restores the original position automatically.
+ */
+export function clampPageImageX(
+  imageX: number,
+  bounds: PageImageBounds,
+): number {
+  return Math.min(bounds.maxX, Math.max(bounds.minX, imageX));
+}
+
+/**
  * Returns the image frame limits in .page coordinates.
  * X is constrained by the visible .main client area; Y is constrained by
  * the scrollable page content so images can still be placed below the fold.
