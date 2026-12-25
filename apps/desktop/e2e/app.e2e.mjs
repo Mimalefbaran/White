@@ -1711,6 +1711,11 @@ try {
     await win.keyboard.press("ArrowDown");
     assert.match(
       await menu.locator('[role="menuitem"]:focus').textContent(),
+      /View image/,
+    );
+    await win.keyboard.press("ArrowDown");
+    assert.match(
+      await menu.locator('[role="menuitem"]:focus').textContent(),
       /Edit image/,
     );
     await win.keyboard.press("Escape");
