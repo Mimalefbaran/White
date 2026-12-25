@@ -663,7 +663,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
       const data = annotations.length
         ? await exportPdfWithAnnotations(original, annotations)
         : original;
-      const annotatedFileName = `${fileName.replace(/\\.pdf$/iu, "")}-annotated.pdf`;
+      const annotatedFileName = `${fileName.replace(/\.pdf$/iu, "")}-annotated.pdf`;
       const result = await window.kos.savePdf({ fileName: annotatedFileName, data });
       setSaveStatus(result.saved
         ? annotations.length
