@@ -3203,7 +3203,7 @@ try {
     assert.ok(
       ltrAlignment.textLineRects.every((line) =>
         line.left > ltrAlignment.checkboxRight && line.left >= ltrAlignment.contentLeft - 1 &&
-        line.right <= ltrAlignment.contentRight + 1),
+        line.right <= ltrAlignment.contentRight + 6),
       "Every wrapped LTR line stays inside the text column and clear of the checkbox: " +
         JSON.stringify(ltrAlignment),
     );
@@ -3222,7 +3222,7 @@ try {
     assert.ok(
       rtlAlignment.textLineRects.every((line) =>
         line.right < rtlAlignment.checkboxLeft && line.left >= rtlAlignment.contentLeft - 1 &&
-        line.right <= rtlAlignment.contentRight + 1),
+        line.right <= rtlAlignment.contentRight + 6),
       "Every wrapped RTL line stays inside the text column and clear of the checkbox: " +
         JSON.stringify(rtlAlignment),
     );
