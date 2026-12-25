@@ -4304,10 +4304,11 @@ try {
     assert.equal(await rtlTaskCheckbox.getAttribute("aria-checked"), "false");
     await rtlTaskCheckbox.focus();
     await rtlTaskCheckbox.press("Space");
-    await win.waitForFunction(() =>
-      document.querySelector('.task-list__checkbox')?.getAttribute("aria-checked") === "true",
-    );
-    await win.keyboard.press("ControlOrMeta+End");
+    assert.equal(await rtlTaskCheckbox.getAttribute("aria-checked"), "true");
+
+    const rtlTaskParagraph = rtlTaskItem.locator(".task-list__content p");
+    await rtlTaskParagraph.click();
+    await win.keyboard.press("End");
     await win.keyboard.press("Enter");
     await win.keyboard.type("مورد دوم");
     assert.equal(await rtlTaskList.locator("li").count(), 2, "Enter creates another RTL task item");
