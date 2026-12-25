@@ -1604,8 +1604,11 @@ try {
       height: window.innerHeight,
     }));
 
-    // Give the page enough room to establish a genuine stored x=900 position.
-    await win.setViewportSize({ width: 1800, height: originalViewport.height });
+    // Give the main column enough room for the full frame at x=900.
+    // The test image is 480px wide, so a barely-wide viewport could clamp it
+    // before the responsive behavior under test is reached.
+    const wideViewportWidth = 2400;
+    await win.setViewportSize({ width: wideViewportWidth, height: originalViewport.height });
     await win.waitForFunction(() => {
       const element = document.querySelector(".page-image");
       return element instanceof HTMLElement &&
@@ -1669,7 +1672,7 @@ try {
     assert.ok(narrowMetrics.imageRight <= narrowMetrics.mainRight + 1,
       "the complete image frame must remain inside the visible main column");
 
-    await win.setViewportSize({ width: 1800, height: originalViewport.height });
+    await win.setViewportSize({ width: wideViewportWidth, height: originalViewport.height });
     await win.waitForFunction(() => {
       const element = document.querySelector(".page-image");
       return element instanceof HTMLElement &&
