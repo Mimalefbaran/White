@@ -411,7 +411,11 @@ export async function setupWorkspace(
   const recoveryKey = formatRecoveryKey();
   try {
     const passwordEnvelope = await wrapDatabaseKey(password, databaseKey, "password");
-    const recoveryEnvelope = await wrapDatabaseKey(recoveryKey, databaseKey, "recovery");
+    const recoveryEnvelope = await wrapDatabaseKey(
+      normalizeRecoveryKey(recoveryKey),
+      databaseKey,
+      "recovery",
+    );
     const pendingVault: WorkspaceVault = {
       version: VAULT_VERSION,
       cipher: CIPHER,
