@@ -4,6 +4,9 @@
   grid-template-columns: minmax(390px, 42%) minmax(0, 1fr);
   width: 100%;
   min-height: 100vh;
+  height: 100vh;
+  overflow-x: hidden;
+  overflow-y: auto;
   color: var(--fg);
   background: #070707;
 }
