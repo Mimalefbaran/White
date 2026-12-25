@@ -1567,26 +1567,45 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
         )}
         {searchOpen && (
           <form className="pdf-search-popover" onSubmit={searchDocument}>
-            <Search size={16} />
-            <input autoFocus value={searchText} onChange={(event) => {
-              const nextQuery = event.target.value;
-              if (submittedSearchRef.current !== null && nextQuery !== submittedSearchRef.current) submittedSearchRef.current = null;
-              setSearchText(nextQuery);
-              setSearchResult("idle");
-              setSearchPendingScans(0);
-            }} placeholder="Find in document" />
-            <span aria-live="polite">{searchResult === "found" ? `Page ${searchMatches[searchMatchIndex]} · ${searchMatchIndex + 1} of ${searchMatches.length} matching pages` : searchResult === "missing" ? (searchPendingScans ? "No match yet" : "No match") : searchResult === "unsupported" ? "Search in PDFs unavailable" : "Enter to find"}</span>
-            {searchPendingScans > 0 && ocrController && !ocrJob && (
-              <button type="button" className="pdf-search-ocr" onClick={() => void runDocumentOcr()}>
-                <ScanText size={14} /> Recognize {searchPendingScans} scanned page{searchPendingScans === 1 ? "" : "s"}
-              </button>
-            )}
-            <button type="button" aria-label="Previous search result" disabled={!searchMatches.length} onClick={() => navigateSearchMatch(-1)}><ChevronLeft size={15} /></button>
-            <button type="button" aria-label="Next search result" disabled={!searchMatches.length} onClick={() => navigateSearchMatch(1)}><ChevronRight size={15} /></button>
-            <button type="button" aria-label="Close search" onClick={() => {
-              submittedSearchRef.current = null;
-              setSearchOpen(false);
-            }}>×</button>
+            <div className="pdf-search-row">
+              <Search size={16} />
+              <input autoFocus value={searchText} onChange={(event) => {
+                const nextQuery = event.target.value;
+                if (submittedSearchRef.current !== null && nextQuery !== submittedSearchRef.current) submittedSearchRef.current = null;
+                setSearchText(nextQuery);
+                setSearchResult("idle");
+                setSearchMatches([]);
+                setSearchMatchIndex(0);
+                setSearchPendingScans(0);
+              }} placeholder="Find in document" aria-label="Find in document" />
+              <span className="pdf-search-status" aria-live="polite">
+                {searchResult === "found" && currentSearchMatch
+                  ? `Page ${currentSearchMatch.page} · ${searchMatchIndex + 1} of ${searchMatches.length} matches`
+                  : searchResult === "missing" ? (searchPendingScans ? "No match yet" : "No match")
+                    : searchResult === "unsupported" ? "Search in PDFs unavailable" : "Enter to find"}
+              </span>
+              <button type="button" aria-label="Previous search result" disabled={!searchMatches.length} onClick={() => navigateSearchMatch(-1)}><ChevronLeft size={15} /></button>
+              <button type="button" aria-label="Next search result" disabled={!searchMatches.length} onClick={() => navigateSearchMatch(1)}><ChevronRight size={15} /></button>
+              <button type="button" aria-label="Close search" onClick={() => {
+                submittedSearchRef.current = null;
+                setSearchMatches([]);
+                setSearchOpen(false);
+              }}>×</button>
+            </div>
+            <div className="pdf-search-options">
+              <button type="button" aria-label="Case sensitive search" aria-pressed={searchOptions.matchCase}
+                className={searchOptions.matchCase ? "is-selected" : ""} onClick={() => toggleSearchOption("matchCase")}>Aa Case</button>
+              <button type="button" aria-label="Whole word search" aria-pressed={searchOptions.wholeWord}
+                className={searchOptions.wholeWord ? "is-selected" : ""} onClick={() => toggleSearchOption("wholeWord")}>Whole word</button>
+              {searchPendingScans > 0 && ocrController && !ocrJob && (
+                <button type="button" className="pdf-search-ocr" onClick={() => void runDocumentOcr()}>
+                  <ScanText size={14} /> Recognize {searchPendingScans} scanned page{searchPendingScans === 1 ? "" : "s"}
+                </button>
+              )}
+              {currentSearchMatch && searchResult === "found" && (
+                <span className="pdf-search-match-preview" dir="auto">{currentSearchMatch.snippet}</span>
+              )}
+            </div>
           </form>
         )}
         {(ocrJob || ocrNotice) && (
@@ -1614,7 +1633,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
               onContextMenu={(event) => handlePageContextMenu(event, page)}
             >
               {pdfDocument ? (
-                <PdfPageCanvas pdfDocument={pdfDocument} pageNumber={page} scale={scale} quality={renderQuality} blur={blurFilter} adapt={adaptToTheme} ocr={ocrController} ocrEnabled={ocrEnabled} ocrRevision={ocrRevision} />
+                <PdfPageCanvas pdfDocument={pdfDocument} pageNumber={page} scale={scale} quality={renderQuality} blur={blurFilter} adapt={adaptToTheme} ocr={ocrController} ocrEnabled={ocrEnabled} ocrRevision={ocrRevision} searchHighlights={searchHighlightsForPage(page)} />
               ) : (
                 <div className="pdf-paper" style={{ transform: "scale(" + scale + ")" }}><ArticlePage page={page} /></div>
               )}
@@ -1628,7 +1647,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
                 onContextMenu={(event) => handlePageContextMenu(event, page + 1)}
               >
                 {pdfDocument
-                  ? <PdfPageCanvas pdfDocument={pdfDocument} pageNumber={page + 1} scale={scale} quality={renderQuality} blur={blurFilter} adapt={adaptToTheme} ocr={ocrController} ocrEnabled={ocrEnabled} ocrRevision={ocrRevision} />
+                  ? <PdfPageCanvas pdfDocument={pdfDocument} pageNumber={page + 1} scale={scale} quality={renderQuality} blur={blurFilter} adapt={adaptToTheme} ocr={ocrController} ocrEnabled={ocrEnabled} ocrRevision={ocrRevision} searchHighlights={searchHighlightsForPage(page + 1)} />
                   : <div className="pdf-paper" style={{ transform: "scale(" + scale + ")" }}><ArticlePage page={page + 1} /></div>}
                 {renderAnnotationOverlay(page + 1)}
               </div>
