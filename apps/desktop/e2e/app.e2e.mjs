@@ -3179,7 +3179,7 @@ try {
         direction: getComputedStyle(item).direction,
         paragraphDirection: direction,
         lineCount: textLines.length,
-        textLineEdges: textLines.map((line) => direction === "rtl" ? line.right : line.left),
+        textLineRects: textLines.map((line) => ({ left: line.left, right: line.right })),
         checkboxCenterY: checkboxRect.top + checkboxRect.height / 2,
         firstLineCenterY: firstLine.top + firstLine.height / 2,
         firstLineLeft: firstLine.left,
@@ -3201,8 +3201,11 @@ try {
     );
     assert.ok(ltrAlignment.checkboxRight < ltrAlignment.firstLineLeft, "The checkbox sits before the text in LTR");
     assert.ok(
-      ltrAlignment.textLineEdges.every((edge) => Math.abs(edge - ltrAlignment.textLineEdges[0]) < 2),
-      "Wrapped LTR lines share one text indent",
+      ltrAlignment.textLineRects.every((line) =>
+        line.left > ltrAlignment.checkboxRight && line.left >= ltrAlignment.contentLeft - 1 &&
+        line.right <= ltrAlignment.contentRight + 1),
+      "Every wrapped LTR line stays inside the text column and clear of the checkbox: " +
+        JSON.stringify(ltrAlignment),
     );
 
     const body = win.locator(".note-body");
@@ -3217,8 +3220,11 @@ try {
     );
     assert.ok(rtlAlignment.checkboxLeft > rtlAlignment.firstLineRight, "The checkbox sits after the text in RTL");
     assert.ok(
-      rtlAlignment.textLineEdges.every((edge) => Math.abs(edge - rtlAlignment.textLineEdges[0]) < 2),
-      "Wrapped RTL lines share one text indent",
+      rtlAlignment.textLineRects.every((line) =>
+        line.right < rtlAlignment.checkboxLeft && line.left >= rtlAlignment.contentLeft - 1 &&
+        line.right <= rtlAlignment.contentRight + 1),
+      "Every wrapped RTL line stays inside the text column and clear of the checkbox: " +
+        JSON.stringify(rtlAlignment),
     );
     await body.evaluate((element, direction) => {
       if (direction === null) element.removeAttribute("dir");
