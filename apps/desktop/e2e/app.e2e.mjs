@@ -1147,6 +1147,15 @@ try {
     await gallery.waitFor({ state: "visible" });
     const filmstrip = gallery.getByRole("toolbar", { name: "Article images" });
     const thumbnails = filmstrip.getByRole("button");
+    const filmstripScrollbar = await filmstrip.evaluate((element) => ({
+      width: getComputedStyle(element, "::-webkit-scrollbar").width,
+      height: getComputedStyle(element, "::-webkit-scrollbar").height,
+      size: getComputedStyle(document.documentElement).getPropertyValue("--scrollbar-size").trim(),
+    }));
+    assert.equal(filmstripScrollbar.width, filmstripScrollbar.size,
+      "the horizontal filmstrip scrollbar uses the same custom width token");
+    assert.equal(filmstripScrollbar.height, filmstripScrollbar.size,
+      "the horizontal filmstrip scrollbar uses the same custom thickness as vertical scrollbars");
     assert.equal(await thumbnails.count(), 2);
     assert.equal(await thumbnails.nth(1).getAttribute("aria-current"), "true");
     await thumbnails.nth(0).click();

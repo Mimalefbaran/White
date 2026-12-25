@@ -223,7 +223,13 @@ export function LockedImageFocusView({
         </div>
       )}
 
-      <div className="locked-image-focus__filmstrip" role="toolbar" aria-label="Article images" dir="ltr">
+      <div
+        className="locked-image-focus__filmstrip"
+        data-scrollbar="custom"
+        role="toolbar"
+        aria-label="Article images"
+        dir="ltr"
+      >
         {images.map((item, index) => (
           <button
             key={item.id}

@@ -3455,7 +3455,6 @@ body.banner-customizing .main .note-banner {
   overflow-y: hidden;
   border-top: 1px solid rgb(255 255 255 / 9%);
   background: rgb(10 10 10 / 96%);
-  scrollbar-width: thin;
 }
 
 .locked-image-focus__thumbnail {
