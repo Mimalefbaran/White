@@ -15,7 +15,7 @@ export interface PageImageTextWrap {
   width: number;
   /** Height from the first ProseMirror line through the last image interval. */
   height: number;
-  /** A multi-rectangle path combines every image exclusion on this side. */
+  /** One continuous polygon combines every image exclusion on this side. */
   shapeOutside: string;
 }
 
@@ -59,21 +59,104 @@ export function estimatePageImageCaptionHeight(
 }
 
 /**
- * CSS path() accepts multiple closed subpaths. Every image interval is a
- * separate rectangle, so the float stays a single element while clear Y gaps
- * remain available to text. Unlike multiple independent floats at position 0,
- * these subpaths cannot displace or overlap one another.
+ * Turns all Y intervals into one connected polygon. The polygon follows the
+ * visible image edge at each interval and uses a zero-width bridge along the
+ * float's outer edge while moving through clear vertical gaps. This keeps the
+ * gap between staggered images available to text without relying on multiple
+ * independent subpaths (which some layout engines treat as separate regions).
  */
-function exclusionPath(rectangles: readonly ExclusionRect[]): string {
-  const paths = rectangles
-    .filter((rect) => rect.right > rect.left && rect.bottom > rect.top)
-    .map((rect) =>
-      `M ${rect.left} ${rect.top} H ${rect.right} V ${rect.bottom} H ${rect.left} Z`,
-    );
+function exclusionPolygon(
+  rectangles: readonly ExclusionRect[],
+  side: "left" | "right",
+  width: number,
+): string {
+  const valid = rectangles.filter((rect) =>
+    rect.right > rect.left && rect.bottom > rect.top,
+  );
+  if (valid.length === 0 || width <= 0) return "none";
 
-  return paths.length > 0
-    ? `path('${paths.join(" ")}')`
-    : "none";
+  const boundaries = [...new Set(valid.flatMap((rect) => [rect.top, rect.bottom]))]
+    .sort((a, b) => a - b);
+  const bands: Array<{ top: number; bottom: number; left: number; right: number }> = [];
+
+  for (let index = 0; index < boundaries.length - 1; index += 1) {
+    const top = boundaries[index] as number;
+    const bottom = boundaries[index + 1] as number;
+    if (bottom <= top) continue;
+
+    const active = valid.filter((rect) => rect.top < bottom && rect.bottom > top);
+    if (active.length === 0) continue;
+
+    // A single polygon cannot express disjoint horizontal islands in one
+    // scanline. Use their bounding interval for that short overlap only, while
+    // retaining every clear vertical gap between separate image intervals.
+    const band = side === "left"
+      ? {
+          top,
+          bottom,
+          left: 0,
+          right: Math.min(width, Math.max(...active.map((rect) => rect.right))),
+        }
+      : {
+          top,
+          bottom,
+          left: Math.max(0, Math.min(...active.map((rect) => rect.left))),
+          right: width,
+        };
+
+    if (band.right <= band.left) continue;
+    const previous = bands[bands.length - 1];
+    if (previous && previous.bottom === band.top &&
+        previous.left === band.left && previous.right === band.right) {
+      previous.bottom = band.bottom;
+    } else {
+      bands.push(band);
+    }
+  }
+
+  if (bands.length === 0) return "none";
+
+  const points: Array<{ x: number; y: number }> = [];
+  const first = bands[0] as typeof bands[number];
+
+  if (side === "left") {
+    points.push({ x: 0, y: first.top }, { x: first.right, y: first.top });
+    for (let index = 0; index < bands.length; index += 1) {
+      const current = bands[index] as typeof bands[number];
+      points.push({ x: current.right, y: current.bottom });
+      const next = bands[index + 1];
+      if (next) {
+        // Travel along the outer left edge; the connector has zero area.
+        points.push({ x: 0, y: next.top }, { x: next.right, y: next.top });
+      }
+    }
+    points.push({ x: 0, y: first.top });
+  } else {
+    points.push({ x: first.left, y: first.top }, { x: width, y: first.top });
+    for (let index = 0; index < bands.length; index += 1) {
+      const current = bands[index] as typeof bands[number];
+      points.push({ x: width, y: current.bottom }, { x: current.left, y: current.bottom });
+      const next = bands[index + 1];
+      if (next) {
+        // Travel along the outer right edge; the connector has zero area.
+        points.push(
+          { x: width, y: next.top },
+          { x: next.left, y: next.top },
+          { x: width, y: next.top },
+        );
+      }
+    }
+    const last = bands[bands.length - 1] as typeof bands[number];
+    points.push({ x: width, y: last.bottom }, { x: width, y: first.top });
+  }
+
+  // Remove adjacent duplicate vertices to keep the polygon compact.
+  const compact = points.filter((point, index) => {
+    const previous = points[index - 1];
+    return !previous || previous.x !== point.x || previous.y !== point.y;
+  });
+  const vertices = compact.slice(0, -1).map(({ x, y }) => `${x}px ${y}px`);
+  return vertices.length >= 3 ? `polygon(evenodd, ${vertices.join(", ")})` : "none";
 }
 
 function makeWrap(
@@ -82,7 +165,7 @@ function makeWrap(
   width: number,
   height: number,
 ): PageImageTextWrap | null {
-  const shapeOutside = exclusionPath(rectangles);
+  const shapeOutside = exclusionPolygon(rectangles, side, width);
   if (shapeOutside === "none" || width <= 0) return null;
 
   return {
@@ -120,7 +203,7 @@ function fullWidthBreak(
  * floats on the same side displaced one another, while a later centred image
  * could overlap text already flowing around an earlier float.
  *
- * This implementation sweeps all image rectangles into two combined paths.
+ * This implementation sweeps all image rectangles into two connected polygons.
  * Their transparent gaps remain available to text, and a centre/full-width
  * image fills both paths over only its own Y range.
  */
