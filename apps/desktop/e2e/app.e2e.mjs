@@ -210,7 +210,7 @@ try {
     await step("the save action is explicitly an annotated PDF copy", async () => {
       await win.click('button[aria-label="More document actions"]');
       const menu = win.locator(".pdf-more-menu--rail");
-      await menu.getByRole("button", { name: "Save annotated copy…" }).waitFor();
+      await menu.getByRole("button", { name: "Save a copy…" }).waitFor();
       await win.click('button[aria-label="More document actions"]');
     });
     assert.equal(await win.inputValue(".pdf-page-input"), "1");
@@ -289,6 +289,10 @@ try {
       }
       await contextMenu.getByRole("button", { name: "Highlight selection" }).click();
       assert.equal(await win.locator(".pdf-annotation-highlight").count(), 1);
+      await win.click('button[aria-label="More document actions"]');
+      const menu = win.locator(".pdf-more-menu--rail");
+      await menu.getByRole("button", { name: "Save annotated copy…" }).waitFor();
+      await win.click('button[aria-label="More document actions"]');
     });
 
     await step("hover translation sends only the hovered word after opt-in", async () => {
