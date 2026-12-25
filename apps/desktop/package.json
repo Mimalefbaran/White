@@ -18,7 +18,8 @@
     "@kos/core": "workspace:*",
     "@kos/domain": "workspace:*",
     "@kos/ports": "workspace:*",
-    "better-sqlite3-multiple-ciphers": "^13.2.0"
+    "better-sqlite3-multiple-ciphers": "^13.2.0",
+    "pdfjs-dist": "^5.4.296"
   },
   "devDependencies": {
     "@fontsource-variable/inter": "^5.3.1",

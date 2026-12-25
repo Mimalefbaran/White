@@ -75,6 +75,57 @@ const dropOnePixelImage = async (win, x = 240, y = 320) => {
   assert.ok(dropState.types.includes("Files"), "The synthetic drop must advertise the Files type");
 };
 
+const dropSinglePagePdf = async (win, x = 340, y = 320) => {
+  const dropState = await win.locator(".page").evaluate((page, position) => {
+    const stream = [
+      "0.2 0.4 0.6 rg",
+      "72 220 468 300 re f",
+      "BT /F1 18 Tf 72 650 Td (Figure 1: PDF caption is stored) Tj ET",
+    ].join("\n") + "\n";
+    const objects = [
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+      "<< /Length " + new TextEncoder().encode(stream).length + " >>\nstream\n" + stream + "endstream",
+    ];
+
+    let source = "%PDF-1.4\n";
+    const offsets = [];
+    for (let index = 0; index < objects.length; index += 1) {
+      offsets.push(source.length);
+      source += (index + 1) + " 0 obj\n" + objects[index] + "\nendobj\n";
+    }
+    const xrefOffset = source.length;
+    source += "xref\n0 " + (objects.length + 1) + "\n";
+    source += "0000000000 65535 f \n";
+    source += offsets.map((offset) => String(offset).padStart(10, "0") + " 00000 n \n").join("");
+    source += "trailer\n<< /Size " + (objects.length + 1) + " /Root 1 0 R >>\n";
+    source += "startxref\n" + xrefOffset + "\n%%EOF\n";
+
+    const file = new File([new TextEncoder().encode(source)], "pdf-caption-fixture.pdf", {
+      type: "application/pdf",
+    });
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    const bounds = page.getBoundingClientRect();
+    const eventInit = {
+      bubbles: true,
+      cancelable: true,
+      dataTransfer: transfer,
+      clientX: bounds.left + position.x,
+      clientY: bounds.top + position.y,
+    };
+    page.dispatchEvent(new DragEvent("dragenter", eventInit));
+    page.dispatchEvent(new DragEvent("dragover", eventInit));
+    page.dispatchEvent(new DragEvent("drop", eventInit));
+    return { fileCount: transfer.files.length, types: Array.from(transfer.types) };
+  }, { x, y });
+
+  assert.equal(dropState.fileCount, 1, "The synthetic PDF drop must contain one file");
+  assert.ok(dropState.types.includes("Files"), "The synthetic PDF drop must advertise the Files type");
+};
+
 const dropPortraitImage = async (win, x = 700, y = 235) => {
   await win.locator(".page").evaluate((page, position) => {
     const canvas = document.createElement('canvas');
@@ -694,6 +745,31 @@ try {
     assert.ok(scrollState.scrollHeight > scrollState.clientHeight);
     assert.ok(scrollState.scrollTop > 0);
     assert.equal(scrollState.breadcrumbOffset, 0);
+  });
+
+  await step("a dropped PDF is rendered into the note and its figure caption is saved", async () => {
+    await dropSinglePagePdf(win);
+    await win.locator(".page-image, .page-image-error").first().waitFor({ timeout: 15_000 });
+    const importError = await win.locator(".page-image-error").textContent().catch(() => null);
+    assert.equal(importError, null, importError ?? "The dropped PDF was not imported");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
+    const importedImage = win.locator(".page-image").first();
+    assert.equal(await importedImage.locator(".page-image__caption").textContent(), "PDF caption is stored");
+
+    await win.getByRole("button", { name: "Gallery" }).click();
+    await win.getByRole("heading", { name: "Photos" }).waitFor({ state: "visible" });
+    await win.waitForFunction(() => document.querySelectorAll(".gallery__tile").length === 1);
+    assert.match(
+      await win.locator(".gallery__tile-meta").first().innerText(),
+      /PDF caption is stored/,
+      "the extracted PDF figure caption is available in the gallery",
+    );
+
+    await win.getByRole("button", { name: "Notes" }).click();
+    await win.locator(".note-body").waitFor({ state: "visible" });
+    await importedImage.focus();
+    await importedImage.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 0);
   });
 
   await step("a Windows-style image drop creates an independent page image", async () => {

@@ -1,6 +1,9 @@
 ---
 lockfileVersion: '9.0'
 
+overrides:
+  '@napi-rs/canvas': '-'
+
 importers:
 
   .:
@@ -212,6 +215,9 @@ importers:
       better-sqlite3-multiple-ciphers:
         specifier: ^13.2.0
         version: 13.2.0
+      pdfjs-dist:
+        specifier: ^5.4.296
+        version: 5.4.296
     devDependencies:
       '@fontsource-variable/inter':
         specifier: ^5.3.1
@@ -1153,6 +1159,10 @@ packages:
   orderedmap@2.1.1:
     resolution: {integrity: sha512-TvAWxi0nDe1j/rtMcWcIj94+Ffe6n7zhow33h40SKxmsmozs6dz/e+EajymfoFcHd7sxNn8yHM8839uixMOV6g==}
 
+  pdfjs-dist@5.4.296:
+    resolution: {integrity: sha512-DlOzet0HO7OEnmUmB6wWGJrrdvbyJKftI1bhMitK7O2N8W2gc757yyYBbINy9IDafXAV9wmKr9t7xsTaNKRG5Q==}
+    engines: {node: '>=20.16.0 || >=22.3.0'}
+  pdfjs-dist@5.4.296: {}
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
 

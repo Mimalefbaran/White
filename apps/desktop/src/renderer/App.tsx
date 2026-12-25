@@ -12,6 +12,7 @@ import { PageImageElement } from "./components/PageImageElement";
 import { LockedImageFocusView } from "./components/LockedImageFocusView";
 import { NoteGallery } from "./components/NoteGallery";
 import { preparePageImage } from "./components/preparePageImage";
+import { preparePdfPages } from "./components/preparePdfPages";
 import {
   estimatePageImageCaptionHeight,
   PAGE_IMAGE_CAPTION_GAP,
@@ -363,8 +364,23 @@ export function App() {
     const dropY = event.clientY - pageRect.top;
 
     try {
-      const prepared = await Promise.all(files.map(preparePageImage));
       const current = imagesRef.current;
+      const prepared: Array<Awaited<ReturnType<typeof preparePageImage>> & { caption?: string }> = [];
+
+      // Keep input order. PDF files expand into one raster image per page; ordinary
+      // image files continue through the existing bounded image preparation path.
+      for (const file of files) {
+        const remainingSlots = MAX_NOTE_PAGE_IMAGES - current.length - prepared.length;
+        if (file.type === "application/pdf" || /\.pdf$/iu.test(file.name)) {
+          prepared.push(...await preparePdfPages(file, remainingSlots));
+        } else {
+          if (remainingSlots < 1) {
+            throw new Error("A note can contain up to " + MAX_NOTE_PAGE_IMAGES + " page images.");
+          }
+          prepared.push(await preparePageImage(file));
+        }
+      }
+
       if (current.length + prepared.length > MAX_NOTE_PAGE_IMAGES) {
         throw new Error("A note can contain up to " + MAX_NOTE_PAGE_IMAGES + " page images.");
       }
@@ -383,6 +399,7 @@ export function App() {
           id: newPageImageId(),
           src: item.src,
           alt: item.alt,
+          ...(item.caption ? { caption: item.caption } : {}),
           x: Math.min(
             Math.max(0, page.clientWidth - width),
             Math.max(0, dropX - width / 2 + index * 24),

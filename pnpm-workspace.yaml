@@ -7,3 +7,6 @@ allowBuilds:
   electron: true
   better-sqlite3-multiple-ciphers: true
   esbuild: true
+
+overrides:
+  "@napi-rs/canvas": "-"
