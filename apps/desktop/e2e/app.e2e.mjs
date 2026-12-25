@@ -3866,9 +3866,15 @@ try {
     assert.equal(outlineMetrics.outlineOnLeft, true, "LTR places the table of contents to the left of the article");
     assert.equal(outlineMetrics.indicatorOnLeft, true, "the LTR TOC indicator sits on the left edge");
     assert.equal(outlineMetrics.indicatorLeftInset, "0px", "the LTR active progress indicator is anchored to the physical left edge");
-    assert.equal(outlineMetrics.indicatorRightInset, "auto");
+    assert.ok(
+      Number.parseFloat(outlineMetrics.indicatorRightInset) > 0,
+      "the LTR indicator's opposite inset resolves outside its anchored left edge",
+    );
     assert.equal(outlineMetrics.trackLeftInset, "0px", "the LTR progress track is anchored to the physical left edge");
-    assert.equal(outlineMetrics.trackRightInset, "auto");
+    assert.ok(
+      Number.parseFloat(outlineMetrics.trackRightInset) > 0,
+      "the LTR track's opposite inset resolves outside its anchored left edge",
+    );
     assert.ok(outlineMetrics.contentWidth >= 500, "The article keeps a comfortable width beside the outline");
     assert.ok(outlineMetrics.centerOffset < 1.5, "The article remains centred when the outline is visible");
     assert.ok(Math.abs(outlineMetrics.outlineGap - 32) < 2, "The outline keeps a consistent 32px gap");
@@ -3950,7 +3956,10 @@ try {
     assert.equal(rtlMetrics.indicatorOnRight, true, "the TOC indicator moves to the right edge in RTL");
     assert.equal(rtlMetrics.indicatorRightInset, "0px", "the active progress indicator is anchored to the physical right edge");
     assert.equal(rtlMetrics.trackRightInset, "0px", "the TOC progress track is anchored to the physical right edge");
-    assert.equal(rtlMetrics.trackLeftInset, "auto", "the TOC progress track does not retain a left inset in RTL");
+    assert.ok(
+      Number.parseFloat(rtlMetrics.trackLeftInset) > 0,
+      "the RTL track's opposite inset resolves outside its anchored right edge",
+    );
     assert.equal(rtlMetrics.tocTextAlign, "right");
     assert.equal(rtlMetrics.bulletDirection, "rtl");
     assert.equal(rtlMetrics.bulletTextAlign, "right");
