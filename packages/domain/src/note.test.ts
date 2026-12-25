@@ -109,6 +109,13 @@ describe("note body", () => {
     expect(hashNoteBody({ schema: 1, title: "T", doc: emptyDoc() }).contentHash).not.toBe(base);
   });
 
+  it("accepts a content-addressed blob reference for a legacy banner", () => {
+    const body = { schema: 1 as const, title: "T", doc, banner: { ...banner, src: "blob:" + "b".repeat(64) } };
+    expect(isNoteBody(body)).toBe(true);
+    expect(parseNoteBody(canonicalJson(body)).banner?.src).toBe("blob:" + "b".repeat(64));
+    expect(isNoteBody({ ...body, banner: { ...body.banner, src: "blob:invalid" } })).toBe(false);
+  });
+
   it("round-trips an optional banner while accepting existing banner-free notes", () => {
     const legacy = hashNoteBody({ schema: 1, title: "T", doc });
     expect(parseNoteBody(legacy.bodyRef).banner).toBeUndefined();
