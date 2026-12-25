@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -100,6 +101,46 @@ describe("CaptureService", () => {
     expect(removed.changed).toBe(true);
     expect(core.capture.getNote(note.id)?.images).toEqual([]);
     expect(storage.listVersions(note.id)).toHaveLength(3);
+  });
+
+  it("stores a 1 MiB page image once and keeps only blob references in autosave history", () => {
+    const { core, storage } = openReplica();
+    const bytes = Buffer.alloc(1024 * 1024, 0x5a);
+    const src = "data:image/webp;base64," + bytes.toString("base64");
+    const image: NotePageImage = {
+      id: "large-image",
+      src,
+      alt: "large.webp",
+      x: 0,
+      y: 0,
+      width: 480,
+      height: 320,
+    };
+
+    const note = core.capture.createNote({ title: "Blob test", doc: doc("start"), images: [image] });
+    const firstVersion = storage.listVersions(note.id)[0]!;
+    const firstBody = JSON.parse(firstVersion.bodyRef) as { images: Array<{ src: string }> };
+    expect(firstBody.images[0]!.src).toMatch(/^blob:[0-9a-f]{64}$/);
+    const blobHash = firstBody.images[0]!.src.slice("blob:".length);
+    expect(storage.getBlob(blobHash)?.bytes.byteLength).toBe(bytes.byteLength);
+    expect(note.images[0]!.src).toBe(src);
+
+    for (let index = 1; index <= 100; index += 1) {
+      core.capture.saveNote(note.id, {
+        title: "Blob test",
+        doc: doc("edit " + index),
+        images: [{ ...image, x: index }],
+      });
+    }
+
+    const versions = storage.listVersions(note.id);
+    expect(versions).toHaveLength(101);
+    expect(versions.every((version) => version.bodyRef.length < 2_000)).toBe(true);
+    const eventsJson = JSON.stringify(storage.readEvents(0));
+    expect(eventsJson.includes(src)).toBe(false);
+    expect(eventsJson.length).toBeLessThan(100_000);
+    expect(storage.getBlob(blobHash)?.bytes.byteLength).toBe(bytes.byteLength);
+    expect(core.capture.getNote(note.id)?.images[0]?.src).toBe(src);
   });
 
   it("appends an immutable version, linked to its parent, when the title or body changes", () => {
