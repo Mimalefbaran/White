@@ -50,18 +50,24 @@ try {
   let win = await app.firstWindow();
   await win.waitForSelector(".security-screen", { timeout: 30_000 });
 
-  await step("security gate uses a centered reading column without a navigation sidebar", async () => {
+  await step("security gate uses a split sign-in layout with an architectural visual panel", async () => {
     const layout = await win.evaluate(() => {
       const card = document.querySelector(".security-card");
       const heading = document.querySelector(".security-card h1");
+      const panel = document.querySelector(".security-panel");
+      const visual = document.querySelector(".security-visual");
       return {
         cardWidth: card?.getBoundingClientRect().width ?? 0,
         headingSize: heading ? Number.parseFloat(getComputedStyle(heading).fontSize) : 0,
+        panelWidth: panel?.getBoundingClientRect().width ?? 0,
+        visualWidth: visual?.getBoundingClientRect().width ?? 0,
         hasSidebar: document.querySelector(".security-sidebar") !== null,
       };
     });
-    assert.ok(layout.cardWidth > 0 && layout.cardWidth <= 520);
-    assert.ok(layout.headingSize >= 36);
+    assert.ok(layout.cardWidth > 0 && layout.cardWidth <= 420);
+    assert.ok(layout.headingSize >= 29);
+    assert.ok(layout.panelWidth > 380);
+    assert.ok(layout.visualWidth > 380);
     assert.equal(layout.hasSidebar, false);
   });
 

@@ -1,142 +1,146 @@
-/* A quiet, single-column security gate with generous reading space. */
+/* Split security gate inspired by the quiet, architectural sign-in reference. */
 .security-screen {
   display: grid;
-  place-items: center;
+  grid-template-columns: minmax(390px, 42%) minmax(0, 1fr);
   width: 100%;
   min-height: 100vh;
-  padding: clamp(40px, 8vh, 84px) 28px;
-  overflow-x: hidden;
-  overflow-y: auto;
   color: var(--fg);
-  background: var(--bg);
+  background: #070707;
 }
 
-.security-main {
-  width: 100%;
-  max-width: 520px;
-  margin: auto;
-}
-
-.security-card {
-  width: 100%;
+.security-panel {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100vh;
+  padding: clamp(30px, 4.6vw, 66px) clamp(28px, 5.1vw, 72px);
+  background: #050505;
 }
 
 .security-brand {
   display: flex;
   align-items: center;
-  margin-bottom: 36px;
+  gap: 12px;
+  min-height: 30px;
 }
 
 .security-mark {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 1px solid #383838;
-  border-radius: 10px;
-  color: #ededed;
-  background: #101010;
-  font-size: 15px;
-  font-weight: 600;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 1px solid #3c3c3c;
+  border-radius: 5px;
+  color: #f0f0f0;
+  background: #111;
+  font-size: 11px;
+  font-weight: 650;
   letter-spacing: -0.06em;
 }
 
-.security-card__heading {
-  margin-bottom: 32px;
+.security-brand__name {
+  color: #e7e7e7;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.17em;
 }
 
-.security-eyebrow {
-  margin: 0 0 15px;
-  color: #898989;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.13em;
-  line-height: 1.4;
+.security-card {
+  width: min(100%, 390px);
+  margin: auto 0;
+  padding: clamp(42px, 7vh, 76px) 0;
+}
+
+.security-card__heading {
+  margin-bottom: 30px;
 }
 
 .security-card h1 {
-  max-width: 520px;
+  max-width: 380px;
   margin: 0;
   color: #f5f5f5;
-  font-size: clamp(36px, 4vw, 48px);
+  font-size: clamp(29px, 2.5vw, 35px);
   font-weight: 600;
-  letter-spacing: -0.055em;
-  line-height: 1.08;
+  letter-spacing: -0.045em;
+  line-height: 1.13;
 }
 
 .security-description {
-  max-width: 500px;
-  margin: 16px 0 0;
-  color: #969696;
-  font-size: 15px;
-  line-height: 1.7;
+  max-width: 365px;
+  margin: 13px 0 0;
+  color: #999;
+  font-size: 12px;
+  line-height: 1.75;
 }
 
 .security-notice {
   display: flex;
   align-items: flex-start;
-  gap: 11px;
-  margin: 0 0 22px;
-  padding: 2px 0 2px 13px;
-  border-left: 1px solid #555;
-  color: #aaa;
+  gap: 9px;
+  margin: 0 0 19px;
+  padding: 2px 0 2px 11px;
+  border-left: 1px solid #626262;
+  color: #a7a7a7;
 }
 
 .security-notice__marker {
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   flex: none;
   border: 1px solid #666;
   border-radius: 50%;
-  color: #c6c6c6;
+  color: #d0d0d0;
   font-size: 9px;
   line-height: 1;
 }
 
 .security-notice p {
   margin: 0;
-  font-size: 12px;
+  font-size: 10px;
   line-height: 1.65;
 }
 
 .security-notice--warning {
-  margin: 18px 0 20px;
-  border-left-color: #8a7958;
-  color: #b7ad9a;
+  margin: 17px 0 18px;
+  border-left-color: #9c895c;
+  color: #bfb49e;
 }
 
 .security-notice--warning .security-notice__marker {
-  border-color: #897a5d;
+  border-color: #98855d;
   color: #d3bf98;
 }
 
 .security-form {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .security-form label {
   margin-top: 7px;
   color: #c9c9c9;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 10px;
+  font-weight: 550;
 }
 
 .security-form input,
 .security-form textarea {
   width: 100%;
   min-width: 0;
-  padding: 12px 13px;
-  border: 1px solid #343434;
-  border-radius: 6px;
+  padding: 10px 12px;
+  border: 1px solid #454545;
+  border-radius: 4px;
   outline: none;
-  color: #ededed;
-  background: #090909;
+  color: #efefef;
+  background: #080808;
   font: inherit;
-  font-size: 13px;
+  font-size: 11px;
   line-height: 1.5;
   user-select: text;
   resize: vertical;
@@ -144,17 +148,17 @@
 }
 
 .security-form input {
-  height: 44px;
+  height: 41px;
 }
 
 .security-form textarea {
-  min-height: 76px;
+  min-height: 72px;
 }
 
 .security-form input:focus,
 .security-form textarea:focus {
-  border-color: #777;
-  background: #0d0d0d;
+  border-color: #858585;
+  background: #0c0c0c;
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.035);
 }
 
@@ -164,9 +168,9 @@
 }
 
 .security-hint {
-  margin: 4px 0 7px;
+  margin: 4px 0 5px;
   color: #777;
-  font-size: 11px;
+  font-size: 9px;
   line-height: 1.65;
 }
 
@@ -174,24 +178,25 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
-  min-height: 44px;
-  margin-top: 10px;
+  min-height: 43px;
+  margin-top: 13px;
   padding: 0 15px;
-  border: 1px solid #464646;
-  border-radius: 6px;
-  color: #f5f5f5;
-  background: #222;
-  font-size: 12px;
-  font-weight: 550;
+  border: 1px solid #3549ff;
+  border-radius: 4px;
+  color: #fff;
+  background: #3045f4;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.035em;
   cursor: pointer;
   transition: background 130ms ease, border-color 130ms ease, opacity 130ms ease;
 }
 
 .security-primary:hover:not(:disabled) {
-  border-color: #686868;
-  background: #2b2b2b;
+  border-color: #5365ff;
+  background: #4054ff;
 }
 
 .security-primary:disabled {
@@ -200,18 +205,18 @@
 }
 
 .security-primary span {
-  color: #aaa;
-  font-size: 14px;
+  color: #d9deff;
+  font-size: 13px;
   line-height: 1;
 }
 
 .security-link {
   display: inline-flex;
   gap: 4px;
-  margin-top: 19px;
+  margin-top: 17px;
   padding: 0;
-  color: #858585;
-  font-size: 12px;
+  color: #888;
+  font-size: 9px;
   cursor: pointer;
 }
 
@@ -226,21 +231,21 @@
 }
 
 .security-recovery-key__label {
-  margin-bottom: 9px;
-  color: #999;
-  font-size: 10px;
-  font-weight: 600;
+  margin-bottom: 8px;
+  color: #aaa;
+  font-size: 9px;
+  font-weight: 650;
   letter-spacing: 0.12em;
 }
 
 .security-recovery-key {
-  padding: 17px 15px;
-  border: 1px solid #49433a;
-  border-radius: 6px;
-  color: #e6d3a6;
-  background: #0b0a08;
+  padding: 14px 12px;
+  border: 1px solid #484848;
+  border-radius: 4px;
+  color: #f0e2bd;
+  background: #090909;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.075em;
   line-height: 1.9;
@@ -253,92 +258,257 @@
 .security-confirm-saved {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  margin: 7px 0 4px;
-  color: #c3c3c3;
-  font-size: 12px;
+  gap: 9px;
+  margin: 6px 0 3px;
+  color: #c0c0c0;
+  font-size: 10px;
   line-height: 1.5;
   cursor: pointer;
 }
 
 .security-confirm-saved input {
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
   margin: 1px 0 0;
-  accent-color: #b4b4b4;
+  accent-color: #4054ff;
 }
 
 .security-error {
-  margin: 17px 0 0;
-  padding: 11px 0 11px 13px;
-  border-left: 1px solid #9a5555;
-  color: #e1a3a3;
-  font-size: 12px;
+  margin: 14px 0 0;
+  padding: 9px 0 9px 11px;
+  border-left: 1px solid #a25454;
+  color: #e5a5a5;
+  font-size: 10px;
   line-height: 1.6;
 }
 
-.security-status {
+.security-panel__footer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 22px;
+  color: #777;
+  font-size: 9px;
+}
+
+.security-panel__footer span:first-child {
+  color: #aaa;
+  font-size: 8px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+}
+
+.security-visual {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: 100vh;
+  padding: clamp(34px, 5.2vw, 76px);
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 72% 21%, rgba(86, 86, 86, 0.34), transparent 35%),
+    radial-gradient(ellipse at 21% 74%, rgba(55, 55, 55, 0.24), transparent 48%),
+    linear-gradient(133deg, #242424 0%, #111 46%, #080808 100%);
+}
+
+.security-visual__art {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.security-visual__plane {
+  position: absolute;
+  display: block;
+  background: linear-gradient(145deg, rgba(106, 106, 106, 0.32), rgba(20, 20, 20, 0.08) 57%, rgba(0, 0, 0, 0.4));
+  box-shadow: inset 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.security-visual__plane--one {
+  top: -18%;
+  left: 3%;
+  width: 86%;
+  height: 121%;
+  clip-path: polygon(0 0, 100% 0, 72% 100%, 9% 85%);
+  transform: rotate(-4deg);
+}
+
+.security-visual__plane--two {
+  top: -10%;
+  right: -24%;
+  width: 56%;
+  height: 119%;
+  clip-path: polygon(25% 0, 100% 0, 100% 100%, 0 80%);
+  transform: rotate(7deg);
+  background: linear-gradient(112deg, rgba(0, 0, 0, 0.2), rgba(92, 92, 92, 0.18), rgba(0, 0, 0, 0.7));
+}
+
+.security-visual__dots {
+  position: absolute;
+  inset: -10%;
+  opacity: 0.2;
+  background-image: radial-gradient(circle, rgba(230, 230, 230, 0.58) 0.7px, transparent 0.95px);
+  background-size: 7px 7px;
+  mask-image: linear-gradient(120deg, #000 0%, rgba(0, 0, 0, 0.75) 35%, transparent 84%);
+  transform: rotate(-7deg) scale(1.1);
+}
+
+.security-visual__curve {
+  position: absolute;
+  right: -12%;
+  bottom: -30%;
+  width: 68%;
+  height: 88%;
+  border: 1px solid rgba(220, 220, 220, 0.12);
+  border-radius: 48% 52% 0 0;
+  box-shadow:
+    0 0 0 22px rgba(220, 220, 220, 0.025),
+    0 0 0 46px rgba(220, 220, 220, 0.02),
+    0 0 0 70px rgba(220, 220, 220, 0.015);
+  transform: rotate(-18deg);
+}
+
+.security-visual__copy {
+  width: min(100%, 370px);
+  margin: clamp(80px, 16vh, 180px) 0 auto;
+}
+
+.security-visual__eyebrow {
+  margin: 0 0 18px;
+  color: #b1b1b1;
+  font-size: 8px;
+  font-weight: 650;
+  letter-spacing: 0.15em;
+}
+
+.security-visual__copy h2 {
+  max-width: 350px;
+  margin: 0;
+  color: #f0f0f0;
+  font-size: clamp(25px, 2.5vw, 36px);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 1.22;
+}
+
+.security-visual__copy > p:last-child {
+  max-width: 330px;
+  margin: 14px 0 0;
+  color: #aaa;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.security-visual__footer {
   display: flex;
   align-items: center;
-  gap: 9px;
-  margin-top: 42px;
-  color: #858585;
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.035em;
+  justify-content: space-between;
+  gap: 18px;
+  color: #a0a0a0;
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
 }
 
-.security-status__dot {
-  width: 6px;
-  height: 6px;
-  flex: none;
-  border-radius: 50%;
-  background: #b49b69;
+.security-visual__indicator {
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 
-@media (max-width: 580px) {
+.security-visual__indicator span {
+  display: block;
+  width: 28px;
+  height: 1px;
+  background: rgba(235, 235, 235, 0.34);
+}
+
+.security-visual__indicator span:first-child {
+  width: 48px;
+  background: #d7d7d7;
+}
+
+@media (max-width: 760px) {
   .security-screen {
-    place-items: start center;
-    padding: 38px 24px 44px;
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .security-brand {
-    margin-bottom: 30px;
+  .security-panel {
+    min-height: 100svh;
+    padding: 30px clamp(24px, 8vw, 64px);
   }
 
-  .security-card__heading {
-    margin-bottom: 27px;
+  .security-card {
+    width: min(100%, 420px);
+    margin-block: 54px;
+  }
+
+  .security-visual {
+    min-height: 280px;
+    padding: 32px clamp(24px, 8vw, 64px);
+  }
+
+  .security-visual__copy {
+    margin: 12px 0 50px;
+  }
+
+  .security-visual__copy h2 {
+    font-size: 28px;
+  }
+}
+
+@media (max-width: 420px) {
+  .security-panel {
+    padding-inline: 22px;
   }
 
   .security-card h1 {
-    font-size: clamp(34px, 9vw, 42px);
+    font-size: 28px;
   }
 
   .security-description {
-    font-size: 14px;
-  }
-
-  .security-status {
-    margin-top: 36px;
+    font-size: 11px;
   }
 }
 
-@media (max-height: 620px) and (min-width: 581px) {
-  .security-screen {
-    padding-block: 32px;
+@media (max-height: 640px) and (min-width: 761px) {
+  .security-panel {
+    padding-block: 24px;
   }
 
-  .security-brand {
-    margin-bottom: 23px;
+  .security-card {
+    padding-block: 24px;
   }
 
   .security-card__heading {
-    margin-bottom: 22px;
+    margin-bottom: 20px;
   }
 
-  .security-card h1 {
-    font-size: clamp(34px, 4vw, 42px);
+  .security-form {
+    gap: 5px;
+  }
+
+  .security-form label {
+    margin-top: 4px;
+  }
+
+  .security-form input {
+    height: 36px;
+  }
+
+  .security-primary {
+    min-height: 37px;
+    margin-top: 7px;
+  }
+
+  .security-visual__copy {
+    margin-top: 70px;
   }
 }
 

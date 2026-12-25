@@ -97,28 +97,16 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
     }
   };
 
-  const sectionLabel = mode === "setup"
-    ? "FIRST-TIME SETUP"
-    : mode === "show-recovery"
-      ? "SAVE YOUR RECOVERY KEY"
-      : mode === "unlock"
-        ? "WORKSPACE LOCKED"
-        : mode === "recovery"
-          ? "ACCOUNT RECOVERY"
-          : mode === "damaged"
-            ? "WORKSPACE STATUS"
-            : "CHECKING WORKSPACE";
-
   return (
     <main className="security-screen">
-      <section className="security-main" aria-labelledby="security-title">
-        <section className="security-card">
-          <div className="security-brand" aria-label="White workspace">
-            <div className="security-mark" aria-hidden="true">W</div>
-          </div>
-          <div className="security-card__heading">
-            <p className="security-eyebrow">{sectionLabel}</p>
+      <section className="security-panel" aria-labelledby="security-title">
+        <header className="security-brand" aria-label="White">
+          <div className="security-mark" aria-hidden="true">W</div>
+          <span className="security-brand__name">WHITE</span>
+        </header>
 
+        <section className="security-card">
+          <div className="security-card__heading">
             {mode === "loading" && (
               <>
                 <h1 id="security-title">Preparing your workspace</h1>
@@ -326,12 +314,37 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
           )}
 
           {error && <p className="security-error" role="alert">{error}</p>}
-          <div className="security-status" role="status">
-            <span className="security-status__dot" />
-            <span>{mode === "damaged" ? "ATTENTION REQUIRED" : "ENCRYPTED STORAGE"}</span>
-          </div>
+
         </section>
+
+        <footer className="security-panel__footer">
+          <span>LOCAL ENCRYPTION</span>
+          <span>Your notes stay on this device.</span>
+        </footer>
       </section>
+
+      <aside className="security-visual" aria-label="A private workspace">
+        <div className="security-visual__art" aria-hidden="true">
+          <span className="security-visual__plane security-visual__plane--one" />
+          <span className="security-visual__plane security-visual__plane--two" />
+          <span className="security-visual__dots" />
+          <span className="security-visual__curve" />
+        </div>
+
+        <div className="security-visual__copy">
+          <p className="security-visual__eyebrow">WHITE / PRIVATE WORKSPACE</p>
+          <h2>Your knowledge, in a space of your own.</h2>
+          <p>A focused place for your notes, protected on this device and always in your control.</p>
+        </div>
+
+        <div className="security-visual__footer">
+          <span>{mode === "damaged" ? "WORKSPACE INTEGRITY" : "PRIVATE BY DESIGN"}</span>
+          <div className="security-visual__indicator" aria-hidden="true">
+            <span />
+            <span />
+          </div>
+        </div>
+      </aside>
     </main>
   );
 }
