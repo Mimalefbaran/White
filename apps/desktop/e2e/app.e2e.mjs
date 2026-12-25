@@ -34,6 +34,7 @@ const launch = () =>
   });
 
 const steps = [];
+let persistedImageBeforeRestart = null;
 const step = async (name, fn) => {
   await fn();
   steps.push(name);
@@ -2768,6 +2769,25 @@ try {
     });
 
     await win.waitForTimeout(1200);
+    // Snapshot the original image's persisted geometry after all edits have
+    // settled. Comparing against this snapshot avoids assumptions about a
+    // fixed width that earlier resize tests may legitimately change.
+    persistedImageBeforeRestart = await win.locator(".page-image").first().evaluate((element) => {
+      const content = element.querySelector("img");
+      if (!(content instanceof HTMLImageElement)) throw new Error("Original image content is missing");
+      return {
+        left: element.style.left,
+        top: element.style.top,
+        width: element.style.width,
+        height: element.style.height,
+        imageLeft: content.style.left,
+        imageTop: content.style.top,
+        imageWidth: content.style.width,
+        imageHeight: content.style.height,
+        imageTransform: content.style.transform,
+        objectPosition: content.style.objectPosition,
+      };
+    });
     await app.close();
   });
 
@@ -2793,16 +2813,18 @@ try {
         objectPosition: content.style.objectPosition,
       };
     });
-    assert.ok(Number.parseFloat(restored.left) > 30);
-    assert.ok(Number.parseFloat(restored.top) > 60);
-    assert.ok(Number.parseFloat(restored.width) > 520);
-    assert.ok(Number.parseFloat(restored.height) > 520);
-    assert.ok(Number.parseFloat(restored.imageWidth) > Number.parseFloat(restored.width));
-    assert.ok(Number.parseFloat(restored.imageHeight) > Number.parseFloat(restored.height));
-    assert.ok(Number.isFinite(Number.parseFloat(restored.imageLeft)));
-    assert.ok(Number.isFinite(Number.parseFloat(restored.imageTop)));
-    assert.equal(restored.objectPosition, "");
-    assert.equal(restored.imageTransform, "none");
+    assert.ok(persistedImageBeforeRestart, "the image geometry must be captured before restart");
+    assert.deepEqual(
+      restored,
+      persistedImageBeforeRestart,
+      "position, frame dimensions and crop geometry must persist exactly across restart",
+    );
+    assert.ok(Number.isFinite(Number.parseFloat(restored.left)));
+    assert.ok(Number.isFinite(Number.parseFloat(restored.top)));
+    assert.ok(Number.parseFloat(restored.width) > 0);
+    assert.ok(Number.parseFloat(restored.height) > 0);
+    assert.ok(Number.parseFloat(restored.imageWidth) >= Number.parseFloat(restored.width));
+    assert.ok(Number.parseFloat(restored.imageHeight) >= Number.parseFloat(restored.height));
   });
 
   await step("window content is 1280x800", async () => {
