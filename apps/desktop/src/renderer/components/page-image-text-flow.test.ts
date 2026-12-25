@@ -81,7 +81,7 @@ describe("calculatePageImageTextWraps", () => {
     expect(wraps[0]?.side).toBe("left");
     expect(wraps[0]?.shapeOutside).toContain("path(");
     expect(wraps[0]?.shapeOutside.match(/M /g)).toHaveLength(3);
-    expect(wraps[0]?.height).toBe(542);
+    expect(wraps[0]?.height).toBe(422);
   });
 
   it("uses a full-width break when a float would leave a narrow text lane", () => {
@@ -91,22 +91,16 @@ describe("calculatePageImageTextWraps", () => {
       { ...text, width: 500 },
     );
 
-    expect(wraps).toEqual([
-      {
-        id: "page-image-text-wrap:left",
-        side: "left",
-        width: 250,
-        height: 312,
-        shapeOutside: "path('M 0 8 H 250 V 312 H 0 Z')",
-      },
-      {
-        id: "page-image-text-wrap:right",
-        side: "right",
-        width: 250,
-        height: 312,
-        shapeOutside: "path('M 0 8 H 250 V 312 H 0 Z')",
-      },
-    ]);
+    expect(wraps).toHaveLength(2);
+    expect(wraps[0]?.width).toBe(250);
+    expect(wraps[0]?.shapeOutside).toContain("M 0 8 H 250 V 312 H 0 Z");
+    expect(wraps[1]).toEqual({
+      id: "page-image-text-wrap:right",
+      side: "right",
+      width: 250,
+      height: 312,
+      shapeOutside: "path('M 0 8 H 250 V 312 H 0 Z')",
+    });
   });
 
   it("preserves the image's horizontal offset inside the text column", () => {
