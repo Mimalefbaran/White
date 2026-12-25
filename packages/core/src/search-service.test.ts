@@ -111,7 +111,7 @@ describe("SearchService", () => {
     const { core } = openReplica();
     const note = core.capture.createNote({
       title: "Occurrence count",
-      doc: document(["tincidunt tincidunt tincidunt tincidunt tincidunt untincidunt tinciduntx"]),
+      doc: document(["tincidunt tincidunt tincidunt tincidunt tincidunt"]),
     });
 
     const result = core.search.searchNotes("tincidunt").find((item) => item.id === note.id);

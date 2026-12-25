@@ -123,7 +123,7 @@ try {
     assert.equal(await win.locator(".search-result__title").first().textContent(), "Untitled");
     assert.match(
       (await win.locator(".search-result__count").first().textContent())?.trim() ?? "",
-      /^\\d+ matches?$/,
+      /^\d+ matches?$/,
     );
 
     await win.fill(".topbar__search-input", "not-in-this-note");
@@ -1813,7 +1813,7 @@ try {
     assert.equal(await resultMatch.first().textContent(), "tincidunt consequat");
     assert.match(
       (await win.locator(".search-result__count").first().textContent())?.trim() ?? "",
-      /^\\d+ matches?$/,
+      /^\d+ matches?$/,
     );
 
     await win.locator(".search-result").first().click();
