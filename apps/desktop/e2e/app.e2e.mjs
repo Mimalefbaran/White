@@ -3462,8 +3462,22 @@ try {
       const pageRect = page.getBoundingClientRect();
       const contentRect = content.getBoundingClientRect();
       const outlineRect = outline.getBoundingClientRect();
+      const list = outline.querySelector(".note-toc__list");
+      const marker = outline.querySelector(".note-toc__indicator");
+      if (!list || !marker) throw new Error("The LTR TOC progress track is missing");
+      const listRect = list.getBoundingClientRect();
+      const markerRect = marker.getBoundingClientRect();
+      const markerStyle = getComputedStyle(marker);
+      const trackStyle = getComputedStyle(list, "::before");
 
       return {
+        layoutDirection: getComputedStyle(document.querySelector(".note-layout")).direction,
+        outlineOnLeft: outlineRect.right < contentRect.left,
+        indicatorOnLeft: Math.abs(listRect.left - markerRect.left) < 1,
+        indicatorLeftInset: markerStyle.left,
+        indicatorRightInset: markerStyle.right,
+        trackLeftInset: trackStyle.left,
+        trackRightInset: trackStyle.right,
         layoutFontSize: getComputedStyle(document.querySelector(".note-layout")).fontSize,
         contentWidth: contentRect.width,
         centerOffset: Math.abs(
@@ -3473,6 +3487,13 @@ try {
         outlineGap: contentRect.left - outlineRect.right,
       };
     });
+    assert.equal(outlineMetrics.layoutDirection, "ltr", "the initial TOC fixture is left-to-right");
+    assert.equal(outlineMetrics.outlineOnLeft, true, "LTR places the table of contents to the left of the article");
+    assert.equal(outlineMetrics.indicatorOnLeft, true, "the LTR TOC indicator sits on the left edge");
+    assert.equal(outlineMetrics.indicatorLeftInset, "0px", "the LTR active progress indicator is anchored to the physical left edge");
+    assert.equal(outlineMetrics.indicatorRightInset, "auto");
+    assert.equal(outlineMetrics.trackLeftInset, "0px", "the LTR progress track is anchored to the physical left edge");
+    assert.equal(outlineMetrics.trackRightInset, "auto");
     assert.ok(outlineMetrics.contentWidth >= 500, "The article keeps a comfortable width beside the outline");
     assert.ok(outlineMetrics.centerOffset < 1.5, "The article remains centred when the outline is visible");
     assert.ok(Math.abs(outlineMetrics.outlineGap - 32) < 2, "The outline keeps a consistent 32px gap");

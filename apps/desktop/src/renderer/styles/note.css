@@ -140,7 +140,18 @@
 .note-toc__link[data-level="5"] { padding-inline-start: 62px; font-size: 13px; }
 .note-toc__link[data-level="6"] { padding-inline-start: 74px; font-size: 13px; }
 
+/* Keep the outline beside the reading column on the matching side. */
+.note-layout[dir="ltr"] .note-toc {
+  grid-column: 1;
+  justify-self: end;
+  margin-inline-start: auto;
+  margin-inline-end: 0;
+  direction: ltr;
+  text-align: left;
+}
+
 .note-layout[dir="rtl"] .note-toc {
+  grid-column: 1;
   justify-self: start;
   margin-inline-start: 0;
   margin-inline-end: auto;
@@ -148,13 +159,27 @@
   text-align: right;
 }
 
-/* Use physical right here: inline-end is the left edge in RTL. */
+/* In LTR the track and active marker sit on the physical left edge. */
+.note-layout[dir="ltr"] .note-toc__list::before,
+.note-layout[dir="ltr"] .note-toc__indicator,
+.note-toc[dir="ltr"] .note-toc__list::before,
+.note-toc[dir="ltr"] .note-toc__indicator {
+  left: 0;
+  right: auto;
+}
+
+/* Use physical right in RTL: inline-end is the left edge in RTL. */
 .note-layout[dir="rtl"] .note-toc__list::before,
 .note-layout[dir="rtl"] .note-toc__indicator,
 .note-toc[dir="rtl"] .note-toc__list::before,
 .note-toc[dir="rtl"] .note-toc__indicator {
   left: auto;
   right: 0;
+}
+
+.note-layout[dir="ltr"] .note-toc__link {
+  direction: ltr;
+  text-align: left;
 }
 
 .note-layout[dir="rtl"] .note-toc__link {
