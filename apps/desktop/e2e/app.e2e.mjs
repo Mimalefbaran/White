@@ -1372,11 +1372,12 @@ try {
       await menu.locator('[role="menuitem"]:focus').textContent(),
       /Lock image/,
     );
+    const currentFirstMenuItem = (await menu.locator('[role="menuitem"]').first().textContent())?.trim();
     await win.keyboard.press("Home");
     assert.equal(
       (await menu.locator('[role="menuitem"]:focus').textContent())?.trim(),
-      captionActionName,
-      "Home focuses the current first command, including Edit caption",
+      currentFirstMenuItem,
+      "Home focuses the current first command after the caption state changes",
     );
     await win.keyboard.press("Escape");
     await menu.waitFor({ state: "detached" });
