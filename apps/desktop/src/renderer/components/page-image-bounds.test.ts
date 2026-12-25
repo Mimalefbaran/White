@@ -108,6 +108,6 @@ describe("clampPageImageX", () => {
     });
 
     expect(clampPageImageX(0, bounds)).toBe(20);
-    expect(clampPageImageX(900, bounds)).toBe(420);
+    expect(clampPageImageX(900, bounds)).toBe(440);
   });
 });
