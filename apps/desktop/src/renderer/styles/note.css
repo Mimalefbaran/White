@@ -149,7 +149,9 @@
 }
 
 .note-layout[dir="rtl"] .note-toc__list::before,
-.note-layout[dir="rtl"] .note-toc__indicator {
+.note-layout[dir="rtl"] .note-toc__indicator,
+.note-toc[dir="rtl"] .note-toc__list::before,
+.note-toc[dir="rtl"] .note-toc__indicator {
   inset-inline-start: auto;
   inset-inline-end: 0;
 }
