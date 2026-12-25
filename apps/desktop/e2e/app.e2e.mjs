@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const { _electron: electron } = require("playwright-core");
+const SqliteDatabase = require("better-sqlite3-multiple-ciphers");
 const electronPath = require("electron");
 
 const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -61,8 +62,15 @@ try {
     const vaultText = readFileSync(join(workspaceDir, "security.json"), "utf8");
     assert.ok(!vaultText.includes(recoveryKey), "The plaintext Recovery Key is never written to disk");
     assert.ok(!vaultText.includes(FIRST_MASTER_PASSWORD), "The master passphrase is never written to disk");
-    const databaseHeader = readFileSync(join(workspaceDir, "core.db")).subarray(0, 16).toString("utf8");
-    assert.notEqual(databaseHeader, "SQLite format 3\0", "The workspace database is encrypted at rest");
+    const encryptedDatabasePath = join(workspaceDir, "core.db");
+    assert.throws(() => {
+      const unkeyed = new SqliteDatabase(encryptedDatabasePath);
+      try {
+        unkeyed.prepare("SELECT name FROM sqlite_master").all();
+      } finally {
+        unkeyed.close();
+      }
+    }, "The workspace database must not be readable without its key");
 
     await win.locator('[data-testid="security-recovery-saved"]').check();
     await win.locator('[data-testid="security-continue"]').click();

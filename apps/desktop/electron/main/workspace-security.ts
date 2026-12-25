@@ -77,10 +77,22 @@ function hasDatabase(workspaceDir: string): boolean {
   return existsSync(path) && statSync(path).isFile() && statSync(path).size > 0;
 }
 
+function cleanupStaleEncryptionTemps(workspaceDir: string): void {
+  for (const dir of [workspaceDir, join(workspaceDir, "snapshots")]) {
+    if (!existsSync(dir)) continue;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.endsWith(".encrypted.tmp")) {
+        rmSync(join(dir, entry.name), { force: true });
+      }
+    }
+  }
+}
+
 export function getWorkspaceSecurityStatus(
   workspaceDir: string,
   isUnlocked = false,
 ): WorkspaceSecurityStatus {
+  cleanupStaleEncryptionTemps(workspaceDir);
   const hasExistingWorkspace = hasDatabase(workspaceDir);
   if (isUnlocked) return { state: "unlocked", hasExistingWorkspace };
 

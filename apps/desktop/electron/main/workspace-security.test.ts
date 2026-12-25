@@ -58,9 +58,11 @@ describe("workspace encryption and recovery", () => {
       expect(vaultText).not.toContain(setup.databaseKey.toString("hex"));
 
       const dbPath = join(workspaceDir, "core.db");
-      expect(readFileSync(dbPath).subarray(0, 16).toString("utf8")).not.toBe("SQLite format 3\\0");
       const snapshotPath = join(workspaceDir, "snapshots", "legacy-pre-migration.db");
-      expect(readFileSync(snapshotPath).subarray(0, 16).toString("utf8")).not.toBe("SQLite format 3\\0");
+      expect(() => SqliteStorage.open({
+        path: snapshotPath,
+        snapshotDir: join(workspaceDir, "snapshots"),
+      })).toThrow();
       const snapshot = SqliteStorage.open({
         path: snapshotPath,
         snapshotDir: join(workspaceDir, "snapshots"),

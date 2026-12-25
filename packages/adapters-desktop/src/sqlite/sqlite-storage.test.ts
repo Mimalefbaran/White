@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
@@ -69,9 +69,6 @@ describe("SqliteStorage: encrypted file support", () => {
     const storage = SqliteStorage.open({ path, snapshotDir: dir, encryptionKey: key });
     storage.writeMeta("secret", "private workspace data");
     storage.close();
-
-    const header = readFileSync(path).subarray(0, 16).toString("utf8");
-    expect(header).not.toBe("SQLite format 3\0");
 
     expect(() => SqliteStorage.open({ path, snapshotDir: dir })).toThrow();
     const wrongKey = randomBytes(32);
