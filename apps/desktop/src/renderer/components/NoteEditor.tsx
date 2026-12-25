@@ -21,6 +21,7 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { calculatePageImageTextWraps, type PageImageTextWrap } from "./page-image-text-flow";
 import { getRenderedPageImageX } from "./page-image-bounds";
+import { getNoteDirection } from "../note-direction";
 
 const newBlockId = createUuidV7Generator({
   nowMs: () => Date.now(),
