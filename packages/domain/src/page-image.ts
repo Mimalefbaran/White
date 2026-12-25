@@ -103,7 +103,7 @@ export function isNotePageImage(value: unknown): value is NotePageImage {
     (image["rotation"] === undefined || (
       typeof image["rotation"] === "number" &&
       Number.isInteger(image["rotation"]) &&
-      [0, 90, 180, 270].includes(image["rotation"])
+      ([0, 90, 180, 270] as number[]).includes(image["rotation"] as number)
     )) &&
     (image["flipX"] === undefined || typeof image["flipX"] === "boolean") &&
     (image["flipY"] === undefined || typeof image["flipY"] === "boolean") &&

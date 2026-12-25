@@ -1527,7 +1527,7 @@ export function PageImageElement({
           >
             <span className="page-image-context-menu__item-main">
               <Glyph icon={Crop} size={18} />
-              <span>{cropping ? "Exit crop mode" : "Edit crop"}</span>
+              <span>{cropping ? "Exit crop mode" : "Edit image"}</span>
             </span>
           </button>
           <button

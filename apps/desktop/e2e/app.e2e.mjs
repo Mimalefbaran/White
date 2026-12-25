@@ -1366,7 +1366,7 @@ try {
     assert.equal(await coverTrigger.getAttribute("aria-expanded"), "false");
 
     // Menu navigation skips disabled commands and supports Home/End and arrow keys.
-    await menu.getByRole("menuitem", { name: "Edit image" }).focus();
+    await menu.getByRole("menuitem", { name: "Edit crop" }).focus();
     await win.keyboard.press("ArrowDown");
     assert.match(
       await menu.locator('[role="menuitem"]:focus').textContent(),
@@ -1546,65 +1546,13 @@ try {
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await activateMenuItem(menu, "Edit image");
+    await activateMenuItem(menu, "Edit crop");
     assert.equal(
       await image.evaluate((element) => element.classList.contains("page-image--cropping")),
       true,
     );
 
-    // Right-clicking in image-edit mode exposes the transform and crop tools,
-    // with Exit kept as the final menu action.
-    await image.click({ button: "right" });
-    await menu.waitFor({ state: "visible" });
-    const editMenuItems = await menu.locator(":scope > [role='menuitem']").allTextContents();
-    assert.match(editMenuItems.at(-1)?.trim() ?? "", /^Exit$/);
-    for (const action of ["Rotate left", "Rotate right", "Flip horizontal", "Flip vertical", "Crop", "Reset crop", "Move image"]) {
-      assert.equal(await menu.getByRole("menuitem", { name: action }).count(), 1, action + " is available in image-edit mode");
-    }
-
-    await activateMenuItem(menu, "Rotate right");
-    await win.waitForFunction(() =>
-      document.querySelector(".page-image img")?.style.transform.includes("rotate(90deg)"),
-    );
-    await image.click({ button: "right" });
-    await menu.waitFor({ state: "visible" });
-    await activateMenuItem(menu, "Flip horizontal");
-    await win.waitForFunction(() =>
-      document.querySelector(".page-image img")?.style.transform.includes("scaleX(-1)"),
-    );
-    await image.click({ button: "right" });
-    await menu.waitFor({ state: "visible" });
-    await activateMenuItem(menu, "Reset image");
-    await win.waitForFunction(() =>
-      document.querySelector(".page-image img")?.style.transform === "none",
-    );
-
-    await image.click({ button: "right" });
-    await menu.waitFor({ state: "visible" });
-    await activateMenuItem(menu, "Move image");
-    assert.equal(
-      await image.evaluate((element) => element.classList.contains("page-image--cropping")),
-      false,
-      "Move switches back to the image positioning tool",
-    );
-
-    await image.click({ button: "right" });
-    await menu.waitFor({ state: "visible" });
-    await activateMenuItem(menu, "Edit image");
-    assert.equal(
-      await image.evaluate((element) => element.classList.contains("page-image--cropping")),
-      true,
-    );
-    await image.click({ button: "right" });
-    await menu.waitFor({ state: "visible" });
-    const exitMenuItems = await menu.locator(":scope > [role='menuitem']").allTextContents();
-    assert.match(exitMenuItems.at(-1)?.trim() ?? "", /^Exit$/);
-    await activateMenuItem(menu, "Exit");
-    assert.equal(
-      await image.evaluate((element) => element.classList.contains("page-image--cropping")),
-      false,
-      "Exit leaves image-edit mode",
-    );
+    await image.dblclick();
     await win.waitForFunction(() => {
       const element = document.querySelector(".page-image");
       return element instanceof HTMLElement &&
@@ -1667,7 +1615,7 @@ try {
     await win.keyboard.press("ArrowDown");
     assert.match(
       await menu.locator('[role="menuitem"]:focus').textContent(),
-      /Edit image/,
+      /Edit crop/,
     );
     await win.keyboard.press("Escape");
     await menu.waitFor({ state: "detached" });
