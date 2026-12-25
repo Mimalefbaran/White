@@ -15,17 +15,23 @@ export interface PageImageTextWrap {
   width: number;
   /** Height from the first ProseMirror line through the last image interval. */
   height: number;
-  /** One concave polygon combines every image exclusion on this side. */
+  /** A multi-rectangle path combines every image exclusion on this side. */
   shapeOutside: string;
 }
 
-interface ExclusionInterval {
+interface ExclusionRect {
   top: number;
   bottom: number;
-  width: number;
+  left: number;
+  right: number;
 }
 
-interface WidthSegment extends ExclusionInterval {}
+interface SideImageRect extends ExclusionRect {
+  /** Width this image would occupy if it had an individual float. */
+  boxWidth: number;
+  /** Right-side clear strip between the image and the text-column edge. */
+  rightInset: number;
+}
 
 const DEFAULT_TEXT_GAP = 22;
 export const PAGE_IMAGE_CAPTION_GAP = 8;
@@ -53,116 +59,56 @@ export function estimatePageImageCaptionHeight(
 }
 
 /**
- * Sweeps interval boundaries and keeps the widest active exclusion on each
- * vertical slice. This merges overlapping images without widening the clear
- * gaps between vertically separated images.
+ * CSS path() accepts multiple closed subpaths. Every image interval is a
+ * separate rectangle, so the float stays a single element while clear Y gaps
+ * remain available to text. Unlike multiple independent floats at position 0,
+ * these subpaths cannot displace or overlap one another.
  */
-function mergeWidthIntervals(intervals: readonly ExclusionInterval[]): WidthSegment[] {
-  if (intervals.length === 0) return [];
-
-  const boundaries = [...new Set(intervals.flatMap((interval) => [
-    interval.top,
-    interval.bottom,
-  ]))].sort((a, b) => a - b);
-  const segments: WidthSegment[] = [];
-
-  for (let index = 0; index < boundaries.length - 1; index += 1) {
-    const top = boundaries[index] as number;
-    const bottom = boundaries[index + 1] as number;
-    if (bottom <= top) continue;
-
-    const width = intervals.reduce((maximum, interval) =>
-      interval.top < bottom && interval.bottom > top
-        ? Math.max(maximum, interval.width)
-        : maximum,
-    0);
-    if (width <= 0) continue;
-
-    const previous = segments[segments.length - 1];
-    if (previous && previous.bottom === top && previous.width === width) {
-      previous.bottom = bottom;
-    } else {
-      segments.push({ top, bottom, width });
-    }
-  }
-
-  return segments;
-}
-
-/**
- * Builds one concave polygon whose lobes are attached to a float's inner edge.
- * Empty vertical gaps travel along that edge with zero area, so separate image
- * intervals do not turn into one tall rectangular exclusion.
- */
-function exclusionPolygon(
-  segments: readonly WidthSegment[],
-  side: "left" | "right",
-  boxWidth: number,
-): string {
-  const first = segments[0];
-  if (!first) return "polygon(0px 0px, 0px 0px, 0px 0px)";
-
-  const anchor = side === "left" ? 0 : boxWidth;
-  const points = [`${anchor}px ${first.top}px`];
-
-  for (let index = 0; index < segments.length; index += 1) {
-    const segment = segments[index] as WidthSegment;
-    const inner = side === "left" ? segment.width : boxWidth - segment.width;
-
-    points.push(
-      `${inner}px ${segment.top}px`,
-      `${inner}px ${segment.bottom}px`,
-      `${anchor}px ${segment.bottom}px`,
+function exclusionPath(rectangles: readonly ExclusionRect[]): string {
+  const paths = rectangles
+    .filter((rect) => rect.right > rect.left && rect.bottom > rect.top)
+    .map((rect) =>
+      `M ${rect.left} ${rect.top} H ${rect.right} V ${rect.bottom} H ${rect.left} Z`,
     );
 
-    const next = segments[index + 1];
-    if (next && segment.bottom < next.top) {
-      points.push(`${anchor}px ${next.top}px`);
-    }
-  }
-
-  points.push(`${anchor}px ${first.top}px`);
-  return `polygon(${points.join(", ")})`;
+  return paths.length > 0
+    ? `path('${paths.join(" ")}')`
+    : "none";
 }
 
 function makeWrap(
   side: "left" | "right",
-  intervals: readonly ExclusionInterval[],
-  boxWidth: number,
+  rectangles: readonly ExclusionRect[],
+  width: number,
   height: number,
 ): PageImageTextWrap | null {
-  const segments = mergeWidthIntervals(intervals);
-  if (segments.length === 0 || boxWidth <= 0) return null;
+  const shapeOutside = exclusionPath(rectangles);
+  if (shapeOutside === "none" || width <= 0) return null;
 
   return {
     id: `page-image-text-wrap:${side}`,
     side,
-    width: boxWidth,
+    width,
     height,
-    shapeOutside: exclusionPolygon(segments, side, boxWidth),
+    shapeOutside,
   };
 }
 
 function fullWidthBreak(
-  intervals: readonly ExclusionInterval[],
+  intervals: readonly ExclusionRect[],
   textWidth: number,
   height: number,
 ): PageImageTextWrap[] {
-  const relevant = intervals.filter((interval) => interval.bottom > interval.top);
-  if (relevant.length === 0) return [];
-
-  const top = Math.min(...relevant.map((interval) => interval.top));
-  return [{
-    id: "page-image-text-wrap:break",
-    side: "left",
-    width: textWidth,
-    height,
-    shapeOutside: exclusionPolygon(
-      [{ top, bottom: height, width: textWidth }],
-      "left",
-      textWidth,
-    ),
-  }];
+  const rectangles = intervals
+    .filter((interval) => interval.bottom > interval.top)
+    .map((interval) => ({
+      top: interval.top,
+      bottom: interval.bottom,
+      left: 0,
+      right: textWidth,
+    }));
+  const wrap = makeWrap("left", rectangles, textWidth, height);
+  return wrap ? [wrap] : [];
 }
 
 /**
@@ -172,11 +118,11 @@ function fullWidthBreak(
  * The old implementation inserted one float widget for every image. Browsers
  * laid those widgets out as independent floats at the same text position:
  * floats on the same side displaced one another, while a later centred image
- * could be laid over text already flowing around an earlier float.
+ * could overlap text already flowing around an earlier float.
  *
- * This implementation sweeps all image rectangles into two combined,
- * side-anchored polygons. Their transparent gaps remain available to text,
- * and a centre/full-width image fills both polygons over only its own Y range.
+ * This implementation sweeps all image rectangles into two combined paths.
+ * Their transparent gaps remain available to text, and a centre/full-width
+ * image fills both paths over only its own Y range.
  */
 export function calculatePageImageTextWraps(
   images: readonly NotePageImage[],
@@ -188,9 +134,9 @@ export function calculatePageImageTextWraps(
 
   const textRight = text.left + text.width;
   const textCenter = text.left + text.width / 2;
-  const leftIntervals: ExclusionInterval[] = [];
-  const rightIntervals: ExclusionInterval[] = [];
-  const breakIntervals: ExclusionInterval[] = [];
+  const leftImages: SideImageRect[] = [];
+  const rightImages: SideImageRect[] = [];
+  const breakIntervals: ExclusionRect[] = [];
   let height = 0;
 
   for (const image of images) {
@@ -225,34 +171,47 @@ export function calculatePageImageTextWraps(
       Math.abs(imageCenter - textCenter) <= centerTolerance;
 
     if (overlapWidth >= text.width - gap * 2 || isCentered) {
-      breakIntervals.push({ top, bottom, width: text.width });
+      breakIntervals.push({ top, bottom, left: 0, right: text.width });
       continue;
     }
 
     const side = (overlapLeft + overlapRight) / 2 <= textCenter ? "left" : "right";
 
     if (side === "left") {
-      // The left float is anchored to the text column. Its polygon width ends
-      // at the image edge plus a gap, leaving the rest of the line available.
-      const width = Math.min(text.width, overlapRight - text.left + gap);
-      leftIntervals.push({ top, bottom, width });
+      const boxWidth = Math.min(text.width, overlapRight - text.left + gap);
+      const left = Math.max(0, overlapLeft - text.left - gap);
+      leftImages.push({
+        top,
+        bottom,
+        left,
+        right: boxWidth,
+        boxWidth,
+        rightInset: 0,
+      });
     } else {
-      const width = Math.min(text.width, textRight - overlapLeft + gap);
-      rightIntervals.push({ top, bottom, width });
+      const boxWidth = Math.min(text.width, textRight - overlapLeft + gap);
+      const rightInset = Math.max(0, textRight - overlapRight - gap);
+      rightImages.push({
+        top,
+        bottom,
+        left: 0,
+        right: Math.max(0, boxWidth - rightInset),
+        boxWidth,
+        rightInset,
+      });
     }
   }
 
   if (height <= 0) return [];
 
-  const maxLeft = Math.max(0, ...leftIntervals.map((interval) => interval.width));
-  const maxRight = Math.max(0, ...rightIntervals.map((interval) => interval.width));
+  const maxLeftBox = Math.max(0, ...leftImages.map((image) => image.boxWidth));
+  const maxRightBox = Math.max(0, ...rightImages.map((image) => image.boxWidth));
 
   // When both sides leave less than a readable lane at the same Y, turn just
-  // that overlap into a full-width break instead of letting text be squeezed
-  // beneath or across an image.
+  // that overlap into a full-width break instead of squeezing text between them.
   const sideBoundaries = [...new Set([
-    ...leftIntervals.flatMap((interval) => [interval.top, interval.bottom]),
-    ...rightIntervals.flatMap((interval) => [interval.top, interval.bottom]),
+    ...leftImages.flatMap((image) => [image.top, image.bottom]),
+    ...rightImages.flatMap((image) => [image.top, image.bottom]),
   ])].sort((a, b) => a - b);
 
   for (let index = 0; index < sideBoundaries.length - 1; index += 1) {
@@ -260,31 +219,31 @@ export function calculatePageImageTextWraps(
     const bottom = sideBoundaries[index + 1] as number;
     if (bottom <= top) continue;
 
-    const leftWidth = leftIntervals.reduce((maximum, interval) =>
-      interval.top < bottom && interval.bottom > top
-        ? Math.max(maximum, interval.width)
+    const leftWidth = leftImages.reduce((maximum, image) =>
+      image.top < bottom && image.bottom > top
+        ? Math.max(maximum, image.right - image.left)
         : maximum,
     0);
-    const rightWidth = rightIntervals.reduce((maximum, interval) =>
-      interval.top < bottom && interval.bottom > top
-        ? Math.max(maximum, interval.width)
+    const rightWidth = rightImages.reduce((maximum, image) =>
+      image.top < bottom && image.bottom > top
+        ? Math.max(maximum, image.right - image.left)
         : maximum,
     0);
 
     if (text.width - leftWidth - rightWidth < MIN_TEXT_WRAP_LANE_WIDTH) {
-      breakIntervals.push({ top, bottom, width: text.width });
+      breakIntervals.push({ top, bottom, left: 0, right: text.width });
     }
   }
 
   if (breakIntervals.length > 0) {
     // Two floats meet at the column centre. Each covers its own half (or more
-    // when required by a side image), so their combined polygons make a true
+    // when required by a side image), so the combined paths make a true
     // full-width break without two full-width floats displacing one another.
-    if (maxLeft + maxRight > text.width) {
+    if (maxLeftBox + maxRightBox > text.width) {
       return fullWidthBreak(
         [
-          ...leftIntervals,
-          ...rightIntervals,
+          ...leftImages,
+          ...rightImages,
           ...breakIntervals,
         ],
         text.width,
@@ -293,18 +252,39 @@ export function calculatePageImageTextWraps(
     }
 
     const leftBoxWidth = Math.min(
-      Math.max(text.width / 2, maxLeft),
-      text.width - maxRight,
+      Math.max(text.width / 2, maxLeftBox),
+      text.width - maxRightBox,
     );
     const rightBoxWidth = text.width - leftBoxWidth;
-    const leftShape = [
-      ...leftIntervals,
-      ...breakIntervals.map((interval) => ({ ...interval, width: leftBoxWidth })),
-    ];
-    const rightShape = [
-      ...rightIntervals,
-      ...breakIntervals.map((interval) => ({ ...interval, width: rightBoxWidth })),
-    ];
+
+    const leftShape: ExclusionRect[] = leftImages.map((image) => ({
+      top: image.top,
+      bottom: image.bottom,
+      left: image.left,
+      right: image.right,
+    }));
+    const rightShape: ExclusionRect[] = rightImages.map((image) => {
+      const offset = rightBoxWidth - image.boxWidth;
+      return {
+        top: image.top,
+        bottom: image.bottom,
+        left: offset,
+        right: rightBoxWidth - image.rightInset,
+      };
+    });
+
+    leftShape.push(...breakIntervals.map((interval) => ({
+      top: interval.top,
+      bottom: interval.bottom,
+      left: 0,
+      right: leftBoxWidth,
+    })));
+    rightShape.push(...breakIntervals.map((interval) => ({
+      top: interval.top,
+      bottom: interval.bottom,
+      left: 0,
+      right: rightBoxWidth,
+    })));
 
     return [
       makeWrap("left", leftShape, leftBoxWidth, height),
@@ -312,18 +292,33 @@ export function calculatePageImageTextWraps(
     ].filter((wrap): wrap is PageImageTextWrap => wrap !== null);
   }
 
-  if (maxLeft + maxRight > text.width) {
-    // Rare pathological layout: two very wide images occur at disjoint Y
-    // ranges, so their fixed float boxes cannot sit beside one another.
+  if (maxLeftBox + maxRightBox > text.width) {
+    // Rare pathological layout: very wide left/right frames occur at disjoint
+    // Y ranges, so their fixed float boxes cannot sit beside one another.
     return fullWidthBreak(
-      [...leftIntervals, ...rightIntervals],
+      [...leftImages, ...rightImages],
       text.width,
       height,
     );
   }
 
-  return [
-    makeWrap("left", leftIntervals, maxLeft, height),
-    makeWrap("right", rightIntervals, maxRight, height),
-  ].filter((wrap): wrap is PageImageTextWrap => wrap !== null);
+  const leftWrap = makeWrap(
+    "left",
+    leftImages.map(({ top, bottom, left, right }) => ({ top, bottom, left, right })),
+    maxLeftBox,
+    height,
+  );
+  const rightWrap = makeWrap(
+    "right",
+    rightImages.map((image) => ({
+      top: image.top,
+      bottom: image.bottom,
+      left: maxRightBox - image.boxWidth,
+      right: maxRightBox - image.rightInset,
+    })),
+    maxRightBox,
+    height,
+  );
+
+  return [leftWrap, rightWrap].filter((wrap): wrap is PageImageTextWrap => wrap !== null);
 }
