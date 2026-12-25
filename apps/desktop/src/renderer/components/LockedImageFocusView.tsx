@@ -41,6 +41,23 @@ export function LockedImageFocusView({
     width: window.innerWidth,
     height: window.innerHeight,
   }));
+  const [unavailableImageIds, setUnavailableImageIds] = useState<ReadonlySet<string>>(() => new Set());
+  const markImageUnavailable = (imageId: string) => {
+    setUnavailableImageIds((current) => {
+      if (current.has(imageId)) return current;
+      const next = new Set(current);
+      next.add(imageId);
+      return next;
+    });
+  };
+  const markImageAvailable = (imageId: string) => {
+    setUnavailableImageIds((current) => {
+      if (!current.has(imageId)) return current;
+      const next = new Set(current);
+      next.delete(imageId);
+      return next;
+    });
+  };
   const activeIndex = images.findIndex((item) => item.id === image.id);
   const sourceWidth = sourceSize.width > 0 ? sourceSize.width : image.width;
   const sourceHeight = sourceSize.height > 0 ? sourceSize.height : image.height;
@@ -151,6 +168,26 @@ export function LockedImageFocusView({
     </p>
   ) : null;
 
+  const imageUnavailable = unavailableImageIds.has(image.id);
+  const viewerImage = (
+    <>
+      <img
+        src={image.src}
+        alt={image.alt}
+        draggable={false}
+        style={{ ...imageStyle, visibility: imageUnavailable ? "hidden" : "visible" }}
+        onError={() => markImageUnavailable(image.id)}
+        onLoad={() => markImageAvailable(image.id)}
+      />
+      {imageUnavailable && (
+        <div className="locked-image-focus__unavailable" role="img" aria-label={`Image unavailable: ${image.alt || "untitled image"}`}>
+          <span className="locked-image-focus__unavailable-icon" aria-hidden="true">×</span>
+          <span>Image unavailable</span>
+        </div>
+      )}
+    </>
+  );
+
   const landscapeCopy = captionElement ? (
     <div className="locked-image-focus__landscape-copy" aria-label="Image caption">
       {captionElement}
@@ -207,7 +244,7 @@ export function LockedImageFocusView({
           </div>
 
           <figure className="locked-image-focus__figure" style={mediaStyle}>
-            <img src={image.src} alt={image.alt} draggable={false} style={imageStyle} />
+            {viewerImage}
           </figure>
 
           <div className="locked-image-focus__column locked-image-focus__column--rtl" dir="rtl">
@@ -217,7 +254,7 @@ export function LockedImageFocusView({
       ) : (
         <div className="locked-image-focus__landscape-layout">
           <figure className="locked-image-focus__figure" style={mediaStyle}>
-            <img src={image.src} alt={image.alt} draggable={false} style={imageStyle} />
+            {viewerImage}
           </figure>
           {landscapeCopy}
         </div>
@@ -236,11 +273,22 @@ export function LockedImageFocusView({
             ref={item.id === image.id ? activeThumbnailRef : undefined}
             type="button"
             className="locked-image-focus__thumbnail"
-            aria-label={`Image ${index + 1} of ${images.length}: ${item.alt || "Article image"}`}
+            aria-label={`Image ${index + 1} of ${images.length}: ${item.alt || "Article image"}${unavailableImageIds.has(item.id) ? ", unavailable" : ""}`}
             aria-current={item.id === image.id ? "true" : undefined}
             onClick={() => onSelectImage(item.id)}
           >
-            <img src={item.src} alt="" draggable={false} />
+            <img
+              src={item.src}
+              alt=""
+              draggable={false}
+              aria-hidden={unavailableImageIds.has(item.id)}
+              style={{ visibility: unavailableImageIds.has(item.id) ? "hidden" : "visible" }}
+              onError={() => markImageUnavailable(item.id)}
+              onLoad={() => markImageAvailable(item.id)}
+            />
+            {unavailableImageIds.has(item.id) && (
+              <span className="locked-image-focus__thumbnail-unavailable" aria-hidden="true">×</span>
+            )}
           </button>
         ))}
       </div>

@@ -2055,6 +2055,25 @@
   will-change: transform, object-position;
 }
 
+.page-image__unavailable {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  padding: 16px;
+  background: #171717;
+  color: #999;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+  pointer-events: none;
+}
+
 .page-image__caption {
   box-sizing: border-box;
   z-index: 4;
@@ -2843,6 +2862,7 @@
 }
 
 .locked-image-focus__figure {
+  position: relative;
   display: flex;
   flex: none;
   flex-direction: column;
@@ -2852,6 +2872,32 @@
   margin: 0;
   overflow: hidden;
 }
+  
+.locked-image-focus__unavailable {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #999;
+  background: #171717;
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.locked-image-focus__unavailable-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid #555;
+  border-radius: 50%;
+  font-size: 22px;
+  line-height: 1;
+}
+
 
 .locked-image-focus__figure img {
   display: block;
@@ -2940,6 +2986,7 @@
 }
 
 .locked-image-focus__thumbnail {
+  position: relative;
   flex: 0 0 106px;
   width: 106px;
   height: 72px;
@@ -2960,6 +3007,16 @@
   object-fit: cover;
   user-select: none;
   -webkit-user-drag: none;
+}
+
+.locked-image-focus__thumbnail-unavailable {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #aaa;
+  font-size: 22px;
+  pointer-events: none;
 }
 
 .locked-image-focus__thumbnail:hover,

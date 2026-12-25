@@ -234,8 +234,8 @@ export class CaptureService {
   private storeImageSource(src: string): string {
     const blobRef = IMAGE_BLOB_REF.exec(src);
     if (blobRef) {
-      const hash = blobRef[1] as string;
-      if (!this.ctx.storage.getBlob(hash)) throw new Error("Missing note image blob: " + hash);
+      // Keep immutable blob references even when their payload is temporarily
+      // missing. A damaged image must not make unrelated note edits unsavable.
       return src;
     }
 
@@ -261,9 +261,17 @@ export class CaptureService {
     if (!match) return src;
 
     const hash = match[1] as string;
-    const blob = this.ctx.storage.getBlob(hash);
-    if (!blob) throw new Error("Missing note image blob: " + hash);
-    return "data:" + blob.mediaType + ";base64," + encodeBase64(blob.bytes);
+    try {
+      const blob = this.ctx.storage.getBlob(hash);
+      // Preserve the content-addressed reference so the renderer can show a
+      // local broken-image state and a later restore can reuse the same hash.
+      if (!blob) return src;
+      return "data:" + blob.mediaType + ";base64," + encodeBase64(blob.bytes);
+    } catch {
+      // Missing files, unreadable files and hash/header failures are isolated
+      // to this image instead of rejecting the whole note-open request.
+      return src;
+    }
   }
 
   private append(e: Pick<Extract<DomainEvent, { type: "item.created" | "item.version_added" }>, "type" | "payload">): DomainEvent {

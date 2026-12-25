@@ -102,6 +102,68 @@ describe("CaptureService", () => {
     expect(storage.listVersions(note.id)).toHaveLength(3);
   });
 
+  it("keeps notes readable and editable when one image blob is missing", () => {
+    const { core, storage } = openReplica();
+    const firstImage: NotePageImage = {
+      id: "missing-image",
+      src: "data:image/webp;base64,AA==",
+      alt: "missing.webp",
+      x: 0,
+      y: 0,
+      width: 320,
+      height: 240,
+    };
+    const secondImage: NotePageImage = {
+      id: "healthy-image",
+      src: "data:image/webp;base64,AQ==",
+      alt: "healthy.webp",
+      x: 340,
+      y: 0,
+      width: 320,
+      height: 240,
+    };
+    const created = core.capture.createNote({
+      title: "Missing blob",
+      doc: doc("before"),
+      images: [firstImage, secondImage],
+    });
+    const body = JSON.parse(storage.getVersion(created.versionId)!.bodyRef) as {
+      images: Array<{ id: string; src: string }>;
+    };
+    const missingHash = body.images.find((image) => image.id === firstImage.id)!.src.slice("blob:".length);
+    const originalGetBlob = storage.getBlob.bind(storage);
+
+    // Simulate a missing file without changing the note's immutable version.
+    Object.defineProperty(storage, "getBlob", {
+      configurable: true,
+      value: (hash: string) => hash === missingHash ? undefined : originalGetBlob(hash),
+    });
+
+    const opened = core.capture.getNote(created.id);
+    expect(opened).toBeDefined();
+    expect(opened!.title).toBe("Missing blob");
+    expect(opened!.images[0]!.src).toBe("blob:" + missingHash);
+    expect(opened!.images[1]!.src).toBe(secondImage.src);
+
+    // A normal autosave must keep the missing reference and persist unrelated edits.
+    const saved = core.capture.saveNote(created.id, {
+      title: "Edited while image is missing",
+      doc: doc("after"),
+      images: opened!.images,
+    });
+    expect(saved.changed).toBe(true);
+    expect(saved.note.title).toBe("Edited while image is missing");
+    expect(saved.note.images[0]!.src).toBe("blob:" + missingHash);
+    expect(saved.note.images[1]!.src).toBe(secondImage.src);
+
+    const latestBody = JSON.parse(storage.getVersion(saved.note.versionId)!.bodyRef) as {
+      images: Array<{ id: string; src: string }>;
+    };
+    expect(latestBody.images.find((image) => image.id === firstImage.id)!.src)
+      .toBe("blob:" + missingHash);
+    expect(storage.listVersions(created.id)).toHaveLength(2);
+  });
+
   it("stores a 1 MiB page image once and keeps only blob references in autosave history", () => {
     const { core, storage } = openReplica();
     const bytes = Buffer.alloc(1024 * 1024, 0x5a);

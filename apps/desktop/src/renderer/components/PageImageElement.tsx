@@ -120,6 +120,7 @@ export function PageImageElement({
   const pointerOrigin = useRef<PointerOrigin | null>(null);
   const [dragging, setDragging] = useState(false);
   const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
+  const [failedImageSource, setFailedImageSource] = useState<string | null>(null);
   const [frameSize, setFrameSize] = useState({ width: 0, height: 0 });
   const [renderedX, setRenderedX] = useState(image.x);
   const [contextMenu, setContextMenu] = useState<{ left: number; top: number } | null>(null);
@@ -1037,8 +1038,11 @@ export function PageImageElement({
         className="page-image__content"
         src={image.src}
         alt={image.alt}
+        aria-hidden={failedImageSource === image.src}
         draggable={false}
+        onError={() => setFailedImageSource(image.src)}
         onLoad={(event) => {
+          if (failedImageSource === image.src) setFailedImageSource(null);
           const target = event.currentTarget;
           if (target.naturalWidth > 0 && target.naturalHeight > 0) {
             const sourceSize = { width: target.naturalWidth, height: target.naturalHeight };
@@ -1046,8 +1050,21 @@ export function PageImageElement({
             onNaturalSizeChange?.(sourceSize);
           }
         }}
-        style={imageStyle}
+        style={{
+          ...imageStyle,
+          visibility: failedImageSource === image.src ? "hidden" : "visible",
+        }}
       />
+      {failedImageSource === image.src && (
+        <div
+          className="page-image__unavailable"
+          role="img"
+          aria-label={`Image unavailable: ${image.alt || "untitled image"}`}
+        >
+          <Glyph icon={ImageIcon} size={22} />
+          <span>Image unavailable</span>
+        </div>
+      )}
       {selected && cropping && !image.locked && <span className="page-image__guides" aria-hidden="true" />}
       {selected && !cropping && !image.locked && image.banner?.layout === "horizontal" && (
         <div
