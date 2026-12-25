@@ -388,7 +388,10 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   const [annotationText, setAnnotationText] = useState("");
   const pointerOrigin = useRef<{ x: number; y: number } | null>(null);
   const initialFileRef = useRef<File | null>(null);
+  /** PDF.js task for a document that is still being opened. */
   const pdfLoadingTaskRef = useRef<ReturnType<typeof getDocument> | null>(null);
+  /** PDF.js task backing the document that is currently visible. */
+  const pdfDocumentTaskRef = useRef<ReturnType<typeof getDocument> | null>(null);
   const pdfLoadRequestRef = useRef(0);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<HTMLDivElement>(null);
@@ -424,8 +427,11 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
     pdfLoadRequestRef.current += 1;
     window.speechSynthesis?.cancel();
     const loadingTask = pdfLoadingTaskRef.current;
+    const documentTask = pdfDocumentTaskRef.current;
     pdfLoadingTaskRef.current = null;
+    pdfDocumentTaskRef.current = null;
     if (loadingTask) void loadingTask.destroy();
+    if (documentTask && documentTask !== loadingTask) void documentTask.destroy();
   }, []);
 
   useEffect(() => {
@@ -529,7 +535,6 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
         : Math.min(zoom / 83, Math.max(0.45, (viewportWidth - 150) / 586));
   const openFile = async (file?: File) => {
     if (!file) return;
-    const requestId = ++pdfLoadRequestRef.current;
     if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
       setFileError("Please choose a PDF file.");
       if (fileInput.current) fileInput.current.value = "";
@@ -541,28 +546,25 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
       return;
     }
 
+    const requestId = ++pdfLoadRequestRef.current;
     setIsLoadingFile(true);
     setFileError(null);
-    setAnnotationStorageKey(null);
     try {
+      // Cancel only an older pending open. The visible document and its
+      // annotation key stay active until this new document is fully parsed.
+      const previousPendingTask = pdfLoadingTaskRef.current;
+      pdfLoadingTaskRef.current = null;
+      if (previousPendingTask) await previousPendingTask.destroy();
+      if (requestId !== pdfLoadRequestRef.current) return;
+
       const buffer = await file.arrayBuffer();
       if (requestId !== pdfLoadRequestRef.current) return;
       const header = new TextDecoder("latin1").decode(buffer.slice(0, Math.min(1024, buffer.byteLength)));
       if (!header.includes("%PDF-")) throw new Error("The selected file is not a valid PDF.");
 
-      // Fingerprint first: the document, its annotations and its storage key then switch together.
+      // Fingerprint before loading so document content and its annotations
+      // can be switched together only after PDF.js accepts the document.
       const storageKey = await createPdfAnnotationStorageKey(buffer);
-      if (requestId !== pdfLoadRequestRef.current) return;
-
-      const previousTask = pdfLoadingTaskRef.current;
-      pdfLoadingTaskRef.current = null;
-      setPdfDocument(null);
-      // The previous document is gone: so are its marks, any half-made one and any storage warning.
-      loadedAnnotationsRef.current = null;
-      setAnnotations([]);
-      setAnnotationDraft(null);
-      setAnnotationNotice(null);
-      if (previousTask) await previousTask.destroy();
       if (requestId !== pdfLoadRequestRef.current) return;
 
       const loadingTask = getDocument({
@@ -572,12 +574,18 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
       pdfLoadingTaskRef.current = loadingTask;
       const nextDocument = await loadingTask.promise;
       if (requestId !== pdfLoadRequestRef.current || pdfLoadingTaskRef.current !== loadingTask) {
+        if (pdfLoadingTaskRef.current === loadingTask) pdfLoadingTaskRef.current = null;
         await loadingTask.destroy();
         return;
       }
 
-      // No await from here on: React applies all of this in one render.
+      // No await from here on: React applies the new document, marks and key
+      // in one render. Until this point, a failed open cannot disable saves for
+      // or remove annotations from the document that is already on screen.
       const loadedAnnotations = loadPdfAnnotations(window.localStorage, storageKey);
+      const previousDocumentTask = pdfDocumentTaskRef.current;
+      pdfDocumentTaskRef.current = loadingTask;
+      pdfLoadingTaskRef.current = null;
       loadedAnnotationsRef.current = loadedAnnotations.annotations;
       setPdfDocument(nextDocument);
       setFileName(file.name);
@@ -589,8 +597,17 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
       setAnnotationNotice(loadedAnnotations.readable ? null : ANNOTATIONS_UNREADABLE_NOTICE);
       setAnnotationStorageKey(storageKey);
       setAnnotationDraft(null);
+
+      // Let the new page components commit and cancel their old render tasks
+      // before destroying the PDF.js document they were using.
+      if (previousDocumentTask) {
+        window.setTimeout(() => { void previousDocumentTask.destroy(); }, 0);
+      }
     } catch (error) {
       if (requestId === pdfLoadRequestRef.current) {
+        const failedTask = pdfLoadingTaskRef.current;
+        pdfLoadingTaskRef.current = null;
+        if (failedTask) void failedTask.destroy();
         setFileError(error instanceof Error ? error.message : "The PDF could not be opened.");
       }
     } finally {

@@ -607,6 +607,22 @@ try {
     assert.equal(await storedCount(keyA), 1, "a normal edit is stored");
     assert.equal(await warning.count(), 0);
 
+    // A failed attempt to open a PDF must not detach the visible document from
+    // its annotation key. Cover both a bad header and a malformed PDF structure.
+    for (const [name, buffer] of [
+      ["bad-header.pdf", Buffer.from("this is not a PDF")],
+      ["bad-structure.pdf", Buffer.from("%PDF-1.7\\nnot a valid PDF structure")],
+    ]) {
+      await win.setInputFiles(".pdf-file-input", { name, mimeType: "application/pdf", buffer });
+      await win.waitForFunction(() => Boolean(document.querySelector(".pdf-file-error")?.textContent?.trim()));
+      assert.equal((await win.locator(".pdf-page-total").textContent()).trim(), "of 2", "the previous PDF stays open");
+      assert.equal(await marks(), 1, "the previous annotation stays visible");
+      assert.equal(await storedCount(keyA), 1, "the previous annotation data is untouched");
+    }
+    await addArea(40);
+    assert.equal(await marks(), 2);
+    assert.equal(await storedCount(keyA), 2, "annotations remain saveable after a failed PDF open");
+
     // 1) A full storage is reported, nothing is lost on screen, and saving recovers by itself.
     await win.evaluate(() => {
       window.__origSetItem = Storage.prototype.setItem;
@@ -619,11 +635,11 @@ try {
     await warning.waitFor();
     assert.match(await warning.textContent(), /local storage is full/);
     assert.equal(await marks(), 2, "the mark stays visible even though it could not be saved");
-    assert.equal(await storedCount(keyA), 1, "storage still holds the last good state");
+    assert.equal(await storedCount(keyA), 2, "storage still holds the last good state");
     await win.evaluate(() => { Storage.prototype.setItem = window.__origSetItem; });
     await addArea(160);
     await warning.waitFor({ state: "detached" });
-    assert.equal(await storedCount(keyA), 3, "the next successful save includes the mark that failed earlier");
+    assert.equal(await storedCount(keyA), 4, "the next successful save includes both marks that failed earlier");
 
     // 2) Merely opening a document must not rewrite what is stored for it (here: unreadable-to-us data).
     const corrupt = '[{"id":"future","kind":"hologram"}, "newer-app-data"';
