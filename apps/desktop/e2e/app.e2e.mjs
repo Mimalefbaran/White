@@ -371,9 +371,15 @@ try {
     assert.equal(readFileSync(savedPdfPath + ".pdf").subarray(0, 5).toString("ascii"), "%PDF-");
 
     await step("two-page layout supports annotations on the second page", async () => {
+      // The preceding search/navigation checks end on page two. Reset the spread
+      // so page two is the secondary (right/below) page, not the primary page.
+      await win.locator(".pdf-page-input").fill("1");
+      await win.waitForFunction(() => document.querySelector(".pdf-page-input")?.value === "1");
       await win.click('button[aria-label="More document actions"]');
       await win.getByRole("button", { name: "Two pages", exact: true }).click();
+      const firstOverlay = win.locator('.pdf-page-frame[data-page-number="1"] .pdf-annotation-overlay');
       const secondOverlay = win.locator('.pdf-page-frame[data-page-number="2"] .pdf-annotation-overlay');
+      await firstOverlay.waitFor();
       await secondOverlay.waitFor();
       await secondOverlay.scrollIntoViewIfNeeded();
       await win.click('button[aria-label="Area selection"]');
