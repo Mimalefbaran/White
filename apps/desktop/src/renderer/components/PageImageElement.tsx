@@ -1301,6 +1301,10 @@ export function PageImageElement({
               items[items.length - 1]?.focus();
             } else if (event.key === "Escape") {
               event.preventDefault();
+              // This menu is rendered in a portal but remains a React child of
+              // the page image. Stop Escape here so the page-level shortcut
+              // handler cannot clear the image selection after onSelect().
+              event.stopPropagation();
               if (verticalSubmenuOpen) {
                 setVerticalSubmenuOpen(false);
                 verticalSubmenuTriggerRef.current?.focus();
