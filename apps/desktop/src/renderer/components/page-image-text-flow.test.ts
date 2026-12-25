@@ -183,7 +183,7 @@ describe("calculatePageImageTextWraps", () => {
     expect(wraps).toHaveLength(2);
     expect(wraps.map((wrap) => wrap.side)).toEqual(["left", "right"]);
     for (const wrap of wraps) {
-      expect(wrap.shapeOutside).toMatch(/^polygon\\(evenodd,/);
+      expect(wrap.shapeOutside).toMatch(/^polygon\(evenodd,/);
       expect(wrap.shapeOutside).toContain("0px 312px");
       expect(wrap.shapeOutside).toContain("0px 478px");
       expect(wrap.shapeOutside).not.toContain("path(");

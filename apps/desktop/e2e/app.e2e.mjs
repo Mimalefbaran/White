@@ -856,7 +856,7 @@ try {
         }),
         images: imageRects.map((rect) => [rect.left, rect.top, rect.right, rect.bottom]),
         isPolygon: shape.startsWith("polygon("),
-        polygonPointCount: (shape.match(/-?\\d+(?:\\.\\d+)?px -?\\d+(?:\\.\\d+)?px/g) ?? []).length,
+        polygonPointCount: shape.split(",").length - 1,
         overlapCount: overlaps.length,
         overlaps: overlaps.slice(0, 6),
       };
@@ -1734,11 +1734,6 @@ try {
     await win.keyboard.press("ArrowDown");
     assert.match(
       await menu.locator('[role="menuitem"]:focus').textContent(),
-      /View image/,
-    );
-    await win.keyboard.press("ArrowDown");
-    assert.match(
-      await menu.locator('[role="menuitem"]:focus').textContent(),
       /Edit image/,
     );
     await win.keyboard.press("Escape");
@@ -1830,7 +1825,7 @@ try {
       shape: getComputedStyle(element).shapeOutside,
       width: element.getBoundingClientRect().width,
     }));
-    assert.match(narrowFlow.shape, /^polygon\\(evenodd,/,
+    assert.match(narrowFlow.shape, /^polygon\(evenodd,/,
       "text flow uses the same rendered image position as the clamped frame");
     assert.ok(narrowFlow.width > 0);
 
