@@ -855,13 +855,16 @@ try {
           return [rect.left, rect.top, rect.width, rect.height, getComputedStyle(element).cssFloat];
         }),
         images: imageRects.map((rect) => [rect.left, rect.top, rect.right, rect.bottom]),
-        subpathCount: (shape.match(/M /g) ?? []).length,
+        isPolygon: shape.startsWith("polygon("),
+        polygonPointCount: (shape.match(/-?\\d+(?:\\.\\d+)?px -?\\d+(?:\\.\\d+)?px/g) ?? []).length,
         overlapCount: overlaps.length,
         overlaps: overlaps.slice(0, 6),
       };
     });
     assert.equal(sameSideFlow.floatCount, 1);
-    assert.ok(sameSideFlow.subpathCount >= 2, "one float must combine both image rectangles");
+    assert.equal(sameSideFlow.isPolygon, true, "one float must use one continuous polygon");
+    assert.ok(sameSideFlow.polygonPointCount >= 8,
+      "the polygon must include both image intervals and the clear bridge between them");
     assert.equal(
       sameSideFlow.overlapCount,
       0,
@@ -926,6 +929,7 @@ try {
         floatCount: floats.length,
         floatWidths: floats.map((element) => element.getBoundingClientRect().width),
         bodyWidth: body.getBoundingClientRect().width,
+        shapes: floats.map((element) => getComputedStyle(element).shapeOutside),
         overlapCount,
       };
     });
@@ -934,6 +938,8 @@ try {
       Math.abs(centeredFlow.floatWidths[0] + centeredFlow.floatWidths[1] - centeredFlow.bodyWidth) < 2,
       "the two coordinated floats must span the reading column",
     );
+    assert.ok(centeredFlow.shapes.every((shape) => shape.startsWith("polygon(")),
+      "both coordinated floats use continuous polygons");
     assert.equal(centeredFlow.overlapCount, 0, "a centred image must not overlap flowing text");
 
     const centeredImage = win.locator(".page-image").nth(1);
@@ -1728,6 +1734,11 @@ try {
     await win.keyboard.press("ArrowDown");
     assert.match(
       await menu.locator('[role="menuitem"]:focus').textContent(),
+      /View image/,
+    );
+    await win.keyboard.press("ArrowDown");
+    assert.match(
+      await menu.locator('[role="menuitem"]:focus').textContent(),
       /Edit image/,
     );
     await win.keyboard.press("Escape");
@@ -1790,7 +1801,8 @@ try {
       return Number(element.dataset.storedX) === 900 &&
         Number(element.dataset.renderedX) < 900 &&
         imageRect.left >= visibleLeft - 1 &&
-        imageRect.right <= visibleRight + 1;
+        imageRect.right <= visibleRight + 1 &&
+        document.querySelectorAll(".note-body__image-exclusion").length === 1;
     });
 
     const narrowMetrics = await image.evaluate((element) => {
@@ -1814,6 +1826,13 @@ try {
     assert.ok(narrowMetrics.imageLeft >= narrowMetrics.mainLeft - 1);
     assert.ok(narrowMetrics.imageRight <= narrowMetrics.mainRight + 1,
       "the complete image frame must remain inside the visible main column");
+    const narrowFlow = await win.locator(".note-body__image-exclusion").first().evaluate((element) => ({
+      shape: getComputedStyle(element).shapeOutside,
+      width: element.getBoundingClientRect().width,
+    }));
+    assert.match(narrowFlow.shape, /^polygon\\(evenodd,/,
+      "text flow uses the same rendered image position as the clamped frame");
+    assert.ok(narrowFlow.width > 0);
 
     await win.setViewportSize({ width: wideViewportWidth, height: originalViewport.height });
     await win.waitForFunction(() => {

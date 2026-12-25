@@ -170,6 +170,26 @@ describe("calculatePageImageTextWraps", () => {
     ]);
   });
 
+  it("uses one continuous polygon for two vertically separated centred images", () => {
+    const wraps = calculatePageImageTextWraps(
+      [
+        image({ id: "first-centred", x: 430, y: 230, width: 180, height: 260 }),
+        image({ id: "second-centred", x: 430, y: 700, width: 180, height: 180 }),
+      ],
+      page,
+      text,
+    );
+
+    expect(wraps).toHaveLength(2);
+    expect(wraps.map((wrap) => wrap.side)).toEqual(["left", "right"]);
+    for (const wrap of wraps) {
+      expect(wrap.shapeOutside).toMatch(/^polygon\\(evenodd,/);
+      expect(wrap.shapeOutside).toContain("0px 312px");
+      expect(wrap.shapeOutside).toContain("0px 478px");
+      expect(wrap.shapeOutside).not.toContain("path(");
+    }
+  });
+
   it("extends the text exclusion through the caption below a floating image", () => {
     const [singleLine] = calculatePageImageTextWraps(
       [image({ caption: "A short caption" })],
