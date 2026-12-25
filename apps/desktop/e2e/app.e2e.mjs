@@ -1726,6 +1726,10 @@ try {
   });
 
 
+  await app.close();
+  app = await launch();
+  win = await app.firstWindow();
+  await win.waitForSelector(".security-screen", { timeout: 30_000 });
   await win.locator('[data-testid="language-fa"]').click();
   await win.waitForFunction(() => document.querySelector(".security-screen")?.getAttribute("dir") === "rtl");
   await app.close();
