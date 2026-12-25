@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculatePageImageBounds } from "./page-image-bounds";
+import { calculatePageImageBounds, clampPageImageX } from "./page-image-bounds";
 
 describe("calculatePageImageBounds", () => {
   it("keeps the full frame inside main's horizontal client area and page height", () => {
@@ -73,8 +73,7 @@ describe("calculatePageImageBounds", () => {
 
 
 describe("clampPageImageX", () => {
-  it("brings an off-screen image into a narrow main column without changing its stored position", async () => {
-    const { clampPageImageX } = await import("./page-image-bounds");
+  it("brings an off-screen image into a narrow main column without changing its stored position", () => {
     const narrow = calculatePageImageBounds(240, 180, {
       pageLeft: 100,
       pageWidth: 1200,
@@ -98,8 +97,7 @@ describe("clampPageImageX", () => {
     expect(clampPageImageX(900, wide)).toBe(900);
   });
 
-  it("respects the visible left offset when a banner occupies a side lane", async () => {
-    const { clampPageImageX } = await import("./page-image-bounds");
+  it("respects the visible left offset when a banner occupies a side lane", () => {
     const bounds = calculatePageImageBounds(240, 180, {
       pageLeft: 80,
       pageWidth: 1200,
