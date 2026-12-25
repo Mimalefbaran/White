@@ -704,7 +704,7 @@ export function PageImageElement({
           const fixedRight = currentX + image.width;
           const minX = Math.max(bounds.minX, fixedRight - MAX_SIZE);
           const maxX = fixedRight - MIN_SIZE;
-          next.x = clamp(image.x + direction * step, minX, maxX);
+          next.x = clamp(currentX + direction * step, minX, maxX);
           next.width = Math.round(fixedRight - next.x);
         }
       } else if (resizeHandle === "bottom" || resizeHandle === "top") {
