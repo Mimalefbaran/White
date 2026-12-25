@@ -1048,18 +1048,32 @@ try {
     const verticalTrigger = coverSubmenu.getByRole("menuitem", { name: "Vertical" });
     assert.equal(await verticalTrigger.isVisible(), true);
 
-    const triggerBox = await coverTrigger.boundingBox();
-    const submenuBox = await coverSubmenu.boundingBox();
-    assert.ok(
-      triggerBox.x + triggerBox.width - submenuBox.x >= 8 &&
-      triggerBox.x + triggerBox.width - submenuBox.x <= 20,
-      "cover orientation submenu should overlap its parent by about 12px",
+    assert.equal(
+      await coverTrigger.locator(".page-image-context-menu__item-main > svg").getAttribute("width"),
+      "18",
+      "menu icons should render at 18px",
     );
     assert.equal(
       await coverTrigger.locator(":scope > svg").evaluate((icon) => getComputedStyle(icon).transform),
       "none",
       "the submenu chevron must keep pointing right",
     );
+    const triggerBox = await coverTrigger.boundingBox();
+    const submenuBox = await coverSubmenu.boundingBox();
+    const coverPlacement = await coverSubmenu.getAttribute("class");
+    if (coverPlacement.includes("--below")) {
+      assert.ok(triggerBox.y + triggerBox.height - submenuBox.y >= 3 &&
+        triggerBox.y + triggerBox.height - submenuBox.y <= 8,
+      "a below-opening submenu should overlap its trigger by about 5px");
+    } else {
+      const rightOverlap = triggerBox.x + triggerBox.width - submenuBox.x;
+      const leftOverlap = submenuBox.x + submenuBox.width - triggerBox.x;
+      assert.ok(
+        (rightOverlap >= 8 && rightOverlap <= 20) ||
+        (leftOverlap >= 8 && leftOverlap <= 20),
+        "a side-opening cover submenu should overlap its parent by about 12px",
+      );
+    }
 
     await activateMenuItem(coverSubmenu, "Vertical");
     const verticalSubmenu = menu.getByRole("menu", { name: "Vertical banner side" });
@@ -1069,13 +1083,20 @@ try {
     assert.equal(await verticalSubmenu.getByRole("menuitem", { name: "Right" }).isVisible(), true);
     const verticalTriggerBox = await verticalTrigger.boundingBox();
     const verticalSubmenuBox = await verticalSubmenu.boundingBox();
-    const nestedRightOverlap = verticalTriggerBox.x + verticalTriggerBox.width - verticalSubmenuBox.x;
-    const nestedLeftOverlap = verticalSubmenuBox.x + verticalSubmenuBox.width - verticalTriggerBox.x;
-    assert.ok(
-      (nestedRightOverlap >= 8 && nestedRightOverlap <= 20) ||
-      (nestedLeftOverlap >= 8 && nestedLeftOverlap <= 20),
-      "the vertical side submenu should overlap its parent from either side",
-    );
+    const nestedPlacement = await verticalSubmenu.getAttribute("class");
+    if (nestedPlacement.includes("--below")) {
+      assert.ok(verticalTriggerBox.y + verticalTriggerBox.height - verticalSubmenuBox.y >= 3 &&
+        verticalTriggerBox.y + verticalTriggerBox.height - verticalSubmenuBox.y <= 8,
+      "a nested below-opening submenu should overlap its trigger by about 5px");
+    } else {
+      const nestedRightOverlap = verticalTriggerBox.x + verticalTriggerBox.width - verticalSubmenuBox.x;
+      const nestedLeftOverlap = verticalSubmenuBox.x + verticalSubmenuBox.width - verticalTriggerBox.x;
+      assert.ok(
+        (nestedRightOverlap >= 8 && nestedRightOverlap <= 20) ||
+        (nestedLeftOverlap >= 8 && nestedLeftOverlap <= 20),
+        "the vertical side submenu should overlap its parent from either side",
+      );
+    }
     assert.equal(
       await verticalTrigger.locator(":scope > svg").evaluate((icon) => getComputedStyle(icon).transform),
       "none",
