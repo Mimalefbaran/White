@@ -67,7 +67,6 @@ type ReaderPanel = "document" | "toc" | "thumbnails" | "annotations";
 type PdfOutlineEntry = { title: string; dest: unknown; items?: PdfOutlineEntry[] };
 type SelectionRect = { left: number; top: number; width: number; height: number };
 type PdfSearchOccurrence = PdfTextMatch & { page: number };
-type PdfSearchHighlight = { start: number; end: number; active: boolean };
 type PdfContextMenuState = {
   x: number;
   y: number;
@@ -114,7 +113,7 @@ function ownTextOf(layer: HTMLElement): string {
   return text;
 }
 
-function PdfPageCanvas({ pdfDocument, pageNumber, scale, quality, blur, adapt, ocr = null, ocrEnabled = false, ocrRevision = 0, searchHighlights = [] }: {
+function PdfPageCanvas({ pdfDocument, pageNumber, scale, quality, blur, adapt, ocr = null, ocrEnabled = false, ocrRevision = 0, searchQuery = "", searchOptions = DEFAULT_PDF_SEARCH_OPTIONS, activeSearchMatchIndex = -1 }: {
   pdfDocument: PDFDocumentProxy;
   pageNumber: number;
   scale: number;
@@ -126,8 +125,9 @@ function PdfPageCanvas({ pdfDocument, pageNumber, scale, quality, blur, adapt, o
   ocrEnabled?: boolean;
   /** Bumped when a bulk run finishes, so an already-visible page picks up its new text. */
   ocrRevision?: number;
-  /** All occurrences on this page, with the current occurrence distinguished. */
-  searchHighlights?: PdfSearchHighlight[];
+  searchQuery?: string;
+  searchOptions?: PdfSearchOptions;
+  activeSearchMatchIndex?: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
@@ -249,13 +249,14 @@ function PdfPageCanvas({ pdfDocument, pageNumber, scale, quality, blur, adapt, o
     };
   }, [rendered, pageNumber, scale, ocr, ocrEnabled, ocrAttempt, ocrRevision]);
 
-  // Map page-local match offsets back to text-layer nodes and paint every occurrence.
+  // Search the rendered text layer itself so offsets line up exactly with the
+  // visible/selectable spans, including OCR lines and their line breaks.
   useEffect(() => {
     const layer = textLayerRef.current;
     const overlay = searchHighlightsRef.current;
     if (!layer || !overlay) return;
     overlay.replaceChildren();
-    if (!rendered || searchHighlights.length === 0) return;
+    if (!rendered || !searchQuery.trim()) return;
 
     const ocrLines = Array.from(layer.querySelectorAll(".pdf-ocr-line"));
     const isOcrLayer = ocrLines.length > 0;
@@ -266,36 +267,37 @@ function PdfPageCanvas({ pdfDocument, pageNumber, scale, quality, blur, adapt, o
       },
     });
     const nodes: Array<{ node: Text; start: number; end: number }> = [];
-    let offset = 0;
+    let pageText = "";
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (node.nodeType !== Node.TEXT_NODE || !node.textContent) continue;
-      if (nodes.length > 0) offset += 1; // PDF.js items are joined with spaces; OCR lines with newlines.
+      if (nodes.length > 0) pageText += isOcrLayer ? "\n" : " ";
       const textNode = node as Text;
-      const start = offset;
-      offset += textNode.textContent.length;
-      nodes.push({ node: textNode, start, end: offset });
+      const start = pageText.length;
+      pageText += textNode.textContent;
+      nodes.push({ node: textNode, start, end: pageText.length });
     }
 
+    const matches = findPdfTextMatches(pageText, searchQuery, searchOptions);
     const layerBounds = layer.getBoundingClientRect();
-    for (const match of searchHighlights) {
+    matches.forEach((match, index) => {
       const first = nodes.find((entry) => entry.start <= match.start && entry.end > match.start);
       const last = nodes.find((entry) => entry.start < match.end && entry.end >= match.end);
-      if (!first || !last) continue;
+      if (!first || !last) return;
       const range = document.createRange();
       range.setStart(first.node, Math.max(0, match.start - first.start));
       range.setEnd(last.node, Math.min(last.node.textContent?.length ?? 0, match.end - last.start));
       for (const rect of Array.from(range.getClientRects())) {
         if (rect.width <= 0 || rect.height <= 0) continue;
         const highlight = document.createElement("div");
-        highlight.className = match.active ? "pdf-search-hit is-active" : "pdf-search-hit";
+        highlight.className = index === activeSearchMatchIndex ? "pdf-search-hit is-active" : "pdf-search-hit";
         highlight.style.left = `${rect.left - layerBounds.left}px`;
         highlight.style.top = `${rect.top - layerBounds.top}px`;
         highlight.style.width = `${rect.width}px`;
         highlight.style.height = `${rect.height}px`;
         overlay.appendChild(highlight);
       }
-    }
-  }, [rendered, pageNumber, searchHighlights]);
+    });
+  }, [rendered, pageNumber, searchQuery, searchOptions, activeSearchMatchIndex, ocrStatus]);
 
   const filter = [blur ? "blur(1.5px)" : "", adapt ? "invert(.9) hue-rotate(180deg) contrast(.92)" : ""].filter(Boolean).join(" ");
   return (
@@ -947,13 +949,9 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   };
 
   const currentSearchMatch = searchMatches[searchMatchIndex] ?? null;
-  const searchHighlightsForPage = (pageNumber: number): PdfSearchHighlight[] => searchMatches
+  const activeSearchMatchIndexForPage = (pageNumber: number) => searchMatches
     .filter((match) => match.page === pageNumber)
-    .map((match) => ({
-      start: match.start,
-      end: match.end,
-      active: match === currentSearchMatch,
-    }));
+    .findIndex((match) => match === currentSearchMatch);
 
   const clearHoverTranslation = () => {
     if (translationTimerRef.current !== null) {
@@ -1633,7 +1631,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
               onContextMenu={(event) => handlePageContextMenu(event, page)}
             >
               {pdfDocument ? (
-                <PdfPageCanvas pdfDocument={pdfDocument} pageNumber={page} scale={scale} quality={renderQuality} blur={blurFilter} adapt={adaptToTheme} ocr={ocrController} ocrEnabled={ocrEnabled} ocrRevision={ocrRevision} searchHighlights={searchHighlightsForPage(page)} />
+                <PdfPageCanvas pdfDocument={pdfDocument} pageNumber={page} scale={scale} quality={renderQuality} blur={blurFilter} adapt={adaptToTheme} ocr={ocrController} ocrEnabled={ocrEnabled} ocrRevision={ocrRevision} searchQuery={searchResult === "found" ? searchText : ""} searchOptions={searchOptions} activeSearchMatchIndex={activeSearchMatchIndexForPage(page)} />
               ) : (
                 <div className="pdf-paper" style={{ transform: "scale(" + scale + ")" }}><ArticlePage page={page} /></div>
               )}
@@ -1647,7 +1645,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
                 onContextMenu={(event) => handlePageContextMenu(event, page + 1)}
               >
                 {pdfDocument
-                  ? <PdfPageCanvas pdfDocument={pdfDocument} pageNumber={page + 1} scale={scale} quality={renderQuality} blur={blurFilter} adapt={adaptToTheme} ocr={ocrController} ocrEnabled={ocrEnabled} ocrRevision={ocrRevision} searchHighlights={searchHighlightsForPage(page + 1)} />
+                  ? <PdfPageCanvas pdfDocument={pdfDocument} pageNumber={page + 1} scale={scale} quality={renderQuality} blur={blurFilter} adapt={adaptToTheme} ocr={ocrController} ocrEnabled={ocrEnabled} ocrRevision={ocrRevision} searchQuery={searchResult === "found" ? searchText : ""} searchOptions={searchOptions} activeSearchMatchIndex={activeSearchMatchIndexForPage(page + 1)} />
                   : <div className="pdf-paper" style={{ transform: "scale(" + scale + ")" }}><ArticlePage page={page + 1} /></div>}
                 {renderAnnotationOverlay(page + 1)}
               </div>
