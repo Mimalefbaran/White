@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Schema } from "@tiptap/pm/model";
-import { findSearchHighlightRanges } from "./search-highlight.js";
+import { findSearchHighlightRanges, findTextHighlightRanges } from "./search-highlight.js";
 
 const schema = new Schema({
   nodes: {
@@ -38,6 +38,36 @@ describe("findSearchHighlightRanges", () => {
 
     expect(ranges).toHaveLength(2);
     expect(ranges[0]!.from).toBeLessThan(ranges[1]!.from);
+  });
+
+  it("prefers an exact multi-word phrase over separate occurrences of its terms", () => {
+    const sample = [
+      "sem at tincidunt consequat, neque augue malesuada justo",
+      "lectus massa tincidunt nulla, non pellentesque enim lacus vel magna",
+      "Donec euismod, nisl eget consectetur sagittis, nisl nunc consequat nisi",
+      "Nam tincidunt, magna at interdum consequat",
+    ].join(". ");
+    const doc = schema.node("doc", null, [
+      schema.node("paragraph", null, [schema.text(sample)]),
+    ]);
+
+    const ranges = findSearchHighlightRanges(doc, "tincidunt consequat");
+    expect(ranges).toHaveLength(1);
+    expect(doc.textBetween(ranges[0]!.from, ranges[0]!.to, "")).toBe("tincidunt consequat");
+
+    const textRanges = findTextHighlightRanges(sample, "tincidunt consequat");
+    expect(textRanges.map((range) => sample.slice(range.from, range.to))).toEqual([
+      "tincidunt consequat",
+    ]);
+  });
+
+  it("uses whole-word fallback when all query terms exist but the phrase does not", () => {
+    const sample = "tincidunt elementum and consequat nisi";
+    const ranges = findTextHighlightRanges(sample, "tincidunt consequat");
+    expect(ranges.map((range) => sample.slice(range.from, range.to))).toEqual([
+      "tincidunt",
+      "consequat",
+    ]);
   });
 
   it("returns no ranges for punctuation-only queries or notes without a match", () => {

@@ -92,6 +92,21 @@ describe("SearchService", () => {
     expect(core.search.searchNotes("یادگیری").map((result) => result.id)).toEqual([note.id]);
   });
 
+  it("centres an excerpt on an exact multi-word phrase instead of an earlier isolated term", () => {
+    const { core } = openReplica();
+    const body = "tincidunt ".repeat(24) +
+      "context words ".repeat(12) +
+      "tincidunt consequat appears together here.";
+    const note = core.capture.createNote({
+      title: "Phrase search",
+      doc: document([body]),
+    });
+
+    const result = core.search.searchNotes("tincidunt consequat")
+      .find((item) => item.id === note.id);
+    expect(result?.excerpt).toContain("tincidunt consequat");
+  });
+
   it("keeps excerpts aligned when Persian diacritics are removed", () => {
     const { core } = openReplica();
     const prefix = "مقدمه ".repeat(35);

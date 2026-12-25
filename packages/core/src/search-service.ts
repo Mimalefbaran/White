@@ -6,7 +6,7 @@ const MAX_LIMIT = 100;
 const MAX_QUERY_LENGTH = 200;
 const MAX_QUERY_TERMS = 12;
 const EXCERPT_LENGTH = 140;
-const EXCERPT_CONTEXT = 48;
+const EXCERPT_CONTEXT = 18;
 
 export interface NoteSearchResult {
   id: string;
@@ -69,7 +69,7 @@ export class SearchService {
       matches.push({
         id: note.id,
         title: note.title,
-        excerpt: createExcerpt(body, terms),
+        excerpt: createExcerpt(body, terms, normalizedQuery),
         updatedHlc: note.updatedHlc,
         score,
       });
@@ -123,12 +123,17 @@ function countOccurrences(source: string, term: string): number {
   }
 }
 
-function createExcerpt(body: string, terms: readonly string[]): string {
+function createExcerpt(body: string, terms: readonly string[], normalizedQuery: string): string {
   if (body.length <= EXCERPT_LENGTH) return body;
 
   const normalized = normalizeWithOffsets(body);
+  const phraseHit = normalizedQuery ? normalized.text.indexOf(normalizedQuery) : -1;
   const hits = terms.map((term) => normalized.text.indexOf(term)).filter((index) => index >= 0);
-  const hit = hits.length > 0 ? Math.min(...hits) : 0;
+  const hit = phraseHit >= 0
+    ? phraseHit
+    : hits.length > 0
+      ? Math.min(...hits)
+      : 0;
   const sourceHit = normalized.offsets[hit] ?? 0;
   const start = Math.max(0, sourceHit - EXCERPT_CONTEXT);
   const end = Math.min(body.length, start + EXCERPT_LENGTH);

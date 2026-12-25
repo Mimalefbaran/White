@@ -141,25 +141,25 @@ try {
     await win.waitForSelector(".note-body .note-search-highlight");
     assert.equal(await win.locator(".search-panel").count(), 1);
     assert.equal(await win.locator(".search-result--active").count(), 1);
-    await win.locator(".topbar__search-input").press("Escape");
-    await win.waitForSelector(".search-panel", { state: "detached" });
-  });
-
-  await step("search highlights normalized Persian text without closing the result panel", async () => {
-    const sourceWord = "ياد\u200cگ\u0650يري";
-    await win.locator(".note-body p").first().fill("متن نمونه برای " + sourceWord + " و تمرین روزانه");
-    await win.waitForTimeout(1000);
-
-    await win.click(".topbar__search");
-    await win.fill(".topbar__search-input", "یادگیری");
-    await win.locator(".search-result").first().waitFor();
-    await win.locator(".search-result").first().click();
-    await win.waitForSelector(".search-panel");
-    const highlighted = win.locator(".note-body .note-search-highlight");
-    await highlighted.first().waitFor();
-    assert.equal(await highlighted.first().textContent(), sourceWord);
-    assert.equal(await win.locator(".search-panel").count(), 1);
-
+    await win.locator(".line--v-search").focus();
+    await win.locator(".line--v-search").press("Home");
+    await win.waitForFunction(() =>
+      (document.querySelector(".search-panel")?.getBoundingClientRect().width ?? Infinity) <= 241,
+    );
+    const summary = win.locator(".search-result--active .search-result__section");
+    const summaryMatch = summary.locator(".search-result__match").first();
+    await summaryMatch.waitFor();
+    assert.equal(await summary.evaluate((element) => getComputedStyle(element).webkitLineClamp), "2");
+    const [summaryBox, summaryMatchBox] = await Promise.all([
+      summary.boundingBox(),
+      summaryMatch.boundingBox(),
+    ]);
+    assert.ok(summaryBox && summaryMatchBox);
+    assert.ok(
+      summaryMatchBox.y >= summaryBox.y &&
+      summaryMatchBox.y + summaryMatchBox.height <= summaryBox.y + summaryBox.height + 1,
+      "The highlighted match remains visible in the selected result at minimum panel width",
+    );
     await win.locator(".topbar__search-input").press("Escape");
     await win.waitForSelector(".search-panel", { state: "detached" });
   });
@@ -1761,6 +1761,57 @@ try {
     await win.locator(".note-comments__composer").getByRole("button", { name: "Close" }).click();
   });
 
+
+  await step("search highlights normalized Persian text without closing the result panel", async () => {
+    const sourceWord = "ياد\u200cگ\u0650يري";
+    const noteBody = win.locator(".note-body");
+    await noteBody.click();
+    await noteBody.press("ControlOrMeta+End");
+    await win.keyboard.press("Enter");
+    await win.keyboard.insertText("متن نمونه برای " + sourceWord + " و تمرین روزانه");
+    await win.waitForTimeout(1000);
+
+    await win.click(".topbar__search");
+    await win.fill(".topbar__search-input", "یادگیری");
+    await win.locator(".search-result").first().waitFor();
+    await win.locator(".search-result").first().click();
+    await win.waitForSelector(".search-panel");
+    const highlighted = win.locator(".note-body .note-search-highlight");
+    await highlighted.first().waitFor();
+    assert.equal(await highlighted.first().textContent(), sourceWord);
+    assert.equal(await win.locator(".search-panel").count(), 1);
+
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
+  await step("multi-word search highlights only exact phrase occurrences", async () => {
+    const phraseSample = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Vestibulum ante ipsum primis in faucibus orci luctus et ultrices posuere cubilia curae; Mauris viverra, sem at tincidunt consequat, neque augue malesuada justo, vitae posuere ligula lorem in erat. Suspendisse potenti. Aenean feugiat, justo sed tincidunt elementum, lectus massa tincidunt nulla, non pellentesque enim lacus vel magna. Donec euismod, nisl eget consectetur sagittis, nisl nunc consequat nisi, euismod aliquam nisl nunc eu lectus. Curabitur vitae libero sed arcu facilisis tristique. Nam tincidunt, magna at interdum consequat, justo neque pulvinar lorem, eget tincidunt sapien erat sed erat.";
+    const noteBody = win.locator(".note-body");
+    await noteBody.click();
+    await noteBody.press("ControlOrMeta+End");
+    await win.keyboard.press("Enter");
+    await win.keyboard.insertText(phraseSample);
+    await win.waitForTimeout(1000);
+
+    await win.click(".topbar__search");
+    await win.fill(".topbar__search-input", "tincidunt consequat");
+    await win.locator(".search-result").first().waitFor();
+    const resultMatch = win.locator(".search-result__section .search-result__match");
+    await resultMatch.first().waitFor();
+    assert.equal(await resultMatch.count(), 1);
+    assert.equal(await resultMatch.first().textContent(), "tincidunt consequat");
+
+    await win.locator(".search-result").first().click();
+    await win.waitForSelector(".note-body .note-search-highlight");
+    const editorMatches = win.locator(".note-body .note-search-highlight");
+    assert.equal(await editorMatches.count(), 1);
+    assert.equal(await editorMatches.first().textContent(), "tincidunt consequat");
+    assert.equal(await win.locator(".search-panel").count(), 1);
+
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
 
   await app.close();
   console.log(`\n${steps.length} end-to-end checks passed`);

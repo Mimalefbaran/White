@@ -1,7 +1,8 @@
-import { useMemo } from "react";
+import type { ReactNode } from "react";
 import { FileText } from "lucide-react";
 import type { SearchNoteDto } from "../../shared/ipc";
 import { Glyph } from "./Glyph";
+import { findTextHighlightRanges } from "../search-highlight";
 
 export type SearchFilter = "all" | "pages" | "canvases";
 type SearchPresentation = "panel" | "fullscreen";
@@ -25,25 +26,22 @@ interface SearchPanelProps {
 }
 
 function HighlightedText({ text, query }: { text: string; query: string }) {
-  const terms = useMemo(
-    () => [...new Set(query.trim().split(/\s+/).filter(Boolean))].sort((a, b) => b.length - a.length),
-    [query],
-  );
-  if (terms.length === 0) return <>{text}</>;
+  const ranges = findTextHighlightRanges(text, query);
+  if (ranges.length === 0) return <>{text}</>;
 
-  const escapeRegExp = (value: string) => value.replace(/[|\\{}()[\]^$+*?.]/g, "\\$&");
-  const pattern = new RegExp("(" + terms.map(escapeRegExp).join("|") + ")", "gi");
-  const parts = text.split(pattern);
-  return (
-    <>
-      {parts.map((part, index) => {
-        const matched = terms.some((term) => part.toLocaleLowerCase() === term.toLocaleLowerCase());
-        return matched
-          ? <mark className="search-result__match" key={index}>{part}</mark>
-          : <span key={index}>{part}</span>;
-      })}
-    </>
-  );
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  for (const [index, range] of ranges.entries()) {
+    if (range.from > cursor) parts.push(text.slice(cursor, range.from));
+    parts.push(
+      <mark className="search-result__match" key={index}>
+        {text.slice(range.from, range.to)}
+      </mark>,
+    );
+    cursor = range.to;
+  }
+  if (cursor < text.length) parts.push(text.slice(cursor));
+  return <>{parts}</>;
 }
 
 export function SearchPanel({
