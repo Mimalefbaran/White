@@ -58,7 +58,7 @@ export class ContentAddressedBlobStore {
 
     const target = join(this.directory, hash);
     if (existsSync(target)) {
-      this.assertSameBlob(hash, this.read(hash)!, bytes, mediaType);
+      this.assertSameBlob(hash, this.get(hash)!, bytes, mediaType);
       return hash;
     }
 
@@ -80,7 +80,7 @@ export class ContentAddressedBlobStore {
     }
 
     // Also validates a blob published by a concurrent writer.
-    this.assertSameBlob(hash, this.read(hash)!, bytes, mediaType);
+    this.assertSameBlob(hash, this.get(hash)!, bytes, mediaType);
     return hash;
   }
 
