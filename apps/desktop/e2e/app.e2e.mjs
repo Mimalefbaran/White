@@ -1073,7 +1073,7 @@ try {
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    assert.equal(await menu.getByRole("menuitem").count(), 7);
+    assert.equal(await menu.getByRole("menuitem").count(), 8);
     assert.equal(await menu.getByRole("menuitem", { name: "Reset crop" }).count(), 0);
     assert.equal(await menu.getByRole("menuitem", { name: "Duplicate image" }).count(), 0);
     assert.equal(await menu.getByRole("menuitem", { name: "Paste image" }).isDisabled(), true);
