@@ -597,6 +597,9 @@ export function PageImageElement({
       if (event.key === "Escape" && !contextMenuRef.current?.contains(event.target as Node)) {
         event.preventDefault();
         dismiss();
+        // Focus may already be on the image when the menu portal closes. Make
+        // selection explicit instead of relying on a focus event that may not fire.
+        onSelect();
         rootRef.current?.focus();
       }
     };
@@ -1302,6 +1305,9 @@ export function PageImageElement({
                 rootMenu.querySelector<HTMLButtonElement>(".page-image-context-menu__submenu-trigger")?.focus();
               } else {
                 setContextMenu(null);
+                // Restoring focus to an already-focused image does not emit a
+                // new focus event. Keep selection synchronized explicitly.
+                onSelect();
                 rootRef.current?.focus();
               }
             }
