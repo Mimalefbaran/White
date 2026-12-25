@@ -1603,7 +1603,7 @@ try {
     const editMenuItems = await menu.locator(":scope > [role='menuitem']").allTextContents();
     assert.match(editMenuItems.at(-1)?.trim() ?? "", /^Exit$/);
     for (const action of ["Rotate left", "Rotate right", "Flip horizontal", "Flip vertical", "Crop", "Reset crop", "Move image"]) {
-      assert.equal(await menu.getByRole("menuitem", { name: action }).count(), 1, action + " is available in image-edit mode");
+      assert.equal(await menu.getByRole("menuitem", { name: action, exact: true }).count(), 1, action + " is available in image-edit mode");
     }
 
     await activateMenuItem(menu, "Rotate right");
