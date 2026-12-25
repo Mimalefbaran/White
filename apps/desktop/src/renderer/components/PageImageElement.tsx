@@ -1243,8 +1243,21 @@ export function PageImageElement({
             ) {
               event.preventDefault();
               if (focusedItem.classList.contains("page-image-context-menu__vertical-trigger")) {
-                focusVerticalSubmenuOnOpen.current = true;
-                setVerticalSubmenuOpen(true);
+                if (verticalSubmenuOpen) {
+                  // The submenu may already be open from a pointer click.
+                  // In that case state does not change, so the open effect
+                  // cannot move focus for us.
+                  verticalSubmenuRef.current
+                    ?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
+                    ?.focus();
+                } else {
+                  focusVerticalSubmenuOnOpen.current = true;
+                  setVerticalSubmenuOpen(true);
+                }
+              } else if (coverSubmenuOpen) {
+                coverSubmenuRef.current
+                  ?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
+                  ?.focus();
               } else {
                 focusCoverSubmenuOnOpen.current = true;
                 setCoverSubmenuOpen(true);
