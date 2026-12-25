@@ -2683,11 +2683,27 @@ try {
     await win.waitForFunction(() => document.querySelectorAll('.page-image').length === 1);
 
     await step("centering a page image keeps heading and text layout stable", async () => {
-      const image = win.locator(".page-image").first();
+      // Use a fresh, visible fixture rather than the image left at the edge by
+      // previous resize-boundary tests. Keep the original image untouched for
+      // the persistence-after-restart scenario.
+      const main = win.locator(".main");
+      await main.evaluate((element) => { element.scrollTop = 0; });
+      await win.waitForFunction(() => {
+        const element = document.querySelector(".main");
+        return element instanceof HTMLElement && element.scrollTop === 0;
+      });
+      await dropOnePixelImage(win, 180, 380);
+      await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
+      const image = win.locator(".page-image").last();
       const imageBefore = await image.boundingBox();
       const pageBounds = await win.locator(".page").boundingBox();
       const contentBounds = await win.locator(".note-content").boundingBox();
       assert.ok(imageBefore && pageBounds && contentBounds);
+      assert.ok(
+        imageBefore.y >= 0 && imageBefore.y < (await win.evaluate(() => window.innerHeight)),
+        "the centering fixture must begin inside the viewport: " +
+          JSON.stringify({imageBefore, pageBounds}),
+      );
 
       const targetLeft = contentBounds.x + (contentBounds.width - imageBefore.width) / 2;
       const targetTop = pageBounds.y + 110;
@@ -2734,23 +2750,21 @@ try {
       const centred = await image.boundingBox();
       const titleBounds = await win.locator(".note-title").boundingBox();
       assert.ok(centred && titleBounds);
-      assert.ok(Math.abs((centred.x + centred.width / 2) -
-        (contentBounds.x + contentBounds.width / 2)) < 2);
+      assert.ok(
+        Math.abs((centred.x + centred.width / 2) -
+          (contentBounds.x + contentBounds.width / 2)) < 2,
+        "the temporary image should be horizontally centred: " + JSON.stringify({
+          centred, contentBounds, imageBefore, targetLeft, deltaX, deltaY,
+        }),
+      );
       assert.ok(titleBounds.y >= centred.y + centred.height + 17,
         "the heading should remain below a centred image");
-      
-      // Restore the original placement so the existing persistence checks
-      // continue to verify the previous image geometry.
-      const current = await image.boundingBox();
-      assert.ok(current);
-      await win.mouse.move(current.x + current.width / 2, current.y + current.height / 2);
-      await win.mouse.down();
-      await win.mouse.move(
-        current.x + current.width / 2 - deltaX,
-        current.y + current.height / 2 - deltaY,
-        { steps: 10 },
-      );
-      await win.mouse.up();
+
+      // Delete only the temporary fixture. The original image remains intact
+      // for the persistence and restart checks below.
+      await image.click();
+      await image.press("Delete");
+      await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
     });
 
     await win.waitForTimeout(1200);
