@@ -76,7 +76,13 @@ function encodeBase64(bytes: Uint8Array): string {
  * version; a save whose canonical content equals the head is a no-op, so
  * autosave never produces noise versions.
  */
+const MAX_CACHED_IMAGE_SOURCE_CHARS = 64 * 1024 * 1024;
+
 export class CaptureService {
+  /** Reuses decoded-and-hashed image references across autosaves in this process. */
+  private readonly imageSourceCache = new Map<string, string>();
+  private imageSourceCacheChars = 0;
+
   constructor(private readonly ctx: ServiceContext) {}
 
   createNote(input: NoteInput): NoteView {
@@ -239,6 +245,14 @@ export class CaptureService {
       return src;
     }
 
+    const cachedRef = this.imageSourceCache.get(src);
+    if (cachedRef) {
+      // Refresh LRU position without decoding base64 or hashing image bytes.
+      this.imageSourceCache.delete(src);
+      this.imageSourceCache.set(src, cachedRef);
+      return cachedRef;
+    }
+
     const match = IMAGE_DATA_URL.exec(src);
     if (!match) throw new Error("Unsupported note image source");
     const mediaType = match[1] as NoteImageMediaType;
@@ -251,8 +265,32 @@ export class CaptureService {
     }
     if (encodeBase64(bytes) !== encoded) throw new Error("Invalid base64 image data");
 
-    const hash = this.ctx.storage.putBlob(bytes, mediaType);
-    return "blob:" + hash;
+    const blobRef = "blob:" + this.ctx.storage.putBlob(bytes, mediaType);
+    this.cacheImageSource(src, blobRef);
+    return blobRef;
+  }
+
+  private cacheImageSource(src: string, blobRef: string): void {
+    // A bounded LRU avoids retaining every historical multi-megabyte data URL
+    // while keeping the usual set of article images warm across autosaves.
+    if (src.length > MAX_CACHED_IMAGE_SOURCE_CHARS) return;
+    const previous = this.imageSourceCache.get(src);
+    if (previous) {
+      this.imageSourceCache.delete(src);
+      this.imageSourceCache.set(src, blobRef);
+      return;
+    }
+    while (
+      this.imageSourceCache.size > 0 &&
+      this.imageSourceCacheChars + src.length > MAX_CACHED_IMAGE_SOURCE_CHARS
+    ) {
+      const oldest = this.imageSourceCache.keys().next().value as string | undefined;
+      if (oldest === undefined) break;
+      this.imageSourceCacheChars -= oldest.length;
+      this.imageSourceCache.delete(oldest);
+    }
+    this.imageSourceCache.set(src, blobRef);
+    this.imageSourceCacheChars += src.length;
   }
 
   /** Materialises blob references for the renderer while old inline notes remain readable. */

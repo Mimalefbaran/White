@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fold, isUuidV7, type NoteBanner, type NotePageImage, type PMNode } from "@kos/domain";
 import { fakeClock, openReplica } from "./test-helpers.js";
 
@@ -100,6 +100,38 @@ describe("CaptureService", () => {
     expect(removed.changed).toBe(true);
     expect(core.capture.getNote(note.id)?.images).toEqual([]);
     expect(storage.listVersions(note.id)).toHaveLength(3);
+  });
+
+  it("decodes and hashes each unchanged image source only once across autosaves", () => {
+    const { core, storage } = openReplica();
+    const image: NotePageImage = {
+      id: "cached-image",
+      src: "data:image/webp;base64,AAECAwQFBgcICQ==",
+      alt: "cached.webp",
+      x: 0,
+      y: 0,
+      width: 320,
+      height: 240,
+    };
+    const putBlob = vi.spyOn(storage, "putBlob");
+    const note = core.capture.createNote({
+      title: "Cached image",
+      doc: doc("start"),
+      images: [image],
+    });
+    expect(putBlob).toHaveBeenCalledTimes(1);
+
+    for (let index = 0; index < 25; index += 1) {
+      core.capture.saveNote(note.id, {
+        title: "Cached image",
+        doc: doc("autosave " + index),
+        images: [{ ...image, x: index }],
+      });
+    }
+
+    expect(putBlob).toHaveBeenCalledTimes(1);
+    expect(core.capture.getNote(note.id)?.images[0]?.src).toBe(image.src);
+    putBlob.mockRestore();
   });
 
   it("keeps notes readable and editable when one image blob is missing", () => {
