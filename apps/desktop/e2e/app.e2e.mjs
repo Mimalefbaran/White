@@ -1476,10 +1476,21 @@ try {
     assert.equal(await image.evaluate((element) => getComputedStyle(element).position), "fixed");
     assert.equal(await caption.isVisible(), true);
     assert.equal(await caption.evaluate((element) => getComputedStyle(element).position), "fixed");
-    assert.equal(await image.evaluate((element) => getComputedStyle(element).bottom), "64px");
+    assert.equal(await image.evaluate((element) => getComputedStyle(element).bottom), "0px",
+      "a vertical banner keeps its full viewport height when it has a caption");
+    const verticalCaptionBox = await caption.boundingBox();
+    const verticalBannerBox = await image.boundingBox();
+    assert.ok(verticalCaptionBox && verticalBannerBox);
+    assert.ok(verticalCaptionBox.y < verticalBannerBox.y + verticalBannerBox.height - 1,
+      "the caption overlays the banner image instead of occupying a separate footer");
+    assert.match(
+      await caption.evaluate((element) => getComputedStyle(element).backgroundImage),
+      /linear-gradient/,
+      "the caption uses a black-to-transparent gradient over the image",
+    );
     await assertBannerContentLane();
 
-    // In vertical cover mode, the caption editor occupies the footer directly below the image.
+    // In vertical cover mode, the caption editor overlays the image without reducing its frame.
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
     await activateMenuItem(menu, "Edit caption");
@@ -1487,7 +1498,15 @@ try {
     const verticalInput = win.getByRole("textbox", { name: "Image caption" });
     const verticalImageBox = await image.boundingBox();
     const verticalInputBox = await verticalInput.boundingBox();
-    assert.ok(verticalInputBox.y >= verticalImageBox.y + verticalImageBox.height - 1);
+    assert.ok(verticalInputBox && verticalImageBox);
+    assert.ok(verticalInputBox.y < verticalImageBox.y + verticalImageBox.height - 1,
+      "the vertical caption editor overlays the banner image");
+    assert.ok(
+      verticalInputBox.y + verticalInputBox.height <= verticalImageBox.y + verticalImageBox.height + 1,
+      "the vertical caption field stays inside the banner frame",
+    );
+    assert.equal(await image.evaluate((element) => getComputedStyle(element).bottom), "0px",
+      "editing a vertical caption must not shorten the banner frame");
     assert.equal(await image.evaluate((element) =>
       element.classList.contains("page-image--editing-caption")
     ), true);
@@ -3330,6 +3349,85 @@ try {
     assert.ok(outlineMetrics.contentWidth >= 500, "The article keeps a comfortable width beside the outline");
     assert.ok(outlineMetrics.centerOffset < 1.5, "The article remains centred when the outline is visible");
     assert.ok(Math.abs(outlineMetrics.outlineGap - 32) < 2, "The outline keeps a consistent 32px gap");
+
+    const rtlMetrics = await win.evaluate(() => {
+      const layout = document.querySelector(".note-layout");
+      const content = document.querySelector(".note-content");
+      const outline = document.querySelector(".note-toc");
+      const body = document.querySelector(".note-body");
+      const list = document.querySelector(".note-toc__list");
+      const marker = document.querySelector(".note-toc__indicator");
+      if (!layout || !content || !outline || !body || !list || !marker) {
+        throw new Error("The RTL layout fixture is incomplete");
+      }
+
+      const previousDirections = [
+        layout.getAttribute("dir"),
+        outline.getAttribute("dir"),
+        list.getAttribute("dir"),
+        body.getAttribute("dir"),
+      ];
+      layout.setAttribute("dir", "rtl");
+      outline.setAttribute("dir", "rtl");
+      list.setAttribute("dir", "rtl");
+      body.setAttribute("dir", "rtl");
+
+      const bulletList = document.createElement("ul");
+      bulletList.dataset.type = "bulletList";
+      bulletList.dataset.rtlFixture = "true";
+      const bulletItem = document.createElement("li");
+      bulletItem.textContent = "فهرست آزمایشی راست به چپ";
+      bulletList.append(bulletItem);
+
+      const quote = document.createElement("blockquote");
+      quote.dataset.rtlFixture = "true";
+      const quoteParagraph = document.createElement("p");
+      quoteParagraph.textContent = "این یک نقل‌قول راست‌چین است.";
+      quote.append(quoteParagraph);
+      body.append(bulletList, quote);
+
+      const outlineRect = outline.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      const listRect = list.getBoundingClientRect();
+      const markerRect = marker.getBoundingClientRect();
+      const bulletStyle = getComputedStyle(bulletList);
+      const bulletItemStyle = getComputedStyle(bulletItem);
+      const quoteStyle = getComputedStyle(quote);
+      const result = {
+        outlineOnRight: outlineRect.left > contentRect.right,
+        outlineGap: outlineRect.left - contentRect.right,
+        indicatorOnRight: Math.abs(listRect.right - markerRect.right) < 1,
+        tocTextAlign: getComputedStyle(outline.querySelector(".note-toc__link")).textAlign,
+        bulletDirection: bulletStyle.direction,
+        bulletTextAlign: bulletStyle.textAlign,
+        bulletItemDirection: bulletItemStyle.direction,
+        quoteDirection: quoteStyle.direction,
+        quoteTextAlign: quoteStyle.textAlign,
+        quoteBorderRight: quoteStyle.borderRightWidth,
+        quoteBorderLeft: quoteStyle.borderLeftWidth,
+      };
+
+      bulletList.remove();
+      quote.remove();
+      [layout, outline, list, body].forEach((element, index) => {
+        const previous = previousDirections[index];
+        if (previous === null) element.removeAttribute("dir");
+        else element.setAttribute("dir", previous);
+      });
+      return result;
+    });
+
+    assert.equal(rtlMetrics.outlineOnRight, true, "RTL places the table of contents to the right of the article");
+    assert.ok(Math.abs(rtlMetrics.outlineGap - 32) < 2, "RTL keeps the same TOC/article gap");
+    assert.equal(rtlMetrics.indicatorOnRight, true, "the TOC indicator moves to the right edge in RTL");
+    assert.equal(rtlMetrics.tocTextAlign, "right");
+    assert.equal(rtlMetrics.bulletDirection, "rtl");
+    assert.equal(rtlMetrics.bulletTextAlign, "right");
+    assert.equal(rtlMetrics.bulletItemDirection, "rtl");
+    assert.equal(rtlMetrics.quoteDirection, "rtl");
+    assert.equal(rtlMetrics.quoteTextAlign, "right");
+    assert.equal(rtlMetrics.quoteBorderRight, "2px");
+    assert.equal(rtlMetrics.quoteBorderLeft, "0px");
 
     const sticky = await toc.evaluate((element) => ({
       position: getComputedStyle(element).position,
