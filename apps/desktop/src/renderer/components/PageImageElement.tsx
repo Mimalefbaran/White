@@ -1,5 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import {
+  ChevronRight, ClipboardPaste, Copy, Crop, Image as ImageIcon, Lock,
+  PanelLeft, PanelRight, RectangleHorizontal, RectangleVertical, Trash2, Type, Unlock,
+} from "lucide-react";
+import { Glyph } from "./Glyph";
+import {
   NOTE_BANNER_MAX_HORIZONTAL_HEIGHT,
   NOTE_BANNER_MAX_VERTICAL_WIDTH,
   NOTE_BANNER_MIN_HORIZONTAL_HEIGHT,
@@ -118,13 +123,18 @@ export function PageImageElement({
   const [contextMenu, setContextMenu] = useState<{ left: number; top: number } | null>(null);
   const [coverSubmenuOpen, setCoverSubmenuOpen] = useState(false);
   const [coverSubmenuPlacement, setCoverSubmenuPlacement] = useState<"right" | "left" | "below">("right");
+  const [verticalSubmenuOpen, setVerticalSubmenuOpen] = useState(false);
+  const [verticalSubmenuPlacement, setVerticalSubmenuPlacement] = useState<"right" | "left" | "below">("right");
   const [captionEditorOpen, setCaptionEditorOpen] = useState(false);
   const [captionDraft, setCaptionDraft] = useState(image.caption ?? "");
   const [accessibilityAnnouncement, setAccessibilityAnnouncement] = useState("");
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const captionInputRef = useRef<HTMLTextAreaElement>(null);
   const coverSubmenuRef = useRef<HTMLDivElement>(null);
+  const verticalSubmenuRef = useRef<HTMLDivElement>(null);
+  const verticalSubmenuTriggerRef = useRef<HTMLButtonElement>(null);
   const focusCoverSubmenuOnOpen = useRef(false);
+  const focusVerticalSubmenuOnOpen = useRef(false);
   const menuTypeaheadRef = useRef({ query: "", timestamp: 0 });
   const crop = normalizeImageCrop(image.crop ?? DEFAULT_CROP);
   const frameWidth = frameSize.width || image.width;
@@ -378,6 +388,8 @@ export function PageImageElement({
   const openContextMenuAt = (left: number, top: number) => {
     setCoverSubmenuOpen(false);
     setCoverSubmenuPlacement("right");
+    setVerticalSubmenuOpen(false);
+    setVerticalSubmenuPlacement("right");
     menuTypeaheadRef.current = { query: "", timestamp: 0 };
     setCaptionEditorOpen(false);
     setCaptionDraft(image.caption ?? "");
@@ -433,20 +445,18 @@ export function PageImageElement({
     if (coverSubmenuOpen && submenuRect) {
       const availableRight = viewportWidth - menuRect.right - 8;
       const availableLeft = menuRect.left - 8;
-      const combinedWidth = menuRect.width + submenuWidth + 32;
+      const combinedWidth = menuRect.width + submenuWidth - 4;
 
       if (viewportWidth <= 640 || combinedWidth > viewportWidth - 16) {
         placement = "below";
-      } else if (availableRight >= submenuWidth + 8) {
+      } else if (availableRight >= submenuWidth - 4) {
         placement = "right";
-      } else if (availableLeft >= submenuWidth + 8) {
+      } else if (availableLeft >= submenuWidth - 4) {
         placement = "left";
       } else {
         placement = "below";
       }
 
-      // Let the browser apply the new placement before measuring its final
-      // geometry. This avoids positioning from the submenu's previous side.
       if (placement !== coverSubmenuPlacement) {
         setCoverSubmenuPlacement(placement);
         return;
@@ -456,9 +466,9 @@ export function PageImageElement({
     let minLeft = 8;
     let maxLeft = Math.max(8, viewportWidth - menuRect.width - 8);
     if (coverSubmenuOpen && placement === "right") {
-      maxLeft = Math.max(8, maxLeft - submenuWidth - 8);
+      maxLeft = Math.max(8, maxLeft - submenuWidth + 12);
     } else if (coverSubmenuOpen && placement === "left") {
-      minLeft = submenuWidth + 16;
+      minLeft = Math.max(8, submenuWidth - 4);
     }
 
     const left = clamp(contextMenu.left, minLeft, maxLeft);
@@ -468,10 +478,7 @@ export function PageImageElement({
     if (coverSubmenuOpen && submenuRect) {
       const submenuOffsetTop = submenuRect.top - menuRect.top;
       minTop = Math.max(minTop, 8 - submenuOffsetTop);
-      maxTop = Math.min(
-        maxTop,
-        viewportHeight - 8 - submenuOffsetTop - submenuHeight,
-      );
+      maxTop = Math.min(maxTop, viewportHeight - 8 - submenuOffsetTop - submenuHeight);
       if (maxTop < minTop && placement !== "below") {
         setCoverSubmenuPlacement("below");
         return;
@@ -485,6 +492,34 @@ export function PageImageElement({
   }, [contextMenu, coverSubmenuOpen, coverSubmenuPlacement, captionEditorOpen]);
 
   useLayoutEffect(() => {
+    if (!coverSubmenuOpen || !verticalSubmenuOpen) return;
+    const triggerRect = verticalSubmenuTriggerRef.current?.getBoundingClientRect();
+    const submenuRect = verticalSubmenuRef.current?.getBoundingClientRect();
+    if (!triggerRect || !submenuRect) return;
+
+    const viewportWidth = document.documentElement.clientWidth;
+    const availableRight = viewportWidth - triggerRect.right + 4;
+    const availableLeft = triggerRect.left + 4;
+    const submenuWidth = submenuRect.width;
+    let placement: "right" | "left" | "below" = "right";
+
+    if (viewportWidth <= 640) placement = "below";
+    else if (availableRight >= submenuWidth) placement = "right";
+    else if (availableLeft >= submenuWidth) placement = "left";
+    else placement = "below";
+
+    if (placement !== verticalSubmenuPlacement) {
+      setVerticalSubmenuPlacement(placement);
+    }
+  }, [
+    coverSubmenuOpen,
+    verticalSubmenuOpen,
+    verticalSubmenuPlacement,
+    coverSubmenuPlacement,
+    contextMenu,
+  ]);
+
+  useLayoutEffect(() => {
     if (captionEditorOpen) captionInputRef.current?.focus();
   }, [captionEditorOpen]);
 
@@ -496,12 +531,21 @@ export function PageImageElement({
       ?.focus();
   }, [coverSubmenuOpen]);
 
+  useLayoutEffect(() => {
+    if (!verticalSubmenuOpen || !focusVerticalSubmenuOnOpen.current) return;
+    focusVerticalSubmenuOnOpen.current = false;
+    verticalSubmenuRef.current
+      ?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
+      ?.focus();
+  }, [verticalSubmenuOpen]);
+
   useEffect(() => {
     if (!contextMenu) return;
 
     const dismiss = () => {
       setContextMenu(null);
       setCoverSubmenuOpen(false);
+      setVerticalSubmenuOpen(false);
       setCaptionEditorOpen(false);
     };
     const handleOutsidePointerDown = (event: globalThis.PointerEvent) => {
@@ -1131,12 +1175,14 @@ export function PageImageElement({
               return;
             }
 
-            if (event.key === "ArrowRight" && focusedItem.classList.contains("page-image-context-menu__submenu-trigger")) {
+            if (
+              event.key === "ArrowRight" &&
+              focusedItem.classList.contains("page-image-context-menu__submenu-trigger")
+            ) {
               event.preventDefault();
-              if (coverSubmenuOpen) {
-                coverSubmenuRef.current
-                  ?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
-                  ?.focus();
+              if (focusedItem.classList.contains("page-image-context-menu__vertical-trigger")) {
+                focusVerticalSubmenuOnOpen.current = true;
+                setVerticalSubmenuOpen(true);
               } else {
                 focusCoverSubmenuOnOpen.current = true;
                 setCoverSubmenuOpen(true);
@@ -1144,8 +1190,16 @@ export function PageImageElement({
               return;
             }
 
-            if (event.key === "ArrowLeft" && activeMenu !== rootMenu) {
+            if (event.key === "ArrowLeft" && activeMenu === verticalSubmenuRef.current) {
               event.preventDefault();
+              setVerticalSubmenuOpen(false);
+              verticalSubmenuTriggerRef.current?.focus();
+              return;
+            }
+
+            if (event.key === "ArrowLeft" && activeMenu === coverSubmenuRef.current) {
+              event.preventDefault();
+              setVerticalSubmenuOpen(false);
               setCoverSubmenuOpen(false);
               rootMenu.querySelector<HTMLButtonElement>(".page-image-context-menu__submenu-trigger")?.focus();
               return;
@@ -1165,7 +1219,10 @@ export function PageImageElement({
               items[items.length - 1]?.focus();
             } else if (event.key === "Escape") {
               event.preventDefault();
-              if (coverSubmenuOpen) {
+              if (verticalSubmenuOpen) {
+                setVerticalSubmenuOpen(false);
+                verticalSubmenuTriggerRef.current?.focus();
+              } else if (coverSubmenuOpen) {
                 setCoverSubmenuOpen(false);
                 rootMenu.querySelector<HTMLButtonElement>(".page-image-context-menu__submenu-trigger")?.focus();
               } else {
