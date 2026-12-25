@@ -99,12 +99,12 @@ export class SqliteStorage implements StoragePort {
   }
 
   static open(options: SqliteStorageOptions): SqliteStorage {
-    const db = new Database(options.path);
     const blobs = new ContentAddressedBlobStore(
       options.path === ":memory:"
         ? undefined
         : options.blobDir ?? join(dirname(options.path), "blobs"),
     );
+    const db = new Database(options.path);
     try {
       db.pragma("journal_mode = WAL");
       db.pragma("synchronous = FULL"); // no acknowledged save is lost (risk R4)
