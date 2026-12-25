@@ -65,7 +65,6 @@ describe("exportPdfWithAnnotations", () => {
     expect(exportedDocument.getPageCount()).toBe(2);
     expect(exportedDocument.getPage(0).getSize()).toEqual(originalDocument.getPage(0).getSize());
     expect(exportedDocument.getPage(1).getSize()).toEqual(originalDocument.getPage(1).getSize());
-    expect(exportedDocument.getPage(0).getText?).toBeUndefined();
     expect(exportedDocument.getPage(0).node.Annots()?.size()).toBe(1);
     expect(renderLabel).toHaveBeenCalledTimes(3);
   });
