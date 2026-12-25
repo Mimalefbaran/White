@@ -2036,16 +2036,33 @@ try {
       const resize = element.querySelector('[data-banner-resize="horizontal"]');
       const frame = element.getBoundingClientRect();
       const handle = resize?.getBoundingClientRect();
+      const point = {
+        x: handle ? handle.x + handle.width / 2 : 0,
+        y: handle ? handle.y + handle.height / 2 : 0,
+      };
+      const hit = document.elementFromPoint(point.x, point.y);
+      const handleStyle = resize ? getComputedStyle(resize) : null;
       return {
         layout: element.className,
         inlineHeight: element.style.height,
         computedHeight: getComputedStyle(element).height,
-        frameHeight: frame.height,
+        frame: { x: frame.x, y: frame.y, width: frame.width, height: frame.height },
+        viewport: { width: window.innerWidth, height: window.innerHeight },
         handle: handle ? {
           x: handle.x,
           y: handle.y,
           width: handle.width,
           height: handle.height,
+          position: handleStyle?.position,
+          top: handleStyle?.top,
+          bottom: handleStyle?.bottom,
+          pointerEvents: handleStyle?.pointerEvents,
+          zIndex: handleStyle?.zIndex,
+        } : null,
+        hitTarget: hit ? {
+          tagName: hit.tagName,
+          className: typeof hit.className === "string" ? hit.className : "",
+          bannerResize: hit.closest("[data-banner-resize]")?.getAttribute("data-banner-resize") ?? null,
         } : null,
       };
     });
