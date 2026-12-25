@@ -234,6 +234,30 @@ try {
     const fieldBefore = await field.evaluate((element) => element.getBoundingClientRect().width);
     assert.ok(Math.abs(before - fieldBefore) < 1);
 
+    const dividerAlignment = await win.evaluate(() => {
+      const field = document.querySelector(".topbar__search-field");
+      const strip = document.querySelector(".topbar__strip");
+      const divider = document.querySelector(".line--v-search");
+      if (!field || !strip || !divider) return null;
+      const dividerBounds = divider.getBoundingClientRect();
+      const pseudo = getComputedStyle(divider, "::after");
+      const pseudoLeft = dividerBounds.left + Number.parseFloat(pseudo.left);
+      const pseudoWidth = Number.parseFloat(pseudo.width);
+      return {
+        left: pseudoLeft,
+        right: pseudoLeft + pseudoWidth,
+        fieldRight: field.getBoundingClientRect().right,
+        stripLeft: strip.getBoundingClientRect().left,
+        width: pseudoWidth,
+      };
+    });
+    assert.ok(dividerAlignment, "The search divider is present");
+    assert.equal(dividerAlignment.width, 1, "The search divider uses a one-pixel stroke");
+    assert.ok(Math.abs(dividerAlignment.left - dividerAlignment.fieldRight) < 0.25,
+      "The divider starts exactly after the search field");
+    assert.ok(Math.abs(dividerAlignment.right - dividerAlignment.stripLeft) < 0.25,
+      "The divider ends exactly where the tab strip begins");
+
     const bounds = await handle.boundingBox();
     assert.ok(bounds);
     await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + 120);

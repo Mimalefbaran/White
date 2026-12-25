@@ -511,8 +511,8 @@
 .line--v-search::after {
   content: "";
   position: absolute;
-  inset: 0 auto 0 5px;
-  width: 2px;
+  inset: 0 auto 0 6px;
+  width: 1px;
   background: var(--line);
   pointer-events: none;
   transition: background 130ms ease, opacity 130ms ease;
