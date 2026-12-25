@@ -2151,6 +2151,14 @@ try {
 
   await step("snapping page images creates fixed banners with one-edge resizing", async () => {
     const main = win.locator(".main");
+    // Earlier image-flow cases can leave the reading pane scrolled. A
+    // horizontal banner is anchored at the page's top edge, so reset the
+    // scroll position before testing its pointer resize grip.
+    await main.evaluate((element) => { element.scrollTop = 0; });
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".main");
+      return element instanceof HTMLElement && element.scrollTop === 0;
+    });
     const mainBounds = await main.boundingBox();
     assert.ok(mainBounds);
 
