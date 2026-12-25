@@ -52,7 +52,7 @@ PDF reading view. The reader includes page navigation, zoom, document search
 for the built-in sample, optional outline, thumbnails, annotation-manager and details panels, a right-side tool rail,
 and back navigation to Notes. Use **More options → Open PDF…** to select a local
 PDF; pages are parsed and drawn locally with PDF.js onto an HTML canvas.
-Print and Save annotated copy… actions are available from the same menu. Saving creates a new `.pdf` file through the native Save dialog; the source PDF is never modified.
+Print and Save a copy… actions are available from the same menu. Once the document has annotations, the save action is labelled **Save annotated copy…** and exports the marks too. Saving creates a new `.pdf` file through the native Save dialog; the source PDF is never modified.
 
 The first page shown before opening a file is a static reference-style sample
 based on the supplied screenshot, not the original PDF. Local PDF files can be
