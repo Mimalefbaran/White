@@ -38,6 +38,12 @@ export interface NotePageImage {
   crop?: NotePageImageCrop;
   /** When present, the image is locked into a page banner frame. */
   banner?: NotePageImageBanner;
+  /** Rotation clockwise, constrained to quarter turns. */
+  rotation?: 0 | 90 | 180 | 270;
+  /** Horizontal mirror transform. */
+  flipX?: boolean;
+  /** Vertical mirror transform. */
+  flipY?: boolean;
   /** When true, the image cannot be moved, resized, or cropped. */
   locked?: boolean;
 }
@@ -94,6 +100,13 @@ export function isNotePageImage(value: unknown): value is NotePageImage {
     image["height"] >= NOTE_PAGE_IMAGE_MIN_SIZE && image["height"] <= NOTE_PAGE_IMAGE_MAX_SIZE &&
     (image["crop"] === undefined || isNotePageImageCrop(image["crop"])) &&
     (image["banner"] === undefined || isNotePageImageBanner(image["banner"])) &&
+    (image["rotation"] === undefined || (
+      typeof image["rotation"] === "number" &&
+      Number.isInteger(image["rotation"]) &&
+      [0, 90, 180, 270].includes(image["rotation"])
+    )) &&
+    (image["flipX"] === undefined || typeof image["flipX"] === "boolean") &&
+    (image["flipY"] === undefined || typeof image["flipY"] === "boolean") &&
     (image["locked"] === undefined || typeof image["locked"] === "boolean")
   );
 }

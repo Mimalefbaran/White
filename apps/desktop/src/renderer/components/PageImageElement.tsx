@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import {
-  ChevronRight, ClipboardPaste, Copy, Crop, Image as ImageIcon, Lock, Move,
-  PanelLeft, PanelRight, RectangleHorizontal, RectangleVertical, Trash2, Type, Unlock,
+  ChevronRight, ClipboardPaste, Copy, Crop, FlipHorizontal, FlipVertical,
+  Image as ImageIcon, Lock, Move, PanelLeft, PanelRight, RectangleHorizontal,
+  RectangleVertical, RefreshCw, RotateCcw, RotateCw, Trash2, Type, Unlock, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { Glyph } from "./Glyph";
 import {
@@ -929,7 +930,27 @@ export function PageImageElement({
     maxWidth: 'none',
     maxHeight: 'none',
     objectFit: 'fill' as const,
-    transform: 'none',
+    transform: (image.rotation ?? 0) === 0 && !image.flipX && !image.flipY
+      ? 'none'
+      : `rotate(${image.rotation ?? 0}deg) scaleX(${image.flipX ? -1 : 1}) scaleY(${image.flipY ? -1 : 1})`,
+  };
+
+  const closeContextMenu = () => {
+    setContextMenu(null);
+    setCoverSubmenuOpen(false);
+    setVerticalSubmenuOpen(false);
+  };
+
+  const applyImageEdit = (nextImage: NotePageImage) => {
+    closeContextMenu();
+    onChange(nextImage);
+    rootRef.current?.focus();
+  };
+
+  const exitImageEdit = () => {
+    closeContextMenu();
+    onCropToggle();
+    rootRef.current?.focus();
   };
 
   return (
@@ -1323,6 +1344,154 @@ export function PageImageElement({
             }
           }}
         >
+          {cropping ? (
+            <>
+              <div className="page-image-context-menu__heading" aria-hidden="true">TRANSFORM</div>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => applyImageEdit({
+                  ...image,
+                  rotation: ((image.rotation ?? 0) + 270) % 360,
+                })}
+              >
+                <span className="page-image-context-menu__item-main">
+                  <Glyph icon={RotateCcw} size={18} />
+                  <span>Rotate left</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => applyImageEdit({
+                  ...image,
+                  rotation: ((image.rotation ?? 0) + 90) % 360,
+                })}
+              >
+                <span className="page-image-context-menu__item-main">
+                  <Glyph icon={RotateCw} size={18} />
+                  <span>Rotate right</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                aria-pressed={Boolean(image.flipX)}
+                onClick={() => applyImageEdit({ ...image, flipX: !image.flipX })}
+              >
+                <span className="page-image-context-menu__item-main">
+                  <Glyph icon={FlipHorizontal} size={18} />
+                  <span>Flip horizontal</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                aria-pressed={Boolean(image.flipY)}
+                onClick={() => applyImageEdit({ ...image, flipY: !image.flipY })}
+              >
+                <span className="page-image-context-menu__item-main">
+                  <Glyph icon={FlipVertical} size={18} />
+                  <span>Flip vertical</span>
+                </span>
+              </button>
+
+              <div className="page-image-context-menu__separator" role="separator" />
+              <div className="page-image-context-menu__heading" aria-hidden="true">CROP</div>
+              <button
+                type="button"
+                role="menuitem"
+                aria-pressed="true"
+                onClick={() => {
+                  closeContextMenu();
+                  rootRef.current?.focus();
+                }}
+              >
+                <span className="page-image-context-menu__item-main">
+                  <Glyph icon={Crop} size={18} />
+                  <span>Crop</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => applyImageEdit({ ...image, crop: { ...DEFAULT_CROP } })}
+              >
+                <span className="page-image-context-menu__item-main">
+                  <Glyph icon={RefreshCw} size={18} />
+                  <span>Reset crop</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={crop.zoom >= MAX_CROP_ZOOM}
+                onClick={() => applyImageEdit({
+                  ...image,
+                  crop: {
+                    ...crop,
+                    zoom: Math.min(MAX_CROP_ZOOM, Math.round((crop.zoom + 0.25) * 100) / 100),
+                  },
+                })}
+              >
+                <span className="page-image-context-menu__item-main">
+                  <Glyph icon={ZoomIn} size={18} />
+                  <span>Zoom in</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={crop.zoom <= 1}
+                onClick={() => applyImageEdit({
+                  ...image,
+                  crop: {
+                    ...crop,
+                    zoom: Math.max(1, Math.round((crop.zoom - 0.25) * 100) / 100),
+                  },
+                })}
+              >
+                <span className="page-image-context-menu__item-main">
+                  <Glyph icon={ZoomOut} size={18} />
+                  <span>Zoom out</span>
+                </span>
+              </button>
+
+              <div className="page-image-context-menu__separator" role="separator" />
+              <div className="page-image-context-menu__heading" aria-hidden="true">POSITION</div>
+              <button type="button" role="menuitem" onClick={exitImageEdit}>
+                <span className="page-image-context-menu__item-main">
+                  <Glyph icon={Move} size={18} />
+                  <span>Move image</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => applyImageEdit({
+                  ...image,
+                  crop: { ...DEFAULT_CROP },
+                  rotation: 0,
+                  flipX: false,
+                  flipY: false,
+                })}
+              >
+                <span className="page-image-context-menu__item-main">
+                  <Glyph icon={RefreshCw} size={18} />
+                  <span>Reset image</span>
+                </span>
+              </button>
+
+              <div className="page-image-context-menu__separator" role="separator" />
+              <button type="button" role="menuitem" onClick={exitImageEdit}>
+                <span className="page-image-context-menu__item-main">
+                  <Glyph icon={ChevronRight} size={18} />
+                  <span>Exit</span>
+                </span>
+              </button>
+            </>
+          ) : (
+            <>
           <div className="page-image-context-menu__heading" aria-hidden="true">CAPTION</div>
           <button
             type="button"
@@ -1580,6 +1749,8 @@ export function PageImageElement({
             </span>
             <span className="page-image-context-menu__shortcut">Delete</span>
           </button>
+            </>
+          )}
         </div>,
         document.body,
       )}

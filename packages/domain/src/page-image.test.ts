@@ -46,6 +46,19 @@ describe("page image banner metadata", () => {
     expect(isNotePageImage({ ...baseImage, locked: "locked" })).toBe(false);
   });
 
+
+  it("accepts quarter-turn rotations and optional flip transforms", () => {
+    expect(isNotePageImage({ ...baseImage, rotation: 90 })).toBe(true);
+    expect(isNotePageImage({ ...baseImage, rotation: 180 })).toBe(true);
+    expect(isNotePageImage({ ...baseImage, rotation: 270 })).toBe(true);
+    expect(isNotePageImage({ ...baseImage, rotation: 45 })).toBe(false);
+    expect(isNotePageImage({ ...baseImage, rotation: -90 })).toBe(false);
+    expect(isNotePageImage({ ...baseImage, rotation: 360 })).toBe(false);
+    expect(isNotePageImage({ ...baseImage, flipX: true, flipY: false })).toBe(true);
+    expect(isNotePageImage({ ...baseImage, flipX: "yes" })).toBe(false);
+    expect(isNotePageImage({ ...baseImage, flipY: 1 })).toBe(false);
+  });
+
   it("accepts horizontal banners without a side", () => {
     expect(isNotePageImageBanner({ layout: "horizontal" })).toBe(true);
     expect(isNotePageImage({ ...baseImage, banner: { layout: "horizontal" } })).toBe(true);
