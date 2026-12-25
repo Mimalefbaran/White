@@ -67,7 +67,6 @@ export function estimatePageImageCaptionHeight(
  */
 function exclusionPolygon(
   rectangles: readonly ExclusionRect[],
-  side: "left" | "right",
   width: number,
 ): string {
   const valid = rectangles.filter((rect) =>
@@ -89,22 +88,15 @@ function exclusionPolygon(
 
     // A single polygon cannot express disjoint horizontal islands in one
     // scanline. Use their bounding interval for that short overlap only, while
-    // retaining every clear vertical gap between separate image intervals.
-    const band = side === "left"
-      ? {
-          top,
-          bottom,
-          left: 0,
-          right: Math.min(width, Math.max(...active.map((rect) => rect.right))),
-        }
-      : {
-          top,
-          bottom,
-          left: Math.max(0, Math.min(...active.map((rect) => rect.left))),
-          right: width,
-        };
-
+    // preserving the full clear vertical gaps between separate image bands.
+    const band = {
+      top,
+      bottom,
+      left: Math.max(0, Math.min(...active.map((rect) => rect.left))),
+      right: Math.min(width, Math.max(...active.map((rect) => rect.right))),
+    };
     if (band.right <= band.left) continue;
+
     const previous = bands[bands.length - 1];
     if (previous && previous.bottom === band.top &&
         previous.left === band.left && previous.right === band.right) {
@@ -117,45 +109,30 @@ function exclusionPolygon(
   if (bands.length === 0) return "none";
 
   const points: Array<{ x: number; y: number }> = [];
-  const first = bands[0] as typeof bands[number];
-
-  if (side === "left") {
-    points.push({ x: 0, y: first.top }, { x: first.right, y: first.top });
-    for (let index = 0; index < bands.length; index += 1) {
-      const current = bands[index] as typeof bands[number];
-      points.push({ x: current.right, y: current.bottom });
-      const next = bands[index + 1];
-      if (next) {
-        // Travel along the outer left edge; the connector has zero area.
-        points.push({ x: 0, y: next.top }, { x: next.right, y: next.top });
-      }
-    }
-    points.push({ x: 0, y: first.top });
-  } else {
-    points.push({ x: first.left, y: first.top }, { x: width, y: first.top });
-    for (let index = 0; index < bands.length; index += 1) {
-      const current = bands[index] as typeof bands[number];
-      points.push({ x: width, y: current.bottom }, { x: current.left, y: current.bottom });
-      const next = bands[index + 1];
-      if (next) {
-        // Travel along the outer right edge; the connector has zero area.
-        points.push(
-          { x: width, y: next.top },
-          { x: next.left, y: next.top },
-          { x: width, y: next.top },
-        );
-      }
-    }
-    const last = bands[bands.length - 1] as typeof bands[number];
-    points.push({ x: width, y: last.bottom }, { x: width, y: first.top });
+  for (const band of bands) {
+    points.push(
+      { x: band.left, y: band.top },
+      { x: band.right, y: band.top },
+      { x: band.right, y: band.bottom },
+      { x: band.left, y: band.bottom },
+    );
+    // This forward edge joins the next interval. The reverse edge below
+    // retraces it, so the bridge has zero area and cannot fill the clear gap.
+    const next = bands[bands.indexOf(band) + 1];
+    if (next) points.push({ x: next.left, y: next.top });
   }
 
-  // Remove adjacent duplicate vertices to keep the polygon compact.
-  const compact = points.filter((point, index) => {
-    const previous = points[index - 1];
-    return !previous || previous.x !== point.x || previous.y !== point.y;
-  });
-  const vertices = compact.slice(0, -1).map(({ x, y }) => `${x}px ${y}px`);
+  for (let index = bands.length - 1; index >= 0; index -= 1) {
+    const band = bands[index] as typeof bands[number];
+    points.push({ x: band.left, y: band.top });
+    if (index > 0) {
+      const previous = bands[index - 1] as typeof bands[number];
+      points.push({ x: previous.left, y: previous.bottom });
+    }
+  }
+
+  // The final vertex closes onto the first one; omit that duplicate.
+  const vertices = points.slice(0, -1).map(({ x, y }) => `${x}px ${y}px`);
   return vertices.length >= 3 ? `polygon(evenodd, ${vertices.join(", ")})` : "none";
 }
 
@@ -165,7 +142,7 @@ function makeWrap(
   width: number,
   height: number,
 ): PageImageTextWrap | null {
-  const shapeOutside = exclusionPolygon(rectangles, side, width);
+  const shapeOutside = exclusionPolygon(rectangles, width);
   if (shapeOutside === "none" || width <= 0) return null;
 
   return {
