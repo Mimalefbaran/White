@@ -6,6 +6,7 @@ import {
 } from "node:crypto";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   readdirSync,
   mkdirSync,
@@ -17,6 +18,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import Database from "better-sqlite3-multiple-ciphers";
+type Db = InstanceType<typeof Database>;
 import { SqliteStorage } from "@kos/adapters-desktop";
 
 const VAULT_VERSION = 1 as const;
