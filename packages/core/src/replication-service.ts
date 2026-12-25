@@ -48,7 +48,7 @@ export class ReplicationService {
   exportBatch(afterSeq = 0, limit?: number): ReplicationBatch {
     const stored = this.exportEvents(afterSeq, limit);
     const events: RawEvent[] = stored.map(({ seq: _seq, ...event }) => event);
-    const hashes = collectReferencedBlobHashes(events);
+    const hashes = collectReferencedBlobHashes(stored);
     const blobs: ReplicatedBlob[] = [];
     for (const hash of hashes) {
       try {
@@ -128,7 +128,7 @@ export class ReplicationService {
   }
 }
 
-function collectReferencedBlobHashes(events: readonly RawEvent[] | readonly DomainEvent[]): Set<string> {
+function collectReferencedBlobHashes(events: readonly DomainEvent[]): Set<string> {
   const hashes = new Set<string>();
   for (const event of events) {
     if (event.type !== "item.created" && event.type !== "item.version_added") continue;
