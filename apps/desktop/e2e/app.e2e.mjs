@@ -634,7 +634,7 @@ try {
     await addArea(80);
     await warning.waitFor();
     assert.match(await warning.textContent(), /local storage is full/);
-    assert.equal(await marks(), 2, "the mark stays visible even though it could not be saved");
+    assert.equal(await marks(), 3, "the mark stays visible even though it could not be saved");
     assert.equal(await storedCount(keyA), 2, "storage still holds the last good state");
     await win.evaluate(() => { Storage.prototype.setItem = window.__origSetItem; });
     await addArea(160);
