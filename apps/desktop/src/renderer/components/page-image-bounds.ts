@@ -30,6 +30,23 @@ export function clampPageImageX(
 }
 
 /**
+ * Computes the render-only X coordinate used by PageImageElement. The note
+ * text-flow calculator must use the same constrained position so the text
+ * never wraps around a stale stored coordinate on a narrow viewport.
+ */
+export function getRenderedPageImageX(
+  imageX: number,
+  imageWidth: number,
+  imageHeight: number,
+  input: PageImageBoundsInput,
+): number {
+  return clampPageImageX(
+    imageX,
+    calculatePageImageBounds(imageWidth, imageHeight, input),
+  );
+}
+
+/**
  * Returns the image frame limits in .page coordinates.
  * X is constrained by the visible .main client area; Y is constrained by
  * the scrollable page content so images can still be placed below the fold.

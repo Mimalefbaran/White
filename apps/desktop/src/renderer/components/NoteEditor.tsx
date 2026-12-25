@@ -20,6 +20,7 @@ import { MultiCursor } from "./MultiCursor";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { calculatePageImageTextWraps, type PageImageTextWrap } from "./page-image-text-flow";
+import { getRenderedPageImageX } from "./page-image-bounds";
 
 const newBlockId = createUuidV7Generator({
   nowMs: () => Date.now(),
@@ -870,9 +871,36 @@ export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersi
       const textRoot = editor.view.dom;
       if (!page || !textRoot.isConnected) return;
 
+      const pageRect = page.getBoundingClientRect();
+      const main = page.closest<HTMLElement>(".main");
+      const mainRect = main?.getBoundingClientRect();
+      const boundsInput = main && mainRect
+        ? {
+            pageLeft: pageRect.left,
+            pageWidth: page.clientWidth,
+            pageHeight: page.clientHeight,
+            mainLeft: mainRect.left,
+            mainClientLeft: main.clientLeft,
+            mainClientWidth: main.clientWidth,
+          }
+        : null;
+
+      // Mirror PageImageElement's render-only X clamp. Using image.x here
+      // would make text flow ignore a frame that has moved to the visible edge
+      // on 760px/600px layouts and allow text to run behind that image.
+      const flowImages = imagesRef.current.map((image) => {
+        if (image.banner || !boundsInput) return image;
+        const renderedX = getRenderedPageImageX(
+          image.x,
+          image.width,
+          image.height,
+          boundsInput,
+        );
+        return renderedX === image.x ? image : { ...image, x: renderedX };
+      });
       const next = calculatePageImageTextWraps(
-        imagesRef.current,
-        page.getBoundingClientRect(),
+        flowImages,
+        pageRect,
         textRoot.getBoundingClientRect(),
       );
 
@@ -886,7 +914,11 @@ export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersi
     measure();
 
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    if (observer && pageRef.current) observer.observe(pageRef.current);
+    if (observer && pageRef.current) {
+      observer.observe(pageRef.current);
+      const main = pageRef.current.closest<HTMLElement>(".main");
+      if (main) observer.observe(main);
+    }
     if (observer) observer.observe(editor.view.dom);
     window.addEventListener("resize", measure);
 

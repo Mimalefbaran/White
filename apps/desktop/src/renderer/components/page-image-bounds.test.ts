@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculatePageImageBounds, clampPageImageX } from "./page-image-bounds";
+import { calculatePageImageBounds, clampPageImageX, getRenderedPageImageX } from "./page-image-bounds";
 
 describe("calculatePageImageBounds", () => {
   it("keeps the full frame inside main's horizontal client area and page height", () => {
@@ -95,6 +95,31 @@ describe("clampPageImageX", () => {
       mainClientWidth: 1200,
     });
     expect(clampPageImageX(900, wide)).toBe(900);
+  });
+
+
+  it("uses the visible image coordinate at 760px and 600px viewport widths", () => {
+    const wideCompact = {
+      pageLeft: 0,
+      pageWidth: 760,
+      pageHeight: 1400,
+      mainLeft: 80,
+      mainClientLeft: 0,
+      mainClientWidth: 600,
+    };
+    const narrowCompact = {
+      pageLeft: 0,
+      pageWidth: 600,
+      pageHeight: 1400,
+      mainLeft: 60,
+      mainClientLeft: 0,
+      mainClientWidth: 480,
+    };
+
+    // The persisted x remains 900, but the rendered positions match the same
+    // horizontal clamp that PageImageElement applies to its visible frame.
+    expect(getRenderedPageImageX(900, 480, 320, wideCompact)).toBe(200);
+    expect(getRenderedPageImageX(900, 480, 320, narrowCompact)).toBe(60);
   });
 
   it("respects the visible left offset when a banner occupies a side lane", () => {
