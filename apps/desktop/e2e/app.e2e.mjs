@@ -1587,6 +1587,91 @@ try {
     assert.equal(await image.getAttribute("aria-expanded"), "false");
   });
 
+  await step("free-positioned images stay visible when the reading column narrows", async () => {
+    const image = win.locator(".page-image").first();
+    const originalViewport = await win.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+
+    // Give the page enough room to establish a genuine stored x=900 position.
+    await win.setViewportSize({ width: 1800, height: originalViewport.height });
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".page-image");
+      return element instanceof HTMLElement &&
+        Number(element.dataset.renderedX) === Number(element.dataset.storedX);
+    });
+
+    const before = await image.evaluate((element) => ({
+      storedX: Number(element.dataset.storedX),
+      renderedX: Number(element.dataset.renderedX),
+      rect: element.getBoundingClientRect().toJSON(),
+    }));
+    const delta = 900 - before.storedX;
+    if (Math.abs(delta) > 0.5) {
+      const startX = before.rect.x + before.rect.width / 2;
+      const startY = before.rect.y + before.rect.height / 2;
+      await win.mouse.move(startX, startY);
+      await win.mouse.down();
+      await win.mouse.move(startX + delta, startY, { steps: 10 });
+      await win.mouse.up();
+    }
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".page-image");
+      return element instanceof HTMLElement &&
+        Number(element.dataset.storedX) === 900;
+    });
+
+    await win.setViewportSize({ width: 760, height: originalViewport.height });
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".page-image");
+      const main = element?.closest(".main");
+      if (!(element instanceof HTMLElement) || !(main instanceof HTMLElement)) return false;
+      const imageRect = element.getBoundingClientRect();
+      const mainRect = main.getBoundingClientRect();
+      const visibleLeft = mainRect.left + main.clientLeft;
+      const visibleRight = visibleLeft + main.clientWidth;
+      return Number(element.dataset.storedX) === 900 &&
+        Number(element.dataset.renderedX) < 900 &&
+        imageRect.left >= visibleLeft - 1 &&
+        imageRect.right <= visibleRight + 1;
+    });
+
+    const narrowMetrics = await image.evaluate((element) => {
+      const main = element.closest(".main");
+      if (!(main instanceof HTMLElement)) throw new Error("Main column is missing");
+      const rect = element.getBoundingClientRect();
+      const mainRect = main.getBoundingClientRect();
+      return {
+        storedX: Number(element.dataset.storedX),
+        renderedX: Number(element.dataset.renderedX),
+        imageLeft: rect.left,
+        imageRight: rect.right,
+        mainLeft: mainRect.left + main.clientLeft,
+        mainRight: mainRect.left + main.clientLeft + main.clientWidth,
+      };
+    });
+    assert.equal(narrowMetrics.storedX, 900,
+      "narrowing the window must not overwrite the saved image coordinate");
+    assert.ok(narrowMetrics.renderedX < narrowMetrics.storedX,
+      "the render-only coordinate must be clamped in the narrow column");
+    assert.ok(narrowMetrics.imageLeft >= narrowMetrics.mainLeft - 1);
+    assert.ok(narrowMetrics.imageRight <= narrowMetrics.mainRight + 1,
+      "the complete image frame must remain inside the visible main column");
+
+    await win.setViewportSize({ width: 1800, height: originalViewport.height });
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".page-image");
+      return element instanceof HTMLElement &&
+        Number(element.dataset.renderedX) === Number(element.dataset.storedX);
+    });
+    assert.equal(await image.getAttribute("data-stored-x"), "900");
+    assert.equal(await image.getAttribute("data-rendered-x"), "900",
+      "widening the window restores the original image position");
+
+    await win.setViewportSize(originalViewport);
+  });
+
   await step("a wide source shows only its caption below even inside a portrait frame", async () => {
     const initialCount = await win.locator(".page-image").count();
     await dropLandscapeImage(win, 720, 420);
