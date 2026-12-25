@@ -1031,9 +1031,11 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   const startAnnotation = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (tool === "pointer") return;
     const point = positionFromEvent(event);
+    const framePage = Number(event.currentTarget.closest<HTMLElement>(".pdf-page-frame")?.dataset.pageNumber);
+    const targetPage = Number.isInteger(framePage) && framePage > 0 ? framePage : page;
     const kind = tool as AnnotationDraft["kind"];
     const draft: AnnotationDraft = {
-      page, kind, left: point.x, top: point.y, width: 0, height: 0, content: "",
+      page: targetPage, kind, left: point.x, top: point.y, width: 0, height: 0, content: "",
     };
     setAnnotationDraft(draft);
     setAnnotationText("");
@@ -1082,6 +1084,56 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
     setAnnotationDraft(null);
     setAnnotationText("");
   };
+
+  const renderAnnotationOverlay = (targetPage: number) => (
+    <div className={tool === "pointer" ? "pdf-annotation-overlay" : "pdf-annotation-overlay is-interactive"}
+      aria-label="PDF annotations" onPointerDown={startAnnotation} onPointerMove={moveAnnotation}
+      onPointerUp={finishAnnotation} onPointerCancel={() => { pointerOrigin.current = null; setAnnotationDraft(null); }}>
+      {annotations.filter((item) => item.page === targetPage).map((item) => (
+        item.kind === "highlight" || item.kind === "area" || item.kind === "underline" || item.kind === "strike" ? (
+          <div key={item.id}
+            className={
+              item.kind === "highlight" ? "pdf-annotation-highlight"
+                : item.kind === "area" ? "pdf-annotation-area"
+                  : item.kind === "underline" ? "pdf-annotation-underline"
+                    : "pdf-annotation-strike"
+            }
+            style={{ left: item.left + "%", top: item.top + "%", width: item.width + "%", height: item.height + "%" }}
+            title={item.kind} />
+        ) : item.kind === "link" ? (
+          <button key={item.id} type="button" className="pdf-annotation-link"
+            style={{ left: item.left + "%", top: item.top + "%", width: item.width + "%", minHeight: Math.max(22, item.height) + "%" }}
+            title={`Go to page ${item.targetPage}`}
+            onClick={() => goToPage(item.targetPage ?? 1)}>
+            <Glyph icon={Link2} size={12} /> {item.content || `Page ${item.targetPage}`}
+          </button>
+        ) : (
+          <button key={item.id} type="button" className={item.kind === "comment" ? "pdf-annotation-note" : "pdf-annotation-text"}
+            style={{ left: item.left + "%", top: item.top + "%" }} title="Click to remove annotation"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => { event.stopPropagation(); setAnnotations((current) => current.filter((entry) => entry.id !== item.id)); }}>
+            {item.kind === "comment" ? "● " : ""}{item.content}
+          </button>
+        )
+      ))}
+      {annotationDraft && annotationDraft.page === targetPage && (annotationDraft.kind === "highlight" || annotationDraft.kind === "area") && (
+        <div className={annotationDraft.kind === "highlight" ? "pdf-annotation-highlight is-draft" : "pdf-annotation-area is-draft"}
+          style={{ left: annotationDraft.left + "%", top: annotationDraft.top + "%", width: annotationDraft.width + "%", height: annotationDraft.height + "%"}}
+        />
+      )}
+      {annotationDraft && annotationDraft.page === targetPage && (annotationDraft.kind === "comment" || annotationDraft.kind === "text") && (
+        <form className="pdf-annotation-editor"
+          style={{ left: Math.min(annotationDraft.left, 58) + "%", top: Math.min(annotationDraft.top, 82) + "%" }}
+          onSubmit={saveTextAnnotation} onPointerDown={(event) => event.stopPropagation()}>
+          <input autoFocus value={annotationText} maxLength={MAX_NOTE_LENGTH} onChange={(event) => setAnnotationText(event.target.value)}
+            placeholder={annotationDraft.kind === "comment" ? "Write a comment…" : "Add text…"}
+            aria-label={annotationDraft.kind === "comment" ? "Comment text" : "Annotation text"} />
+          <button type="submit" disabled={!annotationText.trim()}>Add</button>
+          <button type="button" onClick={() => setAnnotationDraft(null)}>×</button>
+        </form>
+      )}
+    </div>
+  );
 
   const handlePageContextMenu = (event: ReactMouseEvent<HTMLDivElement>, targetPage: number) => {
     event.preventDefault();
@@ -1398,60 +1450,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
                     ))}
                   </div>
                 ) : null}
-                {hoverTranslation.result?.transliteration ? <div className="pdf-translation-translit">{hoverTranslation.result.transliteration}</div> : null}
-                <div className="pdf-translation-source" dir="auto">{hoverTranslation.text}</div>
-                <div className="pdf-translation-meta">{hoverTranslation.result?.sourceLang ?? "auto"} → {hoverTranslation.result?.targetLang}</div>
-              </>
-            )}
-          </aside>
-        )}
-        {searchOpen && (
-          <form className="pdf-search-popover" onSubmit={searchDocument}>
-            <Search size={16} />
-            <input autoFocus value={searchText} onChange={(event) => { setSearchText(event.target.value); setSearchResult("idle"); setSearchPendingScans(0); }} placeholder="Find in document" />
-            <span aria-live="polite">{searchResult === "found" ? `Page ${searchMatches[searchMatchIndex]} · ${searchMatchIndex + 1} of ${searchMatches.length} matching pages` : searchResult === "missing" ? (searchPendingScans ? "No match yet" : "No match") : searchResult === "unsupported" ? "Search in PDFs unavailable" : "Enter to find"}</span>
-            {searchPendingScans > 0 && ocrController && !ocrJob && (
-              <button type="button" className="pdf-search-ocr" onClick={() => void runDocumentOcr()}>
-                <ScanText size={14} /> Recognize {searchPendingScans} scanned page{searchPendingScans === 1 ? "" : "s"}
-              </button>
-            )}
-            <button type="button" aria-label="Previous search result" disabled={!searchMatches.length} onClick={() => navigateSearchMatch(-1)}><ChevronLeft size={15} /></button>
-            <button type="button" aria-label="Next search result" disabled={!searchMatches.length} onClick={() => navigateSearchMatch(1)}><ChevronRight size={15} /></button>
-            <button type="button" aria-label="Close search" onClick={() => setSearchOpen(false)}>×</button>
-          </form>
-        )}
-        {(ocrJob || ocrNotice) && (
-          <div className="pdf-ocr-status" role="status">
-            {ocrJob ? (
-              <>
-                <LoaderCircle size={14} />
-                <span>Recognizing text… {ocrJob.done} / {ocrJob.total} pages{ocrJob.failed ? ` · ${ocrJob.failed} failed` : ""}</span>
-                <button type="button" onClick={() => ocrAbortRef.current?.abort()}>Cancel</button>
-              </>
-            ) : (
-              <>
-                <span>{ocrNotice}</span>
-                <button type="button" aria-label="Dismiss message" onClick={() => setOcrNotice(null)}>×</button>
-              </>
-            )}
-          </div>
-        )}
-        <div className="pdf-page-stage">
-          <div className={scrollMode === "vertical" ? "pdf-pages-strip is-vertical" : "pdf-pages-strip is-horizontal"} style={{ rowGap: verticalGap, columnGap: horizontalGap }}>
-            <div
-              className="pdf-page-frame"
-              data-page-number={page}
-              style={pdfDocument ? undefined : { width: 586 * scale, height: 766 * scale }}
-              onContextMenu={(event) => handlePageContextMenu(event, page)}
-            >
-              {pdfDocument ? (
-                <PdfPageCanvas pdfDocument={pdfDocument} pageNumber={page} scale={scale} quality={renderQuality} blur={blurFilter} adapt={adaptToTheme} ocr={ocrController} ocrEnabled={ocrEnabled} ocrRevision={ocrRevision} />
-              ) : (
-                <div className="pdf-paper" style={{ transform: "scale(" + scale + ")" }}><ArticlePage page={page} /></div>
-              )}
-              <div className={tool === "pointer" ? "pdf-annotation-overlay" : "pdf-annotation-overlay is-interactive"}
-                aria-label="PDF annotations" onPointerDown={startAnnotation} onPointerMove={moveAnnotation}
-                onPointerUp={finishAnnotation} onPointerCancel={() => { pointerOrigin.current = null; setAnnotationDraft(null); }}>
+                {hoverTranslation.result?.transliteration ? <div className=              {renderAnnotationOverlay(page)}t = null; setAnnotationDraft(null); }}>
                 {annotations.filter((item) => item.page === page).map((item) => (
                   item.kind === "highlight" || item.kind === "area" || item.kind === "underline" || item.kind === "strike" ? (
                     <div key={item.id}
@@ -1507,6 +1506,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
                 {pdfDocument
                   ? <PdfPageCanvas pdfDocument={pdfDocument} pageNumber={page + 1} scale={scale} quality={renderQuality} blur={blurFilter} adapt={adaptToTheme} ocr={ocrController} ocrEnabled={ocrEnabled} ocrRevision={ocrRevision} />
                   : <div className="pdf-paper" style={{ transform: "scale(" + scale + ")" }}><ArticlePage page={page + 1} /></div>}
+                {renderAnnotationOverlay(page + 1)}
               </div>
             )}
           </div>

@@ -370,6 +370,35 @@ try {
     assert.equal(existsSync(savedPdfPath + ".pdf"), true);
     assert.equal(readFileSync(savedPdfPath + ".pdf").subarray(0, 5).toString("ascii"), "%PDF-");
 
+    await step("two-page layout supports annotations on the second page", async () => {
+      await win.click('button[aria-label="More document actions"]');
+      await win.getByRole("button", { name: "Two pages", exact: true }).click();
+      const secondOverlay = win.locator('.pdf-page-frame[data-page-number="2"] .pdf-annotation-overlay');
+      await secondOverlay.waitFor();
+      await secondOverlay.scrollIntoViewIfNeeded();
+      await win.click('button[aria-label="Area selection"]');
+      const bounds = await secondOverlay.boundingBox();
+      assert.ok(bounds && bounds.width > 100 && bounds.height > 100, "the second page has an annotation surface");
+      await win.mouse.move(bounds.x + 120, bounds.y + 140);
+      await win.mouse.down();
+      await win.mouse.move(bounds.x + 200, bounds.y + 195);
+      await win.mouse.up();
+      await win.waitForFunction(() => Object.keys(localStorage)
+        .filter((key) => key.startsWith("kos:pdf-annotations:v1:"))
+        .some((key) => {
+          const saved = JSON.parse(localStorage.getItem(key) ?? "[]");
+          return saved.some((item) => item.page === 2 && item.kind === "area");
+        }));
+      assert.equal(await secondOverlay.locator(".pdf-annotation-area").count(), 1, "the new mark is visible on page two");
+
+      await win.click('button[aria-label="More document actions"]');
+      await win.getByRole("button", { name: "Single page", exact: true }).click();
+      await win.click('button[aria-label="Next page"]');
+      await win.waitForFunction(() => document.querySelector('.pdf-page-frame[data-page-number="2"] .pdf-page-canvas')?.getAttribute("data-rendered-page") === "2");
+      const pageTwoOverlay = win.locator('.pdf-page-frame[data-page-number="2"] .pdf-annotation-overlay');
+      assert.equal(await pageTwoOverlay.locator(".pdf-annotation-area").count(), 1, "the page-two mark remains visible in single-page mode");
+    });
+
     await win.click('button[aria-label="Back to notes"]');
     await win.waitForSelector(".note-body", { timeout: 10_000 });
   });
