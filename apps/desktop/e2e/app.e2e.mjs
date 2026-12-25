@@ -1546,7 +1546,11 @@ try {
     await win.waitForFunction(() => {
       const element = document.querySelector(".page-image");
       return element instanceof HTMLElement &&
-        !element.classList.contains("page-image--cropping") &&
+        !element.classList.contains("page-image--cropping");
+    });
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".page-image");
+      return element instanceof HTMLElement &&
         element.classList.contains("page-image--selected");
     });
   });
