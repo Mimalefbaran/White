@@ -2907,6 +2907,39 @@ try {
     );
   });
 
+  await step("numbered list markers align with the first line of item text", async () => {
+    const body = win.locator(".note-body");
+    await body.click();
+    await win.keyboard.press("ControlOrMeta+End");
+    await win.keyboard.press("Enter");
+    await win.getByRole("button", { name: "Numbered list" }).click();
+    await win.keyboard.type("Numbered list baseline");
+
+    const item = body.locator('ol[data-type="orderedList"] > li').last();
+    await item.waitFor({ state: "visible" });
+    const layout = await item.evaluate((element) => {
+      const paragraph = element.querySelector(":scope > p");
+      if (!paragraph) throw new Error("The numbered list item has no paragraph");
+      const list = element.parentElement;
+      if (!list) throw new Error("The numbered list has no parent");
+      const itemRect = element.getBoundingClientRect();
+      const paragraphRect = paragraph.getBoundingClientRect();
+      return {
+        listStylePosition: getComputedStyle(list).listStylePosition,
+        listDirection: getComputedStyle(list).direction,
+        itemTop: itemRect.top,
+        paragraphTop: paragraphRect.top,
+      };
+    });
+
+    assert.equal(layout.listStylePosition, "outside");
+    assert.ok(
+      Math.abs(layout.itemTop - layout.paragraphTop) < 2,
+      "the first item paragraph starts on the same line as the list marker",
+    );
+    assert.equal(layout.listDirection, "ltr");
+  });
+
   await step("checklists toggle with a click and expose keyboard-accessible styles", async () => {
     await win.locator(".note-body").click();
     await win.keyboard.press("ControlOrMeta+End");

@@ -609,7 +609,10 @@
 .note-body ol[data-type="orderedList"] {
   margin: 0.85em 0;
   padding-inline-start: 23px;
-  list-style-position: inside;
+  /* List items contain block paragraphs. Keep the marker outside their
+     formatting context so it shares the first text line instead of taking
+     a separate line of its own. */
+  list-style-position: outside;
 }
 
 .note-body[dir="rtl"] ul[data-type="bulletList"],
