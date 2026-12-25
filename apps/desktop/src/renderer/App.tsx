@@ -538,7 +538,12 @@ export function App() {
               }}
               onNaturalSizeChange={(sourceSize) => imageNaturalSizesRef.current.set(image.id, sourceSize)}
               onChange={updateImage}
-              onCropToggle={() => setCroppingImageId((current) => current === image.id ? null : image.id)}
+              onCropToggle={() => {
+                // Crop mode always belongs to the active image. Preserve its
+                // selection both when entering and when exiting crop mode.
+                setSelectedImageId(image.id);
+                setCroppingImageId((current) => current === image.id ? null : image.id);
+              }}
               onRemove={() => removeImage(image.id)}
               onDuplicate={() => duplicateImage(image.id)}
               onCopy={() => copyImage(image.id)}
