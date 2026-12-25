@@ -743,6 +743,116 @@ try {
         headerFlow.headerContentTop >= headerFlow.imageBottom + 17,
       "the header must use the clear side lane or move its content below the image",
     );
+
+    // Two images on the same side must share one float, with a separate path
+    // sub-shape for each image instead of stacking their float boxes.
+    const extraLeftDrop = await win.evaluate(() => {
+      const page = document.querySelector(".page");
+      const body = document.querySelector(".note-body");
+      if (!page || !body) throw new Error("Page or note body is missing");
+      const pageRect = page.getBoundingClientRect();
+      const bodyRect = body.getBoundingClientRect();
+      return {
+        x: Math.max(0, bodyRect.left + bodyRect.width * 0.22 - pageRect.left - 240),
+        y: bodyRect.top - pageRect.top + 420,
+      };
+    });
+    await dropOnePixelImage(win, extraLeftDrop.x, extraLeftDrop.y);
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
+    await win.waitForFunction(() => document.querySelectorAll(".note-body__image-exclusion").length === 1);
+
+    const sameSideFlow = await win.evaluate(() => {
+      const body = document.querySelector(".note-body");
+      const images = Array.from(document.querySelectorAll(".page-image"));
+      const floats = Array.from(document.querySelectorAll(".note-body__image-exclusion"));
+      if (!body || images.length !== 2 || floats.length !== 1) {
+        throw new Error("Two same-side images must be represented by one combined float");
+      }
+      const range = document.createRange();
+      range.selectNodeContents(body);
+      const textRects = Array.from(range.getClientRects()).filter((rect) =>
+        rect.width > 0 && rect.height > 0
+      );
+      const imageRects = images.map((image) => image.getBoundingClientRect());
+      const overlapCount = textRects.filter((textRect) =>
+        imageRects.some((imageRect) =>
+          textRect.right > imageRect.left + 1 &&
+          textRect.left < imageRect.right - 1 &&
+          textRect.bottom > imageRect.top + 1 &&
+          textRect.top < imageRect.bottom - 1
+        )
+      ).length;
+      const shape = getComputedStyle(floats[0]).shapeOutside;
+      return {
+        floatCount: floats.length,
+        shape,
+        subpathCount: (shape.match(/M /g) ?? []).length,
+        overlapCount,
+      };
+    });
+    assert.equal(sameSideFlow.floatCount, 1);
+    assert.ok(sameSideFlow.subpathCount >= 2, "one float must combine both image rectangles");
+    assert.equal(sameSideFlow.overlapCount, 0, "text must not overlap either same-side image");
+
+    const extraLeftImage = win.locator(".page-image").nth(1);
+    await extraLeftImage.click();
+    await extraLeftImage.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
+
+    // A centred image produces two coordinated half-column floats, not a
+    // second float that can be displaced over text by the first image.
+    const centeredDrop = await win.evaluate(() => {
+      const page = document.querySelector(".page");
+      const body = document.querySelector(".note-body");
+      if (!page || !body) throw new Error("Page or note body is missing");
+      const pageRect = page.getBoundingClientRect();
+      const bodyRect = body.getBoundingClientRect();
+      return {
+        x: bodyRect.left + bodyRect.width / 2 - pageRect.left - 240,
+        y: bodyRect.top - pageRect.top + 420,
+      };
+    });
+    await dropOnePixelImage(win, centeredDrop.x, centeredDrop.y);
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
+    await win.waitForFunction(() => document.querySelectorAll(".note-body__image-exclusion").length === 2);
+
+    const centeredFlow = await win.evaluate(() => {
+      const body = document.querySelector(".note-body");
+      const images = Array.from(document.querySelectorAll(".page-image"));
+      const floats = Array.from(document.querySelectorAll(".note-body__image-exclusion"));
+      if (!body || images.length !== 2 || floats.length !== 2) {
+        throw new Error("A centred image must coordinate exactly two side floats");
+      }
+      const range = document.createRange();
+      range.selectNodeContents(body);
+      const textRects = Array.from(range.getClientRects()).filter((rect) =>
+        rect.width > 0 && rect.height > 0
+      );
+      const imageRects = images.map((image) => image.getBoundingClientRect());
+      const overlapCount = textRects.filter((textRect) =>
+        imageRects.some((imageRect) =>
+          textRect.right > imageRect.left + 1 &&
+          textRect.left < imageRect.right - 1 &&
+          textRect.bottom > imageRect.top + 1 &&
+          textRect.top < imageRect.bottom - 1
+        )
+      ).length;
+      return {
+        floatCount: floats.length,
+        floatWidths: floats.map((element) => element.getBoundingClientRect().width),
+        overlapCount,
+      };
+    });
+    assert.equal(centeredFlow.floatCount, 2);
+    assert.ok(Math.abs(centeredFlow.floatWidths[0] + centeredFlow.floatWidths[1] -
+      await win.locator(".note-body").evaluate((element) => element.getBoundingClientRect().width)) < 2,
+    "the two coordinated floats must span the reading column");
+    assert.equal(centeredFlow.overlapCount, 0, "a centred image must not overlap flowing text");
+
+    const centeredImage = win.locator(".page-image").nth(1);
+    await centeredImage.click();
+    await centeredImage.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
   });
 
   await step("the image context menu prioritizes captions and keeps image shortcuts available", async () => {
