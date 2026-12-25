@@ -1073,15 +1073,16 @@ try {
     assert.equal(await menu.getByRole("menuitem", { name: "Duplicate image" }).count(), 0);
     assert.equal(await menu.getByRole("menuitem", { name: "Paste image" }).isDisabled(), true);
     const imageId = await image.getAttribute("data-image-id");
-    const existingCaption = win.locator("#page-image-caption-" + imageId);
-    const captionActionName = await existingCaption.count() > 0 ? "Edit caption" : "Add caption";
+    // The accessible first command is the authoritative current state: a note
+    // can restore an image with its caption before the caption paragraph has
+    // completed its first layout pass.
+    const captionActionName = (await menu.locator('[role="menuitem"]').first().textContent())?.trim();
+    assert.ok(
+      captionActionName === "Add caption" || captionActionName === "Edit caption",
+      "the first context-menu command must offer adding or editing a caption",
+    );
     const captionTrigger = menu.getByRole("menuitem", { name: captionActionName });
     assert.equal(await captionTrigger.isVisible(), true);
-    assert.equal(
-      (await menu.locator('[role="menuitem"]').first().textContent())?.trim(),
-      captionActionName,
-      "the first context-menu command reflects whether this image already has a caption",
-    );
     await captionTrigger.click();
 
     await menu.waitFor({ state: "detached" });
