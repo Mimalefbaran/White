@@ -483,6 +483,13 @@
   margin-block-start: 0.85em;
 }
 
+/* ProseMirror marks an empty editable paragraph with a trailing break.
+   dir=auto falls back to LTR when there is no strong character, so inherit
+   the note direction until the user starts typing into that paragraph. */
+.note-body p[dir="auto"]:has(> br.ProseMirror-trailingBreak) {
+  direction: inherit;
+}
+
 .note-body hr {
   height: 0;
   margin: 2em 0;

@@ -3952,8 +3952,48 @@ try {
       const body = document.querySelector(".note-body");
       return layout?.getAttribute("dir") === "rtl" &&
         toc?.getAttribute("dir") === "rtl" &&
-        body?.getAttribute("dir") === "rtl";
+        body?.getAttribute("dir") === "rtl" &&
+        getComputedStyle(body).direction === "rtl";
     });
+
+    // A blank paragraph has no strong character for dir=auto to inspect.
+    // It must inherit the RTL editing-host direction so a fresh caret starts
+    // on the right, instead of falling back to the browser's default LTR.
+    await noteBody.click();
+    await win.keyboard.press("ControlOrMeta+End");
+    await win.keyboard.press("Enter");
+    const emptyRtlParagraph = noteBody.locator('p[dir="auto"]').last();
+    await win.waitForFunction(() => {
+      const paragraph = Array.from(document.querySelectorAll('.note-body p[dir="auto"]'))
+        .at(-1);
+      return paragraph instanceof HTMLElement &&
+        paragraph.textContent === "" &&
+        Boolean(paragraph.querySelector(":scope > br.ProseMirror-trailingBreak")) &&
+        getComputedStyle(paragraph).direction === "rtl";
+    });
+    assert.equal(
+      await emptyRtlParagraph.evaluate((element) => getComputedStyle(element).direction),
+      "rtl",
+      "A new empty paragraph inherits RTL instead of placing its caret at the left",
+    );
+    await win.keyboard.type("ادامه فارسی");
+    const typedRtlMetrics = await emptyRtlParagraph.evaluate((paragraph) => {
+      const paragraphRect = paragraph.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(paragraph);
+      const textRect = range.getBoundingClientRect();
+      return {
+        direction: getComputedStyle(paragraph).direction,
+        rightGap: Math.abs(paragraphRect.right - textRect.right),
+        leftGap: Math.abs(textRect.left - paragraphRect.left),
+      };
+    });
+    assert.equal(typedRtlMetrics.direction, "rtl");
+    assert.ok(
+      typedRtlMetrics.rightGap < typedRtlMetrics.leftGap,
+      "Text typed into the new paragraph begins from its RTL right edge",
+    );
+
     const automaticRtlMetrics = await win.evaluate(() => {
       const layout = document.querySelector(".note-layout");
       const content = document.querySelector(".note-content");

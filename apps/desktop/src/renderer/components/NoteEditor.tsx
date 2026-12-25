@@ -860,7 +860,14 @@ export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersi
         "aria-label": "Note body",
       },
     },
-    onUpdate: ({ editor: ed }) => onChange(ed.getJSON() as PMNode),
+    onUpdate: ({ editor: ed }) => {
+      const doc = ed.getJSON() as PMNode;
+      // Update the editable root before the browser places the next caret.
+      // React's state/effect cycle is too late for the first character in a
+      // newly RTL note or paragraph.
+      ed.view.dom.setAttribute("dir", getNoteDirection(doc));
+      onChange(doc);
+    },
   });
 
   useEffect(() => {
