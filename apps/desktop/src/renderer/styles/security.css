@@ -1,0 +1,229 @@
+.security-screen {
+  display: grid;
+  place-items: center;
+  width: 100vw;
+  height: 100vh;
+  padding: 32px;
+  overflow-y: auto;
+  background:
+    radial-gradient(ellipse at 50% 34%, rgba(86, 128, 99, 0.12), transparent 48%),
+    var(--bg);
+  color: var(--fg);
+}
+
+.security-card {
+  width: min(100%, 440px);
+  padding: 34px;
+  border: 1px solid #252925;
+  border-radius: 12px;
+  background: rgba(13, 15, 13, 0.96);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
+}
+
+.security-mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-bottom: 30px;
+  border: 1px solid #47634d;
+  border-radius: 9px;
+  color: #b7edc4;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.security-eyebrow {
+  margin: 0 0 9px;
+  color: #90b99a;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.16em;
+}
+
+.security-card h1 {
+  margin: 0;
+  color: #f4f4f4;
+  font-size: 22px;
+  font-weight: 550;
+  letter-spacing: -0.035em;
+}
+
+.security-description {
+  margin: 12px 0 22px;
+  color: #a4aaa5;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.security-notice {
+  margin: 0 0 18px;
+  padding: 11px 12px;
+  border: 1px solid #34463a;
+  border-radius: 7px;
+  color: #c1d9c6;
+  background: #111b14;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.security-form {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.security-form label {
+  margin-top: 6px;
+  color: #d7ddd8;
+  font-size: 11px;
+  font-weight: 550;
+}
+
+.security-form input,
+.security-form textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid #353b36;
+  border-radius: 6px;
+  outline: none;
+  color: #f2f4f2;
+  background: #090b09;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  user-select: text;
+  resize: vertical;
+}
+
+.security-form input:focus,
+.security-form textarea:focus {
+  border-color: #70977a;
+  box-shadow: 0 0 0 2px rgba(112, 151, 122, 0.14);
+}
+
+.security-form input::placeholder,
+.security-form textarea::placeholder {
+  color: #656d67;
+}
+
+.security-hint {
+  margin: 3px 0 9px;
+  color: #7f8881;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.security-primary {
+  display: inline-flex;
+  justify-content: center;
+  width: 100%;
+  min-height: 40px;
+  margin-top: 8px;
+  padding: 0 14px;
+  border: 1px solid #62886d;
+  border-radius: 6px;
+  color: #071009;
+  background: #a9d8b3;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 130ms ease, opacity 130ms ease, transform 130ms ease;
+}
+
+.security-primary:hover:not(:disabled) {
+  background: #c1e8c9;
+  transform: translateY(-1px);
+}
+
+.security-primary:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.security-link {
+  display: inline-flex;
+  margin-top: 18px;
+  color: #a5c9ad;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.security-link:hover {
+  color: #d0ecd5;
+  text-decoration: underline;
+}
+
+.security-recovery-key {
+  padding: 15px 13px;
+  border: 1px solid #4d7155;
+  border-radius: 8px;
+  color: #c6f2d0;
+  background: #0b130d;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+  text-align: center;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.security-confirm-saved {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 5px 0 12px;
+  color: #c1c9c2;
+  font-size: 11px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.security-confirm-saved input {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: #a9d8b3;
+}
+
+.security-error {
+  margin: 15px 0 0;
+  color: #f0a19a;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.security-footer {
+  position: absolute;
+  bottom: 20px;
+  margin: 0;
+  color: #626963;
+  font-size: 10px;
+  text-align: center;
+}
+
+@media (max-width: 560px) {
+  .security-screen {
+    padding: 18px;
+  }
+
+  .security-card {
+    padding: 25px 22px;
+  }
+
+  .security-footer {
+    position: static;
+    margin-top: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .security-primary {
+    transition: none;
+  }
+}

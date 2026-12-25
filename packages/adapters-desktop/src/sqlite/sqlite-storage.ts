@@ -1,3 +1,4 @@
+import { chmodSync, copyFileSync } from "node:fs";
 import Database from "better-sqlite3-multiple-ciphers";
 import { canonicalJson, compareHlc, parseEvent, type DomainEvent, type RawEvent } from "@kos/domain";
 import type {
@@ -19,6 +20,8 @@ export interface SqliteStorageOptions {
   snapshotDir?: string;
   /** Test hook: replace the migration list. */
   migrations?: readonly Migration[];
+  /** Raw 32-byte database key. Omit only for in-memory and legacy adapter tests. */
+  encryptionKey?: Uint8Array;
   /** Test hook / clock for snapshot names. */
   now?: () => Date;
 }
@@ -85,8 +88,23 @@ export class SqliteStorage implements StoragePort {
   }
 
   static open(options: SqliteStorageOptions): SqliteStorage {
+    if (options.encryptionKey && options.path === ":memory:") {
+      throw new Error("SQLite in-memory databases cannot provide encryption at rest.");
+    }
     const db = new Database(options.path);
     try {
+      if (options.encryptionKey) {
+        db.pragma("cipher = 'chacha20'");
+        const key = Buffer.from(options.encryptionKey);
+        try {
+          db.key(key);
+        } finally {
+          key.fill(0);
+        }
+        // A wrong key is only detected when the first encrypted page is read.
+        db.prepare("SELECT name FROM sqlite_master LIMIT 1").all();
+        db.pragma("temp_store = MEMORY");
+      }
       db.pragma("journal_mode = WAL");
       db.pragma("synchronous = FULL"); // no acknowledged save is lost (risk R4)
       db.pragma("foreign_keys = ON");
@@ -288,7 +306,16 @@ function snapshot(db: Db, options: SqliteStorageOptions, fromVersion: number): v
   const dir = options.snapshotDir as string;
   const stamp = (options.now?.() ?? new Date()).toISOString().replace(/[:.]/g, "-");
   const file = `${dir}/core.pre-migration-v${fromVersion}-${stamp}.db`;
-  // VACUUM INTO writes a consistent, defragmented copy of the live database.
+  if (options.encryptionKey) {
+    // Checkpoint first, then byte-copy the encrypted pages. VACUUM INTO can
+    // create a plaintext target unless its encryption URI is configured.
+    const checkpoint = db.pragma("wal_checkpoint(TRUNCATE)") as Array<{ busy: number }>;
+    if (checkpoint[0]?.busy) throw new Error("Could not checkpoint the encrypted database before snapshotting.");
+    copyFileSync(options.path, file);
+    chmodSync(file, 0o600);
+    return;
+  }
+  // VACUUM INTO writes a consistent, defragmented copy of a legacy plaintext database.
   db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
 }
 

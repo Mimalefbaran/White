@@ -1,0 +1,451 @@
+import {
+  createCipheriv,
+  createDecipheriv,
+  randomBytes,
+  scrypt as scryptCallback,
+} from "node:crypto";
+import {
+  chmodSync,
+  existsSync,
+  readdirSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import Database from "better-sqlite3-multiple-ciphers";
+import { SqliteStorage } from "@kos/adapters-desktop";
+
+const VAULT_VERSION = 1 as const;
+const CIPHER = "chacha20" as const;
+const DATABASE_FILE = "core.db";
+const VAULT_FILE = "security.json";
+const SCRYPT_COST = 1 << 15;
+const SCRYPT_BLOCK_SIZE = 8;
+const SCRYPT_PARALLELIZATION = 1;
+const SCRYPT_MAX_MEMORY = 64 * 1024 * 1024;
+const WRAP_KEY_BYTES = 32;
+const DATABASE_KEY_BYTES = 32;
+const RECOVERY_KEY_BYTES = 24;
+const RECOVERY_HEX_LENGTH = RECOVERY_KEY_BYTES * 2;
+
+interface KeyEnvelope {
+  salt: string;
+  iv: string;
+  tag: string;
+  ciphertext: string;
+}
+
+interface WorkspaceVault {
+  version: typeof VAULT_VERSION;
+  cipher: typeof CIPHER;
+  state: "pending" | "ready";
+  databaseWasPresent: boolean;
+  password: KeyEnvelope;
+  recovery: KeyEnvelope;
+}
+
+export type WorkspaceSecurityStatus =
+  | { state: "setup-required"; hasExistingWorkspace: boolean }
+  | { state: "locked"; hasExistingWorkspace: boolean }
+  | { state: "unlocked"; hasExistingWorkspace: boolean }
+  | { state: "damaged"; hasExistingWorkspace: boolean };
+
+export interface WorkspaceSetupResult {
+  recoveryKey: string;
+  databaseKey: Buffer;
+}
+
+function vaultPath(workspaceDir: string): string {
+  return join(workspaceDir, VAULT_FILE);
+}
+
+function databasePath(workspaceDir: string): string {
+  return join(workspaceDir, DATABASE_FILE);
+}
+
+function createWorkspaceDirectories(workspaceDir: string): void {
+  mkdirSync(workspaceDir, { recursive: true, mode: 0o700 });
+  mkdirSync(join(workspaceDir, "snapshots"), { recursive: true, mode: 0o700 });
+}
+
+function hasDatabase(workspaceDir: string): boolean {
+  const path = databasePath(workspaceDir);
+  return existsSync(path) && statSync(path).isFile() && statSync(path).size > 0;
+}
+
+export function getWorkspaceSecurityStatus(
+  workspaceDir: string,
+  isUnlocked = false,
+): WorkspaceSecurityStatus {
+  const hasExistingWorkspace = hasDatabase(workspaceDir);
+  if (isUnlocked) return { state: "unlocked", hasExistingWorkspace };
+
+  const path = vaultPath(workspaceDir);
+  if (!existsSync(path)) {
+    return { state: "setup-required", hasExistingWorkspace };
+  }
+
+  try {
+    const vault = readVault(workspaceDir);
+    if (
+      !hasDatabase(workspaceDir) &&
+      (vault.state === "ready" || vault.databaseWasPresent)
+    ) {
+      return { state: "damaged", hasExistingWorkspace: false };
+    }
+    return { state: "locked", hasExistingWorkspace };
+  } catch {
+    return { state: "damaged", hasExistingWorkspace };
+  }
+}
+
+export function validateMasterPassword(password: unknown): asserts password is string {
+  if (typeof password !== "string" || password.length < 12 || Buffer.byteLength(password, "utf8") > 1024) {
+    throw new Error("Use a passphrase between 12 and 1024 characters.");
+  }
+}
+
+export function normalizeRecoveryKey(value: unknown): string {
+  if (typeof value !== "string") throw new Error("Enter your Recovery Key.");
+  const normalized = value.replace(/[\s-]/g, "").toUpperCase();
+  if (!new RegExp("^[0-9A-F]{" + RECOVERY_HEX_LENGTH + "}$").test(normalized)) {
+    throw new Error("The Recovery Key format is not valid.");
+  }
+  return normalized;
+}
+
+function formatRecoveryKey(): string {
+  const hex = randomBytes(RECOVERY_KEY_BYTES).toString("hex").toUpperCase();
+  return hex.match(/.{1,4}/g)!.join("-");
+}
+
+function deriveWrappingKey(secret: string, salt: Buffer): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scryptCallback(
+      secret,
+      salt,
+      WRAP_KEY_BYTES,
+      {
+        N: SCRYPT_COST,
+        r: SCRYPT_BLOCK_SIZE,
+        p: SCRYPT_PARALLELIZATION,
+        maxmem: SCRYPT_MAX_MEMORY,
+      },
+      (error, derivedKey) => {
+        if (error) reject(error);
+        else resolve(derivedKey);
+      },
+    );
+  });
+}
+
+async function wrapDatabaseKey(secret: string, databaseKey: Buffer, purpose: "password" | "recovery"): Promise<KeyEnvelope> {
+  const salt = randomBytes(16);
+  const iv = randomBytes(12);
+  const wrappingKey = await deriveWrappingKey(secret, salt);
+  try {
+    const cipher = createCipheriv("aes-256-gcm", wrappingKey, iv);
+    cipher.setAAD(Buffer.from(`kos:database-key:v${VAULT_VERSION}:${purpose}`, "utf8"));
+    const ciphertext = Buffer.concat([cipher.update(databaseKey), cipher.final()]);
+    return {
+      salt: salt.toString("base64"),
+      iv: iv.toString("base64"),
+      tag: cipher.getAuthTag().toString("base64"),
+      ciphertext: ciphertext.toString("base64"),
+    };
+  } finally {
+    wrappingKey.fill(0);
+  }
+}
+
+function decodeEnvelopePart(value: string, expectedBytes: number): Buffer {
+  const decoded = Buffer.from(value, "base64");
+  if (decoded.length !== expectedBytes || decoded.toString("base64") !== value) {
+    throw new Error("Security metadata is invalid.");
+  }
+  return decoded;
+}
+
+async function unwrapDatabaseKey(
+  secret: string,
+  envelope: KeyEnvelope,
+  purpose: "password" | "recovery",
+): Promise<Buffer> {
+  const salt = decodeEnvelopePart(envelope.salt, 16);
+  const iv = decodeEnvelopePart(envelope.iv, 12);
+  const tag = decodeEnvelopePart(envelope.tag, 16);
+  const ciphertext = decodeEnvelopePart(envelope.ciphertext, DATABASE_KEY_BYTES);
+  const wrappingKey = await deriveWrappingKey(secret, salt);
+  try {
+    const decipher = createDecipheriv("aes-256-gcm", wrappingKey, iv);
+    decipher.setAAD(Buffer.from(`kos:database-key:v${VAULT_VERSION}:${purpose}`, "utf8"));
+    decipher.setAuthTag(tag);
+    const databaseKey = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    if (databaseKey.length !== DATABASE_KEY_BYTES) {
+      databaseKey.fill(0);
+      throw new Error("Security metadata is invalid.");
+    }
+    return databaseKey;
+  } catch {
+    throw new Error(
+      purpose === "password"
+        ? "The passphrase is incorrect. Use your Recovery Key if you have forgotten it."
+        : "The Recovery Key is incorrect.",
+    );
+  } finally {
+    wrappingKey.fill(0);
+  }
+}
+
+function isEnvelope(value: unknown): value is KeyEnvelope {
+  if (typeof value !== "object" || value === null) return false;
+  const item = value as Record<string, unknown>;
+  return ["salt", "iv", "tag", "ciphertext"].every(
+    (field) => typeof item[field] === "string",
+  );
+}
+
+function readVault(workspaceDir: string): WorkspaceVault {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(vaultPath(workspaceDir), "utf8")) as unknown;
+  } catch {
+    throw new Error("The security metadata file cannot be read.");
+  }
+  if (typeof parsed !== "object" || parsed === null) {
+    throw new Error("The security metadata file is invalid.");
+  }
+  const value = parsed as Record<string, unknown>;
+  if (
+    value["version"] !== VAULT_VERSION ||
+    value["cipher"] !== CIPHER ||
+    (value["state"] !== "pending" && value["state"] !== "ready") ||
+    typeof value["databaseWasPresent"] !== "boolean" ||
+    !isEnvelope(value["password"]) ||
+    !isEnvelope(value["recovery"])
+  ) {
+    throw new Error("The security metadata file is invalid.");
+  }
+  return value as unknown as WorkspaceVault;
+}
+
+function writeVault(workspaceDir: string, vault: WorkspaceVault): void {
+  createWorkspaceDirectories(workspaceDir);
+  const target = vaultPath(workspaceDir);
+  const temporary = `${target}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+  try {
+    writeFileSync(temporary, JSON.stringify(vault, null, 2), {
+      encoding: "utf8",
+      flag: "wx",
+      mode: 0o600,
+    });
+    chmodSync(temporary, 0o600);
+    renameSync(temporary, target);
+    chmodSync(target, 0o600);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
+
+function verifyEncryptedDatabase(path: string, databaseKey: Buffer): void {
+  const db = new Database(path);
+  const key = Buffer.from(databaseKey);
+  try {
+    db.pragma(`cipher = '${CIPHER}'`);
+    db.key(key);
+    const schema = db.prepare("SELECT name FROM sqlite_master LIMIT 1").all();
+    const integrity = db.pragma("quick_check") as Array<{ quick_check: string }>;
+    if (integrity[0]?.quick_check !== "ok") {
+      throw new Error("The encrypted database failed its integrity check.");
+    }
+    void schema;
+  } finally {
+    key.fill(0);
+    db.close();
+  }
+}
+
+function encryptExistingPlainDatabase(path: string, databaseKey: Buffer): void {
+  // Encrypt a sibling copy first. A failed re-key must never leave the user's
+  // only plaintext database half-converted or inaccessible.
+  const stagingPath = path + "." + process.pid + "." + randomBytes(6).toString("hex") + ".encrypted.tmp";
+  const source = new Database(path);
+  let sourceOpen = true;
+  const key = Buffer.from(databaseKey);
+  let encrypted: Db | undefined;
+  try {
+    const integrity = source.pragma("quick_check") as Array<{ quick_check: string }>;
+    if (integrity[0]?.quick_check !== "ok") {
+      throw new Error("The existing workspace database failed its integrity check.");
+    }
+
+    // Re-keying a plaintext WAL database requires a rollback-journal mode.
+    const checkpoint = source.pragma("wal_checkpoint(TRUNCATE)") as Array<{ busy: number }>;
+    if (checkpoint[0]?.busy) {
+      throw new Error("Could not checkpoint the existing database before encryption.");
+    }
+    source.pragma("journal_mode = DELETE");
+    source.close();
+    sourceOpen = false;
+
+    copyFileSync(path, stagingPath);
+    chmodSync(stagingPath, 0o600);
+    encrypted = new Database(stagingPath);
+    encrypted.pragma("cipher = '" + CIPHER + "'");
+    encrypted.rekey(key);
+
+    // Verify every page before replacing the original file.
+    encrypted.prepare("SELECT name FROM sqlite_master").all();
+    const after = encrypted.pragma("quick_check") as Array<{ quick_check: string }>;
+    if (after[0]?.quick_check !== "ok") {
+      throw new Error("The workspace could not be verified after encryption.");
+    }
+    encrypted.close();
+    encrypted = undefined;
+    verifyEncryptedDatabase(stagingPath, databaseKey);
+
+    // Same-directory rename replaces the plaintext file only after verification.
+    renameSync(stagingPath, path);
+    chmodSync(path, 0o600);
+    verifyEncryptedDatabase(path, databaseKey);
+  } finally {
+    key.fill(0);
+    encrypted?.close();
+    if (sourceOpen) source.close();
+    rmSync(stagingPath, { force: true });
+  }
+}
+
+function openAndCloseEncryptedStorage(workspaceDir: string, databaseKey: Buffer): void {
+  const path = databasePath(workspaceDir);
+  const storage = SqliteStorage.open({
+    path,
+    snapshotDir: join(workspaceDir, "snapshots"),
+    encryptionKey: databaseKey,
+  });
+  storage.close();
+  chmodSync(path, 0o600);
+}
+
+function encryptLegacySnapshots(workspaceDir: string, databaseKey: Buffer): void {
+  const snapshotDir = join(workspaceDir, "snapshots");
+  if (!existsSync(snapshotDir)) return;
+  for (const entry of readdirSync(snapshotDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith(".db")) continue;
+    const path = join(snapshotDir, entry.name);
+    try {
+      verifyEncryptedDatabase(path, databaseKey);
+    } catch {
+      encryptExistingPlainDatabase(path, databaseKey);
+    }
+    chmodSync(path, 0o600);
+  }
+}
+
+function ensureEncryptedWorkspace(
+  workspaceDir: string,
+  databaseKey: Buffer,
+  allowCreate: boolean,
+): void {
+  createWorkspaceDirectories(workspaceDir);
+  const path = databasePath(workspaceDir);
+
+  if (existsSync(path) && statSync(path).size > 0) {
+    let alreadyEncrypted = false;
+    try {
+      verifyEncryptedDatabase(path, databaseKey);
+      alreadyEncrypted = true;
+    } catch {
+      // A legacy installation has a plaintext SQLite file. Validate it as
+      // plaintext before attempting the one-time in-place re-key operation.
+    }
+    if (!alreadyEncrypted) encryptExistingPlainDatabase(path, databaseKey);
+  } else if (!allowCreate) {
+    throw new Error("The encrypted workspace database is missing. Restore it from a backup.");
+  }
+
+  openAndCloseEncryptedStorage(workspaceDir, databaseKey);
+  encryptLegacySnapshots(workspaceDir, databaseKey);
+}
+
+export async function setupWorkspace(
+  workspaceDir: string,
+  password: string,
+): Promise<WorkspaceSetupResult> {
+  validateMasterPassword(password);
+  if (existsSync(vaultPath(workspaceDir))) {
+    throw new Error("Workspace security is already configured. Unlock or recover it instead.");
+  }
+
+  createWorkspaceDirectories(workspaceDir);
+  const databaseWasPresent = hasDatabase(workspaceDir);
+  const databaseKey = randomBytes(DATABASE_KEY_BYTES);
+  const recoveryKey = formatRecoveryKey();
+  try {
+    const passwordEnvelope = await wrapDatabaseKey(password, databaseKey, "password");
+    const recoveryEnvelope = await wrapDatabaseKey(recoveryKey, databaseKey, "recovery");
+    const pendingVault: WorkspaceVault = {
+      version: VAULT_VERSION,
+      cipher: CIPHER,
+      state: "pending",
+      databaseWasPresent,
+      password: passwordEnvelope,
+      recovery: recoveryEnvelope,
+    };
+
+    // Save both recovery paths before touching the database. If the process is
+    // interrupted during re-keying, the pending vault can safely resume it.
+    writeVault(workspaceDir, pendingVault);
+    ensureEncryptedWorkspace(workspaceDir, databaseKey, !databaseWasPresent);
+    writeVault(workspaceDir, { ...pendingVault, state: "ready" });
+    return { recoveryKey, databaseKey };
+  } catch (error) {
+    databaseKey.fill(0);
+    throw error;
+  }
+}
+
+export async function unlockWorkspace(
+  workspaceDir: string,
+  password: string,
+): Promise<Buffer> {
+  if (typeof password !== "string" || password.length === 0 || Buffer.byteLength(password, "utf8") > 1024) {
+    throw new Error("Enter your master passphrase.");
+  }
+  const vault = readVault(workspaceDir);
+  const databaseKey = await unwrapDatabaseKey(password, vault.password, "password");
+  try {
+    ensureEncryptedWorkspace(workspaceDir, databaseKey, vault.state === "pending" && !vault.databaseWasPresent);
+    if (vault.state !== "ready") writeVault(workspaceDir, { ...vault, state: "ready" });
+    return databaseKey;
+  } catch (error) {
+    databaseKey.fill(0);
+    throw error;
+  }
+}
+
+export async function recoverWorkspace(
+  workspaceDir: string,
+  recoveryKeyValue: string,
+  newPassword: string,
+): Promise<Buffer> {
+  validateMasterPassword(newPassword);
+  const recoveryKey = normalizeRecoveryKey(recoveryKeyValue);
+  const vault = readVault(workspaceDir);
+  const databaseKey = await unwrapDatabaseKey(recoveryKey, vault.recovery, "recovery");
+  try {
+    const passwordEnvelope = await wrapDatabaseKey(newPassword, databaseKey, "password");
+    const pendingVault: WorkspaceVault = { ...vault, state: "pending", password: passwordEnvelope };
+    writeVault(workspaceDir, pendingVault);
+    ensureEncryptedWorkspace(workspaceDir, databaseKey, vault.state === "pending" && !vault.databaseWasPresent);
+    writeVault(workspaceDir, { ...pendingVault, state: "ready" });
+    return databaseKey;
+  } catch (error) {
+    databaseKey.fill(0);
+    throw error;
+  }
+}

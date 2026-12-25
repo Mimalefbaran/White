@@ -8,7 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,10 +40,34 @@ const step = async (name, fn) => {
   console.log(`  ok  ${name}`);
 };
 
+const FIRST_MASTER_PASSWORD = "correct horse battery staple";
+const RECOVERED_MASTER_PASSWORD = "a different correct horse battery staple";
+let recoveryKey = "";
+
 try {
   let app = await launch();
   let win = await app.firstWindow();
-  await win.waitForSelector(".note-body", { timeout: 30_000 });
+  await win.waitForSelector(".security-screen", { timeout: 30_000 });
+
+  await step("first run secures the workspace and displays a one-time Recovery Key", async () => {
+    await win.locator('[data-testid="security-password"]').fill(FIRST_MASTER_PASSWORD);
+    await win.locator('input[name="confirmPassword"]').fill(FIRST_MASTER_PASSWORD);
+    await win.locator('[data-testid="security-create"]').click();
+    await win.waitForSelector('[data-testid="security-recovery-key"]');
+    recoveryKey = (await win.locator('[data-testid="security-recovery-key"]').textContent() ?? "").trim();
+    assert.match(recoveryKey, /^[0-9A-F]{4}(-[0-9A-F]{4}){11}$/);
+
+    const workspaceDir = join(dataDir, "workspace");
+    const vaultText = readFileSync(join(workspaceDir, "security.json"), "utf8");
+    assert.ok(!vaultText.includes(recoveryKey), "The plaintext Recovery Key is never written to disk");
+    assert.ok(!vaultText.includes(FIRST_MASTER_PASSWORD), "The master passphrase is never written to disk");
+    const databaseHeader = readFileSync(join(workspaceDir, "core.db")).subarray(0, 16).toString("utf8");
+    assert.notEqual(databaseHeader, "SQLite format 3\0", "The workspace database is encrypted at rest");
+
+    await win.locator('[data-testid="security-recovery-saved"]').check();
+    await win.locator('[data-testid="security-continue"]').click();
+    await win.waitForSelector(".note-body", { timeout: 30_000 });
+  });
 
   await step("first run opens the designed screen without test-only groups", async () => {
     assert.equal(await win.inputValue(".note-title"), "Untitled");
@@ -1225,9 +1249,23 @@ try {
 
   app = await launch();
   win = await app.firstWindow();
-  await win.waitForSelector(".note-body", { timeout: 30_000 });
+  await win.waitForSelector(".security-screen", { timeout: 30_000 });
 
-  await step("everything is still there after a restart", async () => {
+  await step("a forgotten master passphrase can be recovered without losing the workspace", async () => {
+    await win.locator('[data-testid="security-password"]').fill("this is the wrong passphrase");
+    await win.getByRole("button", { name: "Unlock workspace" }).click();
+    await win.getByRole("alert").waitFor();
+    assert.match(await win.getByRole("alert").textContent() ?? "", /incorrect/i);
+
+    await win.getByRole("button", { name: "Forgot your passphrase? Use Recovery Key" }).click();
+    await win.locator('[data-testid="security-recovery-input"]').fill(recoveryKey);
+    await win.locator('[data-testid="security-new-password"]').fill(RECOVERED_MASTER_PASSWORD);
+    await win.locator('input[name="confirmPassword"]').fill(RECOVERED_MASTER_PASSWORD);
+    await win.getByRole("button", { name: "Recover and unlock" }).click();
+    await win.waitForSelector(".note-body", { timeout: 30_000 });
+  });
+
+  await step("everything is still there after recovery", async () => {
     assert.equal(await win.inputValue(".note-title"), "Persisted title");
     const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
     assert.equal(await headingButton.getAttribute("aria-label"), "Heading 6");
@@ -1628,6 +1666,13 @@ try {
   });
 
 
+  await app.close();
+  app = await launch();
+  win = await app.firstWindow();
+  await win.waitForSelector(".security-screen", { timeout: 30_000 });
+  await win.locator('[data-testid="security-password"]').fill(RECOVERED_MASTER_PASSWORD);
+  await win.getByRole("button", { name: "Unlock workspace" }).click();
+  await win.waitForSelector(".note-body", { timeout: 30_000 });
   await app.close();
   console.log(`\n${steps.length} end-to-end checks passed`);
 } finally {
