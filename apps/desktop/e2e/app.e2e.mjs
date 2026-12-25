@@ -162,6 +162,10 @@ try {
     );
     await win.locator(".topbar__search-input").press("Escape");
     await win.waitForSelector(".search-panel", { state: "detached" });
+    await win.waitForSelector(".note-body .note-search-highlight", {
+      state: "detached",
+      timeout: 5000,
+    });
   });
 
   await step("search panel border resizes the panel and top search field together", async () => {
