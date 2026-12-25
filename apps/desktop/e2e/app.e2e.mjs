@@ -2309,7 +2309,15 @@ try {
   });
 
   await step("side grips resize on one axis and corner grips resize proportionally", async () => {
-    const image = win.locator(".page-image");
+    const image = win.locator(".page-image").first();
+    // Removing the temporary snapped banner clears selection; explicitly
+    // select the remaining free image before expecting its resize handles.
+    await image.click();
+    await win.waitForFunction(() => {
+      const selected = document.querySelector(".page-image.page-image--selected");
+      return selected instanceof HTMLElement &&
+        selected.querySelectorAll(".page-image__handle, .page-image__corner").length === 8;
+    });
     const beforeResize = await image.boundingBox();
     assert.ok(beforeResize);
     const handle = image.locator('[data-resize="right"]');
