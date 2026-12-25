@@ -1,5 +1,14 @@
 import Database from "better-sqlite3-multiple-ciphers";
-import { canonicalJson, compareHlc, parseEvent, type DomainEvent, type RawEvent } from "@kos/domain";
+import { dirname, join } from "node:path";
+import { ContentAddressedBlobStore } from "./blob-store.js";
+import {
+  canonicalJson,
+  compareHlc,
+  parseEvent,
+  type DomainEvent,
+  type NoteImageMediaType,
+  type RawEvent,
+} from "@kos/domain";
 import type {
   CommitResult,
   ItemRecord,
@@ -17,6 +26,8 @@ export interface SqliteStorageOptions {
    * be migrated. Required for file databases that may already hold data.
    */
   snapshotDir?: string;
+  /** Optional content-addressed image directory; defaults to a sibling "blobs" directory. */
+  blobDir?: string;
   /** Test hook: replace the migration list. */
   migrations?: readonly Migration[];
   /** Test hook / clock for snapshot names. */
@@ -79,13 +90,21 @@ export class SqliteStorage implements StoragePort {
   private readonly stmts: ReturnType<typeof prepare>;
   private readonly commitTx: (events: readonly DomainEvent[]) => CommitResult;
 
-  private constructor(private readonly db: Db) {
+  private constructor(
+    private readonly db: Db,
+    private readonly blobs: ContentAddressedBlobStore,
+  ) {
     this.stmts = prepare(db);
     this.commitTx = db.transaction((events: readonly DomainEvent[]) => this.commitInTx(events));
   }
 
   static open(options: SqliteStorageOptions): SqliteStorage {
     const db = new Database(options.path);
+    const blobs = new ContentAddressedBlobStore(
+      options.path === ":memory:"
+        ? undefined
+        : options.blobDir ?? join(dirname(options.path), "blobs"),
+    );
     try {
       db.pragma("journal_mode = WAL");
       db.pragma("synchronous = FULL"); // no acknowledged save is lost (risk R4)
@@ -96,7 +115,7 @@ export class SqliteStorage implements StoragePort {
       db.close();
       throw err;
     }
-    return new SqliteStorage(db);
+    return new SqliteStorage(db, blobs);
   }
 
   /* --------------------------- meta --------------------------- */
@@ -108,6 +127,14 @@ export class SqliteStorage implements StoragePort {
 
   writeMeta(key: string, value: string): void {
     this.stmts.putMeta.run(key, value);
+  }
+
+  putBlob(bytes: Uint8Array, mediaType: NoteImageMediaType): string {
+    return this.blobs.put(bytes, mediaType);
+  }
+
+  getBlob(hash: string) {
+    return this.blobs.get(hash);
   }
 
   /* ---------------------- events + projection ---------------------- */
