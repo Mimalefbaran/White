@@ -39,9 +39,9 @@ function getDocumentText(node: unknown): string {
 
 function getNoteDirection(doc: unknown): "rtl" | "ltr" {
   const firstLetter = Array.from(getDocumentText(doc)).find((character) =>
-    /\\p{L}/u.test(character),
+    /\p{L}/u.test(character),
   );
-  return firstLetter && /[\\u0590-\\u08ff\\ufb1d-\\ufdff\\ufe70-\\ufeff]/iu.test(firstLetter)
+  return firstLetter && /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/iu.test(firstLetter)
     ? "rtl"
     : "ltr";
 }
