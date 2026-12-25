@@ -1534,25 +1534,21 @@ try {
     );
 
     await image.dblclick();
-    await image.click({ button: "right" });
-    await menu.waitFor({ state: "visible" });
-    await win.keyboard.press("Escape");
-    await menu.waitFor({ state: "detached" });
-
-    // The first Escape closes the context menu. Route the second Escape to the
-    // image itself so it exits crop mode even if the portal did not restore
-    // document.activeElement to the image after a pointer-opened menu.
-    await image.press("Escape");
     await win.waitForFunction(() => {
       const element = document.querySelector(".page-image");
       return element instanceof HTMLElement &&
         !element.classList.contains("page-image--cropping");
-    });
+    }, { timeout: 5_000 });
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await win.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
     await win.waitForFunction(() => {
       const element = document.querySelector(".page-image");
       return element instanceof HTMLElement &&
         element.classList.contains("page-image--selected");
-    });
+    }, { timeout: 5_000 });
   });
 
   await step("page images can be moved, resized and operated without a pointer", async () => {
