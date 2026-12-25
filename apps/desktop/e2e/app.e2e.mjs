@@ -2952,6 +2952,53 @@ try {
     assert.equal(await checkbox.getAttribute("aria-checked"), "false");
     assert.equal(await checkbox.getAttribute("aria-haspopup"), "menu");
 
+    const measureChecklistAlignment = () => checkbox.evaluate((element) => {
+      const item = element.closest(".task-list__item");
+      const content = item?.querySelector(".task-list__content");
+      const paragraph = content?.querySelector("p");
+      if (!(item instanceof HTMLElement) || !(content instanceof HTMLElement) ||
+          !(paragraph instanceof HTMLElement)) {
+        throw new Error("The checklist item is missing its marker or paragraph content");
+      }
+
+      const checkboxRect = element.getBoundingClientRect();
+      const paragraphRect = paragraph.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      return {
+        display: getComputedStyle(item).display,
+        direction: getComputedStyle(item).direction,
+        checkboxCenterY: checkboxRect.top + checkboxRect.height / 2,
+        paragraphCenterY: paragraphRect.top + paragraphRect.height / 2,
+        checkboxLeft: checkboxRect.left,
+        checkboxRight: checkboxRect.right,
+        contentLeft: contentRect.left,
+        contentRight: contentRect.right,
+      };
+    });
+
+    const ltrAlignment = await measureChecklistAlignment();
+    assert.equal(ltrAlignment.display, "flex", "Checklist marker and text share a flex row");
+    assert.ok(
+      Math.abs(ltrAlignment.checkboxCenterY - ltrAlignment.paragraphCenterY) < 2,
+      "The checkbox is vertically centred against the first text line in LTR",
+    );
+    assert.ok(ltrAlignment.checkboxRight < ltrAlignment.contentLeft, "The checkbox sits before the text in LTR");
+
+    const body = win.locator(".note-body");
+    const previousDirection = await body.getAttribute("dir");
+    await body.evaluate((element) => { element.setAttribute("dir", "rtl"); });
+    const rtlAlignment = await measureChecklistAlignment();
+    assert.equal(rtlAlignment.direction, "rtl");
+    assert.ok(
+      Math.abs(rtlAlignment.checkboxCenterY - rtlAlignment.paragraphCenterY) < 2,
+      "The checkbox is vertically centred against the first text line in RTL",
+    );
+    assert.ok(rtlAlignment.checkboxLeft > rtlAlignment.contentRight, "The checkbox sits after the text in RTL");
+    await body.evaluate((element, direction) => {
+      if (direction === null) element.removeAttribute("dir");
+      else element.setAttribute("dir", direction);
+    }, previousDirection);
+
     await checkbox.click();
     assert.equal(await checkbox.getAttribute("aria-checked"), "true");
 

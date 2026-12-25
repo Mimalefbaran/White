@@ -651,18 +651,11 @@
 }
 
 .note-body .task-list__item {
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
   margin: 0.4em 0;
   padding: 0;
-}
-
-.note-body .task-list__marker-wrap {
-  float: inline-start;
-  margin-inline-end: 7px;
-}
-
-.note-body .task-list__content {
-  min-width: 0;
 }
 
 .note-body .task-list__marker-wrap {
@@ -670,11 +663,16 @@
   z-index: 1;
   display: inline-flex;
   flex: none;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
   width: 18px;
-  height: 18px;
-  margin-top: 0;
+  /* Centre the checkbox within the first paragraph line box. */
+  height: 1.6em;
+  margin: 0;
+}
+
+.note-body .task-list__content {
+  min-width: 0;
 }
 
 .note-body .task-list__checkbox {
