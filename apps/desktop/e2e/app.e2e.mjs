@@ -1020,6 +1020,52 @@ try {
       );
     };
 
+    // In a short viewport the root menu becomes its own scroll container.
+    // Scrolling that menu must keep it open; scrolling the note behind it must
+    // still dismiss it.
+    const originalViewport = await win.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+    await win.setViewportSize({
+      width: originalViewport.width,
+      height: Math.min(originalViewport.height, 420),
+    });
+    await image.scrollIntoViewIfNeeded();
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    const shortMenuMetrics = await menu.evaluate(async (element) => {
+      await new Promise((resolve) => requestAnimationFrame(() =>
+        requestAnimationFrame(resolve),
+      ));
+      const style = getComputedStyle(element);
+      return {
+        overflowY: style.overflowY,
+        scrollHeight: element.scrollHeight,
+        clientHeight: element.clientHeight,
+      };
+    });
+    assert.ok(
+      ["auto", "scroll"].includes(shortMenuMetrics.overflowY) &&
+        shortMenuMetrics.scrollHeight > shortMenuMetrics.clientHeight,
+      "a short viewport must make the context menu internally scrollable",
+    );
+    await menu.evaluate((element) => {
+      element.scrollTop = Math.min(120, element.scrollHeight - element.clientHeight);
+    });
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".page-image-context-menu");
+      return element instanceof HTMLElement && element.scrollTop > 0;
+    });
+    assert.equal(await menu.isVisible(), true,
+      "scrolling inside the context menu must not dismiss it");
+
+    await win.locator(".main").evaluate((element) => {
+      element.dispatchEvent(new Event("scroll"));
+    });
+    await menu.waitFor({ state: "detached" });
+    await win.setViewportSize(originalViewport);
+
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
     assert.equal(await menu.getByRole("menuitem").count(), 7);
