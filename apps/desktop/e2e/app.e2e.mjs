@@ -50,6 +50,21 @@ try {
   let win = await app.firstWindow();
   await win.waitForSelector(".security-screen", { timeout: 30_000 });
 
+  await step("security gate uses a centered reading column without a navigation sidebar", async () => {
+    const layout = await win.evaluate(() => {
+      const card = document.querySelector(".security-card");
+      const heading = document.querySelector(".security-card h1");
+      return {
+        cardWidth: card?.getBoundingClientRect().width ?? 0,
+        headingSize: heading ? Number.parseFloat(getComputedStyle(heading).fontSize) : 0,
+        hasSidebar: document.querySelector(".security-sidebar") !== null,
+      };
+    });
+    assert.ok(layout.cardWidth > 0 && layout.cardWidth <= 520);
+    assert.ok(layout.headingSize >= 36);
+    assert.equal(layout.hasSidebar, false);
+  });
+
   await step("first run secures the workspace and displays a one-time Recovery Key", async () => {
     await win.locator('[data-testid="security-password"]').fill(FIRST_MASTER_PASSWORD);
     await win.locator('input[name="confirmPassword"]').fill(FIRST_MASTER_PASSWORD);
