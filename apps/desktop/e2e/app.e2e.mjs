@@ -3517,6 +3517,8 @@ try {
       const contentRect = content.getBoundingClientRect();
       const listRect = list.getBoundingClientRect();
       const markerRect = marker.getBoundingClientRect();
+      const trackStyle = getComputedStyle(list, "::before");
+      const markerStyle = getComputedStyle(marker);
       const bulletStyle = getComputedStyle(bulletList);
       const bulletItemStyle = getComputedStyle(bulletItem);
       const quoteStyle = getComputedStyle(quote);
@@ -3524,6 +3526,9 @@ try {
         outlineOnRight: outlineRect.left > contentRect.right,
         outlineGap: outlineRect.left - contentRect.right,
         indicatorOnRight: Math.abs(listRect.right - markerRect.right) < 1,
+        indicatorRightInset: markerStyle.right,
+        trackRightInset: trackStyle.right,
+        trackLeftInset: trackStyle.left,
         tocTextAlign: getComputedStyle(outline.querySelector(".note-toc__link")).textAlign,
         bulletDirection: bulletStyle.direction,
         bulletTextAlign: bulletStyle.textAlign,
@@ -3547,6 +3552,9 @@ try {
     assert.equal(rtlMetrics.outlineOnRight, true, "RTL places the table of contents to the right of the article");
     assert.ok(Math.abs(rtlMetrics.outlineGap - 32) < 2, "RTL keeps the same TOC/article gap");
     assert.equal(rtlMetrics.indicatorOnRight, true, "the TOC indicator moves to the right edge in RTL");
+    assert.equal(rtlMetrics.indicatorRightInset, "0px", "the active progress indicator is anchored to the physical right edge");
+    assert.equal(rtlMetrics.trackRightInset, "0px", "the TOC progress track is anchored to the physical right edge");
+    assert.equal(rtlMetrics.trackLeftInset, "auto", "the TOC progress track does not retain a left inset in RTL");
     assert.equal(rtlMetrics.tocTextAlign, "right");
     assert.equal(rtlMetrics.bulletDirection, "rtl");
     assert.equal(rtlMetrics.bulletTextAlign, "right");

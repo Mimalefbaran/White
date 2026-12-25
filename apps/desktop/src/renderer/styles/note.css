@@ -148,12 +148,13 @@
   text-align: right;
 }
 
+/* Use physical right here: inline-end is the left edge in RTL. */
 .note-layout[dir="rtl"] .note-toc__list::before,
 .note-layout[dir="rtl"] .note-toc__indicator,
 .note-toc[dir="rtl"] .note-toc__list::before,
 .note-toc[dir="rtl"] .note-toc__indicator {
-  inset-inline-start: auto;
-  inset-inline-end: 0;
+  left: auto;
+  right: 0;
 }
 
 .note-layout[dir="rtl"] .note-toc__link {
