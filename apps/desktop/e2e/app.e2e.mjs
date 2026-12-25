@@ -3139,6 +3139,10 @@ try {
     const numberedList = body.locator('ol[data-type="orderedList"]').last();
     await body.click();
     await win.keyboard.press("ControlOrMeta+End");
+    // Tiptap keeps a trailing empty paragraph after block lists; move back
+    // into the final list item's line before pressing Enter to split the LI.
+    await win.keyboard.press("ArrowUp");
+    await win.keyboard.press("End");
     await win.keyboard.press("Enter");
     const numberedItems = numberedList.locator(":scope > li");
     await numberedItems.nth(1).waitFor({ state: "visible" });
