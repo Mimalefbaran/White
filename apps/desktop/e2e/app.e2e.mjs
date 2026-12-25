@@ -191,6 +191,19 @@ try {
     await win.locator(".topbar__search-input").fill("");
     await win.waitForSelector(".note-body .note-search-highlight", { state: "detached" });
     assert.equal(await win.locator(".search-panel__match-navigation").count(), 0);
+
+    // One contiguous match remains a brief confirmation and clears itself.
+    await win.locator(".topbar__search-input").fill("St Bride Printing Library in London");
+    await win.locator(".search-result").first().waitFor();
+    await win.locator(".search-result").first().click();
+    await win.waitForSelector(".note-body .note-search-highlight");
+    assert.equal(await win.locator(".note-body .note-search-highlight").count(), 1);
+    assert.equal(await win.locator(".search-panel__match-navigation").count(), 0);
+    await win.waitForSelector(".note-body .note-search-highlight", {
+      state: "detached",
+      timeout: 5000,
+    });
+
     await win.locator(".topbar__search-input").press("Escape");
     await win.waitForSelector(".search-panel", { state: "detached" });
   });
