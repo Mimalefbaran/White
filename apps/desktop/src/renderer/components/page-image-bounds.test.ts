@@ -70,3 +70,46 @@ describe("calculatePageImageBounds", () => {
     expect(bounds.rightEdge).toBe(600);
   });
 });
+
+
+describe("clampPageImageX", () => {
+  it("brings an off-screen image into a narrow main column without changing its stored position", async () => {
+    const { clampPageImageX } = await import("./page-image-bounds");
+    const narrow = calculatePageImageBounds(240, 180, {
+      pageLeft: 100,
+      pageWidth: 1200,
+      pageHeight: 900,
+      mainLeft: 100,
+      mainClientLeft: 0,
+      mainClientWidth: 660,
+    });
+
+    expect(clampPageImageX(900, narrow)).toBe(420);
+    // The function is render-only; a subsequent wide layout can show the
+    // original persisted coordinate again.
+    const wide = calculatePageImageBounds(240, 180, {
+      pageLeft: 100,
+      pageWidth: 1200,
+      pageHeight: 900,
+      mainLeft: 100,
+      mainClientLeft: 0,
+      mainClientWidth: 1200,
+    });
+    expect(clampPageImageX(900, wide)).toBe(900);
+  });
+
+  it("respects the visible left offset when a banner occupies a side lane", async () => {
+    const { clampPageImageX } = await import("./page-image-bounds");
+    const bounds = calculatePageImageBounds(240, 180, {
+      pageLeft: 80,
+      pageWidth: 1200,
+      pageHeight: 900,
+      mainLeft: 100,
+      mainClientLeft: 0,
+      mainClientWidth: 660,
+    });
+
+    expect(clampPageImageX(0, bounds)).toBe(20);
+    expect(clampPageImageX(900, bounds)).toBe(420);
+  });
+});
