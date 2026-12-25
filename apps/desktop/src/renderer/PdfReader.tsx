@@ -663,10 +663,13 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
       const data = annotations.length
         ? await exportPdfWithAnnotations(original, annotations)
         : original;
-      const annotatedFileName = `${fileName.replace(/\.pdf$/iu, "")}-annotated.pdf`;
-      const result = await window.kos.savePdf({ fileName: annotatedFileName, data });
+      const hasAnnotations = annotations.length > 0;
+      const outputFileName = hasAnnotations
+        ? `${fileName.replace(/\.pdf$/iu, "")}-annotated.pdf`
+        : fileName;
+      const result = await window.kos.savePdf({ fileName: outputFileName, data });
       setSaveStatus(result.saved
-        ? annotations.length
+        ? hasAnnotations
           ? `Annotated PDF copy saved (${annotations.length} annotations).`
           : "PDF copy saved."
         : "Save cancelled.");
@@ -1636,7 +1639,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
             <div className="pdf-menu-group pdf-menu-actions">
               <button onClick={() => { fileInput.current?.click(); setMoreOpen(false); }}><Glyph icon={Upload} size={20} /> Open PDF…</button>
               <button onClick={() => { window.print(); setMoreOpen(false); }}><Glyph icon={Printer} size={20} /> Print</button>
-              {loadedFile && <button disabled={isSavingFile} onClick={() => { void savePdfCopy(); setMoreOpen(false); }}><Glyph icon={Download} size={20} /> {isSavingFile ? "Saving…" : "Save annotated copy…"}</button>}
+              {loadedFile && <button disabled={isSavingFile} onClick={() => { void savePdfCopy(); setMoreOpen(false); }}><Glyph icon={Download} size={20} /> {isSavingFile ? "Saving…" : annotations.length > 0 ? "Save annotated copy…" : "Save a copy…"}</button>}
             </div>
             <div className="pdf-menu-divider" />
             <div className="pdf-menu-group">
