@@ -1029,7 +1029,7 @@ try {
     }));
     await win.setViewportSize({
       width: originalViewport.width,
-      height: Math.min(originalViewport.height, 420),
+      height: Math.min(originalViewport.height, 320),
     });
     await image.scrollIntoViewIfNeeded();
     await image.click({ button: "right" });
