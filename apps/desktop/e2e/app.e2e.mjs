@@ -1072,12 +1072,15 @@ try {
     assert.equal(await menu.getByRole("menuitem", { name: "Reset crop" }).count(), 0);
     assert.equal(await menu.getByRole("menuitem", { name: "Duplicate image" }).count(), 0);
     assert.equal(await menu.getByRole("menuitem", { name: "Paste image" }).isDisabled(), true);
-    const captionTrigger = menu.getByRole("menuitem", { name: "Add caption" });
+    const imageId = await image.getAttribute("data-image-id");
+    const existingCaption = win.locator("#page-image-caption-" + imageId);
+    const captionActionName = await existingCaption.count() > 0 ? "Edit caption" : "Add caption";
+    const captionTrigger = menu.getByRole("menuitem", { name: captionActionName });
     assert.equal(await captionTrigger.isVisible(), true);
     assert.equal(
-      await menu.locator('[role="menuitem"]').first().textContent(),
-      "Add caption",
-      "Add caption is the first context-menu command",
+      (await menu.locator('[role="menuitem"]').first().textContent())?.trim(),
+      captionActionName,
+      "the first context-menu command reflects whether this image already has a caption",
     );
     await captionTrigger.click();
 
@@ -1365,9 +1368,10 @@ try {
       /Lock image/,
     );
     await win.keyboard.press("Home");
-    assert.match(
-      await menu.locator('[role="menuitem"]:focus').textContent(),
-      /Add caption/,
+    assert.equal(
+      (await menu.locator('[role="menuitem"]:focus').textContent())?.trim(),
+      captionActionName,
+      "Home focuses the current first command, including Edit caption",
     );
     await win.keyboard.press("Escape");
     await menu.waitFor({ state: "detached" });
