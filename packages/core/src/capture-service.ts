@@ -265,9 +265,9 @@ export class CaptureService {
     }
     if (encodeBase64(bytes) !== encoded) throw new Error("Invalid base64 image data");
 
-    const blobRef = "blob:" + this.ctx.storage.putBlob(bytes, mediaType);
-    this.cacheImageSource(src, blobRef);
-    return blobRef;
+    const storedBlobRef = "blob:" + this.ctx.storage.putBlob(bytes, mediaType);
+    this.cacheImageSource(src, storedBlobRef);
+    return storedBlobRef;
   }
 
   private cacheImageSource(src: string, blobRef: string): void {
