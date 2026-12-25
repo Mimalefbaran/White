@@ -1475,13 +1475,19 @@ export function PageImageElement({
             type="button"
             role="menuitem"
             className="page-image-context-menu__danger"
-            onClick={() =>
-              <span className="page-image-context-menu__item-main">
-                <Glyph icon={Trash2} size={18} />
-                <span>Remove image</span>
-              </span>
-              <span className="page-image-context-menu__shortcut">Delete</span>
-            </button>
+            onClick={() => {
+              setContextMenu(null);
+              setCoverSubmenuOpen(false);
+              setVerticalSubmenuOpen(false);
+              onRemove();
+            }}
+          >
+            <span className="page-image-context-menu__item-main">
+              <Glyph icon={Trash2} size={18} />
+              <span>Remove image</span>
+            </span>
+            <span className="page-image-context-menu__shortcut">Delete</span>
+          </button>
         </div>,
         document.body,
       )}
