@@ -1,12 +1,11 @@
-import { Buffer } from "node:buffer";
 import { describe, expect, it, vi } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import type { StoredPdfAnnotation } from "./pdfAnnotations";
 import { exportPdfWithAnnotations, type PdfAnnotationLabelImage } from "./pdfExport";
 
-const labelPng = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=",
-  "base64",
+const labelPng = Uint8Array.from(
+  atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII="),
+  (character) => character.charCodeAt(0),
 );
 
 const makePdf = async () => {
@@ -31,7 +30,7 @@ const annotation = (overrides: Partial<StoredPdfAnnotation>): StoredPdfAnnotatio
 });
 
 const renderLabel = vi.fn(async (): Promise<PdfAnnotationLabelImage> => ({
-  bytes: new Uint8Array(labelPng),
+  bytes: labelPng.slice(),
   width: 72,
   height: 24,
 }));
