@@ -849,6 +849,10 @@ export function PageImageElement({
     if (event.key === "Escape" && cropping) {
       event.preventDefault();
       event.stopPropagation();
+      // Exiting crop mode leaves the image active. Do not rely on a new focus
+      // event here: the image may already own focus while its selection state
+      // was cleared by a preceding menu interaction.
+      onSelect();
       onCropToggle();
       return;
     }
