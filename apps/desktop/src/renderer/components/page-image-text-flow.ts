@@ -8,19 +8,31 @@ export interface PageFlowRect {
 }
 
 export interface PageImageTextWrap {
+  /** Stable identity for the one combined float per side. */
   id: string;
   side: "left" | "right";
+  /** Width of the float box; shapeOutside describes its active vertical regions. */
   width: number;
-  /** Height from the first ProseMirror line through the image, caption and bottom gap. */
+  /** Height from the first ProseMirror line through the last image interval. */
   height: number;
-  /** A polygon limits the float exclusion to the image's true vertical interval. */
+  /** One concave polygon combines every image exclusion on this side. */
   shapeOutside: string;
 }
+
+interface ExclusionInterval {
+  top: number;
+  bottom: number;
+  width: number;
+}
+
+interface WidthSegment extends ExclusionInterval {}
 
 const DEFAULT_TEXT_GAP = 22;
 export const PAGE_IMAGE_CAPTION_GAP = 8;
 const PAGE_IMAGE_CAPTION_LINE_HEIGHT = 19;
 const PAGE_IMAGE_CAPTION_AVERAGE_CHARACTER_WIDTH = 7;
+
+const MIN_TEXT_WRAP_LANE_WIDTH = 360;
 
 /** Estimates the caption's wrapped height using the same width and line height as its renderer. */
 export function estimatePageImageCaptionHeight(
@@ -40,39 +52,131 @@ export function estimatePageImageCaptionHeight(
   return lines * PAGE_IMAGE_CAPTION_LINE_HEIGHT;
 }
 
-function exclusionPolygon(
-  left: number,
-  top: number,
-  right: number,
-  bottom: number,
-): string {
-  return `polygon(${left}px ${top}px, ${right}px ${top}px, ${right}px ${bottom}px, ${left}px ${bottom}px)`;
-}
+/**
+ * Sweeps interval boundaries and keeps the widest active exclusion on each
+ * vertical slice. This merges overlapping images without widening the clear
+ * gaps between vertically separated images.
+ */
+function mergeWidthIntervals(intervals: readonly ExclusionInterval[]): WidthSegment[] {
+  if (intervals.length === 0) return [];
 
-const MIN_TEXT_WRAP_LANE_WIDTH = 360;
+  const boundaries = [...new Set(intervals.flatMap((interval) => [
+    interval.top,
+    interval.bottom,
+  ]))].sort((a, b) => a - b);
+  const segments: WidthSegment[] = [];
 
-function fullWidthTextBreak(
-  id: string,
-  textWidth: number,
-  top: number,
-  bottom: number,
-): PageImageTextWrap {
-  return {
-    id,
-    side: "left",
-    width: textWidth,
-    height: bottom,
-    shapeOutside: exclusionPolygon(0, top, textWidth, bottom),
-  };
+  for (let index = 0; index < boundaries.length - 1; index += 1) {
+    const top = boundaries[index] as number;
+    const bottom = boundaries[index + 1] as number;
+    if (bottom <= top) continue;
+
+    const width = intervals.reduce((maximum, interval) =>
+      interval.top < bottom && interval.bottom > top
+        ? Math.max(maximum, interval.width)
+        : maximum,
+    0);
+    if (width <= 0) continue;
+
+    const previous = segments[segments.length - 1];
+    if (previous && previous.bottom === top && previous.width === width) {
+      previous.bottom = bottom;
+    } else {
+      segments.push({ top, bottom, width });
+    }
+  }
+
+  return segments;
 }
 
 /**
- * Converts page-relative image frames into CSS float exclusions positioned
- * inside the actual ProseMirror root.
+ * Builds one concave polygon whose lobes are attached to a float's inner edge.
+ * Empty vertical gaps travel along that edge with zero area, so separate image
+ * intervals do not turn into one tall rectangular exclusion.
+ */
+function exclusionPolygon(
+  segments: readonly WidthSegment[],
+  side: "left" | "right",
+  boxWidth: number,
+): string {
+  const first = segments[0];
+  if (!first) return "polygon(0px 0px, 0px 0px, 0px 0px)";
+
+  const anchor = side === "left" ? 0 : boxWidth;
+  const points = [`${anchor}px ${first.top}px`];
+
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index] as WidthSegment;
+    const inner = side === "left" ? segment.width : boxWidth - segment.width;
+
+    points.push(
+      `${inner}px ${segment.top}px`,
+      `${inner}px ${segment.bottom}px`,
+      `${anchor}px ${segment.bottom}px`,
+    );
+
+    const next = segments[index + 1];
+    if (next && segment.bottom < next.top) {
+      points.push(`${anchor}px ${next.top}px`);
+    }
+  }
+
+  points.push(`${anchor}px ${first.top}px`);
+  return `polygon(${points.join(", ")})`;
+}
+
+function makeWrap(
+  side: "left" | "right",
+  intervals: readonly ExclusionInterval[],
+  boxWidth: number,
+  height: number,
+): PageImageTextWrap | null {
+  const segments = mergeWidthIntervals(intervals);
+  if (segments.length === 0 || boxWidth <= 0) return null;
+
+  return {
+    id: `page-image-text-wrap:${side}`,
+    side,
+    width: boxWidth,
+    height,
+    shapeOutside: exclusionPolygon(segments, side, boxWidth),
+  };
+}
+
+function fullWidthBreak(
+  intervals: readonly ExclusionInterval[],
+  textWidth: number,
+  height: number,
+): PageImageTextWrap[] {
+  const relevant = intervals.filter((interval) => interval.bottom > interval.top);
+  if (relevant.length === 0) return [];
+
+  const top = Math.min(...relevant.map((interval) => interval.top));
+  return [{
+    id: "page-image-text-wrap:break",
+    side: "left",
+    width: textWidth,
+    height,
+    shapeOutside: exclusionPolygon(
+      [{ top, bottom: height, width: textWidth }],
+      "left",
+      textWidth,
+    ),
+  }];
+}
+
+/**
+ * Converts page-relative image frames into at most one CSS float per side,
+ * positioned inside the actual ProseMirror root.
  *
- * All float widgets start at the first text position. Their polygon—not a
- * positive margin-top—determines the vertical interval where they exclude
- * text. This is important when a later image must not shorten earlier lines.
+ * The old implementation inserted one float widget for every image. Browsers
+ * laid those widgets out as independent floats at the same text position:
+ * floats on the same side displaced one another, while a later centred image
+ * could be laid over text already flowing around an earlier float.
+ *
+ * This implementation sweeps all image rectangles into two combined,
+ * side-anchored polygons. Their transparent gaps remain available to text,
+ * and a centre/full-width image fills both polygons over only its own Y range.
  */
 export function calculatePageImageTextWraps(
   images: readonly NotePageImage[],
@@ -80,85 +184,146 @@ export function calculatePageImageTextWraps(
   text: PageFlowRect,
   gap = DEFAULT_TEXT_GAP,
 ): PageImageTextWrap[] {
-  const textRight = text.left + text.width;
-  const textCenter = text.left + text.width / 2;
-
   if (text.width <= 0 || gap < 0) return [];
 
-  return images
-    .map((image): PageImageTextWrap | null => {
-      const imageLeft = page.left + image.x;
-      const imageRight = imageLeft + image.width;
-      const imageTop = page.top + image.y;
-      const captionHeight = estimatePageImageCaptionHeight(image);
-      const captionBlockHeight = captionHeight > 0
-        ? PAGE_IMAGE_CAPTION_GAP + captionHeight
-        : 0;
-      const imageBottom = imageTop + image.height + captionBlockHeight;
+  const textRight = text.left + text.width;
+  const textCenter = text.left + text.width / 2;
+  const leftIntervals: ExclusionInterval[] = [];
+  const rightIntervals: ExclusionInterval[] = [];
+  const breakIntervals: ExclusionInterval[] = [];
+  let height = 0;
 
-      const overlapLeft = Math.max(text.left, imageLeft);
-      const overlapRight = Math.min(textRight, imageRight);
-      const overlapWidth = overlapRight - overlapLeft;
+  for (const image of images) {
+    const imageLeft = page.left + image.x;
+    const imageRight = imageLeft + image.width;
+    const imageTop = page.top + image.y;
+    const captionHeight = estimatePageImageCaptionHeight(image);
+    const captionBlockHeight = captionHeight > 0
+      ? PAGE_IMAGE_CAPTION_GAP + captionHeight
+      : 0;
+    const imageBottom = imageTop + image.height + captionBlockHeight;
 
-      // Ignore frames that are outside the reading column or finish above it.
-      if (overlapWidth <= 0 || imageBottom <= text.top) return null;
+    const overlapLeft = Math.max(text.left, imageLeft);
+    const overlapRight = Math.min(textRight, imageRight);
+    const overlapWidth = overlapRight - overlapLeft;
 
-      // Images whose visual centre is near the reading column's centre
-      // use a full-width break. A small tolerance absorbs pointer jitter,
-      // without treating a left/right image that merely touches the centre
-      // with its edge as a centred image.
-      const centerTolerance = Math.max(gap * 2, text.width * 0.08);
-      const imageCenter = (imageLeft + imageRight) / 2;
-      const isCentered =
-        imageLeft < textCenter &&
-        imageRight > textCenter &&
-        Math.abs(imageCenter - textCenter) <= centerTolerance;
+    // Ignore frames that are outside the reading column or finish above it.
+    if (overlapWidth <= 0 || imageBottom <= text.top) continue;
 
-      const side = (overlapLeft + overlapRight) / 2 <= textCenter ? "left" : "right";
+    const top = Math.max(0, imageTop - text.top - gap);
+    const bottom = Math.max(0, imageBottom - text.top + gap);
+    if (bottom <= top) continue;
+    height = Math.max(height, bottom);
 
-      // The polygon starts one optical gap before the frame and ends one gap
-      // after it. Its transparent upper region preserves earlier paragraph lines.
-      const top = Math.max(0, imageTop - text.top - gap);
-      const bottom = Math.max(0, imageBottom - text.top + gap);
-      const height = bottom;
+    // Centre-crossing and near-full-width images are editorial breaks. Both
+    // side polygons will be filled over this interval, creating one clear row.
+    const centerTolerance = Math.max(gap * 2, text.width * 0.08);
+    const imageCenter = (imageLeft + imageRight) / 2;
+    const isCentered =
+      imageLeft < textCenter &&
+      imageRight > textCenter &&
+      Math.abs(imageCenter - textCenter) <= centerTolerance;
 
-      // Near-full-width and centre-crossing images become editorial breaks,
-      // with text resuming below them instead of switching float sides.
-      if (overlapWidth >= text.width - gap * 2 || isCentered) {
-        return fullWidthTextBreak(image.id, text.width, top, bottom);
-      }
+    if (overlapWidth >= text.width - gap * 2 || isCentered) {
+      breakIntervals.push({ top, bottom, width: text.width });
+      continue;
+    }
 
-      if (side === "left") {
-        // Anchor the float at the text column's left edge. Leave any area
-        // between the column edge and the image available to the text.
-        const width = Math.min(text.width, overlapRight - text.left + gap);
-        if (text.width - width < MIN_TEXT_WRAP_LANE_WIDTH) {
-          return fullWidthTextBreak(image.id, text.width, top, bottom);
-        }
-        const shapeLeft = Math.max(0, overlapLeft - text.left - gap);
-        return {
-          id: image.id,
-          side,
-          width,
-          height,
-          shapeOutside: exclusionPolygon(shapeLeft, top, width, bottom),
-        };
-      }
+    const side = (overlapLeft + overlapRight) / 2 <= textCenter ? "left" : "right";
 
-      // Anchor at the right edge and preserve the strip beyond the image.
+    if (side === "left") {
+      // The left float is anchored to the text column. Its polygon width ends
+      // at the image edge plus a gap, leaving the rest of the line available.
+      const width = Math.min(text.width, overlapRight - text.left + gap);
+      leftIntervals.push({ top, bottom, width });
+    } else {
       const width = Math.min(text.width, textRight - overlapLeft + gap);
-      if (text.width - width < MIN_TEXT_WRAP_LANE_WIDTH) {
-        return fullWidthTextBreak(image.id, text.width, top, bottom);
-      }
-      const rightInset = Math.max(0, textRight - overlapRight - gap);
-      const shapeRight = Math.max(0, width - rightInset);
-      return {
-        id: image.id,
-        side,
-        width,
+      rightIntervals.push({ top, bottom, width });
+    }
+  }
+
+  if (height <= 0) return [];
+
+  const maxLeft = Math.max(0, ...leftIntervals.map((interval) => interval.width));
+  const maxRight = Math.max(0, ...rightIntervals.map((interval) => interval.width));
+
+  // When both sides leave less than a readable lane at the same Y, turn just
+  // that overlap into a full-width break instead of letting text be squeezed
+  // beneath or across an image.
+  const sideBoundaries = [...new Set([
+    ...leftIntervals.flatMap((interval) => [interval.top, interval.bottom]),
+    ...rightIntervals.flatMap((interval) => [interval.top, interval.bottom]),
+  ])].sort((a, b) => a - b);
+
+  for (let index = 0; index < sideBoundaries.length - 1; index += 1) {
+    const top = sideBoundaries[index] as number;
+    const bottom = sideBoundaries[index + 1] as number;
+    if (bottom <= top) continue;
+
+    const leftWidth = leftIntervals.reduce((maximum, interval) =>
+      interval.top < bottom && interval.bottom > top
+        ? Math.max(maximum, interval.width)
+        : maximum,
+    0);
+    const rightWidth = rightIntervals.reduce((maximum, interval) =>
+      interval.top < bottom && interval.bottom > top
+        ? Math.max(maximum, interval.width)
+        : maximum,
+    0);
+
+    if (text.width - leftWidth - rightWidth < MIN_TEXT_WRAP_LANE_WIDTH) {
+      breakIntervals.push({ top, bottom, width: text.width });
+    }
+  }
+
+  if (breakIntervals.length > 0) {
+    // Two floats meet at the column centre. Each covers its own half (or more
+    // when required by a side image), so their combined polygons make a true
+    // full-width break without two full-width floats displacing one another.
+    if (maxLeft + maxRight > text.width) {
+      return fullWidthBreak(
+        [
+          ...leftIntervals,
+          ...rightIntervals,
+          ...breakIntervals,
+        ],
+        text.width,
         height,
-        shapeOutside: exclusionPolygon(0, top, shapeRight, bottom),
-      };
-    })
-    .filter((wrap): wrap is PageImageTextWrap => wrap !== null);
+      );
+    }
+
+    const leftBoxWidth = Math.min(
+      Math.max(text.width / 2, maxLeft),
+      text.width - maxRight,
+    );
+    const rightBoxWidth = text.width - leftBoxWidth;
+    const leftShape = [
+      ...leftIntervals,
+      ...breakIntervals.map((interval) => ({ ...interval, width: leftBoxWidth })),
+    ];
+    const rightShape = [
+      ...rightIntervals,
+      ...breakIntervals.map((interval) => ({ ...interval, width: rightBoxWidth })),
+    ];
+
+    return [
+      makeWrap("left", leftShape, leftBoxWidth, height),
+      makeWrap("right", rightShape, rightBoxWidth, height),
+    ].filter((wrap): wrap is PageImageTextWrap => wrap !== null);
+  }
+
+  if (maxLeft + maxRight > text.width) {
+    // Rare pathological layout: two very wide images occur at disjoint Y
+    // ranges, so their fixed float boxes cannot sit beside one another.
+    return fullWidthBreak(
+      [...leftIntervals, ...rightIntervals],
+      text.width,
+      height,
+    );
+  }
+
+  return [
+    makeWrap("left", leftIntervals, maxLeft, height),
+    makeWrap("right", rightIntervals, maxRight, height),
+  ].filter((wrap): wrap is PageImageTextWrap => wrap !== null);
 }
