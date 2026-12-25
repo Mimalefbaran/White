@@ -157,7 +157,12 @@ export class CaptureService {
    * repeated autosaves and identical images share the exact same blob.
    */
   private storeImageSource(src: string): string {
-    if (IMAGE_BLOB_REF.test(src)) return src;
+    const blobRef = IMAGE_BLOB_REF.exec(src);
+    if (blobRef) {
+      const hash = blobRef[1] as string;
+      if (!this.ctx.storage.getBlob(hash)) throw new Error("Missing note image blob: " + hash);
+      return src;
+    }
 
     const match = IMAGE_DATA_URL.exec(src);
     if (!match) throw new Error("Unsupported note image source");
