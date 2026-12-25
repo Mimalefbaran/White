@@ -768,11 +768,22 @@ try {
       if (!body || images.length !== 2 || floats.length !== 1) {
         throw new Error("Two same-side images must be represented by one combined float");
       }
-      const range = document.createRange();
-      range.selectNodeContents(body);
-      const textRects = Array.from(range.getClientRects()).filter((rect) =>
-        rect.width > 0 && rect.height > 0
-      );
+      // Measure actual text fragments only. Selecting the entire body also
+      // returns the bounding boxes of our invisible float widgets, which are
+      // exclusions rather than rendered text and would create false overlaps.
+      const textRects = [];
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
+        acceptNode: (node) => (node.textContent ?? "").trim()
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_REJECT,
+      });
+      while (walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(walker.currentNode);
+        textRects.push(...Array.from(range.getClientRects()).filter((rect) =>
+          rect.width > 0 && rect.height > 0
+        ));
+      }
       const imageRects = images.map((image) => image.getBoundingClientRect());
       const overlaps = textRects.flatMap((textRect) =>
         imageRects.flatMap((imageRect, imageIndex) =>
@@ -836,11 +847,22 @@ try {
       if (!body || images.length !== 2 || floats.length !== 2) {
         throw new Error("A centred image must coordinate exactly two side floats");
       }
-      const range = document.createRange();
-      range.selectNodeContents(body);
-      const textRects = Array.from(range.getClientRects()).filter((rect) =>
-        rect.width > 0 && rect.height > 0
-      );
+      // Measure actual text fragments only. Selecting the entire body also
+      // returns the bounding boxes of our invisible float widgets, which are
+      // exclusions rather than rendered text and would create false overlaps.
+      const textRects = [];
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
+        acceptNode: (node) => (node.textContent ?? "").trim()
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_REJECT,
+      });
+      while (walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(walker.currentNode);
+        textRects.push(...Array.from(range.getClientRects()).filter((rect) =>
+          rect.width > 0 && rect.height > 0
+        ));
+      }
       const imageRects = images.map((image) => image.getBoundingClientRect());
       const overlapCount = textRects.filter((textRect) =>
         imageRects.some((imageRect) =>
@@ -1622,11 +1644,22 @@ try {
         throw new Error("Image floats must be direct children of the editable ProseMirror root");
       }
 
-      const range = document.createRange();
-      range.selectNodeContents(body);
-      const textRects = Array.from(range.getClientRects()).filter((rect) =>
-        rect.width > 0 && rect.height > 0
-      );
+      // Measure actual text fragments only. Selecting the entire body also
+      // returns the bounding boxes of our invisible float widgets, which are
+      // exclusions rather than rendered text and would create false overlaps.
+      const textRects = [];
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
+        acceptNode: (node) => (node.textContent ?? "").trim()
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_REJECT,
+      });
+      while (walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(walker.currentNode);
+        textRects.push(...Array.from(range.getClientRects()).filter((rect) =>
+          rect.width > 0 && rect.height > 0
+        ));
+      }
       const firstLineTop = textRects[0]?.top;
       const firstLineRects = firstLineTop === undefined
         ? []
