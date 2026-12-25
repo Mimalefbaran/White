@@ -1,9 +1,23 @@
-import { CalendarDays, CircleHelp, EllipsisVertical, Settings, Settings2, SquarePen } from "lucide-react";
+import { CalendarDays, CircleHelp, EllipsisVertical, Images, Settings, Settings2, SquarePen } from "lucide-react";
 import { Glyph } from "./Glyph";
 
-export function LeftRail() {
+interface LeftRailProps {
+  galleryOpen?: boolean;
+  onToggleGallery?: () => void;
+}
+
+export function LeftRail({ galleryOpen = false, onToggleGallery }: LeftRailProps) {
   return (
     <nav className="rail rail--left" aria-label="Workspace">
+      <button
+        type="button"
+        className="icon-btn rail__btn"
+        aria-label={galleryOpen ? "Notes" : "Gallery"}
+        aria-current={galleryOpen ? "page" : undefined}
+        onClick={onToggleGallery}
+      >
+        <Glyph icon={Images} />
+      </button>
       <button type="button" className="icon-btn rail__btn" aria-label="Customize">
         <Glyph icon={Settings2} />
       </button>

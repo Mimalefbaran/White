@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import {
   ChevronRight, ClipboardPaste, Copy, Crop, FlipHorizontal, FlipVertical,
-  Image as ImageIcon, Lock, Move, PanelLeft, PanelRight, RectangleHorizontal,
+  Lock, Move, PanelLeft, PanelRight, RectangleHorizontal,
   RectangleVertical, RefreshCw, RotateCcw, RotateCw, Trash2, Type, Unlock, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { Glyph } from "./Glyph";
@@ -1529,19 +1529,6 @@ export function PageImageElement({
 
           <div className="page-image-context-menu__separator" role="separator" />
           <div className="page-image-context-menu__heading" aria-hidden="true">IMAGE</div>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              closeContextMenu();
-              openImageViewer();
-            }}
-          >
-            <span className="page-image-context-menu__item-main">
-              <Glyph icon={ImageIcon} size={18} />
-              <span>View image</span>
-            </span>
-          </button>
           <button
             type="button"
             role="menuitem"

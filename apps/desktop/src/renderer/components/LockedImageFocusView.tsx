@@ -12,6 +12,9 @@ interface LockedImageFocusViewProps {
   onPrevious: () => void;
   onNext: () => void;
   onSelectImage: (imageId: string) => void;
+  showFilmstrip?: boolean;
+  viewerLabel?: string;
+  filmstripLabel?: string;
 }
 
 const RTL_CHAR = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/u;
@@ -33,6 +36,9 @@ export function LockedImageFocusView({
   onPrevious,
   onNext,
   onSelectImage,
+  showFilmstrip = true,
+  viewerLabel = "Article image viewer",
+  filmstripLabel = "Article images",
 }: LockedImageFocusViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const activeThumbnailRef = useRef<HTMLButtonElement>(null);
@@ -201,7 +207,7 @@ export function LockedImageFocusView({
       data-layout={isPortrait ? "portrait" : "landscape"}
       role="dialog"
       aria-modal="true"
-      aria-label="Article image viewer"
+      aria-label={viewerLabel}
       tabIndex={-1}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -260,38 +266,40 @@ export function LockedImageFocusView({
         </div>
       )}
 
-      <div
-        className="locked-image-focus__filmstrip"
-        data-scrollbar="custom"
-        role="toolbar"
-        aria-label="Article images"
-        dir="ltr"
-      >
-        {images.map((item, index) => (
-          <button
-            key={item.id}
-            ref={item.id === image.id ? activeThumbnailRef : undefined}
-            type="button"
-            className="locked-image-focus__thumbnail"
-            aria-label={`Image ${index + 1} of ${images.length}: ${item.alt || "Article image"}${unavailableImageIds.has(item.id) ? ", unavailable" : ""}`}
-            aria-current={item.id === image.id ? "true" : undefined}
-            onClick={() => onSelectImage(item.id)}
-          >
-            <img
-              src={item.src}
-              alt=""
-              draggable={false}
-              aria-hidden={unavailableImageIds.has(item.id)}
-              style={{ visibility: unavailableImageIds.has(item.id) ? "hidden" : "visible" }}
-              onError={() => markImageUnavailable(item.id)}
-              onLoad={() => markImageAvailable(item.id)}
-            />
-            {unavailableImageIds.has(item.id) && (
-              <span className="locked-image-focus__thumbnail-unavailable" aria-hidden="true">×</span>
-            )}
-          </button>
-        ))}
-      </div>
+      {showFilmstrip && (
+        <div
+          className="locked-image-focus__filmstrip"
+          data-scrollbar="custom"
+          role="toolbar"
+          aria-label={filmstripLabel}
+          dir="ltr"
+        >
+          {images.map((item, index) => (
+            <button
+              key={item.id}
+              ref={item.id === image.id ? activeThumbnailRef : undefined}
+              type="button"
+              className="locked-image-focus__thumbnail"
+              aria-label={`Image ${index + 1} of ${images.length}: ${item.alt || "Article image"}${unavailableImageIds.has(item.id) ? ", unavailable" : ""}`}
+              aria-current={item.id === image.id ? "true" : undefined}
+              onClick={() => onSelectImage(item.id)}
+            >
+              <img
+                src={item.src}
+                alt=""
+                draggable={false}
+                aria-hidden={unavailableImageIds.has(item.id)}
+                style={{ visibility: unavailableImageIds.has(item.id) ? "hidden" : "visible" }}
+                onError={() => markImageUnavailable(item.id)}
+                onLoad={() => markImageAvailable(item.id)}
+              />
+              {unavailableImageIds.has(item.id) && (
+                <span className="locked-image-focus__thumbnail-unavailable" aria-hidden="true">×</span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
     </div>,
     document.body,
   );

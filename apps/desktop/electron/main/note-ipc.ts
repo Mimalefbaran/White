@@ -1,6 +1,6 @@
 import { ipcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
 import type { Core } from "@kos/core";
-import { IPC, type NoteDto, type SaveNoteResponse } from "../../src/shared/ipc";
+import { IPC, type GalleryNoteDto, type NoteDto, type SaveNoteResponse } from "../../src/shared/ipc";
 import { parseSaveRequest } from "./request-validation";
 import { DESIGN_REFERENCE_NOTE } from "./seed";
 
@@ -22,6 +22,22 @@ function openNote(core: Core): NoteDto {
   };
 }
 
+/** Returns all live notes with their resolved image sources for the gallery. */
+function listNotes(core: Core): GalleryNoteDto[] {
+  return core.capture.listNoteIds().flatMap((id) => {
+    const note = core.capture.getNote(id);
+    if (!note) return [];
+    const updatedAt = Number(note.updatedHlc.slice(0, 15));
+    return [{
+      id: note.id,
+      title: note.title,
+      images: note.images,
+      updatedAt: Number.isFinite(updatedAt) ? updatedAt : 0,
+      ...(note.banner ? { banner: note.banner } : {}),
+    }];
+  });
+}
+
 /**
  * Registers the typed IPC surface. Only the main frame of the app's own window
  * may call it; anything else is refused.
@@ -35,6 +51,11 @@ export function registerNoteIpc(core: Core, trustedContents: () => WebContents |
   ipcMain.handle(IPC.openNote, (e): NoteDto => {
     if (!trusted(e)) throw new Error("Untrusted sender");
     return openNote(core);
+  });
+
+  ipcMain.handle(IPC.listNotes, (e): GalleryNoteDto[] => {
+    if (!trusted(e)) throw new Error("Untrusted sender");
+    return listNotes(core);
   });
 
   ipcMain.handle(IPC.saveNote, (e, raw: unknown): SaveNoteResponse => {

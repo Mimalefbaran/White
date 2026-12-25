@@ -1157,18 +1157,46 @@ try {
     assert.equal(await cancelledCaptionInput.count(), 0);
     assert.equal(await caption.textContent(), "A revised image caption.");
 
-    // The full-screen viewer is available for ordinary images as well as banners.
-    // Its filmstrip includes every image in the current article and supports
-    // direct selection plus previous/next navigation.
+    // Image actions no longer include a redundant View image menu item.
+    // The note viewer remains keyboard-accessible, but its filmstrip now lives
+    // in the workspace Gallery and spans images from every saved note.
     await dropOnePixelImage(win, 780, 420);
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
     const secondImage = win.locator(".page-image").nth(1);
     await secondImage.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await menu.getByRole("menuitem", { name: "View image" }).click();
-    const gallery = win.getByRole("dialog", { name: "Article image viewer" });
-    await gallery.waitFor({ state: "visible" });
-    const filmstrip = gallery.getByRole("toolbar", { name: "Article images" });
+    assert.equal(
+      await menu.getByRole("menuitem", { name: "View image" }).count(),
+      0,
+      "the image context menu no longer exposes View image",
+    );
+    await win.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+
+    await secondImage.focus();
+    await secondImage.press("Enter");
+    const noteImageViewer = win.getByRole("dialog", { name: "Article image viewer" });
+    await noteImageViewer.waitFor({ state: "visible" });
+    assert.equal(
+      await noteImageViewer.getByRole("toolbar", { name: "Article images" }).count(),
+      0,
+      "the note viewer no longer owns the filmstrip",
+    );
+    await win.keyboard.press("Escape");
+    await noteImageViewer.waitFor({ state: "detached" });
+
+    await win.getByRole("button", { name: "Gallery" }).click();
+    await win.getByRole("heading", { name: "Photos" }).waitFor({ state: "visible" });
+    const galleryTiles = win.locator(".gallery__tile");
+    await win.waitForFunction(() => document.querySelectorAll(".gallery__tile").length === 2);
+    assert.equal(await win.getByRole("tab", { name: "Recent" }).getAttribute("aria-selected"), "true");
+    assert.equal(await win.getByRole("tab", { name: "1 month ago" }).count(), 1);
+    assert.equal(await win.getByRole("tab", { name: "3 month ago" }).count(), 1);
+    await galleryTiles.nth(1).click();
+
+    const galleryViewer = win.getByRole("dialog", { name: "Gallery image viewer" });
+    await galleryViewer.waitFor({ state: "visible" });
+    const filmstrip = galleryViewer.getByRole("toolbar", { name: "Gallery images" });
     const thumbnails = filmstrip.getByRole("button");
     const filmstripScrollbar = await filmstrip.evaluate((element) => ({
       width: getComputedStyle(element, "::-webkit-scrollbar").width,
@@ -1176,19 +1204,21 @@ try {
       size: getComputedStyle(document.documentElement).getPropertyValue("--scrollbar-size").trim(),
     }));
     assert.equal(filmstripScrollbar.width, filmstripScrollbar.size,
-      "the horizontal filmstrip scrollbar uses the same custom width token");
+      "the gallery filmstrip scrollbar uses the same custom width token");
     assert.equal(filmstripScrollbar.height, filmstripScrollbar.size,
-      "the horizontal filmstrip scrollbar uses the same custom thickness as vertical scrollbars");
+      "the gallery filmstrip scrollbar uses the same custom thickness as vertical scrollbars");
     assert.equal(await thumbnails.count(), 2);
     assert.equal(await thumbnails.nth(1).getAttribute("aria-current"), "true");
     await thumbnails.nth(0).click();
     assert.equal(await thumbnails.nth(0).getAttribute("aria-current"), "true");
-    await gallery.getByRole("button", { name: "Next image" }).click();
+    await galleryViewer.getByRole("button", { name: "Next image" }).click();
     assert.equal(await thumbnails.nth(1).getAttribute("aria-current"), "true");
     await win.keyboard.press("ArrowLeft");
     assert.equal(await thumbnails.nth(0).getAttribute("aria-current"), "true");
     await win.keyboard.press("Escape");
-    await gallery.waitFor({ state: "detached" });
+    await galleryViewer.waitFor({ state: "detached" });
+
+    await win.getByRole("button", { name: "Notes" }).click();
     await secondImage.focus();
     await secondImage.press("Delete");
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);

@@ -10,6 +10,7 @@ import { TableOfContents } from "./components/TableOfContents";
 import { NoteHeader } from "./components/NoteHeader";
 import { PageImageElement } from "./components/PageImageElement";
 import { LockedImageFocusView } from "./components/LockedImageFocusView";
+import { NoteGallery } from "./components/NoteGallery";
 import { preparePageImage } from "./components/preparePageImage";
 import {
   estimatePageImageCaptionHeight,
@@ -35,6 +36,7 @@ const newPageImageId = createUuidV7Generator({
 
 export function App() {
   const { note, title, images, direction: noteDirection, setTitle, setDoc, setImages } = useNote();
+  const [galleryOpen, setGalleryOpen] = useState(false);
   const [editorBinding, setEditorBinding] = useState<{ noteId: string | null; editor: Editor | null }>({ noteId: null, editor: null });
   const [commentSidebar, setCommentSidebar] = useState<{ noteId: string | null; visible: boolean }>({ noteId: null, visible: false });
   const onEditorReady = useCallback((instance: Editor | null) => {
@@ -449,8 +451,19 @@ export function App() {
       <div className="line line--v-right" />
       <div className="line line--h" />
 
-      <LeftRail />
-      <main className={"main" + mainBannerClass} style={mainBannerStyle}>
+      <LeftRail
+        galleryOpen={galleryOpen}
+        onToggleGallery={() => {
+          setGalleryOpen((open) => !open);
+          setExpandedImageId(null);
+          setExpandedImageSourceSize(null);
+        }}
+      />
+      <main
+        className={galleryOpen ? "main main--gallery" : "main" + mainBannerClass}
+        style={galleryOpen ? undefined : mainBannerStyle}
+      >
+        <div className="note-workspace" hidden={galleryOpen}>
         <div className="editor-toolbar-row">
           <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
           <EditingToolbar
@@ -577,6 +590,22 @@ export function App() {
             </div>
           </article>
         </div>
+        </div>
+        {galleryOpen && (
+          <div className="gallery-workspace">
+            <div className="editor-toolbar-row">
+              <Breadcrumb folderName="Gallery" title="Photos" />
+            </div>
+            <NoteGallery
+              currentNote={{
+                id: note.id,
+                title,
+                images,
+                updatedAt: Date.now(),
+              }}
+            />
+          </div>
+        )}
       </main>
       {draggingPageImageId && snapOverlayBounds && createPortal(
         <div
@@ -626,6 +655,7 @@ export function App() {
           onPrevious={() => navigateExpandedImage(-1)}
           onNext={() => navigateExpandedImage(1)}
           onSelectImage={selectExpandedImage}
+          showFilmstrip={false}
         />
       )}
     </div>
