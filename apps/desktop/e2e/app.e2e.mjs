@@ -1811,12 +1811,46 @@ try {
   });
 
   await step("two staggered page images wrap only their own vertical intervals", async () => {
-    // The second image is right-aligned and starts lower than the first one.
-    // Its float shape must not shorten the first paragraph's opening lines.
-    await dropOnePixelImage(win, 940, 760);
-    await win.waitForFunction(() =>
-      document.querySelectorAll(".note-body__image-exclusion").length === 2
-    );
+    // Put the existing landscape frame clearly on the left side of the text
+    // column, then drop a second frame on the right at a lower Y coordinate.
+    // The combined-float implementation emits one widget per occupied side,
+    // not one widget per image.
+    const firstImage = win.locator(".page-image").first();
+    const firstBox = await firstImage.boundingBox();
+    assert.ok(firstBox);
+    const firstStoredX = Number(await firstImage.getAttribute("data-stored-x"));
+    const targetFirstX = 100;
+    const dragDelta = targetFirstX - firstStoredX;
+    if (Math.abs(dragDelta) > 1) {
+      await win.mouse.move(firstBox.x + firstBox.width / 2, firstBox.y + firstBox.height / 2);
+      await win.mouse.down();
+      await win.mouse.move(
+        firstBox.x + firstBox.width / 2 + dragDelta,
+        firstBox.y + firstBox.height / 2,
+        { steps: 8 },
+      );
+      await win.mouse.up();
+    }
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".page-image");
+      return element instanceof HTMLElement && Number(element.dataset.storedX) === 100;
+    });
+
+    const secondDropX = await win.evaluate(() => {
+      const page = document.querySelector(".page");
+      const body = document.querySelector(".note-body");
+      if (!page || !body) throw new Error("Page or note body is missing");
+      const pageRect = page.getBoundingClientRect();
+      const bodyRect = body.getBoundingClientRect();
+      // dropOnePixelImage centres its 480px frame at x. This places its right
+      // edge 30px inside the text column's right boundary.
+      return Math.max(240, bodyRect.right - pageRect.left - 270);
+    });
+    await dropOnePixelImage(win, secondDropX, 760);
+    await win.waitForFunction(() => {
+      const count = document.querySelectorAll(".note-body__image-exclusion").length;
+      return count >= 1 && count <= 2;
+    });
 
     const layout = await win.evaluate(() => {
       const images = Array.from(document.querySelectorAll(".page-image"));
@@ -1861,7 +1895,10 @@ try {
         )
       );
 
+      const exclusionPaths = exclusions.map((element) => getComputedStyle(element).shapeOutside);
       return {
+        floatCount: exclusions.length,
+        subpathCount: exclusionPaths.reduce((total, path) => total + (path.match(/M /g) ?? []).length, 0),
         textLineCount: textRects.length,
         overlapCount: overlaps.length,
         firstLineLeft: firstLineRects.length ? Math.min(...firstLineRects.map((rect) => rect.left)) : 0,
@@ -1875,6 +1912,10 @@ try {
       };
     });
 
+    assert.ok(layout.floatCount >= 1 && layout.floatCount <= 2,
+      "two images should be represented by at most one combined float per side");
+    assert.ok(layout.subpathCount >= 2,
+      "the combined float paths must contain an exclusion region for each image");
     assert.ok(layout.firstAndSecondImagesStaggered, "the second image must start lower than the first");
     assert.ok(layout.textLineCount > 0, "the note should contain measurable text lines");
     assert.ok(layout.firstLineLeft >= layout.firstImageRight,
