@@ -1,14 +1,14 @@
 import { MAX_NOTE_PAGE_IMAGE_CAPTION_LENGTH } from "@kos/domain";
 
-const FIGURE_CAPTION_LINE = /^(?:fig(?:ure)?\\.?|image|plate|photo|picture|abbildung|abb\\.?|bild|شکل|تصویر|تصوير|عکس)\\s*(?:no\\.?\\s*)?#?[\\d۰-۹٠-٩]+(?:[.-][\\d۰-۹٠-٩]+)*(?:\\s*[:.)\\-–—]\\s*|\\s+)(.*)$/iu;
-const FIGURE_LABEL_ONLY = /^(?:fig(?:ure)?\\.?|image|plate|photo|picture|abbildung|abb\\.?|bild|شکل|تصویر|تصوير|عکس)\\s*(?:no\\.?\\s*)?#?[\\d۰-۹٠-٩]+(?:[.-][\\d۰-۹٠-٩]+)*[.:)]?$/iu;
+const FIGURE_CAPTION_LINE = /^(?:fig(?:ure)?\.?|image|plate|photo|picture|abbildung|abb\.?|bild|شکل|تصویر|تصوير|عکس)\s*(?:no\.?\s*)?#?[\d۰-۹٠-٩]+(?:[.-][\d۰-۹٠-٩]+)*(?:\s*[:.)\-–—]\s*|\s+)(.*)$/iu;
+const FIGURE_LABEL_ONLY = /^(?:fig(?:ure)?\.?|image|plate|photo|picture|abbildung|abb\.?|bild|شکل|تصویر|تصوير|عکس)\s*(?:no\.?\s*)?#?[\d۰-۹٠-٩]+(?:[.-][\d۰-۹٠-٩]+)*[.:)]?$/iu;
 
 /** Extract labelled figure captions from PDF text while leaving ordinary prose alone. */
 export function extractPdfFigureCaptions(pageText: string): string[] {
   const lines = pageText
-    .replace(/\\u0000/g, "")
-    .split(/\\r?\\n/)
-    .map((line) => line.replace(/\\s+/gu, " ").trim())
+    .replace(/\u0000/g, "")
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\s+/gu, " ").trim())
     .filter(Boolean);
   const captions: string[] = [];
 
