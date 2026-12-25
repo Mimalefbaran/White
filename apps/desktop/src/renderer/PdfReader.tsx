@@ -22,6 +22,10 @@ import {
   PdfOcrController, hasTooLittleText, ocrPageText, renderOcrLines, renderPageToPng, textFromItems,
   type BulkOcrResult,
 } from "./pdfOcr";
+import {
+  DEFAULT_PDF_SEARCH_OPTIONS, findPdfTextMatches,
+  type PdfSearchOptions, type PdfTextMatch,
+} from "./pdfSearch";
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -62,6 +66,8 @@ type PageLayout = "single" | "two";
 type ReaderPanel = "document" | "toc" | "thumbnails" | "annotations";
 type PdfOutlineEntry = { title: string; dest: unknown; items?: PdfOutlineEntry[] };
 type SelectionRect = { left: number; top: number; width: number; height: number };
+type PdfSearchOccurrence = PdfTextMatch & { page: number };
+type PdfSearchHighlight = { start: number; end: number; active: boolean };
 type PdfContextMenuState = {
   x: number;
   y: number;
@@ -108,7 +114,7 @@ function ownTextOf(layer: HTMLElement): string {
   return text;
 }
 
-function PdfPageCanvas({ pdfDocument, pageNumber, scale, quality, blur, adapt, ocr = null, ocrEnabled = false, ocrRevision = 0 }: {
+function PdfPageCanvas({ pdfDocument, pageNumber, scale, quality, blur, adapt, ocr = null, ocrEnabled = false, ocrRevision = 0, searchHighlights = [] }: {
   pdfDocument: PDFDocumentProxy;
   pageNumber: number;
   scale: number;
@@ -120,9 +126,12 @@ function PdfPageCanvas({ pdfDocument, pageNumber, scale, quality, blur, adapt, o
   ocrEnabled?: boolean;
   /** Bumped when a bulk run finishes, so an already-visible page picks up its new text. */
   ocrRevision?: number;
+  /** All occurrences on this page, with the current occurrence distinguished. */
+  searchHighlights?: PdfSearchHighlight[];
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
+  const searchHighlightsRef = useRef<HTMLDivElement>(null);
   const [rendered, setRendered] = useState(false);
   const [ocrStatus, setOcrStatus] = useState<"idle" | "running" | "done" | "error">("idle");
   const [ocrError, setOcrError] = useState("");
@@ -240,12 +249,61 @@ function PdfPageCanvas({ pdfDocument, pageNumber, scale, quality, blur, adapt, o
     };
   }, [rendered, pageNumber, scale, ocr, ocrEnabled, ocrAttempt, ocrRevision]);
 
+  // Map page-local match offsets back to text-layer nodes and paint every occurrence.
+  useEffect(() => {
+    const layer = textLayerRef.current;
+    const overlay = searchHighlightsRef.current;
+    if (!layer || !overlay) return;
+    overlay.replaceChildren();
+    if (!rendered || searchHighlights.length === 0) return;
+
+    const ocrLines = Array.from(layer.querySelectorAll(".pdf-ocr-line"));
+    const isOcrLayer = ocrLines.length > 0;
+    const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) => {
+        const inOcrLine = Boolean(node.parentElement?.closest(".pdf-ocr-line"));
+        return (isOcrLayer ? inOcrLine : !inOcrLine) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+      },
+    });
+    const nodes: Array<{ node: Text; start: number; end: number }> = [];
+    let offset = 0;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.nodeType !== Node.TEXT_NODE || !node.textContent) continue;
+      if (nodes.length > 0) offset += 1; // PDF.js items are joined with spaces; OCR lines with newlines.
+      const textNode = node as Text;
+      const start = offset;
+      offset += textNode.textContent.length;
+      nodes.push({ node: textNode, start, end: offset });
+    }
+
+    const layerBounds = layer.getBoundingClientRect();
+    for (const match of searchHighlights) {
+      const first = nodes.find((entry) => entry.start <= match.start && entry.end > match.start);
+      const last = nodes.find((entry) => entry.start < match.end && entry.end >= match.end);
+      if (!first || !last) continue;
+      const range = document.createRange();
+      range.setStart(first.node, Math.max(0, match.start - first.start));
+      range.setEnd(last.node, Math.min(last.node.textContent?.length ?? 0, match.end - last.start));
+      for (const rect of Array.from(range.getClientRects())) {
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        const highlight = document.createElement("div");
+        highlight.className = match.active ? "pdf-search-hit is-active" : "pdf-search-hit";
+        highlight.style.left = `${rect.left - layerBounds.left}px`;
+        highlight.style.top = `${rect.top - layerBounds.top}px`;
+        highlight.style.width = `${rect.width}px`;
+        highlight.style.height = `${rect.height}px`;
+        overlay.appendChild(highlight);
+      }
+    }
+  }, [rendered, pageNumber, searchHighlights]);
+
   const filter = [blur ? "blur(1.5px)" : "", adapt ? "invert(.9) hue-rotate(180deg) contrast(.92)" : ""].filter(Boolean).join(" ");
   return (
     <div className="pdf-rendered-page">
       <canvas ref={canvasRef} className="pdf-page-canvas" data-rendered-page={rendered ? String(pageNumber) : undefined}
         aria-label={`PDF page ${pageNumber}`} style={filter ? { filter } : undefined} />
       <div ref={textLayerRef} className="textLayer pdf-text-layer" aria-label={`Selectable text on page ${pageNumber}`} />
+      <div ref={searchHighlightsRef} className="pdf-search-highlights" aria-hidden="true" />
       {ocrStatus !== "idle" && (
         <div className={`pdf-ocr-badge is-${ocrStatus}`} role="status">
           {ocrStatus === "running" ? <><LoaderCircle size={13} /> Recognizing text…</>
@@ -400,9 +458,10 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   const searchOpenRef = useRef(searchOpen);
   searchOpenRef.current = searchOpen;
   const [searchText, setSearchText] = useState("");
+  const [searchOptions, setSearchOptions] = useState<PdfSearchOptions>(DEFAULT_PDF_SEARCH_OPTIONS);
   const submittedSearchRef = useRef<string | null>(null);
   const [searchResult, setSearchResult] = useState<"idle" | "found" | "missing" | "unsupported">("idle");
-  const [searchMatches, setSearchMatches] = useState<number[]>([]);
+  const [searchMatches, setSearchMatches] = useState<PdfSearchOccurrence[]>([]);
   const [searchMatchIndex, setSearchMatchIndex] = useState(0);
   const [searchPendingScans, setSearchPendingScans] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -814,41 +873,46 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   };
 
   const findTextInDocument = async (query: string) => {
-    const squash = (value: string) => value.replace(/\s+/g, " ").trim().toLocaleLowerCase();
-    const normalizedQuery = squash(query);
     setSearchMatches([]);
     setSearchMatchIndex(0);
     setSearchPendingScans(0);
-    if (!normalizedQuery) {
+    if (!query.trim()) {
       setSearchResult("idle");
       return;
     }
+
     if (!pdfDocument) {
-      const isFound = document.querySelector(".pdf-paper")?.textContent?.toLocaleLowerCase().includes(normalizedQuery) ?? false;
-      setSearchMatches(isFound ? [page] : []);
-      setSearchResult(isFound ? "found" : "missing");
+      const sampleText = document.querySelector(".pdf-paper")?.textContent ?? "";
+      const matches = findPdfTextMatches(sampleText, query, searchOptions)
+        .map((match) => ({ ...match, page }));
+      setSearchMatches(matches);
+      setSearchResult(matches.length ? "found" : "missing");
+      if (matches[0]) goToPage(matches[0].page);
       return;
     }
+
     setSearchResult("idle");
     try {
-      const matchingPages: number[] = [];
+      const allMatches: PdfSearchOccurrence[] = [];
       let pendingScans = 0;
       for (let pageNumber = 1; pageNumber <= pdfDocument.numPages; pageNumber += 1) {
         let pageText = await getOwnPageText(pdfDocument, pageNumber);
         if (hasTooLittleText(pageText)) {
-          // A scan: search what OCR has recognized so far and count what it has not.
+          // A scan: search recognized text and count pages that still need OCR.
           const recognized = ocrController?.cached(pageNumber);
-          if (recognized) pageText += ` ${ocrPageText(recognized)}`;
+          if (recognized) pageText = ocrPageText(recognized);
           else pendingScans += 1;
         }
-        if (squash(pageText).includes(normalizedQuery)) matchingPages.push(pageNumber);
+        for (const match of findPdfTextMatches(pageText, query, searchOptions)) {
+          allMatches.push({ ...match, page: pageNumber });
+        }
       }
       setSearchPendingScans(ocrController ? pendingScans : 0);
-      setSearchMatches(matchingPages);
+      setSearchMatches(allMatches);
       setSearchMatchIndex(0);
-      const firstMatch = matchingPages[0];
-      if (firstMatch !== undefined) {
-        goToPage(firstMatch);
+      const firstMatch = allMatches[0];
+      if (firstMatch) {
+        goToPage(firstMatch.page);
         setSearchResult("found");
       } else {
         setSearchResult("missing");
@@ -862,9 +926,9 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
     if (!searchMatches.length) return;
     const nextIndex = (searchMatchIndex + direction + searchMatches.length) % searchMatches.length;
     const nextMatch = searchMatches[nextIndex];
-    if (nextMatch === undefined) return;
+    if (!nextMatch) return;
     setSearchMatchIndex(nextIndex);
-    goToPage(nextMatch);
+    goToPage(nextMatch.page);
   };
 
   const searchDocument = (event: FormEvent<HTMLFormElement>) => {
@@ -872,6 +936,24 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
     submittedSearchRef.current = searchText.trim() ? searchText : null;
     void findTextInDocument(searchText);
   };
+
+  const toggleSearchOption = (option: keyof PdfSearchOptions) => {
+    submittedSearchRef.current = null;
+    setSearchOptions((current) => ({ ...current, [option]: !current[option] }));
+    setSearchMatches([]);
+    setSearchMatchIndex(0);
+    setSearchResult("idle");
+    setSearchPendingScans(0);
+  };
+
+  const currentSearchMatch = searchMatches[searchMatchIndex] ?? null;
+  const searchHighlightsForPage = (pageNumber: number): PdfSearchHighlight[] => searchMatches
+    .filter((match) => match.page === pageNumber)
+    .map((match) => ({
+      start: match.start,
+      end: match.end,
+      active: match === currentSearchMatch,
+    }));
 
   const clearHoverTranslation = () => {
     if (translationTimerRef.current !== null) {
