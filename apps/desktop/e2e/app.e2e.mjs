@@ -2023,12 +2023,41 @@ try {
     assert.ok(before);
     grip = await image.locator('[data-banner-resize="horizontal"]').boundingBox();
     assert.ok(grip);
-    await win.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    const horizontalGripCenter = {
+      x: grip.x + grip.width / 2,
+      y: grip.y + grip.height / 2,
+    };
+    await win.mouse.move(horizontalGripCenter.x, horizontalGripCenter.y);
     await win.mouse.down();
-    await win.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 + 36, { steps: 5 });
+    await win.mouse.move(horizontalGripCenter.x, horizontalGripCenter.y + 36, { steps: 5 });
     await win.mouse.up();
     after = await image.boundingBox();
-    assert.ok(after && after.height > before.height + 20);
+    const horizontalResizeMetrics = await image.evaluate((element) => {
+      const resize = element.querySelector<HTMLElement>('[data-banner-resize="horizontal"]');
+      const frame = element.getBoundingClientRect();
+      const handle = resize?.getBoundingClientRect();
+      return {
+        layout: element.className,
+        inlineHeight: element.style.height,
+        computedHeight: getComputedStyle(element).height,
+        frameHeight: frame.height,
+        handle: handle ? {
+          x: handle.x,
+          y: handle.y,
+          width: handle.width,
+          height: handle.height,
+        } : null,
+      };
+    });
+    assert.ok(
+      after && after.height > before.height + 20,
+      "horizontal banner handle should increase height: " + JSON.stringify({
+        beforeHeight: before.height,
+        afterHeight: after?.height,
+        horizontalGripCenter,
+        horizontalResizeMetrics,
+      }),
+    );
     assert.ok(Math.abs(after.y - before.y) < 1,
       "the upper edge stays fixed while the lower edge moves");
     await removeBanner(image);
