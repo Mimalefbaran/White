@@ -633,7 +633,7 @@ export function PageImageElement({
       window.removeEventListener("scroll", handleScroll, true);
       window.removeEventListener("resize", dismiss);
     };
-  }, [contextMenu]);
+  }, [contextMenu, onSelect]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
