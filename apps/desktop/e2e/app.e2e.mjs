@@ -822,7 +822,7 @@ try {
         // The exclusion algorithm adds its own gap on both sides of each frame.
         y: Math.max(
           bodyRect.top - pageRect.top + 420,
-          firstImageRect.bottom - pageRect.top + 160,
+          firstImageRect.bottom - pageRect.top + firstImageRect.height / 2 + 120,
         ),
       };
     });
@@ -874,6 +874,9 @@ try {
           return [rect.left, rect.top, rect.width, rect.height, getComputedStyle(element).cssFloat];
         }),
         images: imageRects.map((rect) => [rect.left, rect.top, rect.right, rect.bottom]),
+        verticalImageGap: imageRects[1] && imageRects[0]
+          ? imageRects[1].top - imageRects[0].bottom
+          : null,
         isPolygon: shape.startsWith("polygon("),
         polygonPointCount: shape.split(",").length - 1,
         overlapCount: overlaps.length,
@@ -881,6 +884,11 @@ try {
       };
     });
     assert.equal(sameSideFlow.floatCount, 1);
+    assert.ok(
+      sameSideFlow.verticalImageGap > 44,
+      "the two image frames must have a clear gap between their vertical intervals: " +
+        JSON.stringify(sameSideFlow.images),
+    );
     assert.equal(sameSideFlow.isPolygon, true, "one float must use one continuous polygon");
     assert.ok(
       sameSideFlow.polygonPointCount >= 8,
