@@ -1,8 +1,11 @@
 import { randomBytes } from "node:crypto";
 import {
+  closeSync,
   existsSync,
+  fsyncSync,
   linkSync,
   mkdirSync,
+  openSync,
   readFileSync,
   unlinkSync,
   writeFileSync,
@@ -83,16 +86,27 @@ export class ContentAddressedBlobStore {
     const encoded = Buffer.concat([MAGIC, Buffer.from([code]), Buffer.from(bytes)]);
     let published = false;
     try {
-      writeFileSync(temporary, encoded, { flag: "wx", mode: 0o600 });
+      // Flush the complete payload before publishing its content-addressed name.
+      // writeFileSync(fd, ...) leaves the descriptor open so fsyncSync can run.
+      const fd = openSync(temporary, "wx", 0o600);
+      try {
+        writeFileSync(fd, encoded);
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
+
       try {
         // linkSync fails with EEXIST instead of replacing an immutable blob.
         linkSync(temporary, target);
         published = true;
+        this.syncDirectory();
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       }
     } finally {
       if (existsSync(temporary)) unlinkSync(temporary);
+      if (published) this.syncDirectory();
     }
 
     // Only re-read and hash a blob when another writer won the publish race.
@@ -133,6 +147,21 @@ export class ContentAddressedBlobStore {
     }
     this.verified.set(hash, mediaType);
     return { mediaType, bytes };
+  }
+
+  /**
+   * Persist directory-entry changes on POSIX filesystems as well as file data.
+   * Windows does not expose a portable directory fsync through Node's fs API;
+   * the blob file itself is still flushed before its name is published.
+   */
+  private syncDirectory(): void {
+    if (!this.directory || process.platform === "win32") return;
+    const fd = openSync(this.directory, "r");
+    try {
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
   }
 
   private assertSameBlob(
