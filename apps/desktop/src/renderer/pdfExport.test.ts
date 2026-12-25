@@ -5,7 +5,7 @@ import type { StoredPdfAnnotation } from "./pdfAnnotations";
 import { exportPdfWithAnnotations, type PdfAnnotationLabelImage } from "./pdfExport";
 
 const labelPng = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0uUAAAAASUVORK5CYII=",
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=",
   "base64",
 );
 
