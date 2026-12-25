@@ -1539,10 +1539,10 @@ try {
     await win.keyboard.press("Escape");
     await menu.waitFor({ state: "detached" });
 
-    // The first Escape closes the context menu. A second Escape exits the
-    // crop mode that was entered earlier in this step; otherwise resize grips
-    // are intentionally absent in the following keyboard-resize scenario.
-    await win.keyboard.press("Escape");
+    // The first Escape closes the context menu. Route the second Escape to the
+    // image itself so it exits crop mode even if the portal did not restore
+    // document.activeElement to the image after a pointer-opened menu.
+    await image.press("Escape");
     await win.waitForFunction(() => {
       const element = document.querySelector(".page-image");
       return element instanceof HTMLElement &&
