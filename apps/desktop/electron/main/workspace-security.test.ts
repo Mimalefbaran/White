@@ -27,6 +27,7 @@ describe("workspace encryption and recovery", () => {
   afterEach(() => rmSync(tempDir, { recursive: true, force: true }));
 
   function createLegacyWorkspace(): void {
+    mkdirSync(join(workspaceDir, "snapshots"), { recursive: true });
     const storage = SqliteStorage.open({
       path: join(workspaceDir, "core.db"),
       snapshotDir: join(workspaceDir, "snapshots"),
