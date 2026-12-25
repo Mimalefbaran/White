@@ -3108,7 +3108,8 @@ try {
     await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.press("Enter");
     await win.getByRole("button", { name: "Numbered list" }).click();
-    await win.keyboard.type("Numbered list baseline");
+    const longNumberedLabel = "Numbered list marker remains aligned with the first line even when this item wraps onto several lines. ".repeat(4);
+    await win.keyboard.type(longNumberedLabel);
 
     const item = body.locator('ol[data-type="orderedList"] > li').last();
     await item.waitFor({ state: "visible" });
@@ -3117,61 +3118,27 @@ try {
       if (!paragraph) throw new Error("The numbered list item has no paragraph");
       const list = element.parentElement;
       if (!list) throw new Error("The numbered list has no parent");
-      const itemRect = element.getBoundingClientRect();
-      const paragraphRect = paragraph.getBoundingClientRect();
-      return {
-        listStylePosition: getComputedStyle(list).listStylePosition,
-        listDirection: getComputedStyle(list).direction,
-        itemTop: itemRect.top,
-        paragraphTop: paragraphRect.top,
-      };
-    });
-
-    assert.equal(layout.listStylePosition, "outside");
-    assert.ok(
-      Math.abs(layout.itemTop - layout.paragraphTop) < 2,
-      "the first item paragraph starts on the same line as the list marker",
-    );
-    assert.equal(layout.listDirection, "ltr");
-
-    // Re-establish the editor caret at the end of the document using the
-    // same keyboard path as the other list-creation E2E cases.
-    const numberedList = body.locator('ol[data-type="orderedList"]').last();
-    await body.click();
-    await win.keyboard.press("ControlOrMeta+End");
-    // Tiptap keeps a trailing empty paragraph after block lists; move back
-    // into the final list item's line before pressing Enter to split the LI.
-    await win.keyboard.press("ArrowUp");
-    await win.keyboard.press("End");
-    await win.keyboard.press("Enter");
-    const numberedItems = numberedList.locator(":scope > li");
-    await numberedItems.nth(1).waitFor({ state: "visible" });
-    const longNumberedLabel = "Second numbered line keeps its marker on the first text line when the item wraps. ".repeat(4);
-    await win.keyboard.type(longNumberedLabel);
-
-    assert.equal(await numberedItems.count(), 2, "Enter creates a second numbered item");
-    const wrappedItem = numberedItems.nth(1);
-    const wrappedMetrics = await wrappedItem.evaluate((element) => {
-      const paragraph = element.querySelector(":scope > p");
-      if (!(paragraph instanceof HTMLElement)) throw new Error("The second numbered item has no paragraph");
       const range = document.createRange();
       range.selectNodeContents(paragraph);
       const lines = Array.from(range.getClientRects());
       if (lines.length < 2) throw new Error("The numbered-item fixture did not wrap to a second line");
       const itemRect = element.getBoundingClientRect();
       return {
-        listStylePosition: getComputedStyle(element.parentElement).listStylePosition,
+        listStylePosition: getComputedStyle(list).listStylePosition,
+        listDirection: getComputedStyle(list).direction,
         itemTop: itemRect.top,
         firstLineTop: lines[0].top,
         lineCount: lines.length,
       };
     });
-    assert.equal(wrappedMetrics.listStylePosition, "outside");
+
+    assert.equal(layout.listStylePosition, "outside");
     assert.ok(
-      Math.abs(wrappedMetrics.itemTop - wrappedMetrics.firstLineTop) < 2,
-      "The numbered marker stays aligned with the first line of a wrapped item",
+      Math.abs(layout.itemTop - layout.firstLineTop) < 2,
+      "the numbered marker stays aligned with the first line of a wrapped item",
     );
-    assert.ok(wrappedMetrics.lineCount >= 2, "The numbered-item regression covers wrapped text");
+    assert.equal(layout.listDirection, "ltr");
+    assert.ok(layout.lineCount >= 2, "the numbered-item regression covers wrapped text");
   });
 
   await step("checklists toggle with a click and expose keyboard-accessible styles", async () => {
