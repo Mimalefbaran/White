@@ -7,6 +7,8 @@ import {
   mergeAttributes,
   type Editor,
 } from "@tiptap/core";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { Document } from "@tiptap/extension-document";
 import { Paragraph } from "@tiptap/extension-paragraph";
 import { Text } from "@tiptap/extension-text";
@@ -17,6 +19,7 @@ import { TrailingNode, UndoRedo } from "@tiptap/extensions";
 import { createUuidV7Generator, type PMNode } from "@kos/domain";
 import { MathExpression } from "./MathExpression";
 import { MultiCursor } from "./MultiCursor";
+import { findSearchHighlightRanges, type SearchHighlightRange } from "../search-highlight";
 
 const newBlockId = createUuidV7Generator({
   nowMs: () => Date.now(),
@@ -690,6 +693,41 @@ const TaskList = TiptapNode.create({
   ],
 });
 
+const searchHighlightPluginKey = new PluginKey<DecorationSet>("noteSearchHighlight");
+
+const SearchHighlight = Extension.create({
+  name: "searchHighlight",
+  addProseMirrorPlugins() {
+    return [
+      new Plugin<DecorationSet>({
+        key: searchHighlightPluginKey,
+        state: {
+          init: () => DecorationSet.empty,
+          apply(transaction, current) {
+            const ranges = transaction.getMeta(searchHighlightPluginKey) as
+              | SearchHighlightRange[]
+              | undefined;
+            if (ranges) {
+              return DecorationSet.create(
+                transaction.doc,
+                ranges.map(({ from, to }) =>
+                  Decoration.inline(from, to, { class: "note-search-highlight" }),
+                ),
+              );
+            }
+            return current.map(transaction.mapping, transaction.doc);
+          },
+        },
+        props: {
+          decorations(state) {
+            return searchHighlightPluginKey.getState(state) ?? DecorationSet.empty;
+          },
+        },
+      }),
+    ];
+  },
+});
+
 const TextAlignment = Extension.create({
   name: "textAlignment",
   addGlobalAttributes() {
@@ -715,16 +753,18 @@ interface NoteEditorProps {
   initialDoc: PMNode;
   onChange: (doc: PMNode) => void;
   onEditorReady: (editor: Editor | null) => void;
+  searchHighlight: { query: string; requestId: number } | null;
 }
 
 /**
  * The note body and its persisted Tiptap schema. Every block keeps a stable
  * UUIDv7 id; inline formatting is stored as ordinary ProseMirror marks/nodes.
  */
-export function NoteEditor({ initialDoc, onChange, onEditorReady }: NoteEditorProps) {
+export function NoteEditor({ initialDoc, onChange, onEditorReady, searchHighlight }: NoteEditorProps) {
   const editor = useEditor({
     extensions: [
       MultiCursor,
+      SearchHighlight,
       Document,
       Paragraph.configure({ HTMLAttributes: { dir: "auto" } }),
       Heading,
@@ -772,6 +812,37 @@ export function NoteEditor({ initialDoc, onChange, onEditorReady }: NoteEditorPr
     },
     onUpdate: ({ editor: ed }) => onChange(ed.getJSON() as PMNode),
   });
+
+  useEffect(() => {
+    if (!editor || !searchHighlight?.query.trim()) return;
+
+    const ranges = findSearchHighlightRanges(editor.state.doc, searchHighlight.query);
+    if (ranges.length === 0) return;
+
+    editor.view.dispatch(editor.state.tr.setMeta(searchHighlightPluginKey, ranges));
+    const firstRange = ranges[0]!;
+    const startNode = editor.view.domAtPos(firstRange.from).node;
+    const target = startNode.nodeType === Node.ELEMENT_NODE
+      ? startNode as Element
+      : startNode.parentElement;
+    target?.scrollIntoView({
+      block: "center",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
+
+    const timeout = window.setTimeout(() => {
+      if (!editor.isDestroyed) {
+        editor.view.dispatch(editor.state.tr.setMeta(searchHighlightPluginKey, []));
+      }
+    }, 2400);
+
+    return () => {
+      window.clearTimeout(timeout);
+      if (!editor.isDestroyed) {
+        editor.view.dispatch(editor.state.tr.setMeta(searchHighlightPluginKey, []));
+      }
+    };
+  }, [editor, searchHighlight?.query, searchHighlight?.requestId]);
 
   useEffect(() => {
     if (!editor) return;

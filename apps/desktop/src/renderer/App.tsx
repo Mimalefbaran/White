@@ -24,6 +24,12 @@ interface SearchPanelResizeState {
   startWidth: number;
 }
 
+interface SearchHighlightRequest {
+  noteId: string;
+  query: string;
+  requestId: number;
+}
+
 export function App() {
   const { note, title, setTitle, setDoc, openNote } = useNote();
   const [editorBinding, setEditorBinding] = useState<{
@@ -44,6 +50,8 @@ export function App() {
   const [commandOpen, setCommandOpen] = useState(false);
   const [searchPanelWidth, setSearchPanelWidth] = useState<number | null>(null);
   const [searchPanelResizing, setSearchPanelResizing] = useState(false);
+  const [searchHighlightRequest, setSearchHighlightRequest] = useState<SearchHighlightRequest | null>(null);
+  const searchHighlightRequestRef = useRef(0);
   const searchPanelResizeRef = useRef<SearchPanelResizeState | null>(null);
 
   const defaultSearchPanelWidth = Math.min(358, Math.max(240, window.innerWidth * 0.28));
@@ -162,10 +170,17 @@ export function App() {
   const label = title.trim() === "" ? UNTITLED : title;
 
   const openSearchResult = (id: string) => {
+    const query = searchQuery;
     void openNote(id)
       .then(() => {
         setFullScreenSearchOpen(false);
-        setSearchOpen(false);
+        if (query.trim()) {
+          setSearchHighlightRequest({
+            noteId: id,
+            query,
+            requestId: ++searchHighlightRequestRef.current,
+          });
+        }
       })
       .catch((error: unknown) => {
         setSearchError(error instanceof Error ? error.message : "The note could not be opened");
@@ -279,6 +294,9 @@ export function App() {
                   initialDoc={note.doc}
                   onChange={setDoc}
                   onEditorReady={onEditorReady}
+                  searchHighlight={searchHighlightRequest?.noteId === note.id
+                    ? searchHighlightRequest
+                    : null}
                 />
               </div>
               <aside

@@ -137,6 +137,30 @@ try {
 
     await win.click('.search-filter[data-filter="pages"]');
     await win.locator(".search-result").first().click();
+    await win.waitForSelector(".search-panel");
+    await win.waitForSelector(".note-body .note-search-highlight");
+    assert.equal(await win.locator(".search-panel").count(), 1);
+    assert.equal(await win.locator(".search-result--active").count(), 1);
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
+  await step("search highlights normalized Persian text without closing the result panel", async () => {
+    const sourceWord = "ياد\u200cگ\u0650يري";
+    await win.locator(".note-body p").first().fill("متن نمونه برای " + sourceWord + " و تمرین روزانه");
+    await win.waitForTimeout(1000);
+
+    await win.click(".topbar__search");
+    await win.fill(".topbar__search-input", "یادگیری");
+    await win.locator(".search-result").first().waitFor();
+    await win.locator(".search-result").first().click();
+    await win.waitForSelector(".search-panel");
+    const highlighted = win.locator(".note-body .note-search-highlight");
+    await highlighted.first().waitFor();
+    assert.equal(await highlighted.first().textContent(), sourceWord);
+    assert.equal(await win.locator(".search-panel").count(), 1);
+
+    await win.locator(".topbar__search-input").press("Escape");
     await win.waitForSelector(".search-panel", { state: "detached" });
   });
 

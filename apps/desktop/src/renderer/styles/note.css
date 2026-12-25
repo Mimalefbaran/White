@@ -1930,3 +1930,13 @@
     margin: 0;
   }
 }
+
+
+/* Short-lived decorations that show where a search result matched in the note. */
+.note-body .note-search-highlight {
+  color: inherit;
+  background: rgba(244, 194, 75, 0.52);
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}

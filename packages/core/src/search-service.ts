@@ -89,6 +89,7 @@ function normalizeSegment(value: string): string {
   return value.normalize("NFKC")
     .normalize("NFKD")
     .replace(/\p{M}+/gu, "")
+    .replace(/\u200c/gu, "")
     .replace(/\p{Cf}/gu, " ")
     .replace(/[\u0640]/g, "")
     .replace(/ٱ/g, "ا")

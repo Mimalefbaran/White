@@ -82,6 +82,16 @@ describe("SearchService", () => {
     expect(core.search.searchNotes("کتاب ها").map((result) => result.id)).toEqual([note.id]);
   });
 
+  it("matches Persian words with or without a zero-width non-joiner", () => {
+    const { core } = openReplica();
+    const note = core.capture.createNote({
+      title: "یادداشت فارسی",
+      doc: document(["متن دربارهٔ ياد‌گِيري و تمرین روزانه"]),
+    });
+
+    expect(core.search.searchNotes("یادگیری").map((result) => result.id)).toEqual([note.id]);
+  });
+
   it("keeps excerpts aligned when Persian diacritics are removed", () => {
     const { core } = openReplica();
     const prefix = "مقدمه ".repeat(35);
