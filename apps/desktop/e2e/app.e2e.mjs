@@ -1072,7 +1072,6 @@ try {
     assert.equal(await menu.getByRole("menuitem", { name: "Reset crop" }).count(), 0);
     assert.equal(await menu.getByRole("menuitem", { name: "Duplicate image" }).count(), 0);
     assert.equal(await menu.getByRole("menuitem", { name: "Paste image" }).isDisabled(), true);
-    const imageId = await image.getAttribute("data-image-id");
     // The accessible first command is the authoritative current state: a note
     // can restore an image with its caption before the caption paragraph has
     // completed its first layout pass.
