@@ -1104,6 +1104,7 @@ export function PageImageElement({
             ref={captionInputRef}
             id={"page-image-caption-input-" + image.id}
             aria-label="Image caption"
+            dir="auto"
             rows={2}
             maxLength={MAX_NOTE_PAGE_IMAGE_CAPTION_LENGTH}
             value={captionDraft}
@@ -1136,6 +1137,7 @@ export function PageImageElement({
       ) : image.caption?.trim() ? (
         <p
           id={"page-image-caption-" + image.id}
+          dir="auto"
           className={[
             "page-image__caption",
             image.banner?.layout === "horizontal"

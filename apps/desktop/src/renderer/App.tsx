@@ -566,7 +566,10 @@ export function App() {
           )}
 
           <article className={"note" + noteBannerClass}>
-            <div className={commentsVisible ? "note-layout has-comments" : "note-layout"}>
+            <div
+              className={commentsVisible ? "note-layout has-comments" : "note-layout"}
+              dir="auto"
+            >
               <TableOfContents editor={editor} />
               <div className="note-content">
               <NoteHeader
