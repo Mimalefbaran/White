@@ -744,6 +744,29 @@ try {
       "the header must use the clear side lane or move its content below the image",
     );
 
+    // Backspace/Delete on a non-image page control must not remove a previously
+    // selected image. The image itself owns deletion, and Ctrl/Cmd+Z restores it.
+    const originalImageId = await image.getAttribute("data-image-id");
+    await image.click();
+    const tocLink = win.locator(".note-toc__link").first();
+    await tocLink.waitFor({ state: "visible" });
+    await tocLink.focus();
+    await tocLink.press("Backspace");
+    await tocLink.press("Delete");
+    assert.equal(await win.locator(".page-image").count(), 1,
+      "page navigation controls must not delete the previously selected image");
+
+    await image.focus();
+    await image.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 0);
+    await win.keyboard.press("Control+z");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
+    assert.equal(
+      await win.locator(".page-image").first().getAttribute("data-image-id"),
+      originalImageId,
+      "Undo restores the deleted image with its stable identity",
+    );
+
     // Two images on the same side must share one float, with a separate path
     // sub-shape for each image instead of stacking their float boxes.
     const extraLeftDrop = await win.evaluate(() => {
