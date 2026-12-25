@@ -46,6 +46,12 @@ export function App() {
   const imagesRef = useRef<NotePageImage[]>([]);
   const imageClipboardRef = useRef<NotePageImage | null>(null);
   const imageNaturalSizesRef = useRef(new Map<string, { width: number; height: number }>());
+  const imageRemovalUndoStackRef = useRef<Array<{
+    images: NotePageImage[];
+    selectedImageId: string | null;
+    croppingImageId: string | null;
+  }>>([]);
+  const [canUndoImageRemoval, setCanUndoImageRemoval] = useState(false);
   const [hasCopiedImage, setHasCopiedImage] = useState(false);
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
   const [expandedImageId, setExpandedImageId] = useState<string | null>(null);
@@ -79,6 +85,50 @@ export function App() {
   const [activeSnapZone, setActiveSnapZone] = useState<PageImageSnapZone | null>(null);
   const [snapOverlayBounds, setSnapOverlayBounds] = useState<PageImageSnapBounds | null>(null);
   imagesRef.current = images;
+
+  const clearImageRemovalUndo = () => {
+    imageRemovalUndoStackRef.current = [];
+    setCanUndoImageRemoval(false);
+  };
+
+  const undoImageRemoval = useCallback(() => {
+    const snapshot = imageRemovalUndoStackRef.current.pop();
+    if (!snapshot) return;
+
+    imagesRef.current = snapshot.images;
+    setImages(snapshot.images);
+    setSelectedImageId(snapshot.selectedImageId);
+    setCroppingImageId(snapshot.croppingImageId);
+    setCanUndoImageRemoval(imageRemovalUndoStackRef.current.length > 0);
+    window.requestAnimationFrame(() => pageRef.current?.focus({ preventScroll: true }));
+  }, [setImages]);
+
+  useEffect(() => {
+    const handleUndoShortcut = (event: globalThis.KeyboardEvent) => {
+      if (
+        !(event.ctrlKey || event.metaKey) ||
+        event.shiftKey ||
+        event.altKey ||
+        event.key.toLowerCase() !== "z" ||
+        imageRemovalUndoStackRef.current.length === 0
+      ) return;
+
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest("input, textarea, select, [contenteditable='true']")
+      ) return;
+
+      event.preventDefault();
+      event.stopPropagation();
+      undoImageRemoval();
+    };
+
+    // Image history is separate from ProseMirror history. Only intercept Undo
+    // outside editable text so Ctrl/Cmd+Z continues to undo normal text edits.
+    document.addEventListener("keydown", handleUndoShortcut, true);
+    return () => document.removeEventListener("keydown", handleUndoShortcut, true);
+  }, [undoImageRemoval]);
 
   const bannerImage = images.find((image) => image.banner);
   const bannerLayout = bannerImage?.banner?.layout;
@@ -127,17 +177,32 @@ export function App() {
   };
 
   const updateImage = (next: NotePageImage) => {
+    clearImageRemovalUndo();
     const updated = imagesRef.current.map((image) => image.id === next.id ? next : image);
     imagesRef.current = updated;
     setImages(updated);
   };
 
   const removeImage = (id: string) => {
-    const updated = imagesRef.current.filter((image) => image.id !== id);
+    const current = imagesRef.current;
+    if (!current.some((image) => image.id === id)) return;
+
+    imageRemovalUndoStackRef.current.push({
+      images: current,
+      selectedImageId: selectedImageId ?? id,
+      croppingImageId: croppingImageId === id ? null : croppingImageId,
+    });
+    setCanUndoImageRemoval(true);
+
+    const updated = current.filter((image) => image.id !== id);
     imagesRef.current = updated;
     setImages(updated);
     if (selectedImageId === id) setSelectedImageId(null);
     if (croppingImageId === id) setCroppingImageId(null);
+
+    // The deleted image owns keyboard focus. Move focus to the page region so
+    // the next Ctrl/Cmd+Z can restore it instead of going to an unrelated UI.
+    window.requestAnimationFrame(() => pageRef.current?.focus({ preventScroll: true }));
   };
 
   const makeFloatingImage = (image: NotePageImage, offset = 24): NotePageImage => {
@@ -162,6 +227,7 @@ export function App() {
     imageId: string,
     banner: NotePageImage["banner"] | null,
   ) => {
+    clearImageRemovalUndo();
     const page = pageRef.current;
     const main = page?.closest<HTMLElement>(".main");
     const current = imagesRef.current.find((image) => image.id === imageId);
@@ -224,6 +290,7 @@ export function App() {
       banner: undefined,
       crop: floating.crop ? { ...floating.crop } : undefined,
     };
+    clearImageRemovalUndo();
     const updated = [...imagesRef.current, duplicate];
     imagesRef.current = updated;
     setImages(updated);
@@ -262,6 +329,7 @@ export function App() {
     const currentImage = imagesRef.current.find((image) => image.id === imageId);
 
     if (page && main && zone && currentImage) {
+      clearImageRemovalUndo();
       const nextBanner = snapPageImageToZone(
         currentImage,
         zone,
@@ -345,6 +413,7 @@ export function App() {
         };
       });
 
+      clearImageRemovalUndo();
       const next = [...current, ...added];
       imagesRef.current = next;
       setImages(next);
@@ -375,10 +444,22 @@ export function App() {
     } else if (event.key === "Escape") {
       if (croppingImageId) setCroppingImageId(null);
       else setSelectedImageId(null);
-    } else if ((event.key === "Delete" || event.key === "Backspace") && selectedImageId) {
+    } else if (event.key === "Delete" || event.key === "Backspace") {
+      // Deletion belongs to the focused PageImageElement. Other controls on
+      // the page (for example a table-of-contents button) must never delete
+      // whichever image happened to remain selected earlier.
       event.preventDefault();
-      removeImage(selectedImageId);
     }
+  };
+
+  const handleTitleChange = (next: string) => {
+    clearImageRemovalUndo();
+    setTitle(next);
+  };
+
+  const handleDocChange = (doc: Parameters<typeof setDoc>[0]) => {
+    clearImageRemovalUndo();
+    setDoc(doc);
   };
 
   return (
@@ -398,6 +479,8 @@ export function App() {
           <EditingToolbar
             key={note.id}
             editor={editor}
+            canUndoImage={canUndoImageRemoval}
+            onUndoImage={undoImageRemoval}
             onCommentsVisibilityChange={onCommentsVisibilityChange}
           />
         </div>
@@ -418,6 +501,7 @@ export function App() {
             ),
           }}
           role="region"
+          tabIndex={-1}
           aria-label="Note page"
           aria-describedby="note-page-instructions"
           onDragEnter={handlePageDragOver}
@@ -484,7 +568,7 @@ export function App() {
                 title={title}
                 images={pageContentImages}
                 pageRef={pageRef}
-                onTitleChange={setTitle}
+                onTitleChange={handleTitleChange}
                 folderNoteLabel={DESIGN_FIXTURE.folderNoteLabel}
                 tagLabel={DESIGN_FIXTURE.tagLabel}
               />
@@ -494,7 +578,7 @@ export function App() {
                 images={pageContentImages}
                 pageRef={pageRef}
                 layoutVersion={title}
-                onChange={setDoc}
+                onChange={handleDocChange}
                 onEditorReady={onEditorReady}
               />
               </div>
