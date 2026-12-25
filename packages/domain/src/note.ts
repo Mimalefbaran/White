@@ -30,7 +30,7 @@ export interface NoteBody {
 export const NOTE_BODY_SCHEMA = 1 as const;
 
 /** Inline nodes never carry block ids. */
-const INLINE_NODE_TYPES = new Set(["text", "hardBreak"]);
+const INLINE_NODE_TYPES = new Set(["text", "hardBreak", "mathExpression"]);
 
 export function emptyDoc(): PMNode {
   return { type: "doc", content: [{ type: "paragraph" }] };

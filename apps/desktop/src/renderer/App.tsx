@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, PointerEvent as ReactPointerEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { Editor } from "@tiptap/core";
 import type { SearchNoteDto } from "../shared/ipc";
 import { Breadcrumb } from "./components/Breadcrumb";
 import { CommandPalette, type SoftwareCommandId } from "./components/CommandPalette";
+import { EditingToolbar } from "./components/EditingToolbar";
 import { FullScreenSearch } from "./components/FullScreenSearch";
 import { NoteEditor } from "./components/NoteEditor";
+import { TableOfContents } from "./components/TableOfContents";
 import { NoteHeader } from "./components/NoteHeader";
 import { LeftRail, RightRail } from "./components/Rails";
 import { SearchPanel, type SearchFilter } from "./components/SearchPanel";
@@ -23,6 +26,14 @@ interface SearchPanelResizeState {
 
 export function App() {
   const { note, title, setTitle, setDoc, openNote } = useNote();
+  const [editorBinding, setEditorBinding] = useState<{
+    noteId: string | null;
+    editor: Editor | null;
+  }>({ noteId: null, editor: null });
+  const [commentSidebar, setCommentSidebar] = useState<{
+    noteId: string | null;
+    visible: boolean;
+  }>({ noteId: null, visible: false });
   const [searchOpen, setSearchOpen] = useState(false);
   const [fullScreenSearchOpen, setFullScreenSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -41,6 +52,13 @@ export function App() {
     Math.min(MAX_SEARCH_PANEL_WIDTH, window.innerWidth - 415),
   );
   const currentSearchPanelWidth = searchPanelWidth ?? defaultSearchPanelWidth;
+
+  const onEditorReady = useCallback((instance: Editor | null) => {
+    setEditorBinding({ noteId: note?.id ?? null, editor: instance });
+  }, [note?.id]);
+  const onCommentsVisibilityChange = useCallback((visible: boolean) => {
+    setCommentSidebar({ noteId: note?.id ?? null, visible });
+  }, [note?.id]);
 
   const onSearchPanelPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const panel = event.currentTarget.closest(".app")?.querySelector<HTMLElement>(".search-panel");
@@ -62,10 +80,7 @@ export function App() {
 
     const nextWidth = Math.min(
       maxSearchPanelWidth,
-      Math.max(
-        MIN_SEARCH_PANEL_WIDTH,
-        drag.startWidth + event.clientX - drag.startX,
-      ),
+      Math.max(MIN_SEARCH_PANEL_WIDTH, drag.startWidth + event.clientX - drag.startX),
     );
     setSearchPanelWidth(nextWidth);
   };
@@ -85,10 +100,7 @@ export function App() {
         ? maxSearchPanelWidth
         : currentSearchPanelWidth + (event.key === "ArrowRight" ? 16 : -16);
 
-    setSearchPanelWidth(Math.min(
-      maxSearchPanelWidth,
-      Math.max(MIN_SEARCH_PANEL_WIDTH, nextWidth),
-    ));
+    setSearchPanelWidth(Math.min(maxSearchPanelWidth, Math.max(MIN_SEARCH_PANEL_WIDTH, nextWidth)));
   };
 
   useEffect(() => {
@@ -136,7 +148,10 @@ export function App() {
 
   if (!note) return null;
 
+  const editor = editorBinding.noteId === note.id ? editorBinding.editor : null;
+  const commentsVisible = commentSidebar.noteId === note.id && commentSidebar.visible;
   const label = title.trim() === "" ? UNTITLED : title;
+
   const openSearchResult = (id: string) => {
     void openNote(id)
       .then(() => {
@@ -231,16 +246,40 @@ export function App() {
         />
       )}
       <main className="main">
-        <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
+        <div className="editor-toolbar-row">
+          <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
+          <EditingToolbar
+            key={note.id}
+            editor={editor}
+            onCommentsVisibilityChange={onCommentsVisibilityChange}
+          />
+        </div>
         <div className="page">
           <article className="note">
-            <NoteHeader
-              title={title}
-              onTitleChange={setTitle}
-              folderNoteLabel={DESIGN_FIXTURE.folderNoteLabel}
-              tagLabel={DESIGN_FIXTURE.tagLabel}
-            />
-            <NoteEditor key={note.id} initialDoc={note.doc} onChange={setDoc} />
+            <div className={commentsVisible ? "note-layout has-comments" : "note-layout"}>
+              <TableOfContents editor={editor} />
+              <div className="note-content">
+                <NoteHeader
+                  title={title}
+                  onTitleChange={setTitle}
+                  folderNoteLabel={DESIGN_FIXTURE.folderNoteLabel}
+                  tagLabel={DESIGN_FIXTURE.tagLabel}
+                />
+                <NoteEditor
+                  key={note.id}
+                  initialDoc={note.doc}
+                  onChange={setDoc}
+                  onEditorReady={onEditorReady}
+                />
+              </div>
+              <aside
+                id="note-comments-sidebar"
+                className="note-comments-slot"
+                aria-label="Comments beside note text"
+                aria-hidden={!commentsVisible}
+                hidden={!commentsVisible}
+              />
+            </div>
           </article>
         </div>
       </main>

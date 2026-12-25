@@ -61,17 +61,18 @@ export function CommandPalette({ onClose, onRun, onSearch }: CommandPaletteProps
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const trimmedQuery = query.trim();
-  const isSearchIntent = trimmedQuery.length > 0 && !trimmedQuery.startsWith("/");
   const commandQuery = trimmedQuery.startsWith("/")
     ? trimmedQuery.slice(1).trim().toLocaleLowerCase()
     : trimmedQuery.toLocaleLowerCase();
 
   const filteredCommands = useMemo(() => {
-    if (isSearchIntent || !commandQuery) return isSearchIntent ? [] : COMMANDS;
+    if (!commandQuery) return COMMANDS;
     return COMMANDS.filter((command) =>
       (command.label + " " + command.description).toLocaleLowerCase().includes(commandQuery),
     );
-  }, [commandQuery, isSearchIntent]);
+  }, [commandQuery]);
+
+  const isSearchIntent = trimmedQuery.length > 0 && !trimmedQuery.startsWith("/") && filteredCommands.length === 0;
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Escape") {
