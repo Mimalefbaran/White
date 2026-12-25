@@ -1,4 +1,3 @@
-import { Buffer } from "node:buffer";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -138,7 +137,7 @@ describe("CaptureService", () => {
     expect(versions.every((version) => version.bodyRef.length < 2_000)).toBe(true);
     const eventsJson = JSON.stringify(storage.readEvents(0));
     expect(eventsJson.includes(src)).toBe(false);
-    expect(eventsJson.length).toBeLessThan(100_000);
+    expect(eventsJson.length).toBeLessThan(src.length / 2);
     expect(storage.getBlob(blobHash)?.bytes.byteLength).toBe(bytes.byteLength);
     expect(core.capture.getNote(note.id)?.images[0]?.src).toBe(src);
   });
