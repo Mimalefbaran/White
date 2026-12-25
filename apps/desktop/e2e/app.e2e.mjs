@@ -2033,7 +2033,7 @@ try {
     await win.mouse.up();
     after = await image.boundingBox();
     const horizontalResizeMetrics = await image.evaluate((element) => {
-      const resize = element.querySelector<HTMLElement>('[data-banner-resize="horizontal"]');
+      const resize = element.querySelector('[data-banner-resize="horizontal"]');
       const frame = element.getBoundingClientRect();
       const handle = resize?.getBoundingClientRect();
       return {
