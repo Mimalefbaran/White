@@ -171,6 +171,10 @@ try {
     const breadcrumb = win.locator(".breadcrumb");
     const path = win.locator(".breadcrumb__path");
 
+    // Restore the exact previous inline style after this layout probe. An
+    // explicit width:100% persists into later viewport-sensitive image tests.
+    const previousInlineWidth = await row.evaluate((element) => element.style.width);
+
     // A narrow toolbar must keep the breadcrumb path completely hidden.
     await row.evaluate((element) => {
       element.style.width = "600px";
@@ -205,9 +209,10 @@ try {
     );
 
     // Restore the natural application width for the remaining end-to-end checks.
-    await row.evaluate((element) => {
-      element.style.width = "100%";
-    });
+    await row.evaluate((element, previousWidth) => {
+      if (previousWidth) element.style.width = previousWidth;
+      else element.style.removeProperty("width");
+    }, previousInlineWidth);
   });
 
   await step("comment sidebar is hidden until a thread or composer needs it", async () => {
