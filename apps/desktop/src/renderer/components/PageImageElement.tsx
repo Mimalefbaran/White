@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import {
-  ChevronRight, ClipboardPaste, Copy, Crop, Image as ImageIcon, Lock,
+  ChevronRight, ClipboardPaste, Copy, Crop, Image as ImageIcon, Lock, Move,
   PanelLeft, PanelRight, RectangleHorizontal, RectangleVertical, Trash2, Type, Unlock,
 } from "lucide-react";
 import { Glyph } from "./Glyph";
@@ -1096,7 +1096,7 @@ export function PageImageElement({
         <div
           ref={contextMenuRef}
           id={"page-image-menu-" + image.id}
-          className={"page-image-context-menu" + (coverSubmenuOpen ? " page-image-context-menu--submenu-open" : "")}
+          className={"page-image-context-menu" + (coverSubmenuOpen ? " page-image-context-menu--submenu-open" : "") + (verticalSubmenuOpen ? " page-image-context-menu--nested-open" : "")}
           role="menu"
           aria-label="Image actions"
           style={{ left: contextMenu.left, top: contextMenu.top }}
@@ -1240,11 +1240,15 @@ export function PageImageElement({
             onClick={() => {
               setCaptionDraft(image.caption ?? "");
               setCoverSubmenuOpen(false);
+              setVerticalSubmenuOpen(false);
               setCaptionEditorOpen(true);
               setContextMenu(null);
             }}
           >
-            {image.caption?.trim() ? "Edit caption" : "Add caption"}
+            <span className="page-image-context-menu__item-main">
+              <Glyph icon={Type} size={18} />
+              <span>{image.caption?.trim() ? "Edit caption" : "Add caption"}</span>
+            </span>
           </button>
 
           <div className="page-image-context-menu__separator" role="separator" />
@@ -1255,11 +1259,16 @@ export function PageImageElement({
             disabled={Boolean(image.locked)}
             onClick={() => {
               setContextMenu(null);
+              setCoverSubmenuOpen(false);
+              setVerticalSubmenuOpen(false);
               onCropToggle();
               rootRef.current?.focus();
             }}
           >
-            {cropping ? "Exit crop mode" : "Edit crop"}
+            <span className="page-image-context-menu__item-main">
+              <Glyph icon={Crop} size={18} />
+              <span>{cropping ? "Exit crop mode" : "Edit crop"}</span>
+            </span>
           </button>
           <button
             type="button"
@@ -1267,12 +1276,16 @@ export function PageImageElement({
             onClick={() => {
               setContextMenu(null);
               setCoverSubmenuOpen(false);
+              setVerticalSubmenuOpen(false);
               if (cropping) onCropToggle();
               onChange({ ...image, locked: !image.locked });
               rootRef.current?.focus();
             }}
           >
-            {image.locked ? "Unlock image" : "Lock image"}
+            <span className="page-image-context-menu__item-main">
+              <Glyph icon={image.locked ? Unlock : Lock} size={18} />
+              <span>{image.locked ? "Unlock image" : "Lock image"}</span>
+            </span>
           </button>
 
           <div className="page-image-context-menu__separator" role="separator" />
@@ -1287,7 +1300,10 @@ export function PageImageElement({
               rootRef.current?.focus();
             }}
           >
-            Copy image
+            <span className="page-image-context-menu__item-main">
+              <Glyph icon={Copy} size={18} />
+              <span>Copy image</span>
+            </span>
             <span className="page-image-context-menu__shortcut">Ctrl / ⌘ + C</span>
           </button>
           <button
@@ -1301,7 +1317,10 @@ export function PageImageElement({
               focusSelectedImage();
             }}
           >
-            Paste image
+            <span className="page-image-context-menu__item-main">
+              <Glyph icon={ClipboardPaste} size={18} />
+              <span>Paste image</span>
+            </span>
             <span className="page-image-context-menu__shortcut">Ctrl / ⌘ + V</span>
           </button>
 
@@ -1311,26 +1330,31 @@ export function PageImageElement({
             <button
               type="button"
               role="menuitem"
-              className={[
-                "page-image-context-menu__submenu-trigger",
-                coverSubmenuPlacement === "left" ? "page-image-context-menu__submenu-trigger--opens-left" : "",
-                coverSubmenuPlacement === "below" ? "page-image-context-menu__submenu-trigger--opens-below" : "",
-              ].filter(Boolean).join(" ")}
+              className="page-image-context-menu__submenu-trigger"
               aria-haspopup="menu"
               aria-expanded={coverSubmenuOpen}
               aria-controls={"page-image-cover-submenu-" + image.id}
               onClick={() => {
-                focusCoverSubmenuOnOpen.current = !coverSubmenuOpen;
-                setCoverSubmenuOpen((open) => !open);
+                const nextOpen = !coverSubmenuOpen;
+                focusCoverSubmenuOnOpen.current = nextOpen;
+                if (!nextOpen) setVerticalSubmenuOpen(false);
+                setCoverSubmenuOpen(nextOpen);
               }}
             >
-              Set as cover
-            </button>
+              <span className="page-image-context-menu__item-main">
+                <Glyph icon={ImageIcon} size={18} />
+                <span>Set as cover</span>
+              </span>
+              <Glyph icon={ChevronRight} size={18} /></button>
             {coverSubmenuOpen && (
               <div
                 ref={coverSubmenuRef}
                 id={"page-image-cover-submenu-" + image.id}
-                className={"page-image-context-menu__submenu-panel page-image-context-menu__submenu-panel--" + coverSubmenuPlacement}
+                className={[
+                  "page-image-context-menu__submenu-panel",
+                  "page-image-context-menu__submenu-panel--" + coverSubmenuPlacement,
+                  verticalSubmenuOpen ? "page-image-context-menu__submenu-panel--nested-open" : "",
+                ].filter(Boolean).join(" ")}
                 role="menu"
                 aria-label="Cover orientation"
               >
@@ -1341,41 +1365,89 @@ export function PageImageElement({
                     onClick={() => {
                       setContextMenu(null);
                       setCoverSubmenuOpen(false);
+                      setVerticalSubmenuOpen(false);
                       onBannerAction({ layout: "horizontal" });
                       rootRef.current?.focus();
                     }}
                   >
-                    Horizontal
+                    <span className="page-image-context-menu__item-main">
+                      <Glyph icon={RectangleHorizontal} size={18} />
+                      <span>Horizontal</span>
+                    </span>
                   </button>
                 )}
-                {!(image.banner?.layout === "vertical" && image.banner.side !== "right") && (
+                <div className="page-image-context-menu__nested">
                   <button
+                    ref={verticalSubmenuTriggerRef}
                     type="button"
                     role="menuitem"
+                    className="page-image-context-menu__submenu-trigger page-image-context-menu__vertical-trigger"
+                    aria-haspopup="menu"
+                    aria-expanded={verticalSubmenuOpen}
+                    aria-controls={"page-image-vertical-submenu-" + image.id}
                     onClick={() => {
-                      setContextMenu(null);
-                      setCoverSubmenuOpen(false);
-                      onBannerAction({ layout: "vertical", side: "left" });
-                      rootRef.current?.focus();
+                      const nextOpen = !verticalSubmenuOpen;
+                      focusVerticalSubmenuOnOpen.current = nextOpen;
+                      setVerticalSubmenuOpen(nextOpen);
                     }}
                   >
-                    Vertical (left)
+                    <span className="page-image-context-menu__item-main">
+                      <Glyph icon={RectangleVertical} size={18} />
+                      <span>Vertical</span>
+                    </span>
+                    <Glyph icon={ChevronRight} size={18} />
                   </button>
-                )}
-                {!(image.banner?.layout === "vertical" && image.banner.side === "right") && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setContextMenu(null);
-                      setCoverSubmenuOpen(false);
-                      onBannerAction({ layout: "vertical", side: "right" });
-                      rootRef.current?.focus();
-                    }}
-                  >
-                    Vertical (right)
-                  </button>
-                )}
+                  {verticalSubmenuOpen && (
+                    <div
+                      ref={verticalSubmenuRef}
+                      id={"page-image-vertical-submenu-" + image.id}
+                      className={[
+                        "page-image-context-menu__submenu-panel",
+                        "page-image-context-menu__nested-panel",
+                        "page-image-context-menu__nested-panel--" + verticalSubmenuPlacement,
+                      ].join(" ")}
+                      role="menu"
+                      aria-label="Vertical banner side"
+                    >
+                      {!(image.banner?.layout === "vertical" && image.banner.side === "left") && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setContextMenu(null);
+                            setCoverSubmenuOpen(false);
+                            setVerticalSubmenuOpen(false);
+                            onBannerAction({ layout: "vertical", side: "left" });
+                            rootRef.current?.focus();
+                          }}
+                        >
+                          <span className="page-image-context-menu__item-main">
+                            <Glyph icon={PanelLeft} size={18} />
+                            <span>Left</span>
+                          </span>
+                        </button>
+                      )}
+                      {!(image.banner?.layout === "vertical" && image.banner.side === "right") && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setContextMenu(null);
+                            setCoverSubmenuOpen(false);
+                            setVerticalSubmenuOpen(false);
+                            onBannerAction({ layout: "vertical", side: "right" });
+                            rootRef.current?.focus();
+                          }}
+                        >
+                          <span className="page-image-context-menu__item-main">
+                            <Glyph icon={PanelRight} size={18} />
+                            <span>Right</span>
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -1385,11 +1457,16 @@ export function PageImageElement({
               role="menuitem"
               onClick={() => {
                 setContextMenu(null);
+                setCoverSubmenuOpen(false);
+                setVerticalSubmenuOpen(false);
                 onBannerAction(null);
                 rootRef.current?.focus();
               }}
             >
-              Restore as movable image
+              <span className="page-image-context-menu__item-main">
+                <Glyph icon={Move} size={18} />
+                <span>Restore as movable image</span>
+              </span>
             </button>
           )}
 
@@ -1398,14 +1475,13 @@ export function PageImageElement({
             type="button"
             role="menuitem"
             className="page-image-context-menu__danger"
-            onClick={() => {
-              setContextMenu(null);
-              onRemove();
-            }}
-          >
-            Remove image
-            <span className="page-image-context-menu__shortcut">Delete</span>
-          </button>
+            onClick={() =>
+              <span className="page-image-context-menu__item-main">
+                <Glyph icon={Trash2} size={18} />
+                <span>Remove image</span>
+              </span>
+              <span className="page-image-context-menu__shortcut">Delete</span>
+            </button>
         </div>,
         document.body,
       )}
