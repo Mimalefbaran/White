@@ -46,7 +46,7 @@ interface WorkspaceVault {
   version: typeof VAULT_VERSION;
   cipher: typeof CIPHER;
   state: "pending" | "ready";
-  databaseWasPresent: boolean;
+  databaseExpected: boolean;
   password: KeyEnvelope;
   recovery: KeyEnvelope;
 }
@@ -117,7 +117,7 @@ export function getWorkspaceSecurityStatus(
     const vault = readVault(workspaceDir);
     if (
       !hasDatabase(workspaceDir) &&
-      (vault.state === "ready" || vault.databaseWasPresent)
+      (vault.state === "ready" || vault.databaseExpected)
     ) {
       return { state: "damaged", hasExistingWorkspace: false };
     }
@@ -248,7 +248,7 @@ function readVault(workspaceDir: string): WorkspaceVault {
     value["version"] !== VAULT_VERSION ||
     value["cipher"] !== CIPHER ||
     (value["state"] !== "pending" && value["state"] !== "ready") ||
-    typeof value["databaseWasPresent"] !== "boolean" ||
+    typeof value["databaseExpected"] !== "boolean" ||
     !isEnvelope(value["password"]) ||
     !isEnvelope(value["recovery"])
   ) {
@@ -406,7 +406,7 @@ export async function setupWorkspace(
   }
 
   createWorkspaceDirectories(workspaceDir);
-  const databaseWasPresent = hasDatabase(workspaceDir);
+  const databaseExpected = hasDatabase(workspaceDir);
   const databaseKey = randomBytes(DATABASE_KEY_BYTES);
   const recoveryKey = formatRecoveryKey();
   try {
@@ -416,7 +416,7 @@ export async function setupWorkspace(
       version: VAULT_VERSION,
       cipher: CIPHER,
       state: "pending",
-      databaseWasPresent,
+      databaseExpected,
       password: passwordEnvelope,
       recovery: recoveryEnvelope,
     };
@@ -424,8 +424,8 @@ export async function setupWorkspace(
     // Save both recovery paths before touching the database. If the process is
     // interrupted during re-keying, the pending vault can safely resume it.
     writeVault(workspaceDir, pendingVault);
-    ensureEncryptedWorkspace(workspaceDir, databaseKey, !databaseWasPresent);
-    writeVault(workspaceDir, { ...pendingVault, state: "ready" });
+    ensureEncryptedWorkspace(workspaceDir, databaseKey, !databaseExpected);
+    writeVault(workspaceDir, { ...pendingVault, state: "ready", databaseExpected: true });
     return { recoveryKey, databaseKey };
   } catch (error) {
     databaseKey.fill(0);
@@ -443,8 +443,8 @@ export async function unlockWorkspace(
   const vault = readVault(workspaceDir);
   const databaseKey = await unwrapDatabaseKey(password, vault.password, "password");
   try {
-    ensureEncryptedWorkspace(workspaceDir, databaseKey, vault.state === "pending" && !vault.databaseWasPresent);
-    if (vault.state !== "ready") writeVault(workspaceDir, { ...vault, state: "ready" });
+    ensureEncryptedWorkspace(workspaceDir, databaseKey, vault.state === "pending" && !vault.databaseExpected);
+    if (vault.state !== "ready") writeVault(workspaceDir, { ...vault, state: "ready", databaseExpected: true });
     return databaseKey;
   } catch (error) {
     databaseKey.fill(0);
@@ -465,8 +465,8 @@ export async function recoverWorkspace(
     const passwordEnvelope = await wrapDatabaseKey(newPassword, databaseKey, "password");
     const pendingVault: WorkspaceVault = { ...vault, state: "pending", password: passwordEnvelope };
     writeVault(workspaceDir, pendingVault);
-    ensureEncryptedWorkspace(workspaceDir, databaseKey, vault.state === "pending" && !vault.databaseWasPresent);
-    writeVault(workspaceDir, { ...pendingVault, state: "ready" });
+    ensureEncryptedWorkspace(workspaceDir, databaseKey, vault.state === "pending" && !vault.databaseExpected);
+    writeVault(workspaceDir, { ...pendingVault, state: "ready", databaseExpected: true });
     return databaseKey;
   } catch (error) {
     databaseKey.fill(0);
