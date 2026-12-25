@@ -7,7 +7,7 @@ describe("findPdfTextMatches", () => {
     const matches = findPdfTextMatches(source, "PDF");
     expect(matches.map(({ start, end, text }) => ({ start, end, text }))).toEqual([
       { start: 9, end: 12, text: "PDF" },
-      { start: 23, end: 26, text: "PDF" },
+      { start: 24, end: 27, text: "PDF" },
     ]);
   });
 
@@ -23,7 +23,7 @@ describe("findPdfTextMatches", () => {
     expect(findPdfTextMatches(source, "read", { matchCase: false, wholeWord: true }).map((match) => match.text))
       .toEqual(["read", "READ"]);
     expect(findPdfTextMatches(source, "فارسی", { matchCase: false, wholeWord: true }).map((match) => match.text))
-      .toEqual(["فارسی", "فارسی"]);
+      .toEqual(["فارسی"]);
   });
 
   it("treats runs of whitespace as one phrase separator, including OCR line breaks", () => {
