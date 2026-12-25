@@ -18,8 +18,9 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import Database from "better-sqlite3-multiple-ciphers";
-type Db = InstanceType<typeof Database>;
 import { SqliteStorage } from "@kos/adapters-desktop";
+
+type Db = InstanceType<typeof Database>;
 
 const VAULT_VERSION = 1 as const;
 const CIPHER = "chacha20" as const;
@@ -70,8 +71,11 @@ function databasePath(workspaceDir: string): string {
 }
 
 function createWorkspaceDirectories(workspaceDir: string): void {
+  const snapshotDir = join(workspaceDir, "snapshots");
   mkdirSync(workspaceDir, { recursive: true, mode: 0o700 });
-  mkdirSync(join(workspaceDir, "snapshots"), { recursive: true, mode: 0o700 });
+  mkdirSync(snapshotDir, { recursive: true, mode: 0o700 });
+  chmodSync(workspaceDir, 0o700);
+  chmodSync(snapshotDir, 0o700);
 }
 
 function hasDatabase(workspaceDir: string): boolean {
@@ -79,13 +83,19 @@ function hasDatabase(workspaceDir: string): boolean {
   return existsSync(path) && statSync(path).isFile() && statSync(path).size > 0;
 }
 
+function removeTemporaryDatabaseFiles(path: string): void {
+  for (const suffix of ["", "-journal", "-wal", "-shm"]) {
+    rmSync(path + suffix, { force: true });
+  }
+}
+
 function cleanupStaleEncryptionTemps(workspaceDir: string): void {
   for (const dir of [workspaceDir, join(workspaceDir, "snapshots")]) {
     if (!existsSync(dir)) continue;
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (entry.isFile() && entry.name.endsWith(".encrypted.tmp")) {
-        rmSync(join(dir, entry.name), { force: true });
-      }
+      if (!entry.isFile() || !entry.name.includes(".encrypted.tmp")) continue;
+      const tempPath = join(dir, entry.name.replace(/-(?:journal|wal|shm)$/, ""));
+      removeTemporaryDatabaseFiles(tempPath);
     }
   }
 }
@@ -330,7 +340,7 @@ function encryptExistingPlainDatabase(path: string, databaseKey: Buffer): void {
     key.fill(0);
     encrypted?.close();
     if (sourceOpen) source.close();
-    rmSync(stagingPath, { force: true });
+    removeTemporaryDatabaseFiles(stagingPath);
   }
 }
 
