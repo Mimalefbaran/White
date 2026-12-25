@@ -8,7 +8,154 @@ interface SecurityGateProps {
   onUnlocked: () => void;
 }
 
+
+type SecurityLanguage = "en" | "fa";
+
+const COPY = {
+  en: {
+    language: "Language",
+    loadingTitle: "Preparing your workspace",
+    loadingDescription: "Checking the local security state…",
+    setupTitle: "A private space, protected.",
+    setupDescription: "{t.setupDescription}",
+    recoveryTitle: "Keep a key to get back in.",
+    recoveryDescription: "{t.recoveryDescription}",
+    unlockTitle: "Welcome back.",
+    unlockDescription: "{t.unlockDescription}",
+    recoverTitle: "Recover your workspace.",
+    recoverDescription: "{t.recoverDescription}",
+    damagedTitle: "Your workspace needs attention.",
+    damagedDescription: "{t.damagedDescription}",
+    existingWorkspace: "{t.existingWorkspace}",
+    masterPassphrase: "Master passphrase",
+    createPlaceholder: "At least 12 characters",
+    confirmPassphrase: "Confirm passphrase",
+    enterAgain: "Enter it again",
+    passphraseHint: "{t.passphraseHint}",
+    securing: "Securing workspace…",
+    createWorkspace: "Create secure workspace",
+    recoveryLabel: "YOUR RECOVERY KEY",
+    recoveryAria: "Recovery Key",
+    recoveryWarning: "{t.recoveryWarning}",
+    savedRecovery: "{t.savedRecovery}",
+    continueWorkspace: "Continue to workspace",
+    unlocking: "Unlocking…",
+    unlockWorkspace: "Unlock workspace",
+    yourPassphrase: "Your master passphrase",
+    forgotPassphrase: "Forgot your passphrase?",
+    useRecoveryKey: "Use Recovery Key",
+    recoveryKey: "Recovery Key",
+    recoveryPlaceholder: "XXXX-XXXX-XXXX-…",
+    newMasterPassphrase: "New master passphrase",
+    recovering: "Recovering workspace…",
+    recoverUnlock: "Recover and unlock",
+    backToPassphrase: "{t.backToPassphrase}",
+    localEncryption: "LOCAL ENCRYPTION",
+    notesStay: "Your notes stay on this device.",
+    visualAria: "A private workspace",
+    visualEyebrow: "WHITE / PRIVATE WORKSPACE",
+    visualTitle: "Your knowledge, in a space of your own.",
+    visualDescription: "A focused place for your notes, protected on this device and always in your control.",
+    workspaceIntegrity: "WORKSPACE INTEGRITY",
+    privateDesign: "PRIVATE BY DESIGN",
+    passphraseMismatch: "The passphrases do not match.",
+    newPassphraseMismatch: "The new passphrases do not match.",
+    statusReadError: "Security status could not be read. Check the workspace files and restart the app.",
+    setupFailed: "The workspace could not be secured.",
+    unlockFailed: "The workspace could not be unlocked.",
+    recoveryFailed: "The workspace could not be recovered.",
+    genericError: "The security operation could not be completed. Try again."
+  },
+  fa: {
+    language: "زبان",
+    loadingTitle: "در حال آماده‌سازی فضای کاری شما",
+    loadingDescription: "در حال بررسی وضعیت امنیتی محلی…",
+    setupTitle: "فضایی خصوصی، با حفاظت کامل.",
+    setupDescription: "برای رمزنگاری فضای کاری، یک عبارت عبور اصلی تعیین کنید. یادداشت‌های شما روی همین دستگاه باقی می‌مانند.",
+    recoveryTitle: "کلید بازگشت را نگه دارید.",
+    recoveryDescription: "کلید بازیابی، راه مستقلی برای بازگرداندن دسترسی در صورت فراموشی عبارت عبور است. این کلید فقط یک‌بار نمایش داده می‌شود.",
+    unlockTitle: "خوش آمدید.",
+    unlockDescription: "برای ادامه از همان‌جایی که متوقف شدید، قفل فضای کاری رمزنگاری‌شده را باز کنید.",
+    recoverTitle: "فضای کاری را بازیابی کنید.",
+    recoverDescription: "از کلید بازیابی ذخیره‌شده هنگام راه‌اندازی استفاده کنید و سپس یک عبارت عبور اصلی جدید انتخاب کنید.",
+    damagedTitle: "فضای کاری به بررسی نیاز دارد.",
+    damagedDescription: "White نتوانست فراداده امنیتی را تأیید کند یا پایگاه داده رمزنگاری‌شده را بیابد. پایگاه داده و فراداده امنیتی را از یک نسخه پشتیبان هماهنگ بازیابی کنید. هیچ‌یک از فایل‌ها را حذف نکنید.",
+    existingWorkspace: "یک فضای کاری موجود پیدا شد. یادداشت‌ها و تاریخچه آن حفظ می‌شوند و در همان محل رمزنگاری خواهند شد.",
+    masterPassphrase: "عبارت عبور اصلی",
+    createPlaceholder: "حداقل ۱۲ نویسه",
+    confirmPassphrase: "تکرار عبارت عبور",
+    enterAgain: "دوباره وارد کنید",
+    passphraseHint: "عبارت عبور شما ذخیره نمی‌شود؛ از آن برای باز کردن کلید تصادفی پایگاه داده که با رمزنگاری احراز هویت‌شده محافظت شده است، استفاده می‌شود.",
+    securing: "در حال ایمن‌سازی فضای کاری…",
+    createWorkspace: "ایجاد فضای کاری امن",
+    recoveryLabel: "کلید بازیابی شما",
+    recoveryAria: "کلید بازیابی",
+    recoveryWarning: "این کلید را خارج از دستگاه خود، ترجیحاً در یک مدیر گذرواژه معتبر، نگهداری کنید. هرکس آن را داشته باشد می‌تواند فضای کاری شما را بازیابی کند.",
+    savedRecovery: "کلید بازیابی را در جای امنی ذخیره کرده‌ام.",
+    continueWorkspace: "ورود به فضای کاری",
+    unlocking: "در حال باز کردن قفل…",
+    unlockWorkspace: "باز کردن قفل فضای کاری",
+    yourPassphrase: "عبارت عبور اصلی شما",
+    forgotPassphrase: "عبارت عبور را فراموش کرده‌اید؟",
+    useRecoveryKey: "استفاده از کلید بازیابی",
+    recoveryKey: "کلید بازیابی",
+    recoveryPlaceholder: "XXXX-XXXX-XXXX-…",
+    newMasterPassphrase: "عبارت عبور اصلی جدید",
+    recovering: "در حال بازیابی فضای کاری…",
+    recoverUnlock: "بازیابی و ورود",
+    backToPassphrase: "بازگشت به عبارت عبور",
+    localEncryption: "رمزنگاری محلی",
+    notesStay: "یادداشت‌های شما روی همین دستگاه می‌مانند.",
+    visualAria: "فضای کاری خصوصی",
+    visualEyebrow: "WHITE / فضای کاری خصوصی",
+    visualTitle: "دانش شما، در فضایی متعلق به خودتان.",
+    visualDescription: "فضایی متمرکز برای یادداشت‌های شما؛ محافظت‌شده روی همین دستگاه و همیشه تحت کنترل شما.",
+    workspaceIntegrity: "یکپارچگی فضای کاری",
+    privateDesign: "حریم خصوصی از ابتدا",
+    passphraseMismatch: "عبارت‌های عبور با یکدیگر مطابقت ندارند.",
+    newPassphraseMismatch: "عبارت‌های عبور جدید با یکدیگر مطابقت ندارند.",
+    statusReadError: "وضعیت امنیتی خوانده نشد. فایل‌های فضای کاری را بررسی و برنامه را دوباره راه‌اندازی کنید.",
+    setupFailed: "ایمن‌سازی فضای کاری انجام نشد.",
+    unlockFailed: "قفل فضای کاری باز نشد.",
+    recoveryFailed: "بازیابی فضای کاری انجام نشد.",
+    genericError: "عملیات امنیتی انجام نشد. دوباره تلاش کنید."
+  }
+} as const;
+
+const ERROR_TRANSLATIONS: Record<string, string> = {
+  "The passphrase is incorrect. Use your Recovery Key if you have forgotten it.": "عبارت عبور نادرست است. اگر آن را فراموش کرده‌اید از کلید بازیابی استفاده کنید.",
+  "The Recovery Key is incorrect.": "کلید بازیابی نادرست است.",
+  "Use a passphrase between 12 and 1024 characters.": "عبارت عبور باید بین ۱۲ تا ۱۰۲۴ نویسه باشد.",
+  "Enter your Recovery Key.": "کلید بازیابی را وارد کنید.",
+  "The Recovery Key format is not valid.": "قالب کلید بازیابی معتبر نیست.",
+  "Security metadata is invalid.": "فراداده امنیتی معتبر نیست.",
+  "The security metadata file cannot be read.": "فایل فراداده امنیتی قابل خواندن نیست.",
+  "The security metadata file is invalid.": "فایل فراداده امنیتی معتبر نیست.",
+  "The encrypted database failed its integrity check.": "بررسی یکپارچگی پایگاه داده رمزنگاری‌شده ناموفق بود.",
+  "The existing workspace database failed its integrity check.": "بررسی یکپارچگی پایگاه داده فضای کاری موجود ناموفق بود.",
+  "Could not checkpoint the existing database before encryption.": "پیش از رمزنگاری، ثبت وضعیت پایگاه داده موجود ممکن نشد.",
+  "The workspace could not be verified after encryption.": "پس از رمزنگاری، تأیید فضای کاری ممکن نشد.",
+  "The encrypted workspace database is missing. Restore it from a backup.": "پایگاه داده رمزنگاری‌شده فضای کاری پیدا نشد. آن را از نسخه پشتیبان بازیابی کنید.",
+  "Workspace security is already configured. Unlock or recover it instead.": "امنیت فضای کاری از قبل تنظیم شده است. آن را باز کنید یا بازیابی را انجام دهید.",
+  "Enter your master passphrase.": "عبارت عبور اصلی را وارد کنید."
+};
+
+function localizedError(reason: unknown, fallback: string, language: SecurityLanguage): string {
+  if (!(reason instanceof Error)) return fallback;
+  if (language === "en") return reason.message;
+  return ERROR_TRANSLATIONS[reason.message] ?? COPY.fa.genericError;
+}
+
 export function SecurityGate({ onUnlocked }: SecurityGateProps) {
+  const [language, setLanguage] = useState<SecurityLanguage>(() =>
+    window.localStorage.getItem("kos-language") === "fa" ? "fa" : "en"
+  );
+  const isRTL = language === "fa";
+  const t = COPY[language];
+  const changeLanguage = (nextLanguage: SecurityLanguage) => {
+    window.localStorage.setItem("kos-language", nextLanguage);
+    setLanguage(nextLanguage);
+  };
   const [mode, setMode] = useState<GateMode>("loading");
   const [status, setStatus] = useState<SecurityStatus | null>(null);
   const [password, setPassword] = useState("");
@@ -32,7 +179,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
       })
       .catch(() => {
         if (!cancelled) {
-          setError("Security status could not be read. Check the workspace files and restart the app.");
+          setError(t.statusReadError);
           setMode("damaged");
         }
       });
@@ -43,7 +190,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
     event.preventDefault();
     setError(null);
     if (password !== confirmPassword) {
-      setError("The passphrases do not match.");
+      setError(t.passphraseMismatch);
       return;
     }
     setBusy(true);
@@ -55,7 +202,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
       setConfirmPassword("");
       setMode("show-recovery");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "The workspace could not be secured.");
+      setError(localizedError(reason, t.setupFailed, language));
     } finally {
       setBusy(false);
     }
@@ -70,7 +217,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
       setPassword("");
       onUnlocked();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "The workspace could not be unlocked.");
+      setError(localizedError(reason, t.unlockFailed, language));
     } finally {
       setBusy(false);
     }
@@ -80,7 +227,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
     event.preventDefault();
     setError(null);
     if (password !== confirmPassword) {
-      setError("The new passphrases do not match.");
+      setError(t.newPassphraseMismatch);
       return;
     }
     setBusy(true);
@@ -91,32 +238,38 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
       setRecoveryInput("");
       onUnlocked();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "The workspace could not be recovered.");
+      setError(localizedError(reason, t.recoveryFailed, language));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <main className="security-screen">
+    <main className="security-screen" lang={language} dir={isRTL ? "rtl" : "ltr"} data-testid="security-screen">
       <section className="security-panel" aria-labelledby="security-title">
         <header className="security-brand" aria-label="White">
-          <div className="security-mark" aria-hidden="true">W</div>
-          <span className="security-brand__name">WHITE</span>
+          <div className="security-brand__identity">
+            <div className="security-mark" aria-hidden="true">W</div>
+            <span className="security-brand__name">WHITE</span>
+          </div>
+          <div className="security-language" role="group" aria-label={t.language}>
+            <button type="button" data-testid="language-en" aria-pressed={language === "en"} onClick={() => changeLanguage("en")}>EN</button>
+            <button type="button" data-testid="language-fa" aria-pressed={language === "fa"} onClick={() => changeLanguage("fa")}>FA</button>
+          </div>
         </header>
 
         <section className="security-card">
           <div className="security-card__heading">
             {mode === "loading" && (
               <>
-                <h1 id="security-title">Preparing your workspace</h1>
-                <p className="security-description">Checking the local security state…</p>
+                <h1 id="security-title">{t.loadingTitle}</h1>
+                <p className="security-description">{t.loadingDescription}</p>
               </>
             )}
 
             {mode === "setup" && (
               <>
-                <h1 id="security-title">A private space, protected.</h1>
+                <h1 id="security-title">{t.setupTitle}</h1>
                 <p className="security-description">
                   Set a master passphrase to encrypt your workspace. Your notes remain on this device.
                 </p>
@@ -125,7 +278,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
 
             {mode === "show-recovery" && (
               <>
-                <h1 id="security-title">Keep a key to get back in.</h1>
+                <h1 id="security-title">{t.recoveryTitle}</h1>
                 <p className="security-description">
                   Your Recovery Key is the independent way to restore access if your passphrase is forgotten. It is shown only once.
                 </p>
@@ -134,14 +287,14 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
 
             {mode === "unlock" && (
               <>
-                <h1 id="security-title">Welcome back.</h1>
+                <h1 id="security-title">{t.unlockTitle}</h1>
                 <p className="security-description">Unlock your encrypted workspace to continue where you left off.</p>
               </>
             )}
 
             {mode === "recovery" && (
               <>
-                <h1 id="security-title">Recover your workspace.</h1>
+                <h1 id="security-title">{t.recoverTitle}</h1>
                 <p className="security-description">
                   Use the Recovery Key saved during setup, then choose a new master passphrase.
                 </p>
@@ -150,7 +303,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
 
             {mode === "damaged" && (
               <>
-                <h1 id="security-title">Your workspace needs attention.</h1>
+                <h1 id="security-title">{t.damagedTitle}</h1>
                 <p className="security-description">
                   White could not validate the security metadata or find the encrypted database. Restore both the workspace database and its security metadata from a matching backup. Do not delete either file.
                 </p>
@@ -167,36 +320,38 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
                 </div>
               )}
               <form className="security-form" onSubmit={(event) => void handleSetup(event)}>
-                <label htmlFor="security-password">Master passphrase</label>
+                <label htmlFor="security-password">{t.masterPassphrase}</label>
                 <input
                   id="security-password"
                   data-testid="security-password"
                   name="password"
                   type="password"
+                  dir="ltr"
                   autoComplete="new-password"
                   minLength={12}
                   maxLength={1024}
                   required
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  placeholder="At least 12 characters"
+                  placeholder={t.createPlaceholder}
                 />
-                <label htmlFor="security-confirm-password">Confirm passphrase</label>
+                <label htmlFor="security-confirm-password">{t.confirmPassphrase}</label>
                 <input
                   id="security-confirm-password"
                   name="confirmPassword"
                   type="password"
+                  dir="ltr"
                   autoComplete="new-password"
                   minLength={12}
                   maxLength={1024}
                   required
                   value={confirmPassword}
                   onChange={(event) => setConfirmPassword(event.target.value)}
-                  placeholder="Enter it again"
+                  placeholder={t.enterAgain}
                 />
                 <p className="security-hint">Your passphrase is never stored. It unlocks a random database key protected by authenticated encryption.</p>
                 <button className="security-primary" data-testid="security-create" type="submit" disabled={busy}>
-                  {busy ? "Securing workspace…" : "Create secure workspace"}
+                  {busy ? t.securing : t.createWorkspace}
                 </button>
               </form>
             </>
@@ -204,8 +359,8 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
 
           {mode === "show-recovery" && (
             <>
-              <div className="security-recovery-key__label">YOUR RECOVERY KEY</div>
-              <div className="security-recovery-key" data-testid="security-recovery-key" aria-label="Recovery Key">
+              <div className="security-recovery-key__label">{t.recoveryLabel}</div>
+              <div className="security-recovery-key" data-testid="security-recovery-key" aria-label={t.recoveryAria} dir="ltr">
                 {recoveryKey}
               </div>
               <div className="security-notice security-notice--warning">
@@ -228,7 +383,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
                 disabled={!recoverySaved}
                 onClick={onUnlocked}
               >
-                Continue to workspace <span aria-hidden="true">→</span>
+                {t.continueWorkspace} <span aria-hidden="true">{isRTL ? "←" : "→"}</span>
               </button>
             </>
           )}
@@ -236,26 +391,27 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
           {mode === "unlock" && (
             <>
               <form className="security-form" onSubmit={(event) => void handleUnlock(event)}>
-                <label htmlFor="security-password">Master passphrase</label>
+                <label htmlFor="security-password">{t.masterPassphrase}</label>
                 <input
                   id="security-password"
                   data-testid="security-password"
                   name="password"
                   type="password"
+                  dir="ltr"
                   autoComplete="current-password"
                   maxLength={1024}
                   required
                   autoFocus
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  placeholder="Your master passphrase"
+                  placeholder={t.yourPassphrase}
                 />
                 <button className="security-primary" type="submit" disabled={busy}>
-                  {busy ? "Unlocking…" : "Unlock workspace"} <span aria-hidden="true">→</span>
+                  {busy ? t.unlocking : t.unlockWorkspace} <span aria-hidden="true">{isRTL ? "←" : "→"}</span>
                 </button>
               </form>
               <button className="security-link" type="button" onClick={() => { setError(null); setPassword(""); setMode("recovery"); }}>
-                Forgot your passphrase? <span>Use Recovery Key</span>
+                {t.forgotPassphrase} <span>{t.useRecoveryKey}</span>
               </button>
             </>
           )}
@@ -263,48 +419,51 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
           {mode === "recovery" && (
             <>
               <form className="security-form" onSubmit={(event) => void handleRecovery(event)}>
-                <label htmlFor="security-recovery-input">Recovery Key</label>
+                <label htmlFor="security-recovery-input">{t.recoveryKey}</label>
                 <textarea
                   id="security-recovery-input"
                   data-testid="security-recovery-input"
                   name="recoveryKey"
+                  dir="ltr"
                   autoComplete="off"
                   spellCheck={false}
                   required
                   rows={3}
                   value={recoveryInput}
                   onChange={(event) => setRecoveryInput(event.target.value)}
-                  placeholder="XXXX-XXXX-XXXX-…"
+                  placeholder={t.recoveryPlaceholder}
                 />
-                <label htmlFor="security-password">New master passphrase</label>
+                <label htmlFor="security-password">{t.newMasterPassphrase}</label>
                 <input
                   id="security-password"
                   data-testid="security-new-password"
                   name="password"
                   type="password"
+                  dir="ltr"
                   autoComplete="new-password"
                   minLength={12}
                   maxLength={1024}
                   required
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  placeholder="At least 12 characters"
+                  placeholder={t.createPlaceholder}
                 />
                 <label htmlFor="security-confirm-password">Confirm new passphrase</label>
                 <input
                   id="security-confirm-password"
                   name="confirmPassword"
                   type="password"
+                  dir="ltr"
                   autoComplete="new-password"
                   minLength={12}
                   maxLength={1024}
                   required
                   value={confirmPassword}
                   onChange={(event) => setConfirmPassword(event.target.value)}
-                  placeholder="Enter it again"
+                  placeholder={t.enterAgain}
                 />
                 <button className="security-primary" type="submit" disabled={busy}>
-                  {busy ? "Recovering workspace…" : "Recover and unlock"} <span aria-hidden="true">→</span>
+                  {busy ? t.recovering : t.recoverUnlock} <span aria-hidden="true">{isRTL ? "←" : "→"}</span>
                 </button>
               </form>
               <button className="security-link" type="button" onClick={() => { setError(null); setRecoveryInput(""); setPassword(""); setConfirmPassword(""); setMode("unlock"); }}>
@@ -318,12 +477,12 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
         </section>
 
         <footer className="security-panel__footer">
-          <span>LOCAL ENCRYPTION</span>
-          <span>Your notes stay on this device.</span>
+          <span>{t.localEncryption}</span>
+          <span>{t.notesStay}</span>
         </footer>
       </section>
 
-      <aside className="security-visual" aria-label="A private workspace">
+      <aside className="security-visual" aria-label={t.visualAria}>
         <div className="security-visual__art" aria-hidden="true">
           <span className="security-visual__plane security-visual__plane--one" />
           <span className="security-visual__plane security-visual__plane--two" />
@@ -332,13 +491,13 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
         </div>
 
         <div className="security-visual__copy">
-          <p className="security-visual__eyebrow">WHITE / PRIVATE WORKSPACE</p>
-          <h2>Your knowledge, in a space of your own.</h2>
-          <p>A focused place for your notes, protected on this device and always in your control.</p>
+          <p className="security-visual__eyebrow">{t.visualEyebrow}</p>
+          <h2>{t.visualTitle}</h2>
+          <p>{t.visualDescription}</p>
         </div>
 
         <div className="security-visual__footer">
-          <span>{mode === "damaged" ? "WORKSPACE INTEGRITY" : "PRIVATE BY DESIGN"}</span>
+          <span>{mode === "damaged" ? t.workspaceIntegrity : t.privateDesign}</span>
           <div className="security-visual__indicator" aria-hidden="true">
             <span />
             <span />

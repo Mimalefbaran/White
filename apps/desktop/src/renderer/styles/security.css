@@ -22,6 +22,92 @@
   background: #050505;
 }
 
+
+.security-brand {
+  justify-content: space-between;
+}
+
+.security-brand__identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.security-language {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid #2f2f2f;
+  border-radius: 4px;
+  direction: ltr;
+}
+
+.security-language button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 29px;
+  height: 23px;
+  padding: 0 6px;
+  border-radius: 2px;
+  color: #777;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.045em;
+  cursor: pointer;
+}
+
+.security-language button[aria-pressed="true"] {
+  color: #f2f2f2;
+  background: #252525;
+}
+
+.security-language button:focus-visible {
+  outline: 1px solid #858585;
+  outline-offset: 1px;
+}
+
+.security-screen[lang="fa"] {
+  font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+}
+
+.security-screen[dir="rtl"] .security-panel,
+.security-screen[dir="rtl"] .security-visual {
+  direction: rtl;
+  text-align: right;
+}
+
+.security-screen[dir="rtl"] .security-language {
+  direction: ltr;
+}
+
+.security-screen[dir="rtl"] .security-notice {
+  padding-right: 11px;
+  padding-left: 0;
+  border-right: 1px solid #626262;
+  border-left: 0;
+}
+
+.security-screen[dir="rtl"] .security-notice--warning {
+  border-right-color: #9c895c;
+}
+
+.security-screen[dir="rtl"] .security-form input[type="password"],
+.security-screen[dir="rtl"] .security-form textarea {
+  direction: ltr;
+  text-align: left;
+}
+
+.security-screen[dir="rtl"] .security-recovery-key {
+  direction: ltr;
+  text-align: center;
+}
+
+.security-screen[dir="rtl"] .security-visual__indicator {
+  direction: ltr;
+}
+
 .security-brand {
   display: flex;
   align-items: center;

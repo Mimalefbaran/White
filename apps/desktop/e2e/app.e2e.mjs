@@ -71,6 +71,37 @@ try {
     assert.equal(layout.hasSidebar, false);
   });
 
+  await step("security gate switches between English and Persian with matching text direction", async () => {
+    await win.waitForFunction(() =>
+      document.querySelector("#security-title")?.textContent === "A private space, protected.",
+    );
+    const languageGroup = win.getByRole("group", { name: "Language" });
+    assert.equal(await languageGroup.locator('[data-testid="language-en"]').getAttribute("aria-pressed"), "true");
+    await languageGroup.locator('[data-testid="language-fa"]').click();
+    await win.waitForFunction(() => {
+      const screen = document.querySelector(".security-screen");
+      return screen?.getAttribute("dir") === "rtl" &&
+        document.querySelector("#security-title")?.textContent === "فضایی خصوصی، با حفاظت کامل.";
+    });
+    const rtlMetrics = await win.evaluate(() => {
+      const panel = document.querySelector(".security-panel")?.getBoundingClientRect();
+      const visual = document.querySelector(".security-visual")?.getBoundingClientRect();
+      const password = document.querySelector('input[name="password"]');
+      return {
+        panelOnRight: Boolean(panel && visual && panel.left > visual.left),
+        passwordDirection: password ? getComputedStyle(password).direction : "",
+        language: document.querySelector(".security-screen")?.getAttribute("lang"),
+      };
+    });
+    assert.equal(rtlMetrics.panelOnRight, true);
+    assert.equal(rtlMetrics.passwordDirection, "ltr");
+    assert.equal(rtlMetrics.language, "fa");
+    await languageGroup.locator('[data-testid="language-en"]').click();
+    await win.waitForFunction(() =>
+      document.querySelector(".security-screen")?.getAttribute("dir") === "ltr",
+    );
+  });
+
   await step("first run secures the workspace and displays a one-time Recovery Key", async () => {
     await win.locator('[data-testid="security-password"]').fill(FIRST_MASTER_PASSWORD);
     await win.locator('input[name="confirmPassword"]').fill(FIRST_MASTER_PASSWORD);
@@ -1695,10 +1726,15 @@ try {
   });
 
 
+  await win.locator('[data-testid="language-fa"]').click();
+  await win.waitForFunction(() => document.querySelector(".security-screen")?.getAttribute("dir") === "rtl");
   await app.close();
   app = await launch();
   win = await app.firstWindow();
   await win.waitForSelector(".security-screen", { timeout: 30_000 });
+  await win.waitForFunction(() => document.querySelector(".security-screen")?.getAttribute("lang") === "fa");
+  assert.equal(await win.locator('[data-testid="language-fa"]').getAttribute("aria-pressed"), "true");
+  await win.locator('[data-testid="language-en"]').click();
   await win.locator('[data-testid="security-password"]').fill(RECOVERED_MASTER_PASSWORD);
   await win.getByRole("button", { name: "Unlock workspace" }).click();
   await win.waitForSelector(".note-body", { timeout: 30_000 });
