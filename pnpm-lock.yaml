@@ -1,8 +1,6 @@
 ---
 lockfileVersion: '9.0'
 
-overrides:
-  '@napi-rs/canvas': '-'
 
 importers:
 
@@ -183,6 +181,9 @@ lockfileVersion: '9.0'
 settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
+
+overrides:
+  '@napi-rs/canvas': '-'
 
 importers:
 
