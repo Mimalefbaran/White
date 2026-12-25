@@ -76,8 +76,8 @@ try {
       document.querySelector("#security-title")?.textContent === "A private space, protected.",
     );
     const languageGroup = win.getByRole("group", { name: "Language" });
-    assert.equal(await languageGroup.locator('[data-testid="language-en"]').getAttribute("aria-pressed"), "true");
-    await languageGroup.locator('[data-testid="language-fa"]').click();
+    assert.equal(await win.locator('[data-testid="language-en"]').getAttribute("aria-pressed"), "true");
+    await win.locator('[data-testid="language-fa"]').click();
     await win.waitForFunction(() => {
       const screen = document.querySelector(".security-screen");
       return screen?.getAttribute("dir") === "rtl" &&
@@ -96,7 +96,7 @@ try {
     assert.equal(rtlMetrics.panelOnRight, true);
     assert.equal(rtlMetrics.passwordDirection, "ltr");
     assert.equal(rtlMetrics.language, "fa");
-    await languageGroup.locator('[data-testid="language-en"]').click();
+    await win.locator('[data-testid="language-en"]').click();
     await win.waitForFunction(() =>
       document.querySelector(".security-screen")?.getAttribute("dir") === "ltr",
     );
