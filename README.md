@@ -52,8 +52,7 @@ PDF reading view. The reader includes page navigation, zoom, document search
 for the built-in sample, optional outline, thumbnails, annotation-manager and details panels, a right-side tool rail,
 and back navigation to Notes. Use **More options → Open PDF…** to select a local
 PDF; pages are parsed and drawn locally with PDF.js onto an HTML canvas.
-Print and Save a copy… actions are available from the same menu; Save a copy
-opens the native Save dialog and ensures the saved file has a `.pdf` extension.
+Print and Save annotated copy… actions are available from the same menu. Saving creates a new `.pdf` file through the native Save dialog; the source PDF is never modified.
 
 The first page shown before opening a file is a static reference-style sample
 based on the supplied screenshot, not the original PDF. Local PDF files can be
@@ -78,8 +77,7 @@ that is too long) a warning stays on screen while the marks remain visible, and
 saving resumes by itself once it works again. Opening a PDF never rewrites its
 stored annotations, and if they cannot be read at all new marks are not saved over
 them. Marks made from a selection quote a 240-character excerpt (one mark per
-selected line); typed notes are limited to 5,000 characters. Annotations are not
-embedded into the original PDF file. Search extracts text from every page with PDF.js, reports all matching pages,
+selected line); typed notes are limited to 5,000 characters. Choose **More options → Save annotated copy…** to create a new PDF with highlights, area selections, underlines, strike-throughs, sticky notes, text labels, and internal page links included. The source PDF is never modified; its page text and vector graphics remain intact, and note text is rendered into the exported page so Persian and other right-to-left scripts display consistently. Internal page links become navigable PDF links. Search extracts text from every page with PDF.js, reports all matching pages,
 and supports cycling through those results. The Annotations panel lists saved
 marks by page, lets the reader jump back to each mark, and supports removing
 individual annotations. Scanned PDFs without a text layer are recognized locally,
