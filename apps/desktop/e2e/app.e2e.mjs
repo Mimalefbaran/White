@@ -111,23 +111,24 @@ try {
 
   await step("search reads real note titles and body text and filters Pages / Canvases", async () => {
     await win.click(".topbar__search");
-    await win.locator(".search-result").first().waitFor();
-    assert.equal(await win.locator(".search-result").count(), 1);
-    assert.equal(await win.locator(".search-result__title").first().textContent(), "Untitled");
+    assert.equal(await win.locator(".search-result").count(), 0);
+    assert.match(await win.textContent(".search-panel__empty"), /Type to search/);
 
     await win.fill(".topbar__search-input", "printing typesetting");
     await win.waitForFunction(() => {
       const excerpt = document.querySelector(".search-result__section")?.textContent?.toLowerCase() ?? "";
       return excerpt.includes("printing") && excerpt.includes("typesetting");
     });
+    assert.equal(await win.locator(".search-result").count(), 1);
+    assert.equal(await win.locator(".search-result__title").first().textContent(), "Untitled");
 
     await win.fill(".topbar__search-input", "not-in-this-note");
     await win.waitForSelector(".search-panel__empty");
     assert.match(await win.textContent(".search-panel__empty"), /No results/);
 
-    await win.fill(".topbar__search-input", "");
-    await win.click('.search-filter[data-filter="pages"]');
+    await win.fill(".topbar__search-input", "Lorem");
     await win.locator(".search-result").first().waitFor();
+    await win.click('.search-filter[data-filter="pages"]');
     assert.equal(await win.locator(".search-result").count(), 1);
 
     await win.click('.search-filter[data-filter="canvases"]');
