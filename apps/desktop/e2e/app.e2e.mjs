@@ -2358,18 +2358,39 @@ try {
         topGripCenter, topBounds, topGripHit,
       }),
     );
+
+    const pageBoundsForTopResize = await win.locator(".page").boundingBox();
+    assert.ok(pageBoundsForTopResize);
+    const availableTopExpansion = Math.max(0, beforeHeightResize.y - pageBoundsForTopResize.y);
+    const topDragDistance = Math.min(42, Math.max(0, availableTopExpansion - 2));
+    assert.ok(
+      topDragDistance > 5,
+      "the image must have enough space above it to exercise the top grip: " +
+        JSON.stringify({beforeHeightResize, pageBoundsForTopResize, availableTopExpansion}),
+    );
+    const fixedBottomBeforeTopResize = beforeHeightResize.y + beforeHeightResize.height;
     await win.mouse.move(topGripCenter.x, topGripCenter.y);
     await win.mouse.down();
-    await win.mouse.move(topGripCenter.x, topGripCenter.y - 42, { steps: 5 });
+    await win.mouse.move(topGripCenter.x, topGripCenter.y - topDragDistance, { steps: 5 });
     await win.mouse.up();
     const afterHeightResize = await image.boundingBox();
-    assert.ok(afterHeightResize && afterHeightResize.height > beforeHeightResize.height + 30,
-      "the top resize grip must increase image height: " + JSON.stringify({
-        beforeHeight: beforeHeightResize.height,
-        afterHeight: afterHeightResize?.height,
-        topGripCenter,
-        topGripHit,
-      }),
+    assert.ok(
+      afterHeightResize && afterHeightResize.height > beforeHeightResize.height + topDragDistance - 3,
+      "the top resize grip grows by the available drag distance without crossing the page top: " +
+        JSON.stringify({
+          beforeHeight: beforeHeightResize.height,
+          afterHeight: afterHeightResize?.height,
+          topDragDistance,
+          availableTopExpansion,
+          topGripCenter,
+          topGripHit,
+        }),
+    );
+    assert.ok(afterHeightResize.y >= pageBoundsForTopResize.y - 1,
+      "top resizing cannot move the image above the page boundary");
+    assert.ok(
+      Math.abs((afterHeightResize.y + afterHeightResize.height) - fixedBottomBeforeTopResize) < 2,
+      "the top grip keeps the lower edge fixed",
     );
     assert.equal(Math.round(afterHeightResize.width), Math.round(beforeHeightResize.width),
       "the top grip changes height only");
