@@ -45,7 +45,7 @@ export interface NoteBanner {
   height?: number;
   /** Optional frame width for vertical banners, in CSS pixels. */
   width?: number;
-  /** A locally rasterised data URL; remote URLs and SVG payloads are refused. */
+  /** A legacy raster data URL or content-addressed local blob reference. */
   src: string;
   alt: string;
   /** Optional crop controls; absent means the default centred Fill view. */
@@ -116,8 +116,8 @@ export function isNoteBanner(value: unknown): value is NoteBanner {
     (banner["layout"] === "horizontal" || banner["layout"] === "vertical") &&
     (banner["side"] === undefined || banner["side"] === "left" || banner["side"] === "right") &&
     typeof banner["src"] === "string" &&
-    banner["src"].length <= MAX_NOTE_BANNER_DATA_URL_LENGTH &&
-    BANNER_DATA_URL.test(banner["src"]) &&
+    ((banner["src"].length <= MAX_NOTE_BANNER_DATA_URL_LENGTH && BANNER_DATA_URL.test(banner["src"])) ||
+      /^blob:[0-9a-f]{64}$/.test(banner["src"])) &&
     typeof banner["alt"] === "string" &&
     banner["alt"].length <= 255 &&
     (banner["height"] === undefined || (
