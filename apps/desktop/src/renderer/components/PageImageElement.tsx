@@ -1130,6 +1130,7 @@ export function PageImageElement({
                 : (originIndex + direction + focusable.length) % focusable.length;
               setContextMenu(null);
               setCoverSubmenuOpen(false);
+              setVerticalSubmenuOpen(false);
               focusable[nextIndex]?.focus();
               return;
             }
@@ -1345,7 +1346,8 @@ export function PageImageElement({
                 <Glyph icon={ImageIcon} size={18} />
                 <span>Set as cover</span>
               </span>
-              <Glyph icon={ChevronRight} size={18} /></button>
+              <Glyph icon={ChevronRight} size={18} />
+            </button>
             {coverSubmenuOpen && (
               <div
                 ref={coverSubmenuRef}
