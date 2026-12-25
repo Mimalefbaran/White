@@ -84,11 +84,11 @@ export class CaptureService {
     const { bodyRef, contentHash } = hashNoteBody(body);
     const itemId = this.ctx.ids.newId();
     const versionId = this.ctx.ids.newId();
-    this.append({
+    const event = this.append({
       type: "item.created",
       payload: { itemId, kind: "note", version: { versionId, contentHash, bodyRef, parentVersionId: null } },
     });
-    return this.requireNote(itemId);
+    return this.viewFromBody(itemId, body, event.payload.version.versionId, contentHash, event.hlc, input);
   }
 
   saveNote(itemId: string, input: NoteInput): SaveResult {
@@ -100,16 +100,29 @@ export class CaptureService {
     const { bodyRef, contentHash } = hashNoteBody(body);
     const head = this.ctx.storage.getVersion(item.headVersionId);
     if (head && head.contentHash === contentHash) {
-      return { note: this.requireNote(itemId), changed: false };
+      return {
+        note: this.viewFromBody(itemId, body, head.id, head.contentHash, head.hlc, input),
+        changed: false,
+      };
     }
-    this.append({
+    const event = this.append({
       type: "item.version_added",
       payload: {
         itemId,
         version: { versionId: this.ctx.ids.newId(), contentHash, bodyRef, parentVersionId: item.headVersionId },
       },
     });
-    return { note: this.requireNote(itemId), changed: true };
+    return {
+      note: this.viewFromBody(
+        itemId,
+        body,
+        event.payload.version.versionId,
+        contentHash,
+        event.hlc,
+        input,
+      ),
+      changed: true,
+    };
   }
 
   getNote(itemId: string): NoteView | undefined {
@@ -133,6 +146,50 @@ export class CaptureService {
       versionId: head.id,
       contentHash: head.contentHash,
       updatedHlc: head.hlc,
+    };
+  }
+
+  /**
+   * Builds the save response from the bytes already supplied by the renderer.
+   * Do not read the just-written blob back from disk for every autosave.
+   */
+  private viewFromBody(
+    itemId: string,
+    body: NoteBody,
+    versionId: string,
+    contentHash: string,
+    updatedHlc: string,
+    input: NoteInput,
+  ): NoteView {
+    const sourceByImageId = new Map((input.images ?? []).map((image) => [image.id, image.src]));
+    const images = (body.images ?? []).map((image) => {
+      const originalSource = sourceByImageId.get(image.id);
+      return {
+        ...image,
+        src: originalSource && !IMAGE_BLOB_REF.test(originalSource)
+          ? originalSource
+          : this.resolveImageSource(image.src),
+      };
+    });
+    const banner = body.banner
+      ? {
+          ...body.banner,
+          src: input.banner?.src && !IMAGE_BLOB_REF.test(input.banner.src)
+            ? input.banner.src
+            : this.resolveImageSource(body.banner.src),
+        }
+      : undefined;
+
+    return {
+      id: itemId,
+      workspaceId: this.ctx.workspaceId,
+      title: body.title,
+      doc: body.doc,
+      images,
+      ...(banner ? { banner } : {}),
+      versionId,
+      contentHash,
+      updatedHlc,
     };
   }
 
@@ -209,7 +266,7 @@ export class CaptureService {
     return "data:" + blob.mediaType + ";base64," + encodeBase64(blob.bytes);
   }
 
-  private append(e: Pick<Extract<DomainEvent, { type: "item.created" | "item.version_added" }>, "type" | "payload">): void {
+  private append(e: Pick<Extract<DomainEvent, { type: "item.created" | "item.version_added" }>, "type" | "payload">): DomainEvent {
     const event = {
       eventId: this.ctx.ids.newId(),
       workspaceId: this.ctx.workspaceId,
@@ -220,11 +277,6 @@ export class CaptureService {
       ...e,
     } as DomainEvent;
     this.ctx.storage.commit([event]);
-  }
-
-  private requireNote(itemId: string): NoteView {
-    const n = this.getNote(itemId);
-    if (!n) throw new Error("Note vanished after write: " + itemId);
-    return n;
+    return event;
   }
 }
