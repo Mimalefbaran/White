@@ -35,6 +35,8 @@ const HASH_PATTERN = /^[0-9a-f]{64}$/;
  */
 export class ContentAddressedBlobStore {
   private readonly memory = new Map<string, StoredBlob>();
+  /** Hashes already verified or created by this store instance. */
+  private readonly verified = new Map<string, NoteImageMediaType>();
 
   constructor(private readonly directory?: string) {
     if (directory) mkdirSync(directory, { recursive: true });
@@ -46,6 +48,14 @@ export class ContentAddressedBlobStore {
     if (!code) throw new Error("Unsupported blob media type");
 
     const hash = blake3BytesHex(bytes);
+    const knownMediaType = this.verified.get(hash);
+    if (knownMediaType) {
+      if (knownMediaType !== mediaType) {
+        throw new Error("Content-addressed blob media type mismatch: " + hash);
+      }
+      return hash;
+    }
+
     if (!this.directory) {
       const current = this.memory.get(hash);
       if (current) {
@@ -53,12 +63,16 @@ export class ContentAddressedBlobStore {
       } else {
         this.memory.set(hash, { mediaType, bytes: new Uint8Array(bytes) });
       }
+      this.verified.set(hash, mediaType);
       return hash;
     }
 
     const target = join(this.directory, hash);
     if (existsSync(target)) {
-      this.assertSameBlob(hash, this.get(hash)!, bytes, mediaType);
+      const existing = this.get(hash);
+      if (!existing) throw new Error("Blob disappeared while being stored: " + hash);
+      this.assertSameBlob(hash, existing, bytes, mediaType);
+      this.verified.set(hash, mediaType);
       return hash;
     }
 
@@ -67,11 +81,13 @@ export class ContentAddressedBlobStore {
       ".tmp-" + hash + "-" + randomBytes(8).toString("hex"),
     );
     const encoded = Buffer.concat([MAGIC, Buffer.from([code]), Buffer.from(bytes)]);
+    let published = false;
     try {
       writeFileSync(temporary, encoded, { flag: "wx", mode: 0o600 });
       try {
         // linkSync fails with EEXIST instead of replacing an immutable blob.
         linkSync(temporary, target);
+        published = true;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       }
@@ -79,8 +95,14 @@ export class ContentAddressedBlobStore {
       if (existsSync(temporary)) unlinkSync(temporary);
     }
 
-    // Also validates a blob published by a concurrent writer.
-    this.assertSameBlob(hash, this.get(hash)!, bytes, mediaType);
+    // Only re-read and hash a blob when another writer won the publish race.
+    // Autosaves within this process take the verified fast path above.
+    if (!published) {
+      const existing = this.get(hash);
+      if (!existing) throw new Error("Blob disappeared during concurrent write: " + hash);
+      this.assertSameBlob(hash, existing, bytes, mediaType);
+    }
+    this.verified.set(hash, mediaType);
     return hash;
   }
 
@@ -109,6 +131,7 @@ export class ContentAddressedBlobStore {
     if (blake3BytesHex(bytes) !== hash) {
       throw new Error("Blob content hash mismatch: " + hash);
     }
+    this.verified.set(hash, mediaType);
     return { mediaType, bytes };
   }
 
