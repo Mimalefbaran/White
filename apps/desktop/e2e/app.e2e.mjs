@@ -214,6 +214,45 @@ try {
       await win.click('button[aria-label="More document actions"]');
     });
     assert.equal(await win.inputValue(".pdf-page-input"), "1");
+
+    await step("advanced PDF search finds every occurrence and honors match options", async () => {
+      await win.keyboard.press("ControlOrMeta+f");
+      const searchInput = win.locator(".pdf-search-popover input");
+      await searchInput.fill("Test PDF");
+      await searchInput.press("Enter");
+      const status = win.locator(".pdf-search-status");
+      await win.waitForFunction(() => document.querySelector(".pdf-search-status")?.textContent?.includes("1 of 2 matches"));
+      assert.equal(await win.inputValue(".pdf-page-input"), "1");
+      await win.waitForFunction(() => document.querySelectorAll(".pdf-search-hit").length > 0);
+
+      await win.getByRole("button", { name: "Next search result" }).click();
+      await win.waitForFunction(() => document.querySelector(".pdf-page-input")?.value === "2");
+      await win.waitForFunction(() => document.querySelector(".pdf-search-status")?.textContent?.includes("2 of 2 matches"));
+      await win.waitForFunction(() => document.querySelectorAll(".pdf-search-hit.is-active").length > 0);
+
+      await win.getByRole("button", { name: "Previous search result" }).click();
+      await win.waitForFunction(() => document.querySelector(".pdf-page-input")?.value === "1");
+      await searchInput.fill("test");
+      await win.getByRole("button", { name: "Case sensitive search" }).click();
+      await searchInput.press("Enter");
+      await win.waitForFunction(() => document.querySelector(".pdf-search-status")?.textContent === "No match");
+
+      await win.getByRole("button", { name: "Case sensitive search" }).click();
+      await searchInput.press("Enter");
+      await win.waitForFunction(() => document.querySelector(".pdf-search-status")?.textContent?.includes("1 of 2 matches"));
+
+      await searchInput.fill("Tes");
+      await win.getByRole("button", { name: "Whole word search" }).click();
+      await searchInput.press("Enter");
+      await win.waitForFunction(() => document.querySelector(".pdf-search-status")?.textContent === "No match");
+      await win.getByRole("button", { name: "Whole word search" }).click();
+      await searchInput.press("Enter");
+      await win.waitForFunction(() => document.querySelector(".pdf-search-status")?.textContent?.includes("1 of 2 matches"));
+
+      await win.keyboard.press("Escape");
+      await win.waitForSelector(".pdf-search-popover", { state: "detached" });
+    });
+
     await win.click('button[aria-label="Next page"]');
     assert.equal(await win.inputValue(".pdf-page-input"), "2");
     await win.waitForFunction(() => document.querySelector(".pdf-page-canvas")?.getAttribute("data-rendered-page") === "2");
@@ -574,7 +613,7 @@ try {
     const searchInput = win.locator(".pdf-search-popover input");
     await searchInput.fill("selectable text");
     await win.keyboard.press("Enter");
-    await win.waitForFunction(() => /1 of 1 matching/.test(document.querySelector(".pdf-search-popover span")?.textContent ?? ""));
+    await win.waitForFunction(() => /1 of 1 matches/.test(document.querySelector(".pdf-search-status")?.textContent ?? ""));
     const recognizeButton = win.locator(".pdf-search-ocr");
     await recognizeButton.waitFor();
     assert.match(await recognizeButton.textContent(), /Recognize 1 scanned page/);
@@ -587,8 +626,8 @@ try {
     await win.getByText(/Recognized 1 page/).waitFor({ timeout: 90_000 });
     await win.waitForFunction(() => document.querySelector(".pdf-page-input")?.value === "2", null, { timeout: 10_000 });
     await win.waitForFunction(() => {
-      const result = document.querySelector(".pdf-search-popover span")?.textContent ?? "";
-      return result.includes("Page 2") && result.includes("1 of 1 matching pages");
+      const result = document.querySelector(".pdf-search-status")?.textContent ?? "";
+      return result.includes("Page 2") && result.includes("1 of 1 matches");
     }, null, { timeout: 10_000 });
     assert.equal(await win.locator(".pdf-search-ocr").count(), 0, "the pending scanned-page count refreshes after OCR");
     await win.waitForFunction(() => document.querySelector(".pdf-text-layer")?.dataset.ocr === "done", null, { timeout: 90_000 });
