@@ -16,6 +16,7 @@ import {
   excerptOf, loadPdfAnnotations, writePdfAnnotations,
 } from "./pdfAnnotations";
 import { describeIpcError } from "./ipcErrors";
+import { exportPdfWithAnnotations } from "./pdfExport";
 import { MAX_HOVER_TEXT, joinerBetween, sentenceAt, type HoverSegment } from "./pdfHoverText";
 import {
   PdfOcrController, hasTooLittleText, ocrPageText, renderOcrLines, renderPageToPng, textFromItems,
@@ -658,9 +659,17 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
     setFileError(null);
     setSaveStatus(null);
     try {
-      const data = new Uint8Array(await loadedFile.arrayBuffer());
-      const result = await window.kos.savePdf({ fileName, data });
-      setSaveStatus(result.saved ? "PDF copy saved." : "Save cancelled.");
+      const original = new Uint8Array(await loadedFile.arrayBuffer());
+      const data = annotations.length
+        ? await exportPdfWithAnnotations(original, annotations)
+        : original;
+      const annotatedFileName = `${fileName.replace(/\\.pdf$/iu, "")}-annotated.pdf`;
+      const result = await window.kos.savePdf({ fileName: annotatedFileName, data });
+      setSaveStatus(result.saved
+        ? annotations.length
+          ? `Annotated PDF copy saved (${annotations.length} annotations).`
+          : "PDF copy saved."
+        : "Save cancelled.");
     } catch (error) {
       setFileError(error instanceof Error ? error.message : "The PDF could not be saved.");
     } finally {
@@ -1627,7 +1636,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
             <div className="pdf-menu-group pdf-menu-actions">
               <button onClick={() => { fileInput.current?.click(); setMoreOpen(false); }}><Glyph icon={Upload} size={20} /> Open PDF…</button>
               <button onClick={() => { window.print(); setMoreOpen(false); }}><Glyph icon={Printer} size={20} /> Print</button>
-              {loadedFile && <button disabled={isSavingFile} onClick={() => { void savePdfCopy(); setMoreOpen(false); }}><Glyph icon={Download} size={20} /> {isSavingFile ? "Saving…" : "Save a copy…"}</button>}
+              {loadedFile && <button disabled={isSavingFile} onClick={() => { void savePdfCopy(); setMoreOpen(false); }}><Glyph icon={Download} size={20} /> {isSavingFile ? "Saving…" : "Save annotated copy…"}</button>}
             </div>
             <div className="pdf-menu-divider" />
             <div className="pdf-menu-group">
