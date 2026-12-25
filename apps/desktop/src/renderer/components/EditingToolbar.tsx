@@ -35,6 +35,7 @@ import {
   TextInitial,
   Underline as UnderlineIcon,
   Undo2,
+  ImagePlus,
   X,
 } from "lucide-react";
 import { liftListItem, sinkListItem, wrapInList } from "@tiptap/pm/schema-list";
@@ -78,8 +79,8 @@ function HeadingToolbarIcon({ level }: { level: HeadingLevel | null }) {
 
 interface EditingToolbarProps {
   editor: Editor | null;
-  canUndoImage?: boolean;
-  onUndoImage?: () => void;
+  canRestoreImage?: boolean;
+  onRestoreImage?: () => void;
   onCommentsVisibilityChange: (visible: boolean) => void;
 }
 
@@ -390,8 +391,8 @@ function clearFormatting(editor: Editor) {
 
 export function EditingToolbar({
   editor,
-  canUndoImage = false,
-  onUndoImage,
+  canRestoreImage = false,
+  onRestoreImage,
   onCommentsVisibilityChange,
 }: EditingToolbarProps) {
   const [commentOpen, setCommentOpen] = useState(false);
@@ -1109,12 +1110,8 @@ export function EditingToolbar({
             label="Undo"
             shortcut="Ctrl/Cmd + Z"
             icon={<Undo2 size={19} />}
-            disabled={!editor || (!state.canUndo && !canUndoImage)}
+            disabled={!editor || !state.canUndo}
             onClick={() => {
-              if (canUndoImage && onUndoImage) {
-                onUndoImage();
-                return;
-              }
               if (!editor || !getReadyEditorView(editor)) return;
               editor.chain().focus().undo().run();
             }}
@@ -1129,6 +1126,14 @@ export function EditingToolbar({
               editor.chain().focus().redo().run();
             }}
           />
+          {canRestoreImage && (
+            <ToolButton
+              label="Restore image"
+              icon={<ImagePlus size={19} />}
+              disabled={!onRestoreImage}
+              onClick={() => onRestoreImage?.()}
+            />
+          )}
         </div>
 
         <span className="editing-toolbar__separator" aria-hidden="true" />

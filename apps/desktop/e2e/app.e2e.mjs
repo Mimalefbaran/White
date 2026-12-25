@@ -771,12 +771,24 @@ try {
     await image.focus();
     await image.press("Delete");
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 0);
-    await win.keyboard.press("Control+z");
+
+    const body = win.locator(".note-body");
+    await body.locator("p").last().click();
+    await win.keyboard.press("End");
+    await win.keyboard.type(" text entered after deleting the image");
+    const restoreImageButton = win.getByRole("button", { name: "Restore image" });
+    await restoreImageButton.waitFor({ state: "visible" });
+    await restoreImageButton.click();
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
     assert.equal(
       await win.locator(".page-image").first().getAttribute("data-image-id"),
       originalImageId,
-      "Undo restores the deleted image with its stable identity",
+      "the separate restore action restores the deleted image after text has changed",
+    );
+    assert.equal(
+      await win.getByRole("button", { name: "Restore image" }).count(),
+      0,
+      "the restore action disappears after the image is restored",
     );
 
     await headingButton.click();

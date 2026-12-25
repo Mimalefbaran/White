@@ -65,12 +65,8 @@ export function App() {
   const imagesRef = useRef<NotePageImage[]>([]);
   const imageClipboardRef = useRef<NotePageImage | null>(null);
   const imageNaturalSizesRef = useRef(new Map<string, { width: number; height: number }>());
-  const imageRemovalUndoStackRef = useRef<Array<{
-    images: NotePageImage[];
-    selectedImageId: string | null;
-    croppingImageId: string | null;
-  }>>([]);
-  const [canUndoImageRemoval, setCanUndoImageRemoval] = useState(false);
+  const removedImageRef = useRef<{ image: NotePageImage; index: number } | null>(null);
+  const [removedImage, setRemovedImage] = useState<{ image: NotePageImage; index: number } | null>(null);
   const [hasCopiedImage, setHasCopiedImage] = useState(false);
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
   const [expandedImageId, setExpandedImageId] = useState<string | null>(null);
@@ -104,50 +100,6 @@ export function App() {
   const [activeSnapZone, setActiveSnapZone] = useState<PageImageSnapZone | null>(null);
   const [snapOverlayBounds, setSnapOverlayBounds] = useState<PageImageSnapBounds | null>(null);
   imagesRef.current = images;
-
-  const clearImageRemovalUndo = () => {
-    imageRemovalUndoStackRef.current = [];
-    setCanUndoImageRemoval(false);
-  };
-
-  const undoImageRemoval = useCallback(() => {
-    const snapshot = imageRemovalUndoStackRef.current.pop();
-    if (!snapshot) return;
-
-    imagesRef.current = snapshot.images;
-    setImages(snapshot.images);
-    setSelectedImageId(snapshot.selectedImageId);
-    setCroppingImageId(snapshot.croppingImageId);
-    setCanUndoImageRemoval(imageRemovalUndoStackRef.current.length > 0);
-    window.requestAnimationFrame(() => pageRef.current?.focus({ preventScroll: true }));
-  }, [setImages]);
-
-  useEffect(() => {
-    const handleUndoShortcut = (event: globalThis.KeyboardEvent) => {
-      if (
-        !(event.ctrlKey || event.metaKey) ||
-        event.shiftKey ||
-        event.altKey ||
-        event.key.toLowerCase() !== "z" ||
-        imageRemovalUndoStackRef.current.length === 0
-      ) return;
-
-      const target = event.target;
-      if (
-        target instanceof Element &&
-        target.closest("input, textarea, select, [contenteditable='true']")
-      ) return;
-
-      event.preventDefault();
-      event.stopPropagation();
-      undoImageRemoval();
-    };
-
-    // Image history is separate from ProseMirror history. Only intercept Undo
-    // outside editable text so Ctrl/Cmd+Z continues to undo normal text edits.
-    document.addEventListener("keydown", handleUndoShortcut, true);
-    return () => document.removeEventListener("keydown", handleUndoShortcut, true);
-  }, [undoImageRemoval]);
 
   const bannerImage = images.find((image) => image.banner);
   const bannerLayout = bannerImage?.banner?.layout;
@@ -204,7 +156,6 @@ export function App() {
   };
 
   const updateImage = (next: NotePageImage) => {
-    clearImageRemovalUndo();
     const updated = imagesRef.current.map((image) => image.id === next.id ? next : image);
     imagesRef.current = updated;
     setImages(updated);
@@ -212,24 +163,48 @@ export function App() {
 
   const removeImage = (id: string) => {
     const current = imagesRef.current;
-    if (!current.some((image) => image.id === id)) return;
+    const index = current.findIndex((image) => image.id === id);
+    if (index < 0) return;
 
-    imageRemovalUndoStackRef.current.push({
-      images: current,
-      selectedImageId: selectedImageId ?? id,
-      croppingImageId: croppingImageId === id ? null : croppingImageId,
-    });
-    setCanUndoImageRemoval(true);
+    // Retain only the removed image and its insertion index. Unlike the editor
+    // Undo history, this remains available while the note text is edited.
+    const removal = { image: current[index] as NotePageImage, index };
+    removedImageRef.current = removal;
+    setRemovedImage(removal);
 
     const updated = current.filter((image) => image.id !== id);
     imagesRef.current = updated;
     setImages(updated);
     if (selectedImageId === id) setSelectedImageId(null);
     if (croppingImageId === id) setCroppingImageId(null);
-
-    // The deleted image owns keyboard focus. Move focus to the page region so
-    // the next Ctrl/Cmd+Z can restore it instead of going to an unrelated UI.
     window.requestAnimationFrame(() => pageRef.current?.focus({ preventScroll: true }));
+  };
+
+  const restoreRemovedImage = () => {
+    const removal = removedImageRef.current;
+    if (!removal) return;
+
+    const current = imagesRef.current;
+    if (current.some((image) => image.id === removal.image.id)) {
+      removedImageRef.current = null;
+      setRemovedImage(null);
+      return;
+    }
+
+    const updated = [...current];
+    updated.splice(Math.min(removal.index, updated.length), 0, removal.image);
+    imagesRef.current = updated;
+    setImages(updated);
+    setSelectedImageId(removal.image.id);
+    setCroppingImageId(null);
+    removedImageRef.current = null;
+    setRemovedImage(null);
+
+    window.requestAnimationFrame(() => {
+      pageRef.current
+        ?.querySelector<HTMLElement>(`.page-image[data-image-id="${removal.image.id}"]`)
+        ?.focus({ preventScroll: true });
+    });
   };
 
   const makeFloatingImage = (image: NotePageImage, offset = 24): NotePageImage => {
@@ -254,7 +229,6 @@ export function App() {
     imageId: string,
     banner: NotePageImage["banner"] | null,
   ) => {
-    clearImageRemovalUndo();
     const page = pageRef.current;
     const main = page?.closest<HTMLElement>(".main");
     const current = imagesRef.current.find((image) => image.id === imageId);
@@ -317,7 +291,6 @@ export function App() {
       banner: undefined,
       crop: floating.crop ? { ...floating.crop } : undefined,
     };
-    clearImageRemovalUndo();
     const updated = [...imagesRef.current, duplicate];
     imagesRef.current = updated;
     setImages(updated);
@@ -356,7 +329,6 @@ export function App() {
     const currentImage = imagesRef.current.find((image) => image.id === imageId);
 
     if (page && main && zone && currentImage) {
-      clearImageRemovalUndo();
       const nextBanner = snapPageImageToZone(
         currentImage,
         zone,
@@ -440,7 +412,6 @@ export function App() {
         };
       });
 
-      clearImageRemovalUndo();
       const next = [...current, ...added];
       imagesRef.current = next;
       setImages(next);
@@ -480,12 +451,10 @@ export function App() {
   };
 
   const handleTitleChange = (next: string) => {
-    clearImageRemovalUndo();
     setTitle(next);
   };
 
   const handleDocChange = (doc: Parameters<typeof setDoc>[0]) => {
-    clearImageRemovalUndo();
     setDoc(doc);
   };
 
@@ -506,8 +475,8 @@ export function App() {
           <EditingToolbar
             key={note.id}
             editor={editor}
-            canUndoImage={canUndoImageRemoval}
-            onUndoImage={undoImageRemoval}
+            canRestoreImage={removedImage !== null}
+            onRestoreImage={restoreRemovedImage}
             onCommentsVisibilityChange={onCommentsVisibilityChange}
           />
         </div>
