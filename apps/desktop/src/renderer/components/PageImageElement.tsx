@@ -1352,7 +1352,7 @@ export function PageImageElement({
                 role="menuitem"
                 onClick={() => applyImageEdit({
                   ...image,
-                  rotation: ((image.rotation ?? 0) + 270) % 360,
+                  rotation: (((image.rotation ?? 0) + 270) % 360) as 0 | 90 | 180 | 270,
                 })}
               >
                 <span className="page-image-context-menu__item-main">
@@ -1365,7 +1365,7 @@ export function PageImageElement({
                 role="menuitem"
                 onClick={() => applyImageEdit({
                   ...image,
-                  rotation: ((image.rotation ?? 0) + 90) % 360,
+                  rotation: (((image.rotation ?? 0) + 90) % 360) as 0 | 90 | 180 | 270,
                 })}
               >
                 <span className="page-image-context-menu__item-main">
