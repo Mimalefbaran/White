@@ -11,6 +11,9 @@ export interface NotePageImageCrop {
 export type NotePageImageBannerLayout = "horizontal" | "vertical";
 export type NotePageImageBannerSide = "left" | "right";
 
+/** Supported raster image types stored in the local content-addressed blob store. */
+export type NoteImageMediaType = "image/webp" | "image/png" | "image/jpeg";
+
 export interface NotePageImageBanner {
   layout: NotePageImageBannerLayout;
   /** Only used for a vertical banner; older values default to the left. */
@@ -21,7 +24,7 @@ export const MAX_NOTE_PAGE_IMAGE_CAPTION_LENGTH = 500;
 
 export interface NotePageImage {
   id: string;
-  /** Locally rasterised image data; remote URLs and SVG payloads are refused. */
+  /** A legacy raster data URL or a content-addressed local reference (blob:<BLAKE3>). */
   src: string;
   alt: string;
   /** Optional user-visible text displayed directly below the image. */
@@ -75,8 +78,8 @@ export function isNotePageImage(value: unknown): value is NotePageImage {
   return (
     typeof image["id"] === "string" && image["id"].length > 0 && image["id"].length <= 128 &&
     typeof image["src"] === "string" &&
-    image["src"].length <= MAX_NOTE_PAGE_IMAGE_DATA_URL_LENGTH &&
-    PAGE_IMAGE_DATA_URL.test(image["src"]) &&
+    ((image["src"].length <= MAX_NOTE_PAGE_IMAGE_DATA_URL_LENGTH && PAGE_IMAGE_DATA_URL.test(image["src"])) ||
+      PAGE_IMAGE_BLOB_REF.test(image["src"])) &&
     typeof image["alt"] === "string" && image["alt"].length <= 255 &&
     (image["caption"] === undefined || (
       typeof image["caption"] === "string" &&
