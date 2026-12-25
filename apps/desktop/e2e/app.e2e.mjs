@@ -796,8 +796,14 @@ try {
       "restoring an image through Undo must preserve subsequent text edits",
     );
 
+    const temporaryHeading = body.locator("h6").first();
+    await temporaryHeading.waitFor({ state: "visible" });
+    await temporaryHeading.click();
     await headingButton.click();
-    await win.waitForFunction(() => document.querySelectorAll(".note-toc__link").length === 0);
+    await win.waitForFunction(() =>
+      document.querySelectorAll(".note-body h1, .note-body h2, .note-body h3, .note-body h4, .note-body h5, .note-body h6").length === 0 &&
+      document.querySelectorAll(".note-toc__link").length === 0,
+    );
 
     // Two images on the same side must share one float, with a separate path
     // sub-shape for each image instead of stacking their float boxes.
@@ -2938,6 +2944,36 @@ try {
       "the first item paragraph starts on the same line as the list marker",
     );
     assert.equal(layout.listDirection, "ltr");
+
+    await win.keyboard.press("Enter");
+    const longNumberedLabel = "Second numbered line keeps its marker on the first text line when the item wraps. ".repeat(4);
+    await win.keyboard.type(longNumberedLabel);
+
+    const numberedList = body.locator('ol[data-type="orderedList"]').last();
+    const numberedItems = numberedList.locator("li");
+    assert.equal(await numberedItems.count(), 2, "Enter creates a second numbered item");
+    const wrappedItem = numberedItems.nth(1);
+    const wrappedMetrics = await wrappedItem.evaluate((element) => {
+      const paragraph = element.querySelector(":scope > p");
+      if (!(paragraph instanceof HTMLElement)) throw new Error("The second numbered item has no paragraph");
+      const range = document.createRange();
+      range.selectNodeContents(paragraph);
+      const lines = Array.from(range.getClientRects());
+      if (lines.length < 2) throw new Error("The numbered-item fixture did not wrap to a second line");
+      const itemRect = element.getBoundingClientRect();
+      return {
+        listStylePosition: getComputedStyle(element.parentElement).listStylePosition,
+        itemTop: itemRect.top,
+        firstLineTop: lines[0].top,
+        lineCount: lines.length,
+      };
+    });
+    assert.equal(wrappedMetrics.listStylePosition, "outside");
+    assert.ok(
+      Math.abs(wrappedMetrics.itemTop - wrappedMetrics.firstLineTop) < 2,
+      "The numbered marker stays aligned with the first line of a wrapped item",
+    );
+    assert.ok(wrappedMetrics.lineCount >= 2, "The numbered-item regression covers wrapped text");
   });
 
   await step("checklists toggle with a click and expose keyboard-accessible styles", async () => {
@@ -2945,7 +2981,8 @@ try {
     await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.press("Enter");
     await win.getByRole("button", { name: "Checklist" }).click();
-    await win.keyboard.type("Checklist regression");
+    const longChecklistLabel = "Checklist regression keeps wrapped text aligned beneath the first line. ".repeat(5);
+    await win.keyboard.type(longChecklistLabel);
 
     const checkbox = win.locator(".task-list__checkbox").last();
     assert.equal(await checkbox.getAttribute("data-check-style"), "circle");
@@ -2961,14 +2998,24 @@ try {
         throw new Error("The checklist item is missing its marker or paragraph content");
       }
 
+      const range = document.createRange();
+      range.selectNodeContents(paragraph);
+      const textLines = Array.from(range.getClientRects());
+      if (textLines.length < 2) throw new Error("The checklist fixture did not wrap to a second line");
+      const firstLine = textLines[0];
       const checkboxRect = element.getBoundingClientRect();
-      const paragraphRect = paragraph.getBoundingClientRect();
       const contentRect = content.getBoundingClientRect();
+      const direction = getComputedStyle(paragraph).direction;
       return {
         display: getComputedStyle(item).display,
         direction: getComputedStyle(item).direction,
+        paragraphDirection: direction,
+        lineCount: textLines.length,
+        textLineEdges: textLines.map((line) => direction === "rtl" ? line.right : line.left),
         checkboxCenterY: checkboxRect.top + checkboxRect.height / 2,
-        paragraphCenterY: paragraphRect.top + paragraphRect.height / 2,
+        firstLineCenterY: firstLine.top + firstLine.height / 2,
+        firstLineLeft: firstLine.left,
+        firstLineRight: firstLine.right,
         checkboxLeft: checkboxRect.left,
         checkboxRight: checkboxRect.right,
         contentLeft: contentRect.left,
@@ -2978,22 +3025,33 @@ try {
 
     const ltrAlignment = await measureChecklistAlignment();
     assert.equal(ltrAlignment.display, "flex", "Checklist marker and text share a flex row");
+    assert.equal(ltrAlignment.paragraphDirection, "ltr");
+    assert.ok(ltrAlignment.lineCount >= 2, "The checklist fixture covers wrapped text");
     assert.ok(
-      Math.abs(ltrAlignment.checkboxCenterY - ltrAlignment.paragraphCenterY) < 2,
+      Math.abs(ltrAlignment.checkboxCenterY - ltrAlignment.firstLineCenterY) < 2,
       "The checkbox is vertically centred against the first text line in LTR",
     );
-    assert.ok(ltrAlignment.checkboxRight < ltrAlignment.contentLeft, "The checkbox sits before the text in LTR");
+    assert.ok(ltrAlignment.checkboxRight < ltrAlignment.firstLineLeft, "The checkbox sits before the text in LTR");
+    assert.ok(
+      ltrAlignment.textLineEdges.every((edge) => Math.abs(edge - ltrAlignment.textLineEdges[0]) < 2),
+      "Wrapped LTR lines share one text indent",
+    );
 
     const body = win.locator(".note-body");
     const previousDirection = await body.getAttribute("dir");
     await body.evaluate((element) => { element.setAttribute("dir", "rtl"); });
     const rtlAlignment = await measureChecklistAlignment();
     assert.equal(rtlAlignment.direction, "rtl");
+    assert.ok(rtlAlignment.lineCount >= 2);
     assert.ok(
-      Math.abs(rtlAlignment.checkboxCenterY - rtlAlignment.paragraphCenterY) < 2,
+      Math.abs(rtlAlignment.checkboxCenterY - rtlAlignment.firstLineCenterY) < 2,
       "The checkbox is vertically centred against the first text line in RTL",
     );
-    assert.ok(rtlAlignment.checkboxLeft > rtlAlignment.contentRight, "The checkbox sits after the text in RTL");
+    assert.ok(rtlAlignment.checkboxLeft > rtlAlignment.firstLineRight, "The checkbox sits after the text in RTL");
+    assert.ok(
+      rtlAlignment.textLineEdges.every((edge) => Math.abs(edge - rtlAlignment.textLineEdges[0]) < 2),
+      "Wrapped RTL lines share one text indent",
+    );
     await body.evaluate((element, direction) => {
       if (direction === null) element.removeAttribute("dir");
       else element.setAttribute("dir", direction);
@@ -3020,6 +3078,40 @@ try {
     );
     assert.equal(await checkbox.getAttribute("data-check-style"), "check");
     assert.equal(await checkbox.getAttribute("aria-checked"), "true");
+
+    // Open the style picker from the checkbox keyboard shortcut, move from
+    // Checkmark to Square, and select it without using the pointer.
+    await checkbox.press("Shift+F10");
+    await win.waitForFunction(() =>
+      document.activeElement?.textContent?.trim() === "Checkmark",
+    );
+    await win.keyboard.press("ArrowUp");
+    await win.waitForFunction(() =>
+      document.activeElement?.textContent?.trim() === "Square",
+    );
+    await win.keyboard.press("Enter");
+    await win.waitForFunction(() =>
+      document.querySelector(".task-list__checkbox")?.getAttribute("data-check-style") === "square" &&
+      document.querySelector(".task-list__checkbox")?.getAttribute("aria-expanded") === "false",
+    );
+    assert.equal(await checkbox.getAttribute("aria-checked"), "true");
+
+    // Escape closes the keyboard-opened menu without changing the check state.
+    await checkbox.press("Shift+F10");
+    await win.keyboard.press("Escape");
+    assert.equal(await checkbox.getAttribute("aria-expanded"), "false");
+    assert.equal(await checkbox.getAttribute("aria-checked"), "true");
+
+    // Space is the native keyboard activation for the role=checkbox button.
+    await checkbox.focus();
+    await checkbox.press("Space");
+    await win.waitForFunction(() =>
+      document.querySelector(".task-list__checkbox")?.getAttribute("aria-checked") === "false",
+    );
+    await checkbox.press("Space");
+    await win.waitForFunction(() =>
+      document.querySelector(".task-list__checkbox")?.getAttribute("aria-checked") === "true",
+    );
   });
 
   await step("highlight palette replaces a swatch without growing the palette", async () => {
@@ -4057,6 +4149,173 @@ try {
     assert.equal(automaticLtrMetrics.indicatorRight, "auto");
   });
 
+
+  await step("RTL editing keeps the caret at the right and handles mixed-direction paragraphs and checklists", async () => {
+    const body = win.locator(".note-body");
+    const firstTextBlock = body.locator("p, h1, h2, h3, h4, h5, h6").first();
+    await firstTextBlock.fill("یادداشت فارسی");
+    await win.waitForFunction(() => {
+      const editor = document.querySelector(".note-body");
+      return editor?.getAttribute("dir") === "rtl" &&
+        getComputedStyle(editor).direction === "rtl";
+    });
+
+    await body.click();
+    await win.keyboard.press("ControlOrMeta+End");
+    await win.keyboard.press("Enter");
+
+    const emptyRtlParagraph = body.locator('p[dir="auto"]').last();
+    await win.waitForFunction(() => {
+      const paragraph = Array.from(document.querySelectorAll('.note-body p[dir="auto"]')).at(-1);
+      return paragraph instanceof HTMLElement &&
+        paragraph.textContent === "" &&
+        Boolean(paragraph.querySelector(":scope > br.ProseMirror-trailingBreak")) &&
+        getComputedStyle(paragraph).direction === "rtl";
+    });
+    assert.equal(
+      await emptyRtlParagraph.evaluate((paragraph) => getComputedStyle(paragraph).direction),
+      "rtl",
+      "A new empty paragraph inherits RTL from its note",
+    );
+
+    await win.keyboard.type("شروع فارسی");
+    const initialCaretMetrics = await emptyRtlParagraph.evaluate((paragraph) => {
+      const paragraphRect = paragraph.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(paragraph);
+      const firstLine = range.getBoundingClientRect();
+      return {
+        direction: getComputedStyle(paragraph).direction,
+        rightGap: Math.abs(paragraphRect.right - firstLine.right),
+        leftGap: Math.abs(firstLine.left - paragraphRect.left),
+      };
+    });
+    assert.equal(initialCaretMetrics.direction, "rtl");
+    assert.ok(
+      initialCaretMetrics.rightGap < initialCaretMetrics.leftGap,
+      "Text entered in a fresh RTL paragraph is anchored to its right edge",
+    );
+
+    // Home inserts at the logical start of an RTL paragraph (the visual right).
+    await win.keyboard.press("Home");
+    await win.keyboard.type("ابتدا: ");
+    assert.match(await emptyRtlParagraph.textContent() ?? "", /^ابتدا: شروع فارسی/);
+    await win.keyboard.press("End");
+    await win.keyboard.type(" :پایان");
+    assert.match(await emptyRtlParagraph.textContent() ?? "", / :پایان$/);
+
+    // A Latin-only paragraph remains LTR even while the note's base direction
+    // remains RTL. Neutral characters before the first strong letter must not
+    // make a Persian paragraph fall back to LTR.
+    await win.keyboard.press("Enter");
+    await win.keyboard.type("English paragraph inside an RTL note");
+    const englishParagraph = body.locator('p[dir="auto"]').last();
+    await win.waitForFunction(() => {
+      const paragraphs = Array.from(document.querySelectorAll('.note-body p[dir="auto"]'));
+      const paragraph = paragraphs.at(-1);
+      const editor = document.querySelector(".note-body");
+      return paragraph instanceof HTMLElement &&
+        paragraph.textContent?.startsWith("English paragraph") &&
+        getComputedStyle(paragraph).direction === "ltr" &&
+        editor?.getAttribute("dir") === "rtl";
+    });
+    assert.equal(
+      await englishParagraph.evaluate((paragraph) => getComputedStyle(paragraph).direction),
+      "ltr",
+    );
+
+    await win.keyboard.press("Enter");
+    const neutralRtlParagraph = body.locator('p[dir="auto"]').last();
+    await win.waitForFunction(() => {
+      const paragraph = Array.from(document.querySelectorAll('.note-body p[dir="auto"]')).at(-1);
+      return paragraph instanceof HTMLElement &&
+        paragraph.textContent === "" &&
+        getComputedStyle(paragraph).direction === "rtl";
+    });
+    await win.keyboard.type("2026 — فارسی");
+    await win.waitForFunction(() => {
+      const paragraph = Array.from(document.querySelectorAll('.note-body p[dir="auto"]')).at(-1);
+      return paragraph instanceof HTMLElement &&
+        paragraph.textContent === "2026 — فارسی" &&
+        getComputedStyle(paragraph).direction === "rtl";
+    });
+    assert.equal(
+      await neutralRtlParagraph.evaluate((paragraph) => getComputedStyle(paragraph).direction),
+      "rtl",
+      "Neutral digits and punctuation do not override the first Persian strong character",
+    );
+
+    // Exercise the real checklist NodeView in an RTL note, with enough text to
+    // wrap and prove the checkbox tracks the first text line at the right.
+    await win.keyboard.press("Enter");
+    await win.getByRole("button", { name: "Checklist" }).click();
+    const rtlChecklistLabel = "این یک مورد فهرست کارهای فارسی است که باید پس از شکستن متن نیز با چک‌باکس هم‌تراز بماند. ".repeat(4);
+    await win.keyboard.type(rtlChecklistLabel);
+
+    const rtlTaskList = body.locator('ul[data-type="taskList"]').last();
+    const rtlTaskItem = rtlTaskList.locator("li").last();
+    const rtlTaskCheckbox = rtlTaskItem.locator(".task-list__checkbox");
+    const rtlChecklistMetrics = await rtlTaskItem.evaluate((item) => {
+      const content = item.querySelector(".task-list__content");
+      const paragraph = content?.querySelector("p");
+      const checkbox = item.querySelector(".task-list__checkbox");
+      if (!(content instanceof HTMLElement) || !(paragraph instanceof HTMLElement) ||
+          !(checkbox instanceof HTMLElement)) {
+        throw new Error("The RTL checklist node view is incomplete");
+      }
+      const range = document.createRange();
+      range.selectNodeContents(paragraph);
+      const lines = Array.from(range.getClientRects());
+      if (lines.length < 2) throw new Error("The RTL checklist label did not wrap");
+      const firstLine = lines[0];
+      const checkboxRect = checkbox.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      return {
+        listDirection: getComputedStyle(item.parentElement).direction,
+        itemDirection: getComputedStyle(item).direction,
+        paragraphDirection: getComputedStyle(paragraph).direction,
+        lineCount: lines.length,
+        checkboxCenterY: checkboxRect.top + checkboxRect.height / 2,
+        firstLineCenterY: firstLine.top + firstLine.height / 2,
+        checkboxLeft: checkboxRect.left,
+        firstLineRight: firstLine.right,
+        contentRight: contentRect.right,
+        lineRightEdges: lines.map((line) => line.right),
+      };
+    });
+    assert.equal(rtlChecklistMetrics.listDirection, "rtl");
+    assert.equal(rtlChecklistMetrics.itemDirection, "rtl");
+    assert.equal(rtlChecklistMetrics.paragraphDirection, "rtl");
+    assert.ok(rtlChecklistMetrics.lineCount >= 2);
+    assert.ok(
+      Math.abs(rtlChecklistMetrics.checkboxCenterY - rtlChecklistMetrics.firstLineCenterY) < 2,
+      "The RTL checkbox is vertically centred against the first text line",
+    );
+    assert.ok(
+      rtlChecklistMetrics.checkboxLeft > rtlChecklistMetrics.firstLineRight,
+      "The checkbox appears to the right of the RTL text",
+    );
+    assert.ok(
+      rtlChecklistMetrics.lineRightEdges.every((edge) =>
+        Math.abs(edge - rtlChecklistMetrics.lineRightEdges[0]) < 2),
+      "Wrapped RTL checklist lines keep the same right indent",
+    );
+
+    assert.equal(await rtlTaskCheckbox.getAttribute("aria-checked"), "false");
+    await rtlTaskCheckbox.focus();
+    await rtlTaskCheckbox.press("Space");
+    await win.waitForFunction(() =>
+      document.querySelector('.task-list__checkbox')?.getAttribute("aria-checked") === "true",
+    );
+    await win.keyboard.press("ControlOrMeta+End");
+    await win.keyboard.press("Enter");
+    await win.keyboard.type("مورد دوم");
+    assert.equal(await rtlTaskList.locator("li").count(), 2, "Enter creates another RTL task item");
+    assert.equal(
+      await rtlTaskList.locator(".task-list__checkbox").nth(1).getAttribute("aria-checked"),
+      "false",
+    );
+  });
 
   await app.close();
   console.log(`\\n${steps.length} end-to-end checks passed`);
