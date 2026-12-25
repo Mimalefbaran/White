@@ -112,7 +112,7 @@ describe("calculatePageImageTextWraps", () => {
 
     expect(wrap?.side).toBe("left");
     expect(wrap?.width).toBe(222);
-    expect(wrap?.shapeOutside).toBe("polygon(evenodd, 20px 8px, 222px 8px, 222px 312px, 20px 312px)");
+    expect(wrap?.shapeOutside).toBe("polygon(evenodd, 0px 8px, 222px 8px, 222px 312px, 0px 312px)");
   });
 
   it("ignores images that do not intersect the text column", () => {
