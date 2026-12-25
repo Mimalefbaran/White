@@ -51,6 +51,12 @@ export function App() {
   const [searchPanelWidth, setSearchPanelWidth] = useState<number | null>(null);
   const [searchPanelResizing, setSearchPanelResizing] = useState(false);
   const [searchHighlightRequest, setSearchHighlightRequest] = useState<SearchHighlightRequest | null>(null);
+  const [searchMatchInfo, setSearchMatchInfo] = useState<{
+    noteId: string | null;
+    query: string;
+    count: number;
+  }>({ noteId: null, query: "", count: 0 });
+  const [searchMatchIndex, setSearchMatchIndex] = useState(0);
   const searchHighlightRequestRef = useRef(0);
   const searchPanelResizeRef = useRef<SearchPanelResizeState | null>(null);
 
@@ -66,6 +72,15 @@ export function App() {
   }, [note?.id]);
   const onCommentsVisibilityChange = useCallback((visible: boolean) => {
     setCommentSidebar({ noteId: note?.id ?? null, visible });
+  }, [note?.id]);
+  const onSearchMatchCountChange = useCallback((query: string, count: number) => {
+    const noteId = note?.id ?? null;
+    setSearchMatchInfo((current) =>
+      current.noteId === noteId && current.query === query && current.count === count
+        ? current
+        : { noteId, query, count },
+    );
+    setSearchMatchIndex((current) => count > 0 ? Math.min(current, count - 1) : 0);
   }, [note?.id]);
 
   const onSearchPanelPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -133,6 +148,24 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    setSearchMatchIndex(0);
+    setSearchMatchInfo({ noteId: null, query: searchQuery, count: 0 });
+    if (!searchQuery.trim()) {
+      setSearchHighlightRequest(null);
+      return;
+    }
+
+    setSearchHighlightRequest((current) => {
+      if (!current || current.query === searchQuery) return current;
+      return {
+        ...current,
+        query: searchQuery,
+        requestId: ++searchHighlightRequestRef.current,
+      };
+    });
+  }, [searchQuery]);
+
+  useEffect(() => {
     if (!searchOpen) return;
     if (!searchQuery.trim()) {
       setSearchResults([]);
@@ -169,8 +202,21 @@ export function App() {
   const commentsVisible = commentSidebar.noteId === note.id && commentSidebar.visible;
   const label = title.trim() === "" ? UNTITLED : title;
 
+  const activeSearchMatchCount =
+    searchMatchInfo.noteId === note.id && searchMatchInfo.query === searchQuery
+      ? searchMatchInfo.count
+      : 0;
+  const navigateSearchMatch = (direction: -1 | 1) => {
+    if (activeSearchMatchCount <= 1) return;
+    setSearchMatchIndex((current) =>
+      (current + direction + activeSearchMatchCount) % activeSearchMatchCount,
+    );
+  };
+
   const openSearchResult = (id: string) => {
     const query = searchQuery;
+    setSearchMatchIndex(0);
+    setSearchMatchInfo({ noteId: id, query, count: 0 });
     void openNote(id)
       .then(() => {
         setFullScreenSearchOpen(false);
@@ -267,6 +313,9 @@ export function App() {
           error={searchError}
           onFilterChange={setSearchFilter}
           onOpenResult={openSearchResult}
+          matchCount={activeSearchMatchCount}
+          activeMatchIndex={searchMatchIndex}
+          onNavigateMatch={navigateSearchMatch}
         />
       )}
       <main className="main">
@@ -294,9 +343,11 @@ export function App() {
                   initialDoc={note.doc}
                   onChange={setDoc}
                   onEditorReady={onEditorReady}
-                  searchHighlight={searchHighlightRequest?.noteId === note.id
-                    ? searchHighlightRequest
+                  searchHighlight={searchHighlightRequest?.noteId === note.id &&
+                    searchHighlightRequest.query === searchQuery && searchQuery.trim()
+                    ? { ...searchHighlightRequest, activeIndex: searchMatchIndex }
                     : null}
+                  onSearchMatchCountChange={onSearchMatchCountChange}
                 />
               </div>
               <aside
@@ -330,6 +381,9 @@ export function App() {
           onQueryChange={setSearchQuery}
           onFilterChange={setSearchFilter}
           onOpenResult={openSearchResult}
+          matchCount={activeSearchMatchCount}
+          activeMatchIndex={searchMatchIndex}
+          onNavigateMatch={navigateSearchMatch}
           onClose={() => {
             setFullScreenSearchOpen(false);
             setSearchOpen(false);

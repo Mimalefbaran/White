@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { FileText } from "lucide-react";
+import { ArrowDown, ArrowUp, FileText } from "lucide-react";
 import type { SearchNoteDto } from "../../shared/ipc";
 import { Glyph } from "./Glyph";
 import { findTextHighlightRanges } from "../search-highlight";
@@ -22,6 +22,9 @@ interface SearchPanelProps {
   error: string | null;
   onFilterChange: (filter: SearchFilter) => void;
   onOpenResult: (id: string) => void;
+  matchCount: number;
+  activeMatchIndex: number;
+  onNavigateMatch: (direction: -1 | 1) => void;
   presentation?: SearchPresentation;
 }
 
@@ -53,6 +56,9 @@ export function SearchPanel({
   error,
   onFilterChange,
   onOpenResult,
+  matchCount,
+  activeMatchIndex,
+  onNavigateMatch,
   presentation = "panel",
 }: SearchPanelProps) {
   // The current domain stores notes only; notes appear under Pages. Canvas
@@ -90,6 +96,34 @@ export function SearchPanel({
         <span>{loading ? "Searching…" : visibleResults.length + (visibleResults.length === 1 ? " result" : " results")}</span>
         <span className="search-panel__sort">{query.trim() ? "Best match first" : "Recently updated"}</span>
       </div>
+
+      {matchCount > 1 && (
+        <div className="search-panel__match-navigation">
+          <span className="search-panel__match-position" aria-label="Search match position" aria-live="polite">
+            {Math.min(activeMatchIndex + 1, matchCount)} / {matchCount}
+          </span>
+          <div className="search-panel__match-buttons">
+            <button
+              type="button"
+              className="search-panel__match-button"
+              aria-label="Previous match"
+              title="Previous match"
+              onClick={() => onNavigateMatch(-1)}
+            >
+              <Glyph icon={ArrowUp} size={15} stroke={1.8} />
+            </button>
+            <button
+              type="button"
+              className="search-panel__match-button"
+              aria-label="Next match"
+              title="Next match"
+              onClick={() => onNavigateMatch(1)}
+            >
+              <Glyph icon={ArrowDown} size={15} stroke={1.8} />
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="search-panel__results" role="list">
         {error && <p className="search-panel__empty" role="alert">{error}</p>}

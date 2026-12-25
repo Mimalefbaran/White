@@ -164,12 +164,35 @@ try {
       summaryMatchBox.y + summaryMatchBox.height <= summaryBox.y + summaryBox.height + 1,
       "The highlighted match remains visible in the selected result at minimum panel width",
     );
+    const bodyHighlights = win.locator(".note-body .note-search-highlight");
+    await win.waitForFunction(() =>
+      document.querySelectorAll(".note-body .note-search-highlight").length > 1,
+    );
+    const occurrenceCount = await bodyHighlights.count();
+    assert.ok(occurrenceCount > 1);
+    const matchPosition = win.locator(".search-panel__match-position");
+    await matchPosition.waitFor();
+    assert.equal((await matchPosition.textContent())?.trim(), `1 / ${occurrenceCount}`);
+
+    await win.getByRole("button", { name: "Next match" }).click();
+    await win.waitForFunction(() =>
+      document.querySelector(".search-panel__match-position")?.textContent?.trim().startsWith("2 /"),
+    );
+    assert.equal(await win.locator(".note-body .note-search-highlight--active").count(), 1);
+    await win.waitForTimeout(2600);
+    assert.equal(await bodyHighlights.count(), occurrenceCount, "Multiple search highlights persist while the query remains active");
+    assert.equal(await win.locator(".note-body .note-search-highlight--active").count(), 1);
+
+    await win.getByRole("button", { name: "Previous match" }).click();
+    await win.waitForFunction(() =>
+      document.querySelector(".search-panel__match-position")?.textContent?.trim().startsWith("1 /"),
+    );
+
+    await win.locator(".topbar__search-input").fill("");
+    await win.waitForSelector(".note-body .note-search-highlight", { state: "detached" });
+    assert.equal(await win.locator(".search-panel__match-navigation").count(), 0);
     await win.locator(".topbar__search-input").press("Escape");
     await win.waitForSelector(".search-panel", { state: "detached" });
-    await win.waitForSelector(".note-body .note-search-highlight", {
-      state: "detached",
-      timeout: 5000,
-    });
   });
 
   await step("search panel border resizes the panel and top search field together", async () => {
@@ -1822,6 +1845,11 @@ try {
     assert.equal(await editorMatches.count(), 1);
     assert.equal(await editorMatches.first().textContent(), "tincidunt consequat");
     assert.equal(await win.locator(".search-panel").count(), 1);
+    assert.equal(await win.locator(".search-panel__match-navigation").count(), 0);
+    await win.waitForSelector(".note-body .note-search-highlight", {
+      state: "detached",
+      timeout: 5000,
+    });
 
     await win.locator(".topbar__search-input").press("Escape");
     await win.waitForSelector(".search-panel", { state: "detached" });

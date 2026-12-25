@@ -693,6 +693,11 @@ const TaskList = TiptapNode.create({
   ],
 });
 
+interface SearchHighlightDecorationMeta {
+  ranges: readonly SearchHighlightRange[];
+  activeIndex: number;
+}
+
 const searchHighlightPluginKey = new PluginKey<DecorationSet>("noteSearchHighlight");
 
 const SearchHighlight = Extension.create({
@@ -704,14 +709,18 @@ const SearchHighlight = Extension.create({
         state: {
           init: () => DecorationSet.empty,
           apply(transaction, current) {
-            const ranges = transaction.getMeta(searchHighlightPluginKey) as
-              | SearchHighlightRange[]
+            const highlight = transaction.getMeta(searchHighlightPluginKey) as
+              | SearchHighlightDecorationMeta
               | undefined;
-            if (ranges) {
+            if (highlight) {
               return DecorationSet.create(
                 transaction.doc,
-                ranges.map(({ from, to }) =>
-                  Decoration.inline(from, to, { class: "note-search-highlight" }),
+                highlight.ranges.map(({ from, to }, index) =>
+                  Decoration.inline(from, to, {
+                    class: index === highlight.activeIndex
+                      ? "note-search-highlight note-search-highlight--active"
+                      : "note-search-highlight",
+                  }),
                 ),
               );
             }
@@ -753,14 +762,21 @@ interface NoteEditorProps {
   initialDoc: PMNode;
   onChange: (doc: PMNode) => void;
   onEditorReady: (editor: Editor | null) => void;
-  searchHighlight: { query: string; requestId: number } | null;
+  searchHighlight: { query: string; requestId: number; activeIndex: number } | null;
+  onSearchMatchCountChange: (query: string, count: number) => void;
 }
 
 /**
  * The note body and its persisted Tiptap schema. Every block keeps a stable
  * UUIDv7 id; inline formatting is stored as ordinary ProseMirror marks/nodes.
  */
-export function NoteEditor({ initialDoc, onChange, onEditorReady, searchHighlight }: NoteEditorProps) {
+export function NoteEditor({
+  initialDoc,
+  onChange,
+  onEditorReady,
+  searchHighlight,
+  onSearchMatchCountChange,
+}: NoteEditorProps) {
   const editor = useEditor({
     extensions: [
       MultiCursor,
@@ -817,32 +833,54 @@ export function NoteEditor({ initialDoc, onChange, onEditorReady, searchHighligh
     if (!editor || !searchHighlight?.query.trim()) return;
 
     const ranges = findSearchHighlightRanges(editor.state.doc, searchHighlight.query);
-    if (ranges.length === 0) return;
+    onSearchMatchCountChange(searchHighlight.query, ranges.length);
 
-    editor.view.dispatch(editor.state.tr.setMeta(searchHighlightPluginKey, ranges));
-    const firstRange = ranges[0]!;
-    const startNode = editor.view.domAtPos(firstRange.from).node;
+    const activeIndex = ranges.length > 0
+      ? Math.min(Math.max(searchHighlight.activeIndex, 0), ranges.length - 1)
+      : 0;
+    const clearHighlights = () => {
+      if (!editor.isDestroyed) {
+        editor.view.dispatch(editor.state.tr.setMeta(searchHighlightPluginKey, {
+          ranges: [],
+          activeIndex: 0,
+        } satisfies SearchHighlightDecorationMeta));
+      }
+    };
+
+    editor.view.dispatch(editor.state.tr.setMeta(searchHighlightPluginKey, {
+      ranges,
+      activeIndex,
+    } satisfies SearchHighlightDecorationMeta));
+
+    if (ranges.length === 0) return clearHighlights;
+
+    const activeRange = ranges[activeIndex]!;
+    const startNode = editor.view.domAtPos(activeRange.from).node;
     const target = startNode.nodeType === Node.ELEMENT_NODE
       ? startNode as Element
       : startNode.parentElement;
-    target?.scrollIntoView({
+    const activeHighlight = target?.closest(".note-search-highlight") ?? target;
+    activeHighlight?.scrollIntoView({
       block: "center",
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
     });
 
-    const timeout = window.setTimeout(() => {
-      if (!editor.isDestroyed) {
-        editor.view.dispatch(editor.state.tr.setMeta(searchHighlightPluginKey, []));
-      }
-    }, 2400);
+    // A single match is only a brief confirmation. When several locations
+    // match, keep them visible so the user can navigate at their own pace.
+    if (ranges.length > 1) return clearHighlights;
 
+    const timeout = window.setTimeout(clearHighlights, 2400);
     return () => {
       window.clearTimeout(timeout);
-      if (!editor.isDestroyed) {
-        editor.view.dispatch(editor.state.tr.setMeta(searchHighlightPluginKey, []));
-      }
+      clearHighlights();
     };
-  }, [editor, searchHighlight?.query, searchHighlight?.requestId]);
+  }, [
+    editor,
+    searchHighlight?.query,
+    searchHighlight?.requestId,
+    searchHighlight?.activeIndex,
+    onSearchMatchCountChange,
+  ]);
 
   useEffect(() => {
     if (!editor) return;

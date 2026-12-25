@@ -14,6 +14,9 @@ interface FullScreenSearchProps {
   onQueryChange: (query: string) => void;
   onFilterChange: (filter: SearchFilter) => void;
   onOpenResult: (id: string) => void;
+  matchCount: number;
+  activeMatchIndex: number;
+  onNavigateMatch: (direction: -1 | 1) => void;
   onClose: () => void;
 }
 
@@ -28,6 +31,9 @@ export function FullScreenSearch({
   onQueryChange,
   onFilterChange,
   onOpenResult,
+  matchCount,
+  activeMatchIndex,
+  onNavigateMatch,
   onClose,
 }: FullScreenSearchProps) {
   return (
@@ -68,6 +74,9 @@ export function FullScreenSearch({
           error={error}
           onFilterChange={onFilterChange}
           onOpenResult={onOpenResult}
+          matchCount={matchCount}
+          activeMatchIndex={activeMatchIndex}
+          onNavigateMatch={onNavigateMatch}
           presentation="fullscreen"
         />
       </main>

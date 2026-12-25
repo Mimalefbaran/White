@@ -1932,11 +1932,15 @@
 }
 
 
-/* Short-lived decorations that show where a search result matched in the note. */
+/* Search decorations remain visible while the query is active. */
 .note-body .note-search-highlight {
   color: inherit;
-  background: rgba(244, 194, 75, 0.52);
+  background: rgba(244, 194, 75, 0.42);
   border-radius: 2px;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
+}
+.note-body .note-search-highlight--active {
+  background: rgba(244, 194, 75, 0.78);
+  box-shadow: 0 0 0 1px rgba(255, 210, 105, 0.42);
 }
