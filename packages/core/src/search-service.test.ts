@@ -107,6 +107,39 @@ describe("SearchService", () => {
     expect(result?.excerpt).toContain("tincidunt consequat");
   });
 
+  it("reports all whole-word occurrences of a single query term", () => {
+    const { core } = openReplica();
+    const note = core.capture.createNote({
+      title: "Occurrence count",
+      doc: document(["tincidunt tincidunt tincidunt tincidunt tincidunt untincidunt tinciduntx"]),
+    });
+
+    const result = core.search.searchNotes("tincidunt").find((item) => item.id === note.id);
+    expect(result?.matchCount).toBe(5);
+  });
+
+  it("counts exact phrase occurrences before considering separate query terms", () => {
+    const { core } = openReplica();
+    const note = core.capture.createNote({
+      title: "Phrase count",
+      doc: document(["tincidunt consequat; tincidunt; consequat; tincidunt consequat"]),
+    });
+
+    const result = core.search.searchNotes("tincidunt consequat").find((item) => item.id === note.id);
+    expect(result?.matchCount).toBe(2);
+  });
+
+  it("counts separate whole-word terms when no contiguous phrase is present", () => {
+    const { core } = openReplica();
+    const note = core.capture.createNote({
+      title: "Separate terms",
+      doc: document(["tincidunt first, consequat second, tincidunt third, consequat fourth"]),
+    });
+
+    const result = core.search.searchNotes("tincidunt consequat").find((item) => item.id === note.id);
+    expect(result?.matchCount).toBe(4);
+  });
+
   it("keeps excerpts aligned when Persian diacritics are removed", () => {
     const { core } = openReplica();
     const prefix = "مقدمه ".repeat(35);

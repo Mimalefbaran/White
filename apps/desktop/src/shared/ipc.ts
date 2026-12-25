@@ -21,6 +21,7 @@ export interface SearchNoteDto {
   id: string;
   title: string;
   excerpt: string;
+  matchCount: number;
   updatedHlc: string;
 }
 

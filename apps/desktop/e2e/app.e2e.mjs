@@ -121,6 +121,10 @@ try {
     });
     assert.equal(await win.locator(".search-result").count(), 1);
     assert.equal(await win.locator(".search-result__title").first().textContent(), "Untitled");
+    assert.match(
+      (await win.locator(".search-result__count").first().textContent())?.trim() ?? "",
+      /^\\d+ matches?$/,
+    );
 
     await win.fill(".topbar__search-input", "not-in-this-note");
     await win.waitForSelector(".search-panel__empty");
@@ -1386,6 +1390,8 @@ try {
 
 
   await step("table of contents follows a long mixed-level specimen and keeps the selected heading stable", async () => {
+    await win.keyboard.press("Escape");
+    await win.waitForSelector(".command-palette__backdrop", { state: "detached" });
     // The test measures in-flight smooth scrolling; do not inherit a headless runner preference that disables it.
     await win.emulateMedia({ reducedMotion: "no-preference" });
     const toc = win.locator(".note-toc");
@@ -1805,6 +1811,10 @@ try {
     await resultMatch.first().waitFor();
     assert.equal(await resultMatch.count(), 1);
     assert.equal(await resultMatch.first().textContent(), "tincidunt consequat");
+    assert.match(
+      (await win.locator(".search-result__count").first().textContent())?.trim() ?? "",
+      /^\\d+ matches?$/,
+    );
 
     await win.locator(".search-result").first().click();
     await win.waitForSelector(".note-body .note-search-highlight");

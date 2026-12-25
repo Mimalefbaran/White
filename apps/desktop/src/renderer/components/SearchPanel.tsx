@@ -103,8 +103,13 @@ export function SearchPanel({
                 aria-current={selected ? "true" : undefined}
                 onClick={() => onOpenResult(result.id)}
               >
-                <span className="search-result__title">
-                  <HighlightedText text={result.title || "Untitled"} query={query} />
+                <span className="search-result__heading">
+                  <span className="search-result__title">
+                    <HighlightedText text={result.title || "Untitled"} query={query} />
+                  </span>
+                  <span className="search-result__count">
+                    {result.matchCount} {result.matchCount === 1 ? "match" : "matches"}
+                  </span>
                 </span>
                 <span className="search-result__section">
                   <Glyph icon={FileText} size={12} stroke={1.6} />

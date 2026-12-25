@@ -99,14 +99,34 @@
 .search-result--active:hover {
   background: #1e1e1e;
 }
+.search-result__heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
 .search-result__title {
   display: block;
+  flex: 1;
+  min-width: 0;
   max-width: 100%;
   overflow: hidden;
   font-size: 14px;
   font-weight: 400;
   line-height: 19px;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-result__count {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #1b2920;
+  color: #98cfa5;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
   white-space: nowrap;
 }
 .search-result__match {

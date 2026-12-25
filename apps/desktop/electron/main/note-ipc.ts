@@ -57,6 +57,7 @@ export function registerNoteIpc(core: Core, trustedContents: () => WebContents |
       id: result.id,
       title: result.title,
       excerpt: result.excerpt,
+      matchCount: result.matchCount,
       updatedHlc: result.updatedHlc,
     }));
   });

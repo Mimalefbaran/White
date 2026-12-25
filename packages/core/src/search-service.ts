@@ -12,6 +12,7 @@ export interface NoteSearchResult {
   id: string;
   title: string;
   excerpt: string;
+  matchCount: number;
   updatedHlc: string;
 }
 
@@ -70,6 +71,8 @@ export class SearchService {
         id: note.id,
         title: note.title,
         excerpt: createExcerpt(body, terms, normalizedQuery),
+        matchCount: countSearchMatches(normalizedTitle, normalizedQuery) +
+          countSearchMatches(normalizedBody, normalizedQuery),
         updatedHlc: note.updatedHlc,
         score,
       });
@@ -121,6 +124,48 @@ function countOccurrences(source: string, term: string): number {
     count += 1;
     from = index + Math.max(1, term.length);
   }
+}
+
+function isWordCharacter(value: string | undefined): boolean {
+  return value !== undefined && /[\\p{L}\\p{N}]/u.test(value);
+}
+
+function collectWholeWordOccurrences(
+  source: string,
+  query: string,
+): Array<{ from: number; to: number }> {
+  const matches: Array<{ from: number; to: number }> = [];
+  let offset = 0;
+
+  while (offset < source.length) {
+    const from = source.indexOf(query, offset);
+    if (from < 0) break;
+    const to = from + query.length;
+    if (!isWordCharacter(from > 0 ? source[from - 1] : undefined) &&
+      !isWordCharacter(to < source.length ? source[to] : undefined)) {
+      matches.push({ from, to });
+    }
+    offset = from + Math.max(1, query.length);
+  }
+
+  return matches;
+}
+
+/** Mirrors the renderer's phrase-first, whole-word highlight count. */
+function countSearchMatches(source: string, normalizedQuery: string): number {
+  if (!normalizedQuery) return 0;
+  const phraseMatches = collectWholeWordOccurrences(source, normalizedQuery);
+  if (phraseMatches.length > 0) return phraseMatches.length;
+
+  const terms = [...new Set(normalizedQuery.split(/\\s+/u).filter(Boolean))];
+  const matches = terms.flatMap((term) => collectWholeWordOccurrences(source, term));
+  return matches
+    .sort((a, b) => a.from - b.from || a.to - b.to)
+    .filter((match, index, all) =>
+      !all.slice(0, index).some((previous) =>
+        match.from < previous.to && match.to > previous.from,
+      ),
+    ).length;
 }
 
 function createExcerpt(body: string, terms: readonly string[], normalizedQuery: string): string {
