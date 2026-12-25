@@ -35,7 +35,6 @@ import {
   TextInitial,
   Underline as UnderlineIcon,
   Undo2,
-  ImagePlus,
   X,
 } from "lucide-react";
 import { liftListItem, sinkListItem, wrapInList } from "@tiptap/pm/schema-list";
@@ -1110,8 +1109,12 @@ export function EditingToolbar({
             label="Undo"
             shortcut="Ctrl/Cmd + Z"
             icon={<Undo2 size={19} />}
-            disabled={!editor || !state.canUndo}
+            disabled={!editor || (!state.canUndo && !(canRestoreImage && onRestoreImage))}
             onClick={() => {
+              if (canRestoreImage && onRestoreImage) {
+                onRestoreImage();
+                return;
+              }
               if (!editor || !getReadyEditorView(editor)) return;
               editor.chain().focus().undo().run();
             }}
@@ -1126,14 +1129,6 @@ export function EditingToolbar({
               editor.chain().focus().redo().run();
             }}
           />
-          {canRestoreImage && (
-            <ToolButton
-              label="Restore image"
-              icon={<ImagePlus size={19} />}
-              disabled={!onRestoreImage}
-              onClick={() => onRestoreImage?.()}
-            />
-          )}
         </div>
 
         <span className="editing-toolbar__separator" aria-hidden="true" />

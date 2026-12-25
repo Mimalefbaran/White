@@ -776,19 +776,24 @@ try {
     await body.locator("p").last().click();
     await win.keyboard.press("End");
     await win.keyboard.type(" text entered after deleting the image");
-    const restoreImageButton = win.getByRole("button", { name: "Restore image" });
-    await restoreImageButton.waitFor({ state: "visible" });
-    await restoreImageButton.click();
+    const undoButton = win.getByRole("button", { name: "Undo" });
+    await undoButton.waitFor({ state: "visible" });
+    assert.equal(
+      await win.getByRole("button", { name: "Restore image" }).count(),
+      0,
+      "image restoration must not have a separate toolbar button",
+    );
+    await undoButton.click();
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
     assert.equal(
       await win.locator(".page-image").first().getAttribute("data-image-id"),
       originalImageId,
-      "the separate restore action restores the deleted image after text has changed",
+      "Undo restores the deleted image even after text has changed",
     );
-    assert.equal(
-      await win.getByRole("button", { name: "Restore image" }).count(),
-      0,
-      "the restore action disappears after the image is restored",
+    assert.match(
+      await body.innerText(),
+      /text entered after deleting the image/,
+      "restoring an image through Undo must preserve subsequent text edits",
     );
 
     await headingButton.click();
