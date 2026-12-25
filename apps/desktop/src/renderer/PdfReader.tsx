@@ -505,6 +505,10 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
         clearHoverTranslation();
         submittedSearchRef.current = null;
         setSearchOpen(false);
+        setSearchMatches([]);
+        setSearchMatchIndex(0);
+        setSearchResult("idle");
+        setSearchPendingScans(0);
         setMoreOpen(false);
         setContextMenu(null);
         setLinkDraft(null);
@@ -1587,6 +1591,9 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
               <button type="button" aria-label="Close search" onClick={() => {
                 submittedSearchRef.current = null;
                 setSearchMatches([]);
+                setSearchMatchIndex(0);
+                setSearchResult("idle");
+                setSearchPendingScans(0);
                 setSearchOpen(false);
               }}>×</button>
             </div>
