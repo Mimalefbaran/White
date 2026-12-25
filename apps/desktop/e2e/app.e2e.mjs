@@ -237,6 +237,12 @@ try {
       const current = document.querySelector(".search-panel")?.getBoundingClientRect().width ?? previousWidth;
       return current < previousWidth;
     }, after);
+    await win.waitForFunction(() => {
+      const panelWidth = document.querySelector(".search-panel")?.getBoundingClientRect().width;
+      const fieldWidth = document.querySelector(".topbar__search-field")?.getBoundingClientRect().width;
+      return panelWidth !== undefined && fieldWidth !== undefined &&
+        Math.abs(panelWidth - fieldWidth) < 1;
+    });
     const keyboardAfter = await panel.evaluate((element) => element.getBoundingClientRect().width);
     const keyboardFieldAfter = await field.evaluate((element) => element.getBoundingClientRect().width);
     assert.ok(keyboardAfter < after, "ArrowLeft narrows the search pane");
