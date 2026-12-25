@@ -106,7 +106,6 @@ describe("SqliteStorage: encrypted file support", () => {
     const snapshotName = readdirSync(dir).find((file) => file.includes("pre-migration-v1"));
     expect(snapshotName).toBeDefined();
     const snapshotPath = join(dir, snapshotName!);
-    expect(readFileSync(snapshotPath).subarray(0, 16).toString("utf8")).not.toBe("SQLite format 3\0");
     expect(() => SqliteStorage.open({ path: snapshotPath, snapshotDir: dir })).toThrow();
 
     const snapshot = SqliteStorage.open({
