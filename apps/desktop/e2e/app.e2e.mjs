@@ -1155,6 +1155,11 @@ try {
     assert.equal(await thumbnails.nth(1).getAttribute("aria-current"), "true");
     await win.keyboard.press("ArrowLeft");
     assert.equal(await thumbnails.nth(0).getAttribute("aria-current"), "true");
+    await win.keyboard.press("Escape");
+    await gallery.waitFor({ state: "detached" });
+    await secondImage.focus();
+    await secondImage.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
 
     // Locking prevents movement, resizing and crop mode; unlocking restores grips.
     await image.click({ button: "right" });
@@ -1178,9 +1183,11 @@ try {
       true,
       "Tab enters the modal at its close control",
     );
+    const expandedThumbnails = expandedImage.getByRole("toolbar", { name: "Article images" }).getByRole("button");
+    assert.equal(await expandedThumbnails.count(), 1);
     await win.keyboard.press("Shift+Tab");
     assert.equal(
-      await thumbnails.nth(1).evaluate((element) => element === document.activeElement),
+      await expandedThumbnails.nth(0).evaluate((element) => element === document.activeElement),
       true,
       "Shift+Tab wraps to the final filmstrip thumbnail",
     );
@@ -1197,9 +1204,6 @@ try {
       true,
       "closing the image viewer restores focus to the image",
     );
-    await secondImage.focus();
-    await secondImage.press("Delete");
-    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
     const lockedBefore = await image.boundingBox();
     assert.ok(lockedBefore);
     await win.mouse.move(lockedBefore.x + lockedBefore.width / 2, lockedBefore.y + lockedBefore.height / 2);

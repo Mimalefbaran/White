@@ -3495,7 +3495,7 @@ body.banner-customizing .main .note-banner {
 
 @media (max-width: 1050px) {
   .locked-image-focus {
-    padding: 36px 22px 44px;
+    padding: 36px 22px 120px;
   }
 
   .locked-image-focus__portrait-layout {

@@ -999,8 +999,8 @@ export function PageImageElement({
       aria-keyshortcuts={image.locked
         ? "Enter Space Shift+F10"
         : image.banner
-          ? "Delete Backspace Shift+F10"
-          : "ArrowLeft ArrowRight ArrowUp ArrowDown Delete Backspace Control+D Meta+D Control+C Meta+C Control+V Meta+V Shift+F10"}
+          ? "Enter Space Delete Backspace Shift+F10"
+          : "Enter Space ArrowLeft ArrowRight ArrowUp ArrowDown Delete Backspace Control+D Meta+D Control+C Meta+C Control+V Meta+V Shift+F10"}
       aria-roledescription={image.locked
         ? image.banner ? "locked banner image" : "locked image"
         : image.banner ? "fixed banner image" : "movable image"}
