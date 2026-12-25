@@ -1496,7 +1496,8 @@ try {
       await win.getByRole("menuitemradio", { name: `H${section.level}` }).click();
       await win.keyboard.type(section.title);
       await win.keyboard.press("Enter");
-      await win.keyboard.type(section.paragraph.repeat(2));
+      // Insert document text directly so date slashes do not trigger the slash-command shortcut.
+      await win.keyboard.insertText(section.paragraph.repeat(2));
     }
 
     const heading = win.locator(".note-body h6").first();
