@@ -209,13 +209,28 @@ try {
   });
 
   await step("search panel border resizes the panel and top search field together", async () => {
+    const appFrame = win.locator(".app");
+    const closedTrackCount = await appFrame.evaluate((element) =>
+      getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length,
+    );
+    assert.equal(closedTrackCount, 7, "The closed layout keeps the search tracks available for interpolation");
+
     await win.click(".topbar__search");
     await win.waitForSelector(".search-panel");
     const panel = win.locator(".search-panel");
     const field = win.locator(".topbar__search-field");
     const handle = win.locator(".line--v-search");
 
+    await win.waitForTimeout(70);
+    const openingWidth = await panel.evaluate((element) => element.getBoundingClientRect().width);
+    await win.waitForTimeout(280);
     const before = await panel.evaluate((element) => element.getBoundingClientRect().width);
+    const openTrackCount = await appFrame.evaluate((element) =>
+      getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length,
+    );
+    assert.equal(openTrackCount, 7, "Opening search changes track sizes without changing the grid structure");
+    assert.ok(openingWidth > 0 && openingWidth < before - 12,
+      "The search pane passes through an intermediate width instead of appearing at full size");
     const fieldBefore = await field.evaluate((element) => element.getBoundingClientRect().width);
     assert.ok(Math.abs(before - fieldBefore) < 1);
 

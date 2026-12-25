@@ -1,9 +1,9 @@
-/* ---------- Frame: 5 columns x 3 rows (all values in CSS px) ---------- */
+/* ---------- Frame: 7 columns x 3 rows (all values in CSS px) ---------- */
 .app {
   display: grid;
   width: 100vw;
   height: 100vh;
-  grid-template-columns: var(--rail-left-w) 1px minmax(0, 1fr) 1px var(--rail-right-w);
+  grid-template-columns: var(--rail-left-w) 1px 0px 0px minmax(0, 1fr) 1px var(--rail-right-w);
   grid-template-rows: var(--topbar-h) 1px minmax(0, 1fr);
   background: var(--bg);
 }
@@ -18,7 +18,7 @@
 }
 
 .line--v-right {
-  grid-column: 4;
+  grid-column: 6;
   grid-row: 1 / -1;
 }
 
@@ -43,12 +43,12 @@
 }
 
 .topbar__sidebar--right {
-  grid-column: 5;
+  grid-column: 7;
   padding-right: 1px;
 }
 
 .topbar__strip {
-  grid-column: 3;
+  grid-column: 5;
   grid-row: 1;
   display: flex;
   min-width: 0;
@@ -350,7 +350,7 @@
 }
 
 .rail--right {
-  grid-column: 5;
+  grid-column: 7;
   justify-content: space-between;
 }
 
@@ -362,7 +362,7 @@
 
 /* ---------- Main ---------- */
 .main {
-  grid-column: 3;
+  grid-column: 5;
   grid-row: 3;
   display: flex;
   flex-direction: column;
@@ -490,7 +490,7 @@
 
 /* ---------- Local and full-screen note search ---------- */
 .app {
-  transition: grid-template-columns 240ms cubic-bezier(.2, .8, .2, 1);
+  transition: grid-template-columns 280ms cubic-bezier(.22, 1, .36, 1);
 }
 .app--search-open {
   grid-template-columns: var(--rail-left-w) 1px var(--search-panel-w) 1px minmax(0, 1fr) 1px var(--rail-right-w);
@@ -529,13 +529,6 @@
 .app--search-resizing {
   transition: none !important;
 }
-.app--search-open .line--v-right {
-  grid-column: 6;
-}
-.app--search-open .topbar__sidebar--right,
-.app--search-open .rail--right {
-  grid-column: 7;
-}
 .topbar__search-field {
   grid-column: 3;
   grid-row: 1;
@@ -546,8 +539,9 @@
   height: var(--topbar-h);
   padding: 0 15px;
   color: var(--fg-muted);
+  overflow: hidden;
   background: #101010;
-  animation: search-field-in 180ms ease-out both;
+  animation: search-field-in 240ms cubic-bezier(.22, 1, .36, 1) both;
 }
 .topbar__search-input {
   all: unset;
@@ -563,10 +557,6 @@
 .topbar__search-input::placeholder {
   color: var(--fg-muted);
   opacity: 1;
-}
-.app--search-open .topbar__strip,
-.app--search-open .main {
-  grid-column: 5;
 }
 .topbar__search-shortcut {
   flex: none;
