@@ -528,8 +528,12 @@ try {
     await recognizeButton.click();
     await win.locator(".pdf-ocr-status").waitFor();
     await win.getByText(/Recognized 1 page/).waitFor({ timeout: 90_000 });
-    await searchInput.press("Enter");
-    await win.waitForFunction(() => document.querySelector(".pdf-page-input")?.value === "2");
+    await win.waitForFunction(() => document.querySelector(".pdf-page-input")?.value === "2", null, { timeout: 10_000 });
+    await win.waitForFunction(() => {
+      const result = document.querySelector(".pdf-search-popover span")?.textContent ?? "";
+      return result.includes("Page 2") && result.includes("1 of 1 matching pages");
+    }, null, { timeout: 10_000 });
+    assert.equal(await win.locator(".pdf-search-ocr").count(), 0, "the pending scanned-page count refreshes after OCR");
     await win.waitForFunction(() => document.querySelector(".pdf-text-layer")?.dataset.ocr === "done", null, { timeout: 90_000 });
     const persian = await win.locator(".pdf-ocr-line").evaluateAll((spans) => spans.map((span) => ({ text: span.textContent, dir: span.dir })));
     assert.deepEqual(persian.map((line) => line.text), [

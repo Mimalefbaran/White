@@ -396,7 +396,10 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
   const workspaceRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<HTMLDivElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchOpenRef = useRef(searchOpen);
+  searchOpenRef.current = searchOpen;
   const [searchText, setSearchText] = useState("");
+  const submittedSearchRef = useRef<string | null>(null);
   const [searchResult, setSearchResult] = useState<"idle" | "found" | "missing" | "unsupported">("idle");
   const [searchMatches, setSearchMatches] = useState<number[]>([]);
   const [searchMatchIndex, setSearchMatchIndex] = useState(0);
@@ -438,6 +441,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         clearHoverTranslation();
+        submittedSearchRef.current = null;
         setSearchOpen(false);
         setMoreOpen(false);
         setContextMenu(null);
@@ -778,6 +782,12 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
     // The document or language changed while this ran: its result no longer applies.
     if (ocrControllerRef.current !== controller) return;
     setOcrRevision((value) => value + 1);
+    const submittedQuery = submittedSearchRef.current;
+    if (searchOpenRef.current && submittedQuery?.trim()) {
+      // The OCR controller cache is already populated. Re-search immediately so
+      // both matching pages and the remaining scanned-page count become current.
+      await findTextInDocument(submittedQuery);
+    }
     const count = (n: number) => `${n} page${n === 1 ? "" : "s"}`;
     setOcrNotice(
       result.aborted ? `Text recognition stopped after repeated errors (${count(result.recognized)} recognized). Try again later.`
@@ -844,6 +854,7 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
 
   const searchDocument = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    submittedSearchRef.current = searchText.trim() ? searchText : null;
     void findTextInDocument(searchText);
   };
 
@@ -1460,7 +1471,13 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
         {searchOpen && (
           <form className="pdf-search-popover" onSubmit={searchDocument}>
             <Search size={16} />
-            <input autoFocus value={searchText} onChange={(event) => { setSearchText(event.target.value); setSearchResult("idle"); setSearchPendingScans(0); }} placeholder="Find in document" />
+            <input autoFocus value={searchText} onChange={(event) => {
+              const nextQuery = event.target.value;
+              if (submittedSearchRef.current !== null && nextQuery !== submittedSearchRef.current) submittedSearchRef.current = null;
+              setSearchText(nextQuery);
+              setSearchResult("idle");
+              setSearchPendingScans(0);
+            }} placeholder="Find in document" />
             <span aria-live="polite">{searchResult === "found" ? `Page ${searchMatches[searchMatchIndex]} · ${searchMatchIndex + 1} of ${searchMatches.length} matching pages` : searchResult === "missing" ? (searchPendingScans ? "No match yet" : "No match") : searchResult === "unsupported" ? "Search in PDFs unavailable" : "Enter to find"}</span>
             {searchPendingScans > 0 && ocrController && !ocrJob && (
               <button type="button" className="pdf-search-ocr" onClick={() => void runDocumentOcr()}>
@@ -1469,7 +1486,10 @@ export function PdfReader({ initialFile, onClose }: { initialFile?: File | null;
             )}
             <button type="button" aria-label="Previous search result" disabled={!searchMatches.length} onClick={() => navigateSearchMatch(-1)}><ChevronLeft size={15} /></button>
             <button type="button" aria-label="Next search result" disabled={!searchMatches.length} onClick={() => navigateSearchMatch(1)}><ChevronRight size={15} /></button>
-            <button type="button" aria-label="Close search" onClick={() => setSearchOpen(false)}>×</button>
+            <button type="button" aria-label="Close search" onClick={() => {
+              submittedSearchRef.current = null;
+              setSearchOpen(false);
+            }}>×</button>
           </form>
         )}
         {(ocrJob || ocrNotice) && (
