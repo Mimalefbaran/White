@@ -2610,13 +2610,26 @@ try {
     assert.equal(await image.locator(".page-image__handle").count(), 4);
     // A landscape source inside a square frame must pan across the full original photo.
     // Drop near the top of the page so its bottom edge has enough remaining
-    // page space to grow the landscape frame into a square.
+    // page space to grow the landscape frame into a square. Earlier crop
+    // gestures may have scrolled the main pane, so reset it before using the
+    // page-relative drop coordinate.
+    const mainForLandscape = win.locator(".main");
+    await mainForLandscape.evaluate((element) => { element.scrollTop = 0; });
+    await win.waitForFunction(() => {
+      const main = document.querySelector(".main");
+      return main instanceof HTMLElement && main.scrollTop === 0;
+    });
     await dropLandscapeImage(win, 700, 150);
     await win.waitForFunction(() => document.querySelectorAll('.page-image').length === 2);
     const landscape = win.locator('.page-image').nth(1);
     const initialLandscape = await landscape.boundingBox();
     const pageBoundsForSquare = await win.locator(".page").boundingBox();
     assert.ok(initialLandscape && pageBoundsForSquare);
+    assert.ok(
+      initialLandscape.y >= 0 && initialLandscape.y < (await win.evaluate(() => window.innerHeight)),
+      "the landscape frame must start inside the viewport before resizing: " +
+        JSON.stringify({initialLandscape, pageBoundsForSquare}),
+    );
     const targetHeight = initialLandscape.width;
     const availableHeight = pageBoundsForSquare.y + pageBoundsForSquare.height - initialLandscape.y;
     assert.ok(
