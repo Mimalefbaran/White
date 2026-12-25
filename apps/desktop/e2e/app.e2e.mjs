@@ -3606,7 +3606,9 @@ try {
     const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
     const icon = headingButton.locator("svg");
 
-    assert.match(await icon.getAttribute("class") ?? "", /lucide-letter-h/);
+    // The toolbar may already remember a heading size selected by an
+    // earlier editing step; both the generic H and a stored level are valid.
+    assert.match(await icon.getAttribute("class") ?? "", /lucide-(letter-h|heading-[1-6])/);
     await headingButton.click({ button: "right" });
     await win.getByRole("menuitemradio", { name: "H6" }).click();
 
