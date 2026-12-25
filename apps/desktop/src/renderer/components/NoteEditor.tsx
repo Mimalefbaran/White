@@ -21,6 +21,7 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { calculatePageImageTextWraps, type PageImageTextWrap } from "./page-image-text-flow";
 import { getRenderedPageImageX } from "./page-image-bounds";
+import { splitListItem } from "@tiptap/pm/schema-list";
 import { getNoteDirection } from "../note-direction";
 
 const newBlockId = createUuidV7Generator({
@@ -388,6 +389,19 @@ const TaskItem = TiptapNode.create({
             ? attributes.checkStyle
             : "circle",
         }),
+      },
+    };
+  },
+  addKeyboardShortcuts() {
+    return {
+      // TaskItem uses a custom NodeView and its own node type, so the standard
+      // ListItem Enter shortcut (which targets "listItem") cannot split it.
+      Enter: () => {
+        const view = this.editor.view;
+        const itemType = view.state.schema.nodes.taskItem;
+        return itemType
+          ? splitListItem(itemType)(view.state, view.dispatch)
+          : false;
       },
     };
   },

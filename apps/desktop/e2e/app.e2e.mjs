@@ -4531,7 +4531,13 @@ try {
     await rtlTaskParagraph.click();
     await win.keyboard.press("End");
     await win.keyboard.press("Enter");
+    const secondRtlTaskItem = rtlTaskList.locator(":scope > li").nth(1);
+    await secondRtlTaskItem.waitFor({ state: "visible" });
     await win.keyboard.type("مورد دوم");
+    await win.waitForFunction(() => {
+      const items = document.querySelectorAll('.note-body ul[data-type="taskList"] > li');
+      return items.length >= 2 && items[1]?.textContent?.includes("مورد دوم");
+    });
     assert.equal(await rtlTaskList.locator("li").count(), 2, "Enter creates another RTL task item");
     assert.equal(
       await rtlTaskList.locator(".task-list__checkbox").nth(1).getAttribute("aria-checked"),
