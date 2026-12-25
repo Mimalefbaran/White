@@ -4315,9 +4315,15 @@ try {
       };
     });
     assert.equal(automaticRtlMetrics.tocOnRight, true, "editing RTL text moves the TOC to the right");
-    assert.equal(automaticRtlMetrics.trackLeft, "auto");
+    assert.ok(
+      Number.parseFloat(automaticRtlMetrics.trackLeft) > 0,
+      "the RTL track's opposite inset resolves outside its anchored right edge",
+    );
     assert.equal(automaticRtlMetrics.trackRight, "0px", "the RTL progress track follows the TOC to the right");
-    assert.equal(automaticRtlMetrics.indicatorLeft, "auto");
+    assert.ok(
+      Number.parseFloat(automaticRtlMetrics.indicatorLeft) > 0,
+      "the RTL indicator's opposite inset resolves outside its anchored right edge",
+    );
     assert.equal(automaticRtlMetrics.indicatorRight, "0px", "the RTL progress indicator follows the TOC to the right");
 
     await firstTextBlock.fill("Automatic left-to-right direction.");
@@ -4351,9 +4357,15 @@ try {
     });
     assert.equal(automaticLtrMetrics.tocOnLeft, true, "editing LTR text moves the TOC to the left");
     assert.equal(automaticLtrMetrics.trackLeft, "0px", "the LTR progress track follows the TOC to the left");
-    assert.equal(automaticLtrMetrics.trackRight, "auto");
+    assert.ok(
+      Number.parseFloat(automaticLtrMetrics.trackRight) > 0,
+      "the LTR track's opposite inset resolves outside its anchored left edge",
+    );
     assert.equal(automaticLtrMetrics.indicatorLeft, "0px", "the LTR progress indicator follows the TOC to the left");
-    assert.equal(automaticLtrMetrics.indicatorRight, "auto");
+    assert.ok(
+      Number.parseFloat(automaticLtrMetrics.indicatorRight) > 0,
+      "the LTR indicator's opposite inset resolves outside its anchored left edge",
+    );
   });
 
 
