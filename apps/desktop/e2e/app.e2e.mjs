@@ -3663,7 +3663,11 @@ try {
     assert.equal(await win.locator(".note-comments__reply p").textContent(), "Thanks for reviewing.");
     assert.equal(await win.locator(".note-body .note-math").getAttribute("data-latex"), "E=mc^2");
     const persistedCheckbox = win.locator(".task-list__checkbox").last();
-    assert.equal(await persistedCheckbox.getAttribute("data-check-style"), "check");
+    assert.equal(
+      await persistedCheckbox.getAttribute("data-check-style"),
+      "square",
+      "the keyboard-selected checklist style persists across restart",
+    );
     assert.equal(await persistedCheckbox.getAttribute("aria-checked"), "true");
     assert.equal(await win.locator(".page-image").count(), 1, "the free-positioned image should survive restart");
   });
