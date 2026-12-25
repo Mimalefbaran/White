@@ -17,27 +17,27 @@ const COPY = {
     loadingTitle: "Preparing your workspace",
     loadingDescription: "Checking the local security state…",
     setupTitle: "A private space, protected.",
-    setupDescription: "{t.setupDescription}",
+    setupDescription: "Set a master passphrase to encrypt your workspace. Your notes remain on this device.",
     recoveryTitle: "Keep a key to get back in.",
-    recoveryDescription: "{t.recoveryDescription}",
+    recoveryDescription: "Your Recovery Key is the independent way to restore access if your passphrase is forgotten. It is shown only once.",
     unlockTitle: "Welcome back.",
-    unlockDescription: "{t.unlockDescription}",
+    unlockDescription: "Unlock your encrypted workspace to continue where you left off.",
     recoverTitle: "Recover your workspace.",
-    recoverDescription: "{t.recoverDescription}",
+    recoverDescription: "Use the Recovery Key saved during setup, then choose a new master passphrase.",
     damagedTitle: "Your workspace needs attention.",
-    damagedDescription: "{t.damagedDescription}",
-    existingWorkspace: "{t.existingWorkspace}",
+    damagedDescription: "White could not validate the security metadata or find the encrypted database. Restore both the workspace database and its security metadata from a matching backup. Do not delete either file.",
+    existingWorkspace: "An existing workspace was found. Its notes and history will be preserved and encrypted in place.",
     masterPassphrase: "Master passphrase",
     createPlaceholder: "At least 12 characters",
     confirmPassphrase: "Confirm passphrase",
     enterAgain: "Enter it again",
-    passphraseHint: "{t.passphraseHint}",
+    passphraseHint: "Your passphrase is never stored. It unlocks a random database key protected by authenticated encryption.",
     securing: "Securing workspace…",
     createWorkspace: "Create secure workspace",
     recoveryLabel: "YOUR RECOVERY KEY",
     recoveryAria: "Recovery Key",
-    recoveryWarning: "{t.recoveryWarning}",
-    savedRecovery: "{t.savedRecovery}",
+    recoveryWarning: "Store this key outside your device, preferably in a trusted password manager. Anyone with it can recover your workspace.",
+    savedRecovery: "I have safely saved my Recovery Key.",
     continueWorkspace: "Continue to workspace",
     unlocking: "Unlocking…",
     unlockWorkspace: "Unlock workspace",
@@ -47,9 +47,10 @@ const COPY = {
     recoveryKey: "Recovery Key",
     recoveryPlaceholder: "XXXX-XXXX-XXXX-…",
     newMasterPassphrase: "New master passphrase",
+    confirmNewPassphrase: "Confirm new passphrase",
     recovering: "Recovering workspace…",
     recoverUnlock: "Recover and unlock",
-    backToPassphrase: "{t.backToPassphrase}",
+    backToPassphrase: "Back to passphrase",
     localEncryption: "LOCAL ENCRYPTION",
     notesStay: "Your notes stay on this device.",
     visualAria: "A private workspace",
@@ -101,6 +102,7 @@ const COPY = {
     recoveryKey: "کلید بازیابی",
     recoveryPlaceholder: "XXXX-XXXX-XXXX-…",
     newMasterPassphrase: "عبارت عبور اصلی جدید",
+    confirmNewPassphrase: "تکرار عبارت عبور جدید",
     recovering: "در حال بازیابی فضای کاری…",
     recoverUnlock: "بازیابی و ورود",
     backToPassphrase: "بازگشت به عبارت عبور",
@@ -271,7 +273,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
               <>
                 <h1 id="security-title">{t.setupTitle}</h1>
                 <p className="security-description">
-                  Set a master passphrase to encrypt your workspace. Your notes remain on this device.
+                  {t.setupDescription}
                 </p>
               </>
             )}
@@ -280,7 +282,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
               <>
                 <h1 id="security-title">{t.recoveryTitle}</h1>
                 <p className="security-description">
-                  Your Recovery Key is the independent way to restore access if your passphrase is forgotten. It is shown only once.
+                  {t.recoveryDescription}
                 </p>
               </>
             )}
@@ -288,7 +290,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
             {mode === "unlock" && (
               <>
                 <h1 id="security-title">{t.unlockTitle}</h1>
-                <p className="security-description">Unlock your encrypted workspace to continue where you left off.</p>
+                <p className="security-description">{t.unlockDescription}</p>
               </>
             )}
 
@@ -296,7 +298,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
               <>
                 <h1 id="security-title">{t.recoverTitle}</h1>
                 <p className="security-description">
-                  Use the Recovery Key saved during setup, then choose a new master passphrase.
+                  {t.recoverDescription}
                 </p>
               </>
             )}
@@ -305,7 +307,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
               <>
                 <h1 id="security-title">{t.damagedTitle}</h1>
                 <p className="security-description">
-                  White could not validate the security metadata or find the encrypted database. Restore both the workspace database and its security metadata from a matching backup. Do not delete either file.
+                  {t.damagedDescription}
                 </p>
               </>
             )}
@@ -316,7 +318,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
               {status?.hasExistingWorkspace && (
                 <div className="security-notice">
                   <span className="security-notice__marker" aria-hidden="true">i</span>
-                  <p>An existing workspace was found. Its notes and history will be preserved and encrypted in place.</p>
+                  <p>{t.existingWorkspace}</p>
                 </div>
               )}
               <form className="security-form" onSubmit={(event) => void handleSetup(event)}>
@@ -349,7 +351,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
                   onChange={(event) => setConfirmPassword(event.target.value)}
                   placeholder={t.enterAgain}
                 />
-                <p className="security-hint">Your passphrase is never stored. It unlocks a random database key protected by authenticated encryption.</p>
+                <p className="security-hint">{t.passphraseHint}</p>
                 <button className="security-primary" data-testid="security-create" type="submit" disabled={busy}>
                   {busy ? t.securing : t.createWorkspace}
                 </button>
@@ -365,7 +367,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
               </div>
               <div className="security-notice security-notice--warning">
                 <span className="security-notice__marker" aria-hidden="true">!</span>
-                <p>Store this key outside your device, preferably in a trusted password manager. Anyone with it can recover your workspace.</p>
+                <p>{t.recoveryWarning}</p>
               </div>
               <label className="security-confirm-saved">
                 <input
@@ -374,7 +376,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
                   checked={recoverySaved}
                   onChange={(event) => setRecoverySaved(event.target.checked)}
                 />
-                <span>I have safely saved my Recovery Key.</span>
+                <span>{t.savedRecovery}</span>
               </label>
               <button
                 className="security-primary"
@@ -448,7 +450,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder={t.createPlaceholder}
                 />
-                <label htmlFor="security-confirm-password">Confirm new passphrase</label>
+                <label htmlFor="security-confirm-password">{t.confirmNewPassphrase}</label>
                 <input
                   id="security-confirm-password"
                   name="confirmPassword"
@@ -467,7 +469,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
                 </button>
               </form>
               <button className="security-link" type="button" onClick={() => { setError(null); setRecoveryInput(""); setPassword(""); setConfirmPassword(""); setMode("unlock"); }}>
-                Back to passphrase
+                {t.backToPassphrase}
               </button>
             </>
           )}
