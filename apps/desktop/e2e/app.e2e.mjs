@@ -2102,9 +2102,17 @@ try {
       );
 
       const exclusionPaths = exclusions.map((element) => getComputedStyle(element).shapeOutside);
+      const polygonPointCount = exclusionPaths.reduce((total, path) => {
+        if (!path.startsWith("polygon(evenodd,")) return total;
+        // CSS polygon() stores its vertices as comma-separated coordinate pairs;
+        // it does not use SVG path commands such as "M".
+        return total + path.slice(path.indexOf(",") + 1, -1).split(",")
+          .filter((point) => point.trim().length > 0).length;
+      }, 0);
       return {
         floatCount: exclusions.length,
-        subpathCount: exclusionPaths.reduce((total, path) => total + (path.match(/M /g) ?? []).length, 0),
+        polygonPointCount,
+        exclusionPaths,
         textLineCount: textRects.length,
         overlapCount: overlaps.length,
         textBetweenImages: textRects.some((rect) =>
@@ -2118,8 +2126,15 @@ try {
 
     assert.ok(layout.floatCount >= 1 && layout.floatCount <= 2,
       "two images should be represented by at most one combined float per side");
-    assert.ok(layout.subpathCount >= 2,
-      "the combined float paths must contain an exclusion region for each image");
+    assert.ok(
+      layout.exclusionPaths.every((path) => path.startsWith("polygon(evenodd,")),
+      "each combined text exclusion must be a CSS polygon: " + JSON.stringify(layout.exclusionPaths),
+    );
+    assert.ok(
+      layout.polygonPointCount >= 8,
+      "the combined polygons must preserve both image exclusion intervals: " +
+        JSON.stringify(layout.exclusionPaths),
+    );
     assert.ok(layout.firstAndSecondImagesStaggered, "the second image must start lower than the first");
     assert.ok(layout.textLineCount > 0, "the note should contain measurable text lines");
     assert.ok(layout.textBetweenImages,
