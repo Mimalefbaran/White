@@ -1,4 +1,3 @@
-import { Buffer } from "node:buffer";
 import {
   ensureBlockIds,
   hashNoteBody,
@@ -50,6 +49,25 @@ const MAX_TITLE_LENGTH = 1000;
 const ACTOR_USER = "user";
 const IMAGE_DATA_URL = /^data:(image\/(?:webp|png|jpeg));base64,([A-Za-z0-9+/]+={0,2})$/;
 const IMAGE_BLOB_REF = /^blob:([0-9a-f]{64})$/;
+
+function decodeBase64(value: string): Uint8Array {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
+
+function encodeBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000;
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    const chunk = bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length));
+    binary += String.fromCharCode(...chunk);
+  }
+  return btoa(binary);
+}
 
 /**
  * Capture and editing of notes.
@@ -168,10 +186,15 @@ export class CaptureService {
     if (!match) throw new Error("Unsupported note image source");
     const mediaType = match[1] as NoteImageMediaType;
     const encoded = match[2] as string;
-    const bytes = Buffer.from(encoded, "base64");
-    if (bytes.toString("base64") !== encoded) throw new Error("Invalid base64 image data");
+    let bytes: Uint8Array;
+    try {
+      bytes = decodeBase64(encoded);
+    } catch {
+      throw new Error("Invalid base64 image data");
+    }
+    if (encodeBase64(bytes) !== encoded) throw new Error("Invalid base64 image data");
 
-    const hash = this.ctx.storage.putBlob(new Uint8Array(bytes), mediaType);
+    const hash = this.ctx.storage.putBlob(bytes, mediaType);
     return "blob:" + hash;
   }
 
@@ -183,7 +206,7 @@ export class CaptureService {
     const hash = match[1] as string;
     const blob = this.ctx.storage.getBlob(hash);
     if (!blob) throw new Error("Missing note image blob: " + hash);
-    return "data:" + blob.mediaType + ";base64," + Buffer.from(blob.bytes).toString("base64");
+    return "data:" + blob.mediaType + ";base64," + encodeBase64(blob.bytes);
   }
 
   private append(e: Pick<Extract<DomainEvent, { type: "item.created" | "item.version_added" }>, "type" | "payload">): void {
