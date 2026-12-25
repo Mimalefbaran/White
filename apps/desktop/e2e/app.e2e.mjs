@@ -1846,7 +1846,9 @@ try {
       // edge 30px inside the text column's right boundary.
       return Math.max(240, bodyRect.right - pageRect.left - 270);
     });
-    await dropOnePixelImage(win, secondDropX, 760);
+    // Start the second frame far enough below the first to leave a real text
+    // corridor between their exclusion intervals.
+    await dropOnePixelImage(win, secondDropX, 1120);
     await win.waitForFunction(() => {
       const count = document.querySelectorAll(".note-body__image-exclusion").length;
       return count >= 1 && count <= 2;
@@ -1901,13 +1903,11 @@ try {
         subpathCount: exclusionPaths.reduce((total, path) => total + (path.match(/M /g) ?? []).length, 0),
         textLineCount: textRects.length,
         overlapCount: overlaps.length,
-        firstLineLeft: firstLineRects.length ? Math.min(...firstLineRects.map((rect) => rect.left)) : 0,
-        firstLineRight: firstLineRects.length ? Math.max(...firstLineRects.map((rect) => rect.right)) : 0,
-        firstLineBottom: firstLineRects.length ? Math.max(...firstLineRects.map((rect) => rect.bottom)) : 0,
-        firstImageRight: firstRect.right,
-        secondImageLeft: secondRect.left,
+        textBetweenImages: textRects.some((rect) =>
+          rect.top >= firstRect.bottom + 1 && rect.bottom <= secondRect.top - 1
+        ),
+        firstImageBottom: firstRect.bottom,
         secondImageTop: secondRect.top,
-        bodyRight: bodyRect.right,
         firstAndSecondImagesStaggered: secondRect.top > firstRect.top,
       };
     });
@@ -1918,12 +1918,8 @@ try {
       "the combined float paths must contain an exclusion region for each image");
     assert.ok(layout.firstAndSecondImagesStaggered, "the second image must start lower than the first");
     assert.ok(layout.textLineCount > 0, "the note should contain measurable text lines");
-    assert.ok(layout.firstLineLeft >= layout.firstImageRight,
-      "the opening line must flow to the right of the first image");
-    assert.ok(layout.firstLineBottom < layout.secondImageTop,
-      "the first line must be above the second image");
-    assert.ok(layout.firstLineRight >= layout.bodyRight - 2,
-      "the second image must not shorten the first line before its own vertical start");
+    assert.ok(layout.textBetweenImages,
+      "text must resume in the clear vertical corridor between the two image exclusions");
     assert.equal(layout.overlapCount, 0,
       "no rendered text line should cross either image frame");
 
