@@ -2609,21 +2609,35 @@ try {
     assert.equal(await image.locator(".page-image__corner").count(), 4);
     assert.equal(await image.locator(".page-image__handle").count(), 4);
     // A landscape source inside a square frame must pan across the full original photo.
-    await dropLandscapeImage(win, 700, 235);
+    // Drop near the top of the page so its bottom edge has enough remaining
+    // page space to grow the landscape frame into a square.
+    await dropLandscapeImage(win, 700, 150);
     await win.waitForFunction(() => document.querySelectorAll('.page-image').length === 2);
     const landscape = win.locator('.page-image').nth(1);
     const initialLandscape = await landscape.boundingBox();
-    assert.ok(initialLandscape);
+    const pageBoundsForSquare = await win.locator(".page").boundingBox();
+    assert.ok(initialLandscape && pageBoundsForSquare);
+    const targetHeight = initialLandscape.width;
+    const availableHeight = pageBoundsForSquare.y + pageBoundsForSquare.height - initialLandscape.y;
+    assert.ok(
+      availableHeight >= targetHeight - 1,
+      "the landscape fixture must have enough page space to become square: " +
+        JSON.stringify({initialLandscape, pageBoundsForSquare, targetHeight, availableHeight}),
+    );
     const bottomResize = landscape.locator('[data-resize="bottom"]');
     const resizeGrip = await bottomResize.boundingBox();
     assert.ok(resizeGrip);
-    const targetHeight = initialLandscape.width;
     await win.mouse.move(resizeGrip.x + resizeGrip.width / 2, resizeGrip.y + resizeGrip.height / 2);
     await win.mouse.down();
     await win.mouse.move(resizeGrip.x + resizeGrip.width / 2, resizeGrip.y + resizeGrip.height / 2 + targetHeight - initialLandscape.height, { steps: 6 });
     await win.mouse.up();
     const squareFrame = await landscape.boundingBox();
-    assert.ok(squareFrame && Math.abs(squareFrame.width - squareFrame.height) < 3, 'the landscape image frame should be square');
+    assert.ok(
+      squareFrame && Math.abs(squareFrame.width - squareFrame.height) < 3,
+      "the landscape image frame should be square: " + JSON.stringify({
+        squareFrame, targetHeight, availableHeight,
+      }),
+    );
     await landscape.dblclick();
 
     const panAndMeasure = async (dx, dy) => {
