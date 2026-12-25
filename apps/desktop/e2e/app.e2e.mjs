@@ -3134,17 +3134,17 @@ try {
     );
     assert.equal(layout.listDirection, "ltr");
 
-    // Re-establish the caret at the end of the actual list paragraph;
-    // geometry reads above should not be relied on to preserve selection.
-    const firstNumberedParagraph = item.locator(":scope > p");
-    await firstNumberedParagraph.click();
-    await win.keyboard.press("End");
+    // Re-establish the editor caret at the end of the document using the
+    // same keyboard path as the other list-creation E2E cases.
+    const numberedList = body.locator('ol[data-type="orderedList"]').last();
+    await body.click();
+    await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.press("Enter");
+    const numberedItems = numberedList.locator(":scope > li");
+    await numberedItems.nth(1).waitFor({ state: "visible" });
     const longNumberedLabel = "Second numbered line keeps its marker on the first text line when the item wraps. ".repeat(4);
     await win.keyboard.type(longNumberedLabel);
 
-    const numberedList = body.locator('ol[data-type="orderedList"]').last();
-    const numberedItems = numberedList.locator("li");
     assert.equal(await numberedItems.count(), 2, "Enter creates a second numbered item");
     const wrappedItem = numberedItems.nth(1);
     const wrappedMetrics = await wrappedItem.evaluate((element) => {
