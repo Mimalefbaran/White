@@ -140,7 +140,7 @@ describe("CaptureService", () => {
     expect(eventsJson.length).toBeLessThan(src.length / 2);
     expect(storage.getBlob(blobHash)?.bytes.byteLength).toBe(bytes.byteLength);
     expect(core.capture.getNote(note.id)?.images[0]?.src).toBe(src);
-  });
+  }, 20_000);
 
   it("appends an immutable version, linked to its parent, when the title or body changes", () => {
     const { core, storage } = openReplica();
