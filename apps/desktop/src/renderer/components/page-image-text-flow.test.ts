@@ -27,7 +27,7 @@ describe("calculatePageImageTextWraps", () => {
       side: "left",
       width: 162,
       height: 312,
-      shapeOutside: "path('M 0 8 H 162 V 312 H 0 Z')",
+      shapeOutside: "polygon(evenodd, 0px 8px, 162px 8px, 162px 312px, 0px 312px)",
     });
   });
 
@@ -43,7 +43,7 @@ describe("calculatePageImageTextWraps", () => {
       side: "right",
       width: 242,
       height: 422,
-      shapeOutside: "path('M 0 198 H 224 V 422 H 0 Z')",
+      shapeOutside: "polygon(evenodd, 0px 198px, 224px 198px, 224px 422px, 0px 422px)",
     });
   });
 
@@ -62,7 +62,7 @@ describe("calculatePageImageTextWraps", () => {
       side: "left",
       width: 202,
       height: 542,
-      shapeOutside: "path('M 0 8 H 162 V 312 H 0 Z M 0 378 H 202 V 542 H 0 Z')",
+      shapeOutside: "polygon(evenodd, 0px 8px, 162px 8px, 162px 312px, 0px 312px, 0px 378px, 202px 378px, 202px 542px, 0px 542px, 0px 378px, 0px 312px)",
     }]);
   });
 
@@ -79,8 +79,8 @@ describe("calculatePageImageTextWraps", () => {
 
     expect(wraps).toHaveLength(1);
     expect(wraps[0]?.side).toBe("left");
-    expect(wraps[0]?.shapeOutside).toContain("path(");
-    expect(wraps[0]?.shapeOutside.match(/M /g)).toHaveLength(3);
+    expect(wraps[0]?.shapeOutside).toContain("polygon(");
+    expect(wraps[0]?.shapeOutside.split("px").length).toBeGreaterThan(8);
     expect(wraps[0]?.height).toBe(422);
   });
 
@@ -93,13 +93,13 @@ describe("calculatePageImageTextWraps", () => {
 
     expect(wraps).toHaveLength(2);
     expect(wraps[0]?.width).toBe(250);
-    expect(wraps[0]?.shapeOutside).toContain("M 0 8 H 250 V 312 H 0 Z");
+    expect(wraps[0]?.shapeOutside).toContain("polygon(evenodd, 0px 8px, 250px 8px");
     expect(wraps[1]).toEqual({
       id: "page-image-text-wrap:right",
       side: "right",
       width: 250,
       height: 312,
-      shapeOutside: "path('M 0 8 H 250 V 312 H 0 Z')",
+      shapeOutside: "polygon(evenodd, 0px 8px, 250px 8px, 250px 312px, 0px 312px)",
     });
   });
 
@@ -112,7 +112,7 @@ describe("calculatePageImageTextWraps", () => {
 
     expect(wrap?.side).toBe("left");
     expect(wrap?.width).toBe(222);
-    expect(wrap?.shapeOutside).toBe("path('M 0 8 H 222 V 312 H 0 Z')");
+    expect(wrap?.shapeOutside).toBe("polygon(evenodd, 20px 8px, 222px 8px, 222px 312px, 20px 312px)");
   });
 
   it("ignores images that do not intersect the text column", () => {
@@ -138,7 +138,7 @@ describe("calculatePageImageTextWraps", () => {
       ["right", 320, 222],
     ]);
     expect(wraps.every((wrap) =>
-      wrap.shapeOutside === "path('M 0 0 H 320 V 222 H 0 Z')",
+      wrap.shapeOutside === "polygon(evenodd, 0px 0px, 320px 0px, 320px 222px, 0px 222px)",
     )).toBe(true);
   });
 
@@ -158,14 +158,14 @@ describe("calculatePageImageTextWraps", () => {
         side: "left",
         width: 320,
         height: 312,
-        shapeOutside: "path('M 0 8 H 320 V 312 H 0 Z')",
+        shapeOutside: "polygon(evenodd, 0px 8px, 320px 8px, 320px 312px, 0px 312px)",
       },
       {
         id: "page-image-text-wrap:right",
         side: "right",
         width: 320,
         height: 312,
-        shapeOutside: "path('M 0 8 H 320 V 312 H 0 Z')",
+        shapeOutside: "polygon(evenodd, 0px 8px, 320px 8px, 320px 312px, 0px 312px)",
       },
     ]);
   });
@@ -184,7 +184,7 @@ describe("calculatePageImageTextWraps", () => {
 
     expect(singleLine?.height).toBe(339);
     expect(singleLine?.shapeOutside).toBe(
-      "path('M 0 8 H 162 V 339 H 0 Z')",
+      "polygon(evenodd, 0px 8px, 162px 8px, 162px 339px, 0px 339px)",
     );
     expect(multipleLines?.height).toBe(377);
   });
@@ -206,8 +206,8 @@ describe("calculatePageImageTextWraps", () => {
 
     expect(wraps).toHaveLength(2);
     expect(wraps.every((wrap) => wrap.height === 472)).toBe(true);
-    expect(wraps[0]?.shapeOutside).toContain("M 0 8 H 320 V 472 H 0 Z");
-    expect(wraps[1]?.shapeOutside).toBe("path('M 0 8 H 320 V 472 H 0 Z')");
+    expect(wraps[0]?.shapeOutside).toContain("polygon(evenodd, 0px 8px, 320px 8px");
+    expect(wraps[1]?.shapeOutside).toBe("polygon(evenodd, 0px 8px, 320px 8px, 320px 472px, 0px 472px)");
   });
 
   it("keeps the full vertical offset for images below the current text", () => {
@@ -219,7 +219,7 @@ describe("calculatePageImageTextWraps", () => {
 
     expect(wrap?.height).toBe(782);
     expect(wrap?.shapeOutside).toBe(
-      "path('M 0 478 H 162 V 782 H 0 Z')",
+      "polygon(evenodd, 0px 478px, 162px 478px, 162px 782px, 0px 782px)",
     );
   });
 
@@ -233,7 +233,7 @@ describe("calculatePageImageTextWraps", () => {
     expect(wrap?.width).toBe(162);
     expect(wrap?.height).toBe(162);
     expect(wrap?.shapeOutside).toBe(
-      "path('M 0 0 H 162 V 162 H 0 Z')",
+      "polygon(evenodd, 0px 0px, 162px 0px, 162px 162px, 0px 162px)",
     );
   });
 });
