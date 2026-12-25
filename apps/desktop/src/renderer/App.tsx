@@ -25,7 +25,6 @@ import { LeftRail, RightRail } from "./components/Rails";
 import { RightSidebarToggle, SidebarToggle, TabStrip } from "./components/TopBar";
 import { DESIGN_FIXTURE, UNTITLED } from "./design";
 import { useNote } from "./useNote";
-import { getNoteDirection } from "./note-direction";
 
 const PAGE_IMAGE_DEFAULT_WIDTH = 480;
 

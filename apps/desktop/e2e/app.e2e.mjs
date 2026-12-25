@@ -3859,7 +3859,8 @@ try {
 
     // Change the actual editable content in both directions. The app must
     // recalculate the TOC side and its progress rail without DOM manipulation.
-    await noteBody.fill("متن آزمایشی راست به چپ");
+    const firstTextBlock = noteBody.locator("p, h1, h2, h3, h4, h5, h6").first();
+    await firstTextBlock.fill("متن آزمایشی راست به چپ");
     await win.waitForFunction(() => {
       const layout = document.querySelector(".note-layout");
       const toc = document.querySelector(".note-toc");
@@ -3895,7 +3896,7 @@ try {
     assert.equal(automaticRtlMetrics.indicatorLeft, "auto");
     assert.equal(automaticRtlMetrics.indicatorRight, "0px", "the RTL progress indicator follows the TOC to the right");
 
-    await noteBody.fill("Automatic left-to-right direction.");
+    await firstTextBlock.fill("Automatic left-to-right direction.");
     await win.waitForFunction(() => {
       const layout = document.querySelector(".note-layout");
       const toc = document.querySelector(".note-toc");
