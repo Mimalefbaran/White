@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PMNode, RawEvent } from "@kos/domain";
+import type { NotePageImage, PMNode, RawEvent } from "@kos/domain";
 import { fakeClock, openReplica } from "./test-helpers.js";
 
 const doc = (text: string): PMNode => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
@@ -43,6 +43,71 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     // Concurrent edits resolve to one head, and no version is lost.
     expect(a.core.capture.getNote(shared.id)!.versionId).toBe(b.core.capture.getNote(shared.id)!.versionId);
     expect(a.storage.listVersions(shared.id)).toHaveLength(3);
+  });
+
+  it("transfers image blobs with note events so a second device can open image notes", () => {
+    const a = openReplica({ clock: fakeClock(1_800_000_000_000) });
+    const b = openReplica({ clock: fakeClock(1_800_000_000_017), joinWorkspaceId: a.core.workspaceId });
+    const bytes = new Uint8Array([82, 73, 70, 70, 4, 0, 0, 0, 87, 69, 66, 80]);
+    const src = "data:image/webp;base64," + Buffer.from(bytes).toString("base64");
+    const image: NotePageImage = {
+      id: "shared-image",
+      src,
+      alt: "shared.webp",
+      x: 16,
+      y: 24,
+      width: 320,
+      height: 240,
+    };
+    const created = a.core.capture.createNote({
+      title: "Image note",
+      doc: doc("This note has a shared image."),
+      images: [image],
+    });
+
+    const batch = a.core.replication.exportBatch();
+    expect(batch.events).toHaveLength(1);
+    expect(batch.blobs).toHaveLength(1);
+    const expectedHash = batch.blobs[0]!.hash;
+
+    expect(b.core.replication.applyRemoteBatch(batch)).toEqual({ appended: 1, duplicates: 0 });
+    const received = b.core.capture.getNote(created.id);
+    expect(received?.title).toBe("Image note");
+    expect(received?.images).toHaveLength(1);
+    expect(received?.images[0]?.src).toBe(src);
+    expect(b.storage.getBlob(expectedHash)).toEqual({ mediaType: "image/webp", bytes });
+
+    // Re-delivery is safe and does not create another version or duplicate blob.
+    expect(b.core.replication.applyRemoteBatch(batch)).toEqual({ appended: 0, duplicates: 1 });
+    expect(b.storage.listVersions(created.id)).toHaveLength(1);
+  });
+
+  it("rejects a blob with an invalid content hash before applying events", () => {
+    const a = openReplica();
+    const b = openReplica({ joinWorkspaceId: a.core.workspaceId });
+    const bytes = new Uint8Array([1, 2, 3, 4]);
+    const src = "data:image/webp;base64," + Buffer.from(bytes).toString("base64");
+    a.core.capture.createNote({
+      title: "Image note",
+      doc: doc("image"),
+      images: [{
+        id: "hash-test",
+        src,
+        alt: "hash-test.webp",
+        x: 0,
+        y: 0,
+        width: 320,
+        height: 240,
+      }],
+    });
+    const batch = a.core.replication.exportBatch();
+    const corrupted = {
+      ...batch,
+      blobs: batch.blobs.map((blob) => ({ ...blob, bytes: new Uint8Array([9, 9, 9]) })),
+    };
+    expect(() => b.core.replication.applyRemoteBatch(corrupted)).toThrow(/invalid.*image blob/i);
+    expect(b.storage.listItems()).toHaveLength(0);
+    expect(b.storage.readEvents(0)).toHaveLength(0);
   });
 
   it("re-delivering the same batch changes nothing (idempotent)", () => {
