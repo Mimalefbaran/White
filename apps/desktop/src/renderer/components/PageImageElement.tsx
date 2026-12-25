@@ -558,19 +558,34 @@ export function PageImageElement({
         rootRef.current?.focus();
       }
     };
+    const handleScroll = (event: Event) => {
+      const menu = contextMenuRef.current;
+      const target = event.target;
+      // The menu is a scroll container on short viewports. Its own scroll must
+      // not dismiss it; scrolling the note or any other ancestor still should.
+      if (menu && target instanceof Node && menu.contains(target)) return;
+      dismiss();
+    };
 
     document.addEventListener("pointerdown", handleOutsidePointerDown);
     document.addEventListener("keydown", handleMenuKeyDown);
-    window.addEventListener("scroll", dismiss, true);
     window.addEventListener("resize", dismiss);
     contextMenuRef.current
       ?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
       ?.focus();
 
+    // Opening the menu can itself cause a scroll (for example, focus may move
+    // to the first menu item). Start observing on the next frame so that this
+    // initial positioning/focus scroll cannot immediately close the menu.
+    const scrollListenerFrame = window.requestAnimationFrame(() => {
+      window.addEventListener("scroll", handleScroll, true);
+    });
+
     return () => {
+      window.cancelAnimationFrame(scrollListenerFrame);
       document.removeEventListener("pointerdown", handleOutsidePointerDown);
       document.removeEventListener("keydown", handleMenuKeyDown);
-      window.removeEventListener("scroll", dismiss, true);
+      window.removeEventListener("scroll", handleScroll, true);
       window.removeEventListener("resize", dismiss);
     };
   }, [contextMenu]);
