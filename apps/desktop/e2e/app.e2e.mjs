@@ -2333,17 +2333,44 @@ try {
     assert.equal(Math.round(afterResize.height), Math.round(beforeResize.height),
       "the right-side grip changes width only");
 
+    const topHandle = image.locator('[data-resize="top"]');
+    await topHandle.scrollIntoViewIfNeeded();
     const beforeHeightResize = await image.boundingBox();
     assert.ok(beforeHeightResize);
-    const topHandle = image.locator('[data-resize="top"]');
     const topBounds = await topHandle.boundingBox();
     assert.ok(topBounds);
-    await win.mouse.move(topBounds.x + topBounds.width / 2, topBounds.y + topBounds.height / 2);
+    const topGripCenter = {
+      x: topBounds.x + topBounds.width / 2,
+      y: topBounds.y + topBounds.height / 2,
+    };
+    const topGripHit = await win.evaluate((point) => {
+      const hit = document.elementFromPoint(point.x, point.y);
+      return {
+        tagName: hit?.tagName ?? null,
+        className: hit && typeof hit.className === "string" ? hit.className : "",
+        resize: hit?.closest("[data-resize]")?.getAttribute("data-resize") ?? null,
+      };
+    }, topGripCenter);
+    assert.equal(
+      topGripHit.resize,
+      "top",
+      "the visible top grip must be the actual pointer hit target: " + JSON.stringify({
+        topGripCenter, topBounds, topGripHit,
+      }),
+    );
+    await win.mouse.move(topGripCenter.x, topGripCenter.y);
     await win.mouse.down();
-    await win.mouse.move(topBounds.x + topBounds.width / 2, topBounds.y + topBounds.height / 2 - 42, { steps: 5 });
+    await win.mouse.move(topGripCenter.x, topGripCenter.y - 42, { steps: 5 });
     await win.mouse.up();
     const afterHeightResize = await image.boundingBox();
-    assert.ok(afterHeightResize && afterHeightResize.height > beforeHeightResize.height + 30);
+    assert.ok(afterHeightResize && afterHeightResize.height > beforeHeightResize.height + 30,
+      "the top resize grip must increase image height: " + JSON.stringify({
+        beforeHeight: beforeHeightResize.height,
+        afterHeight: afterHeightResize?.height,
+        topGripCenter,
+        topGripHit,
+      }),
+    );
     assert.equal(Math.round(afterHeightResize.width), Math.round(beforeHeightResize.width),
       "the top grip changes height only");
 
