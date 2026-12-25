@@ -49,7 +49,14 @@ export function NoteGallery({ currentNote }: NoteGalleryProps) {
     const byId = new Map(notes.map((note) => [note.id, note]));
     // Include unsaved edits from the currently open note so its latest images
     // appear immediately, without waiting for the autosave IPC round-trip.
-    byId.set(currentNote.id, currentNote);
+    // Keep the persisted timestamp so date filters remain meaningful.
+    const savedCurrentNote = byId.get(currentNote.id);
+    byId.set(
+      currentNote.id,
+      savedCurrentNote
+        ? { ...currentNote, updatedAt: savedCurrentNote.updatedAt }
+        : currentNote,
+    );
     return Array.from(byId.values());
   }, [currentNote, notes]);
 

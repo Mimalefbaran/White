@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import {
   ChevronRight, ClipboardPaste, Copy, Crop, FlipHorizontal, FlipVertical,
-  Lock, Move, PanelLeft, PanelRight, RectangleHorizontal,
+  Image as ImageIcon, Lock, Move, PanelLeft, PanelRight, RectangleHorizontal,
   RectangleVertical, RefreshCw, RotateCcw, RotateCw, Trash2, Type, Unlock, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { Glyph } from "./Glyph";

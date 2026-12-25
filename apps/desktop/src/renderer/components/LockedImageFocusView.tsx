@@ -203,7 +203,7 @@ export function LockedImageFocusView({
   return createPortal(
     <div
       ref={rootRef}
-      className="locked-image-focus"
+      className={showFilmstrip ? "locked-image-focus" : "locked-image-focus locked-image-focus--no-filmstrip"}
       data-layout={isPortrait ? "portrait" : "landscape"}
       role="dialog"
       aria-modal="true"

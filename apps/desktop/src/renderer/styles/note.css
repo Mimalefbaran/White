@@ -3698,3 +3698,9 @@
     margin: 0;
   }
 }
+
+
+/* Note image viewing no longer reserves space for the gallery's filmstrip. */
+.locked-image-focus--no-filmstrip {
+  padding-bottom: 12px;
+}
