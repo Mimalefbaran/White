@@ -2053,6 +2053,8 @@ snapshots:
 
   orderedmap@2.1.1: {}
 
+  pdfjs-dist@5.4.296: {}
+
   picocolors@1.1.1: {}
 
   picomatch@4.0.7: {}
