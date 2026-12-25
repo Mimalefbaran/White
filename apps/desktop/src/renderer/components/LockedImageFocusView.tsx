@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import type { NotePageImage } from "@kos/domain";
 
@@ -11,6 +11,7 @@ interface LockedImageFocusViewProps {
   onClose: () => void;
   onPrevious: () => void;
   onNext: () => void;
+  onSelectImage: (imageId: string) => void;
 }
 
 const RTL_CHAR = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/u;
@@ -31,18 +32,22 @@ export function LockedImageFocusView({
   onClose,
   onPrevious,
   onNext,
+  onSelectImage,
 }: LockedImageFocusViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const activeThumbnailRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const [viewport, setViewport] = useState(() => ({
     width: window.innerWidth,
     height: window.innerHeight,
   }));
-  const lockedImages = useMemo(() => images.filter((item) => item.locked), [images]);
-  const activeIndex = lockedImages.findIndex((item) => item.id === image.id);
+  const activeIndex = images.findIndex((item) => item.id === image.id);
   const sourceWidth = sourceSize.width > 0 ? sourceSize.width : image.width;
   const sourceHeight = sourceSize.height > 0 ? sourceSize.height : image.height;
-  const isPortrait = sourceHeight > sourceWidth;
+  const isQuarterTurn = image.rotation === 90 || image.rotation === 270;
+  const displayWidth = isQuarterTurn ? sourceHeight : sourceWidth;
+  const displayHeight = isQuarterTurn ? sourceWidth : sourceHeight;
+  const isPortrait = displayHeight > displayWidth;
   const caption = image.caption?.trim() ?? "";
   const captionDirection = getTextDirection(caption);
 
@@ -64,6 +69,14 @@ export function LockedImageFocusView({
     window.addEventListener("resize", updateViewport);
     return () => window.removeEventListener("resize", updateViewport);
   }, []);
+
+  useEffect(() => {
+    activeThumbnailRef.current?.scrollIntoView({
+      block: "nearest",
+      inline: "center",
+      behavior: "smooth",
+    });
+  }, [image.id]);
 
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -94,7 +107,7 @@ export function LockedImageFocusView({
         event.preventDefault();
         event.stopPropagation();
         onPrevious();
-      } else if (event.key === "ArrowRight" && activeIndex >= 0 && activeIndex < lockedImages.length - 1) {
+      } else if (event.key === "ArrowRight" && activeIndex >= 0 && activeIndex < images.length - 1) {
         event.preventDefault();
         event.stopPropagation();
         onNext();
@@ -102,16 +115,21 @@ export function LockedImageFocusView({
     };
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [activeIndex, lockedImages.length, onClose, onNext, onPrevious]);
+  }, [activeIndex, images.length, onClose, onNext, onPrevious]);
 
   const maxWidth = viewport.width * (isPortrait ? 0.38 : 0.70);
-  const maxHeight = viewport.height * (isPortrait ? 0.78 : 0.72);
-  const scale = Math.min(maxWidth / sourceWidth, maxHeight / sourceHeight);
-  const mediaWidth = Math.max(1, Math.round(sourceWidth * scale));
-  const mediaHeight = Math.max(1, Math.round(sourceHeight * scale));
+  const maxHeight = viewport.height * (isPortrait ? 0.66 : 0.62);
+  const scale = Math.min(maxWidth / displayWidth, maxHeight / displayHeight);
+  const mediaWidth = Math.max(1, Math.round(displayWidth * scale));
+  const mediaHeight = Math.max(1, Math.round(displayHeight * scale));
   const mediaStyle: CSSProperties = {
     width: mediaWidth,
     height: mediaHeight,
+  };
+  const imageStyle: CSSProperties = {
+    width: isQuarterTurn ? mediaHeight : mediaWidth,
+    height: isQuarterTurn ? mediaWidth : mediaHeight,
+    transform: `rotate(${image.rotation ?? 0}deg) scaleX(${image.flipX ? -1 : 1}) scaleY(${image.flipY ? -1 : 1})`,
   };
 
   const previousArrowStyle: CSSProperties = {
@@ -146,7 +164,7 @@ export function LockedImageFocusView({
       data-layout={isPortrait ? "portrait" : "landscape"}
       role="dialog"
       aria-modal="true"
-      aria-label="Expanded locked image"
+      aria-label="Article image viewer"
       tabIndex={-1}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -155,7 +173,7 @@ export function LockedImageFocusView({
       <button
         type="button"
         className="locked-image-focus__close"
-        aria-label="Close expanded image"
+        aria-label="Close image viewer"
         onClick={onClose}
       >
         ×
@@ -165,7 +183,7 @@ export function LockedImageFocusView({
         type="button"
         className="locked-image-focus__arrow locked-image-focus__arrow--previous"
         style={previousArrowStyle}
-        aria-label="Previous locked image"
+        aria-label="Previous image"
         disabled={activeIndex <= 0}
         onClick={onPrevious}
       >
@@ -175,8 +193,8 @@ export function LockedImageFocusView({
         type="button"
         className="locked-image-focus__arrow locked-image-focus__arrow--next"
         style={nextArrowStyle}
-        aria-label="Next locked image"
-        disabled={activeIndex < 0 || activeIndex >= lockedImages.length - 1}
+        aria-label="Next image"
+        disabled={activeIndex < 0 || activeIndex >= images.length - 1}
         onClick={onNext}
       >
         <span aria-hidden="true">›</span>
@@ -189,7 +207,7 @@ export function LockedImageFocusView({
           </div>
 
           <figure className="locked-image-focus__figure" style={mediaStyle}>
-            <img src={image.src} alt={image.alt} draggable={false} />
+            <img src={image.src} alt={image.alt} draggable={false} style={imageStyle} />
           </figure>
 
           <div className="locked-image-focus__column locked-image-focus__column--rtl" dir="rtl">
@@ -199,11 +217,27 @@ export function LockedImageFocusView({
       ) : (
         <div className="locked-image-focus__landscape-layout">
           <figure className="locked-image-focus__figure" style={mediaStyle}>
-            <img src={image.src} alt={image.alt} draggable={false} />
+            <img src={image.src} alt={image.alt} draggable={false} style={imageStyle} />
           </figure>
           {landscapeCopy}
         </div>
       )}
+
+      <div className="locked-image-focus__filmstrip" role="toolbar" aria-label="Article images" dir="ltr">
+        {images.map((item, index) => (
+          <button
+            key={item.id}
+            ref={item.id === image.id ? activeThumbnailRef : undefined}
+            type="button"
+            className="locked-image-focus__thumbnail"
+            aria-label={`Image ${index + 1} of ${images.length}: ${item.alt || "Article image"}`}
+            aria-current={item.id === image.id ? "true" : undefined}
+            onClick={() => onSelectImage(item.id)}
+          >
+            <img src={item.src} alt="" draggable={false} />
+          </button>
+        ))}
+      </div>
     </div>,
     document.body,
   );

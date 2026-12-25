@@ -636,6 +636,16 @@ export function PageImageElement({
     };
   }, [contextMenu, onSelect]);
 
+  const openImageViewer = () => {
+    const source = rootRef.current?.querySelector<HTMLImageElement>("img");
+    onSelect();
+    rootRef.current?.focus();
+    onExpand({
+      width: source?.naturalWidth || naturalSize.width || image.width,
+      height: source?.naturalHeight || naturalSize.height || image.height,
+    });
+  };
+
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
     const isShortcut = event.ctrlKey || event.metaKey;
@@ -674,15 +684,10 @@ export function PageImageElement({
       return;
     }
 
-    if (image.locked && target === rootRef.current && (event.key === "Enter" || event.key === " ")) {
+    if (target === rootRef.current && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
       event.stopPropagation();
-      onSelect();
-      const source = rootRef.current?.querySelector<HTMLImageElement>("img");
-      onExpand({
-        width: source?.naturalWidth || naturalSize.width || image.width,
-        height: source?.naturalHeight || naturalSize.height || image.height,
-      });
+      openImageViewer();
       return;
     }
 
@@ -907,10 +912,10 @@ export function PageImageElement({
 
   const instructionsId = "page-image-instructions-" + image.id;
   const imageInstructions = image.locked
-    ? "Press Enter or Space to open the expanded image. Press Shift+F10 for image actions."
+    ? "Press Enter or Space to open the article image viewer. Press Shift+F10 for image actions."
     : image.banner
-      ? "Use the resize control with arrow keys. Press Shift+F10 for image actions."
-      : "Use arrow keys to move this image. Tab to a resize handle and use arrow keys to resize. Press Shift+F10 for image actions.";
+      ? "Use the resize control with arrow keys. Press Enter or Space to view images. Press Shift+F10 for image actions."
+      : "Use arrow keys to move this image. Tab to a resize handle and use arrow keys to resize. Press Enter or Space to view images. Press Shift+F10 for image actions.";
   const describedBy = [
     instructionsId,
     !captionEditorOpen && image.caption?.trim() ? "page-image-caption-" + image.id : null,
@@ -1021,13 +1026,7 @@ export function PageImageElement({
         event.stopPropagation();
         event.currentTarget.focus();
         onSelect();
-        if (image.locked) {
-          const source = event.currentTarget.querySelector<HTMLImageElement>("img");
-          onExpand({
-            width: source?.naturalWidth || naturalSize.width || image.width,
-            height: source?.naturalHeight || naturalSize.height || image.height,
-          });
-        }
+        if (image.locked) openImageViewer();
       }}
     >
       <span id={instructionsId} className="visually-hidden">{imageInstructions}</span>
@@ -1513,6 +1512,19 @@ export function PageImageElement({
 
           <div className="page-image-context-menu__separator" role="separator" />
           <div className="page-image-context-menu__heading" aria-hidden="true">IMAGE</div>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              closeContextMenu();
+              openImageViewer();
+            }}
+          >
+            <span className="page-image-context-menu__item-main">
+              <Glyph icon={ImageIcon} size={18} />
+              <span>View image</span>
+            </span>
+          </button>
           <button
             type="button"
             role="menuitem"

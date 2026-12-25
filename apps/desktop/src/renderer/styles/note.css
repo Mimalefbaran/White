@@ -3299,7 +3299,7 @@ body.banner-customizing .main .note-banner {
   justify-content: center;
   box-sizing: border-box;
   overflow: auto;
-  padding: 48px 32px 54px;
+  padding: 48px 32px 132px;
   background: #050505;
   color: #eee;
   outline: 0;
@@ -3438,6 +3438,61 @@ body.banner-customizing .main .note-banner {
   font-size: 12px;
 }
 
+
+.locked-image-focus__filmstrip {
+  position: absolute;
+  z-index: 4;
+  right: 12px;
+  bottom: 8px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 94px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-top: 1px solid rgb(255 255 255 / 9%);
+  background: rgb(10 10 10 / 96%);
+  scrollbar-width: thin;
+}
+
+.locked-image-focus__thumbnail {
+  flex: 0 0 106px;
+  width: 106px;
+  height: 72px;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 3px;
+  background: #171717;
+  opacity: 0.72;
+  cursor: pointer;
+  transition: opacity 120ms ease, border-color 120ms ease;
+}
+
+.locked-image-focus__thumbnail img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.locked-image-focus__thumbnail:hover,
+.locked-image-focus__thumbnail:focus-visible,
+.locked-image-focus__thumbnail[aria-current="true"] {
+  border-color: #e6e6e6;
+  opacity: 1;
+}
+
+.locked-image-focus__thumbnail:focus-visible {
+  outline: 2px solid #8bc99d;
+  outline-offset: 2px;
+}
+
 @media (max-width: 1050px) {
   .locked-image-focus {
     padding: 36px 22px 44px;
@@ -3473,7 +3528,20 @@ body.banner-customizing .main .note-banner {
 
 @media (max-width: 520px) {
   .locked-image-focus {
-    padding: 44px 18px 34px;
+    padding: 44px 18px 116px;
+  }
+
+  .locked-image-focus__filmstrip {
+    right: 6px;
+    left: 6px;
+    height: 82px;
+    padding: 6px;
+  }
+
+  .locked-image-focus__thumbnail {
+    flex-basis: 86px;
+    width: 86px;
+    height: 60px;
   }
 
   .locked-image-focus__portrait-layout {

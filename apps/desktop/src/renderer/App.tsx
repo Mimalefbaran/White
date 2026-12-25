@@ -170,7 +170,7 @@ export function App() {
   const editor = editorBinding.noteId === note.id ? editorBinding.editor : null;
   const commentsVisible = commentSidebar.noteId === note.id && commentSidebar.visible;
   const expandedImage = expandedImageId
-    ? images.find((image) => image.id === expandedImageId && image.locked) ?? null
+    ? images.find((image) => image.id === expandedImageId) ?? null
     : null;
 
   const getImageSourceSize = (image: NotePageImage) => {
@@ -187,13 +187,20 @@ export function App() {
   };
 
   const navigateExpandedImage = (offset: number) => {
-    const lockedImages = imagesRef.current.filter((image) => image.locked);
-    const currentIndex = lockedImages.findIndex((image) => image.id === expandedImageId);
-    const target = lockedImages[currentIndex + offset];
+    const currentImages = imagesRef.current;
+    const currentIndex = currentImages.findIndex((image) => image.id === expandedImageId);
+    const target = currentImages[currentIndex + offset];
     if (target) {
       setExpandedImageSourceSize(getImageSourceSize(target));
       setExpandedImageId(target.id);
     }
+  };
+
+  const selectExpandedImage = (imageId: string) => {
+    const target = imagesRef.current.find((image) => image.id === imageId);
+    if (!target) return;
+    setExpandedImageSourceSize(getImageSourceSize(target));
+    setExpandedImageId(target.id);
   };
 
   const updateImage = (next: NotePageImage) => {
@@ -551,7 +558,6 @@ export function App() {
               canPaste={hasCopiedImage}
               onSelect={() => setSelectedImageId(image.id)}
               onExpand={(sourceSize) => {
-                if (!image.locked) return;
                 imageNaturalSizesRef.current.set(image.id, sourceSize);
                 setExpandedImageSourceSize(sourceSize);
                 setExpandedImageId(image.id);
@@ -669,6 +675,7 @@ export function App() {
           }}
           onPrevious={() => navigateExpandedImage(-1)}
           onNext={() => navigateExpandedImage(1)}
+          onSelectImage={selectExpandedImage}
         />
       )}
     </div>
