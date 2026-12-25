@@ -863,6 +863,12 @@ export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersi
     onUpdate: ({ editor: ed }) => onChange(ed.getJSON() as PMNode),
   });
 
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    // Keep ProseMirror's live DOM in sync when the note's first strong character changes.
+    editor.view.dom.setAttribute("dir", direction);
+  }, [editor, direction]);
+
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed) return;
 

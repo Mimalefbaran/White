@@ -6,6 +6,7 @@ import {
   type PMNode,
 } from "@kos/domain";
 import type { NoteDto } from "../shared/ipc";
+import { getNoteDirection } from "./note-direction";
 
 const AUTOSAVE_DELAY_MS = 800;
 const newPageImageId = createUuidV7Generator({
@@ -17,6 +18,7 @@ export interface NoteState {
   note: NoteDto | null;
   title: string;
   images: NotePageImage[];
+  direction: "rtl" | "ltr";
   setTitle: (title: string) => void;
   setDoc: (doc: PMNode) => void;
   setImages: (images: NotePageImage[]) => void;
@@ -56,6 +58,7 @@ export function useNote(): NoteState {
   const [note, setNote] = useState<NoteDto | null>(null);
   const [title, setTitleState] = useState("");
   const [images, setImagesState] = useState<NotePageImage[]>([]);
+  const [direction, setDirection] = useState<"rtl" | "ltr">("ltr");
   const latest = useRef<LatestNoteData | null>(null);
   const dirty = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -112,6 +115,7 @@ export function useNote(): NoteState {
         setTitleState(opened.title);
         setImagesState(migrated);
         setNote({ ...opened, images: migrated });
+        setDirection(getNoteDirection(opened.doc));
 
         // Persist the one-time migration as an ordinary immutable note version.
         if (opened.banner && migrated.length > 0 && savedImages.length === 0) schedule();
@@ -134,6 +138,8 @@ export function useNote(): NoteState {
   const setDoc = useCallback(
     (doc: PMNode) => {
       if (latest.current) latest.current = { ...latest.current, doc };
+      // Only a direction change rerenders the shell; ordinary keystrokes do not.
+      setDirection(getNoteDirection(doc));
       schedule();
     },
     [schedule],
@@ -163,5 +169,5 @@ export function useNote(): NoteState {
     };
   }, [flush]);
 
-  return { note, title, images, setTitle, setDoc, setImages };
+  return { note, title, images, direction, setTitle, setDoc, setImages };
 }

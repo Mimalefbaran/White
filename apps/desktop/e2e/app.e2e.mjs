@@ -3856,6 +3856,79 @@ try {
     await win.waitForFunction((width) => window.innerWidth === width, originalViewport.width);
 
     await win.locator(".note-comments__composer").getByRole("button", { name: "Close" }).click();
+
+    // Change the actual editable content in both directions. The app must
+    // recalculate the TOC side and its progress rail without DOM manipulation.
+    await noteBody.fill("متن آزمایشی راست به چپ");
+    await win.waitForFunction(() => {
+      const layout = document.querySelector(".note-layout");
+      const toc = document.querySelector(".note-toc");
+      const body = document.querySelector(".note-body");
+      return layout?.getAttribute("dir") === "rtl" &&
+        toc?.getAttribute("dir") === "rtl" &&
+        body?.getAttribute("dir") === "rtl";
+    });
+    const automaticRtlMetrics = await win.evaluate(() => {
+      const layout = document.querySelector(".note-layout");
+      const content = document.querySelector(".note-content");
+      const toc = document.querySelector(".note-toc");
+      const list = document.querySelector(".note-toc__list");
+      const marker = document.querySelector(".note-toc__indicator");
+      if (!layout || !content || !toc || !list || !marker) {
+        throw new Error("The automatically directed RTL layout is incomplete");
+      }
+      const tocRect = toc.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      const track = getComputedStyle(list, "::before");
+      const indicator = getComputedStyle(marker);
+      return {
+        tocOnRight: tocRect.left > contentRect.right,
+        trackLeft: track.left,
+        trackRight: track.right,
+        indicatorLeft: indicator.left,
+        indicatorRight: indicator.right,
+      };
+    });
+    assert.equal(automaticRtlMetrics.tocOnRight, true, "editing RTL text moves the TOC to the right");
+    assert.equal(automaticRtlMetrics.trackLeft, "auto");
+    assert.equal(automaticRtlMetrics.trackRight, "0px", "the RTL progress track follows the TOC to the right");
+    assert.equal(automaticRtlMetrics.indicatorLeft, "auto");
+    assert.equal(automaticRtlMetrics.indicatorRight, "0px", "the RTL progress indicator follows the TOC to the right");
+
+    await noteBody.fill("Automatic left-to-right direction.");
+    await win.waitForFunction(() => {
+      const layout = document.querySelector(".note-layout");
+      const toc = document.querySelector(".note-toc");
+      const body = document.querySelector(".note-body");
+      return layout?.getAttribute("dir") === "ltr" &&
+        toc?.getAttribute("dir") === "ltr" &&
+        body?.getAttribute("dir") === "ltr";
+    });
+    const automaticLtrMetrics = await win.evaluate(() => {
+      const content = document.querySelector(".note-content");
+      const toc = document.querySelector(".note-toc");
+      const list = document.querySelector(".note-toc__list");
+      const marker = document.querySelector(".note-toc__indicator");
+      if (!content || !toc || !list || !marker) {
+        throw new Error("The automatically directed LTR layout is incomplete");
+      }
+      const tocRect = toc.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      const track = getComputedStyle(list, "::before");
+      const indicator = getComputedStyle(marker);
+      return {
+        tocOnLeft: tocRect.right < contentRect.left,
+        trackLeft: track.left,
+        trackRight: track.right,
+        indicatorLeft: indicator.left,
+        indicatorRight: indicator.right,
+      };
+    });
+    assert.equal(automaticLtrMetrics.tocOnLeft, true, "editing LTR text moves the TOC to the left");
+    assert.equal(automaticLtrMetrics.trackLeft, "0px", "the LTR progress track follows the TOC to the left");
+    assert.equal(automaticLtrMetrics.trackRight, "auto");
+    assert.equal(automaticLtrMetrics.indicatorLeft, "0px", "the LTR progress indicator follows the TOC to the left");
+    assert.equal(automaticLtrMetrics.indicatorRight, "auto");
   });
 
 

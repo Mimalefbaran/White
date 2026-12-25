@@ -25,26 +25,9 @@ import { LeftRail, RightRail } from "./components/Rails";
 import { RightSidebarToggle, SidebarToggle, TabStrip } from "./components/TopBar";
 import { DESIGN_FIXTURE, UNTITLED } from "./design";
 import { useNote } from "./useNote";
+import { getNoteDirection } from "./note-direction";
 
 const PAGE_IMAGE_DEFAULT_WIDTH = 480;
-
-function getDocumentText(node: unknown): string {
-  if (Array.isArray(node)) return node.map(getDocumentText).join("");
-  if (!node || typeof node !== "object") return "";
-
-  const value = node as Record<string, unknown>;
-  if (typeof value.text === "string") return value.text;
-  return getDocumentText(value.content);
-}
-
-function getNoteDirection(doc: unknown): "rtl" | "ltr" {
-  const firstLetter = Array.from(getDocumentText(doc)).find((character) =>
-    /\p{L}/u.test(character),
-  );
-  return firstLetter && /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/iu.test(firstLetter)
-    ? "rtl"
-    : "ltr";
-}
 
 const newPageImageId = createUuidV7Generator({
   nowMs: () => Date.now(),
@@ -52,7 +35,7 @@ const newPageImageId = createUuidV7Generator({
 });
 
 export function App() {
-  const { note, title, images, setTitle, setDoc, setImages } = useNote();
+  const { note, title, images, direction: noteDirection, setTitle, setDoc, setImages } = useNote();
   const [editorBinding, setEditorBinding] = useState<{ noteId: string | null; editor: Editor | null }>({ noteId: null, editor: null });
   const [commentSidebar, setCommentSidebar] = useState<{ noteId: string | null; visible: boolean }>({ noteId: null, visible: false });
   const onEditorReady = useCallback((instance: Editor | null) => {
@@ -118,7 +101,6 @@ export function App() {
   if (!note) return null;
 
   const label = title.trim() === "" ? UNTITLED : title;
-  const noteDirection = getNoteDirection(note.doc);
   const editor = editorBinding.noteId === note.id ? editorBinding.editor : null;
   const commentsVisible = commentSidebar.noteId === note.id && commentSidebar.visible;
   const expandedImage = expandedImageId
