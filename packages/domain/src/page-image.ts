@@ -50,6 +50,7 @@ export const NOTE_PAGE_IMAGE_MIN_ZOOM = 1;
 export const NOTE_PAGE_IMAGE_MAX_ZOOM = 3;
 
 const PAGE_IMAGE_DATA_URL = /^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
+const PAGE_IMAGE_BLOB_REF = /^blob:[0-9a-f]{64}$/;
 
 export function isNotePageImageCrop(value: unknown): value is NotePageImageCrop {
   if (value === null || typeof value !== "object") return false;
