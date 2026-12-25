@@ -35,6 +35,11 @@ describe("page image banner metadata", () => {
     expect(isNotePageImage({ ...baseImage, alt: "Accessible description" })).toBe(true);
   });
 
+  it("accepts BLAKE3 blob references and rejects malformed references", () => {
+    expect(isNotePageImage({ ...baseImage, src: "blob:" + "a".repeat(64) })).toBe(true);
+    expect(isNotePageImage({ ...baseImage, src: "blob:not-a-hash" })).toBe(false);
+  });
+
   it("accepts an optional boolean lock state", () => {
     expect(isNotePageImage({ ...baseImage, locked: true })).toBe(true);
     expect(isNotePageImage({ ...baseImage, locked: false })).toBe(true);
