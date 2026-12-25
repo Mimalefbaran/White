@@ -6,6 +6,7 @@ on:
       - main
       - feat/editing-toolbar
       - feat/note-table-of-contents
+      - feat/note-banners-horizontal-vertical
   pull_request:
     branches:
       - main
