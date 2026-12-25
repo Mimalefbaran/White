@@ -6,7 +6,7 @@ on:
       - main
       - feat/editing-toolbar
       - feat/note-table-of-contents
-      - feat/note-banners-horizontal-vertical
+      - feat/note-banners-horizontal-vertical # Keep the active note feature branch verified.
   pull_request:
     branches:
       - main
