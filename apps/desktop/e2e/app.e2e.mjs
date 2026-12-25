@@ -1826,22 +1826,36 @@ try {
       return Number(element.dataset.storedX) === 900 &&
         Number(element.dataset.renderedX) < 900 &&
         imageRect.left >= visibleLeft - 1 &&
-        imageRect.right <= visibleRight + 1 &&
-        document.querySelectorAll(".note-body__image-exclusion").length === 1;
+        imageRect.right <= visibleRight + 1;
     });
 
     const narrowMetrics = await image.evaluate((element) => {
       const main = element.closest(".main");
-      if (!(main instanceof HTMLElement)) throw new Error("Main column is missing");
+      const textRoot = document.querySelector(".note-body");
+      if (!(main instanceof HTMLElement) || !(textRoot instanceof HTMLElement)) {
+        throw new Error("Main column or note text is missing");
+      }
       const rect = element.getBoundingClientRect();
       const mainRect = main.getBoundingClientRect();
+      const textRect = textRoot.getBoundingClientRect();
+      const exclusions = Array.from(document.querySelectorAll(".note-body__image-exclusion"));
+      const exclusion = exclusions[0];
       return {
         storedX: Number(element.dataset.storedX),
         renderedX: Number(element.dataset.renderedX),
         imageLeft: rect.left,
         imageRight: rect.right,
+        imageTop: rect.top,
+        imageBottom: rect.bottom,
         mainLeft: mainRect.left + main.clientLeft,
         mainRight: mainRect.left + main.clientLeft + main.clientWidth,
+        overlapsText: rect.right > textRect.left + 1 &&
+          rect.left < textRect.right - 1 &&
+          rect.bottom > textRect.top + 1 &&
+          rect.top < textRect.bottom - 1,
+        exclusionCount: exclusions.length,
+        exclusionShape: exclusion ? getComputedStyle(exclusion).shapeOutside : null,
+        exclusionWidth: exclusion ? exclusion.getBoundingClientRect().width : 0,
       };
     });
     assert.equal(narrowMetrics.storedX, 900,
@@ -1851,13 +1865,27 @@ try {
     assert.ok(narrowMetrics.imageLeft >= narrowMetrics.mainLeft - 1);
     assert.ok(narrowMetrics.imageRight <= narrowMetrics.mainRight + 1,
       "the complete image frame must remain inside the visible main column");
-    const narrowFlow = await win.locator(".note-body__image-exclusion").first().evaluate((element) => ({
-      shape: getComputedStyle(element).shapeOutside,
-      width: element.getBoundingClientRect().width,
-    }));
-    assert.match(narrowFlow.shape, /^polygon\(evenodd,/,
-      "text flow uses the same rendered image position as the clamped frame");
-    assert.ok(narrowFlow.width > 0);
+    if (narrowMetrics.overlapsText) {
+      assert.equal(
+        narrowMetrics.exclusionCount,
+        1,
+        "an image overlapping the reading column must install exactly one text exclusion: " +
+          JSON.stringify(narrowMetrics),
+      );
+      assert.match(
+        narrowMetrics.exclusionShape ?? "",
+        /^polygon\(evenodd,/,
+        "text flow uses the same rendered image position as the clamped frame",
+      );
+      assert.ok(narrowMetrics.exclusionWidth > 0);
+    } else {
+      assert.equal(
+        narrowMetrics.exclusionCount,
+        0,
+        "an image outside the text column must not add an unnecessary exclusion: " +
+          JSON.stringify(narrowMetrics),
+      );
+    }
 
     await win.setViewportSize({ width: wideViewportWidth, height: originalViewport.height });
     await win.waitForFunction(() => {
