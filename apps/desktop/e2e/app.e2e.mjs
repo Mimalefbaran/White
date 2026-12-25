@@ -744,6 +744,13 @@ try {
       "the header must use the clear side lane or move its content below the image",
     );
 
+    // Create a temporary heading so the TOC button exists in this initial
+    // image-flow scenario, then restore the original paragraph after the check.
+    const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
+    await headingButton.click({ button: "right" });
+    await win.getByRole("menuitemradio", { name: "H6" }).click();
+    await win.locator(".note-toc__link").first().waitFor({ state: "visible" });
+
     // Backspace/Delete on a non-image page control must not remove a previously
     // selected image. The image itself owns deletion, and Ctrl/Cmd+Z restores it.
     const originalImageId = await image.getAttribute("data-image-id");
@@ -766,6 +773,9 @@ try {
       originalImageId,
       "Undo restores the deleted image with its stable identity",
     );
+
+    await headingButton.click();
+    await win.waitForFunction(() => document.querySelectorAll(".note-toc__link").length === 0);
 
     // Two images on the same side must share one float, with a separate path
     // sub-shape for each image instead of stacking their float boxes.
