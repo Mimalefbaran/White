@@ -813,9 +813,17 @@ try {
       if (!page || !body) throw new Error("Page or note body is missing");
       const pageRect = page.getBoundingClientRect();
       const bodyRect = body.getBoundingClientRect();
+      const firstImage = document.querySelector(".page-image");
+      if (!(firstImage instanceof HTMLElement)) throw new Error("The first page image is missing");
+      const firstImageRect = firstImage.getBoundingClientRect();
       return {
         x: Math.max(0, bodyRect.left + bodyRect.width * 0.22 - pageRect.left - 240),
-        y: bodyRect.top - pageRect.top + 420,
+        // Leave a real clear vertical bridge after the first image's frame.
+        // The exclusion algorithm adds its own gap on both sides of each frame.
+        y: Math.max(
+          bodyRect.top - pageRect.top + 420,
+          firstImageRect.bottom - pageRect.top + 160,
+        ),
       };
     });
     await dropOnePixelImage(win, extraLeftDrop.x, extraLeftDrop.y);
@@ -874,8 +882,11 @@ try {
     });
     assert.equal(sameSideFlow.floatCount, 1);
     assert.equal(sameSideFlow.isPolygon, true, "one float must use one continuous polygon");
-    assert.ok(sameSideFlow.polygonPointCount >= 8,
-      "the polygon must include both image intervals and the clear bridge between them");
+    assert.ok(
+      sameSideFlow.polygonPointCount >= 8,
+      "the polygon must include both image intervals and the clear bridge between them: " +
+        JSON.stringify(sameSideFlow),
+    );
     assert.equal(
       sameSideFlow.overlapCount,
       0,
