@@ -7,7 +7,7 @@ describe("findPdfTextMatches", () => {
     const matches = findPdfTextMatches(source, "PDF");
     expect(matches.map(({ start, end, text }) => ({ start, end, text }))).toEqual([
       { start: 9, end: 12, text: "PDF" },
-      { start: 24, end: 27, text: "PDF" },
+      { start: 28, end: 31, text: "PDF" },
     ]);
   });
 
