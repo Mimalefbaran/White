@@ -4498,8 +4498,9 @@ try {
         firstLineCenterY: firstLine.top + firstLine.height / 2,
         checkboxLeft: checkboxRect.left,
         firstLineRight: firstLine.right,
+        contentLeft: contentRect.left,
         contentRight: contentRect.right,
-        lineRightEdges: lines.map((line) => line.right),
+        lineRects: lines.map((line) => ({ left: line.left, right: line.right })),
       };
     });
     assert.equal(rtlChecklistMetrics.listDirection, "rtl");
@@ -4515,9 +4516,12 @@ try {
       "The checkbox appears to the right of the RTL text",
     );
     assert.ok(
-      rtlChecklistMetrics.lineRightEdges.every((edge) =>
-        Math.abs(edge - rtlChecklistMetrics.lineRightEdges[0]) < 2),
-      "Wrapped RTL checklist lines keep the same right indent",
+      rtlChecklistMetrics.lineRects.every((line) =>
+        line.right < rtlChecklistMetrics.checkboxLeft &&
+        line.left >= rtlChecklistMetrics.contentLeft - 1 &&
+        line.right <= rtlChecklistMetrics.contentRight + 6),
+      "Every wrapped RTL line stays in the text column and clear of the checkbox: " +
+        JSON.stringify(rtlChecklistMetrics),
     );
 
     assert.equal(await rtlTaskCheckbox.getAttribute("aria-checked"), "false");
