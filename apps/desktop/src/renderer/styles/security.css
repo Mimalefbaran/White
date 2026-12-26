@@ -99,6 +99,37 @@
 
 .security-screen[dir="rtl"] .security-panel,
 .security-screen[dir="rtl"] .security-visual {
+  direction: rtl;
+  text-align: right;
+}
+
+.security-screen[dir="rtl"] .security-language {
+  direction: ltr;
+}
+
+.security-screen[dir="rtl"] .security-notice {
+  padding-right: 11px;
+  padding-left: 0;
+  border-right: 1px solid #626262;
+  border-left: 0;
+}
+
+.security-screen[dir="rtl"] .security-notice--warning {
+  border-right-color: #9c895c;
+}
+
+.security-screen[dir="rtl"] .security-form input[type="password"],
+.security-screen[dir="rtl"] .security-form textarea {
+  direction: ltr;
+  text-align: left;
+}
+
+.security-screen[dir="rtl"] .security-recovery-key {
+  direction: ltr;
+  text-align: center;
+}
+
+.security-visual {
   position: relative;
   display: flex;
   flex-direction: column;
