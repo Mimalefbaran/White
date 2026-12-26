@@ -36,13 +36,13 @@ export class SearchService {
     const terms = [...new Set(normalizedQuery.split(/\s+/).filter(Boolean))];
     if (terms.length === 0) return [];
     if (terms.length > MAX_QUERY_TERMS) {
-      throw new Error("Too many search terms");
+      throw new Error("Search supports up to 12 words.");
     }
     const limit = Number.isFinite(requestedLimit)
       ? Math.min(MAX_LIMIT, Math.max(1, Math.trunc(requestedLimit)))
       : DEFAULT_LIMIT;
 
-    const matches: Array<NoteSearchResult & { score: number }> = [];
+    const matches: Array<NoteSearchResult & { score: number; body: string }> = [];
 
     for (const id of this.capture.listNoteIds()) {
       const note = this.capture.getNote(id);
@@ -75,17 +75,14 @@ export class SearchService {
           countSearchMatches(normalizedBody, normalizedQuery),
         updatedHlc: note.updatedHlc,
         score,
+        body,
       });
     }
 
     matches.sort((a, b) => b.score - a.score || compareHlc(b.updatedHlc, a.updatedHlc));
-    return matches.slice(0, limit).map(({ score: _score, ...result }) => ({
+    return matches.slice(0, limit).map(({ score: _score, body, ...result }) => ({
       ...result,
-      excerpt: createExcerpt(
-        extractPlainText(this.capture.getNote(result.id)!.doc),
-        terms,
-        normalizedQuery,
-      ),
+      excerpt: createExcerpt(body, terms, normalizedQuery),
     }));
   }
 }
