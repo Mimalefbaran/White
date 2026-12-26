@@ -25,7 +25,7 @@ function normalizeSegment(value: string): string {
     .replace(/[۰-۹]/gu, (digit) => String(digit.charCodeAt(0) - 0x06f0))
     .replace(/[٠-٩]/gu, (digit) => String(digit.charCodeAt(0) - 0x0660))
     .toLocaleLowerCase()
-    .replace(/[\p{P}\p{S}&&[^+#]]/gu, " ")
+    .replace(/[^\p{L}\p{N}\s+#]/gu, " ")
     .replace(/\s+/gu, " ");
 }
 
