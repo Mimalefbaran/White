@@ -1318,7 +1318,17 @@ try {
     assert.match(await win.getByRole("alert").textContent() ?? "", /incorrect/i);
 
     await win.getByRole("button", { name: "Forgot your passphrase? Use Recovery Key" }).click();
-    await win.locator('[data-testid="security-recovery-input"]').fill(recoveryKey);
+    // A well-formed but incorrect key must fail without damaging the vault or leaving recovery mode.
+    await win.locator('[data-testid="security-recovery-input"]').fill("FFFFFFFF".repeat(6));
+    await win.locator('[data-testid="security-new-password"]').fill(RECOVERED_MASTER_PASSWORD);
+    await win.locator('input[name="confirmPassword"]').fill(RECOVERED_MASTER_PASSWORD);
+    await win.getByRole("button", { name: "Recover and unlock" }).click();
+    await win.getByRole("alert").waitFor();
+    assert.match(await win.getByRole("alert").textContent() ?? "", /incorrect/i);
+    assert.equal(await win.locator(".security-screen").count(), 1, "A failed recovery attempt keeps the workspace locked");
+
+    // Recovery-key normalization accepts lowercase hexadecimal without separators.
+    await win.locator('[data-testid="security-recovery-input"]').fill(recoveryKey.toLowerCase().replaceAll("-", ""));
     await win.locator('[data-testid="security-new-password"]').fill(RECOVERED_MASTER_PASSWORD);
     await win.locator('input[name="confirmPassword"]').fill(RECOVERED_MASTER_PASSWORD);
     await win.getByRole("button", { name: "Recover and unlock" }).click();
@@ -1344,6 +1354,19 @@ try {
     assert.equal(await persistedCheckbox.getAttribute("aria-checked"), "true");
   });
 
+
+  await step("the recovered passphrase unlocks the same encrypted workspace after another restart", async () => {
+    await app.close();
+    app = await launch();
+    win = await app.firstWindow();
+    await win.waitForSelector(".security-screen", { timeout: 30_000 });
+    await win.locator('[data-testid="security-password"]').fill(RECOVERED_MASTER_PASSWORD);
+    await win.getByRole("button", { name: "Unlock workspace" }).click();
+    await win.waitForSelector(".note-body", { timeout: 30_000 });
+    assert.equal(await win.inputValue(".note-title"), "Persisted title");
+    const body = await win.textContent(".note-body");
+    assert.ok(body?.includes("EDIT-1") && body.includes("EDIT-2"));
+  });
 
   await step("table of contents follows a long mixed-level specimen and keeps the selected heading stable", async () => {
     // The test measures in-flight smooth scrolling; do not inherit a headless runner preference that disables it.
