@@ -487,7 +487,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
               <button className="security-link" type="button" onClick={() => { setError(null); setPassword(""); setMode("recovery"); }}>
                 {t.forgotPassphrase} <span>{t.useRecoveryKey}</span>
               </button>
-              <button className="security-link security-link--secondary" type="button" disabled={busy} onClick={() => void handleFreshWorkspace()}>
+              <button className="security-link security-link--secondary" type="button" disabled={busy} onClick={() => setShowFreshWorkspaceConfirm(true)}>
                 {t.createNewWorkspace}
               </button>
             </>
@@ -546,7 +546,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
               <button className="security-link" type="button" onClick={() => { setError(null); setRecoveryInput(""); setPassword(""); setConfirmPassword(""); setMode("unlock"); }}>
                 {t.backToPassphrase}
               </button>
-              <button className="security-link security-link--secondary" type="button" disabled={busy} onClick={() => void handleFreshWorkspace()}>
+              <button className="security-link security-link--secondary" type="button" disabled={busy} onClick={() => setShowFreshWorkspaceConfirm(true)}>
                 {t.createNewWorkspace}
               </button>
             </>
