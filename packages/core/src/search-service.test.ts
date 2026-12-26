@@ -156,7 +156,47 @@ describe("SearchService", () => {
   it("rejects queries with more than twelve unique terms instead of silently ignoring terms", () => {
     const { core } = openReplica();
     const query = Array.from({ length: 13 }, (_, index) => "term" + index).join(" ");
-    expect(() => core.search.searchNotes(query)).toThrow(/Too many search terms/);
+    expect(() => core.search.searchNotes(query)).toThrow(/up to 12 words/);
+  });
+
+  it("matches Persian and Arabic-Indic digits in either direction", () => {
+    const { core } = openReplica();
+    const note = core.capture.createNote({
+      title: "تقویم",
+      doc: document(["تاریخ ۱۴۰۵/۱۰/۰۵"]),
+    });
+
+    expect(core.search.searchNotes("1405").map((result) => result.id)).toContain(note.id);
+    expect(core.search.searchNotes("١٤٠٥").map((result) => result.id)).toContain(note.id);
+  });
+
+  it("preserves programming-language symbols in queries", () => {
+    const { core } = openReplica();
+    const cpp = core.capture.createNote({ title: "C++ guide", doc: document(["compiler notes"]) });
+    const csharp = core.capture.createNote({ title: "C# guide", doc: document(["runtime notes"]) });
+
+    expect(core.search.searchNotes("C++").map((result) => result.id)).toContain(cpp.id);
+    expect(core.search.searchNotes("C#").map((result) => result.id)).toContain(csharp.id);
+    expect(core.search.searchNotes("C++").map((result) => result.id)).not.toContain(csharp.id);
+  });
+
+  it("joins inline title fragments without inserting spaces between formatting runs", () => {
+    const { core } = openReplica();
+    const note = core.capture.createNote({
+      title: "Roadmap",
+      doc: {
+        type: "doc",
+        content: [{
+          type: "heading",
+          content: [
+            { type: "text", text: "کتاب" },
+            { type: "text", text: "خانه", marks: [{ type: "bold" }] },
+          ],
+        }],
+      } as PMNode,
+    });
+
+    expect(core.search.searchNotes("کتابخانه").map((result) => result.id)).toContain(note.id);
   });
 
   it("rejects oversized queries", () => {
