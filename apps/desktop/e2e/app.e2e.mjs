@@ -1303,10 +1303,11 @@ try {
       "Opening the comment composer must not reduce the note font size",
     );
 
-    // The composer auto-focuses its textarea. Collapse the still-preserved
-    // "Lorem" selection to its start with a real keyboard action; the saved
-    // comment range must then move forward when X is inserted before it.
-    await win.locator(".note-body").press("ArrowLeft");
+    // The composer auto-focuses its textarea. Re-focus the annotated text,
+    // move the caret to the line start, and verify the saved comment range
+    // still tracks an insertion before the original selection.
+    await boldText.click({ position: { x: 1, y: 7 } });
+    await win.keyboard.press("Home");
     assert.equal(
       await win.evaluate(() => window.getSelection()?.toString() ?? ""),
       "",
