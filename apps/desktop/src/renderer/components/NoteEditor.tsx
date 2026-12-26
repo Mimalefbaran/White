@@ -825,54 +825,68 @@ export function NoteEditor({
     content: initialDoc,
     editorProps: {
       attributes: { class: "note-body", spellcheck: "false", "aria-label": "Note body" },
+      handleKeyDown: (view, event) => {
+        if (
+          event.key === "/" &&
+          view.state.selection.empty &&
+          view.state.selection.$from.parent.isTextblock &&
+          view.state.selection.$from.parent.textContent.trim().length === 0
+        ) {
+          window.dispatchEvent(new CustomEvent("kos:open-command-palette"));
+          return true;
+        }
+        return false;
+      },
     },
     onUpdate: ({ editor: ed }) => onChange(ed.getJSON() as PMNode),
   });
 
   useEffect(() => {
-    if (!editor || !searchHighlight?.query.trim()) return;
+    if (!editor) return;
 
-    const ranges = findSearchHighlightRanges(editor.state.doc, searchHighlight.query);
-    onSearchMatchCountChange(searchHighlight.query, ranges.length);
+    const updateHighlights = () => {
+      if (!searchHighlight?.query.trim()) {
+        editor.view.dispatch(editor.state.tr.setMeta(searchHighlightPluginKey, {
+          ranges: [],
+          activeIndex: 0,
+        } satisfies SearchHighlightDecorationMeta));
+        return;
+      }
 
-    const activeIndex = ranges.length > 0
-      ? Math.min(Math.max(searchHighlight.activeIndex, 0), ranges.length - 1)
-      : 0;
-    const clearHighlights = () => {
+      const ranges = findSearchHighlightRanges(editor.state.doc, searchHighlight.query);
+      onSearchMatchCountChange(searchHighlight.query, ranges.length);
+      const activeIndex = ranges.length > 0
+        ? Math.min(Math.max(searchHighlight.activeIndex, 0), ranges.length - 1)
+        : 0;
+
+      editor.view.dispatch(editor.state.tr.setMeta(searchHighlightPluginKey, {
+        ranges,
+        activeIndex,
+      } satisfies SearchHighlightDecorationMeta));
+
+      if (ranges.length === 0) return;
+      const activeRange = ranges[activeIndex]!;
+      const startNode = editor.view.domAtPos(activeRange.from).node;
+      const target = startNode.nodeType === Node.ELEMENT_NODE
+        ? startNode as Element
+        : startNode.parentElement;
+      const activeHighlight = target?.closest(".note-search-highlight") ?? target;
+      activeHighlight?.scrollIntoView({
+        block: "center",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      });
+    };
+
+    updateHighlights();
+    editor.on("update", updateHighlights);
+    return () => {
+      editor.off("update", updateHighlights);
       if (!editor.isDestroyed) {
         editor.view.dispatch(editor.state.tr.setMeta(searchHighlightPluginKey, {
           ranges: [],
           activeIndex: 0,
         } satisfies SearchHighlightDecorationMeta));
       }
-    };
-
-    editor.view.dispatch(editor.state.tr.setMeta(searchHighlightPluginKey, {
-      ranges,
-      activeIndex,
-    } satisfies SearchHighlightDecorationMeta));
-
-    if (ranges.length === 0) return clearHighlights;
-
-    const activeRange = ranges[activeIndex]!;
-    const startNode = editor.view.domAtPos(activeRange.from).node;
-    const target = startNode.nodeType === Node.ELEMENT_NODE
-      ? startNode as Element
-      : startNode.parentElement;
-    const activeHighlight = target?.closest(".note-search-highlight") ?? target;
-    activeHighlight?.scrollIntoView({
-      block: "center",
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-    });
-
-    // A single match is only a brief confirmation. When several locations
-    // match, keep them visible so the user can navigate at their own pace.
-    if (ranges.length > 1) return clearHighlights;
-
-    const timeout = window.setTimeout(clearHighlights, 2400);
-    return () => {
-      window.clearTimeout(timeout);
-      clearHighlights();
     };
   }, [
     editor,
