@@ -72,7 +72,7 @@ try {
     assert.ok(layout.panelWidth > 380);
     assert.ok(layout.visualWidth > 380);
     assert.equal(layout.visualBackground, "rgb(0, 0, 0)");
-    assert.equal(layout.barHeights.length, 8);
+    assert.equal(layout.barHeights.length, 9);
     assert.ok(layout.barHeights.every((height, index, values) => index === 0 || height > values[index - 1]));
     assert.equal(layout.hasSidebar, false);
   });
@@ -106,6 +106,58 @@ try {
     await win.waitForFunction(() =>
       document.querySelector(".security-screen")?.getAttribute("dir") === "ltr",
     );
+  });
+
+  await step("security gate adapts without horizontal overflow across desktop, tablet and mobile widths", async () => {
+    const viewports = [
+      { width: 1440, height: 900, stacked: false },
+      { width: 1280, height: 800, stacked: false },
+      { width: 1024, height: 768, stacked: false },
+      { width: 960, height: 800, stacked: true },
+      { width: 768, height: 1024, stacked: true },
+      { width: 390, height: 844, stacked: true },
+      { width: 320, height: 700, stacked: true },
+    ];
+
+    for (const viewport of viewports) {
+      await win.setViewportSize({ width: viewport.width, height: viewport.height });
+      await win.waitForTimeout(40);
+      const metrics = await win.evaluate(() => {
+        const screen = document.querySelector(".security-screen");
+        const panel = document.querySelector(".security-panel");
+        const visual = document.querySelector(".security-visual");
+        const card = document.querySelector(".security-card");
+        if (!screen || !panel || !visual || !card) {
+          throw new Error("The security layout is incomplete");
+        }
+        const panelRect = panel.getBoundingClientRect();
+        const visualRect = visual.getBoundingClientRect();
+        const cardRect = card.getBoundingClientRect();
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          pageWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
+          panelRight: panelRect.right,
+          visualRight: visualRect.right,
+          panelBottom: panelRect.bottom,
+          visualTop: visualRect.top,
+          cardLeft: cardRect.left,
+          cardRight: cardRect.right,
+          stacked: visualRect.top >= panelRect.bottom - 1,
+        };
+      });
+
+      assert.ok(
+        metrics.pageWidth <= metrics.viewportWidth + 1,
+        `No horizontal overflow at ${viewport.width}px (content: ${metrics.pageWidth}px)`,
+      );
+      assert.ok(metrics.panelRight <= metrics.viewportWidth + 1);
+      assert.ok(metrics.visualRight <= metrics.viewportWidth + 1);
+      assert.ok(metrics.cardLeft >= -1 && metrics.cardRight <= metrics.viewportWidth + 1);
+      assert.equal(metrics.stacked, viewport.stacked, `Expected responsive composition at ${viewport.width}px`);
+    }
+
+    await win.setViewportSize({ width: 1280, height: 800 });
+    await win.waitForTimeout(40);
   });
 
   await step("passphrase can be shown or hidden and Caps Lock is reported", async () => {
