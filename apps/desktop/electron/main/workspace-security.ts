@@ -6,10 +6,13 @@ import {
 } from "node:crypto";
 import {
   chmodSync,
+  closeSync,
   copyFileSync,
   existsSync,
   readdirSync,
   mkdirSync,
+  openSync,
+  fsyncSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -26,10 +29,10 @@ const VAULT_VERSION = 1 as const;
 const CIPHER = "chacha20" as const;
 const DATABASE_FILE = "core.db";
 const VAULT_FILE = "security.json";
-const SCRYPT_COST = 1 << 15;
+const SCRYPT_COST = 1 << 17;
 const SCRYPT_BLOCK_SIZE = 8;
 const SCRYPT_PARALLELIZATION = 1;
-const SCRYPT_MAX_MEMORY = 64 * 1024 * 1024;
+const SCRYPT_MAX_MEMORY = 256 * 1024 * 1024;
 const WRAP_KEY_BYTES = 32;
 const DATABASE_KEY_BYTES = 32;
 const RECOVERY_KEY_BYTES = 24;
@@ -110,7 +113,9 @@ export function getWorkspaceSecurityStatus(
 
   const path = vaultPath(workspaceDir);
   if (!existsSync(path)) {
-    return { state: "setup-required", hasExistingWorkspace };
+    return hasExistingWorkspace
+      ? { state: "damaged", hasExistingWorkspace: true }
+      : { state: "setup-required", hasExistingWorkspace: false };
   }
 
   try {
@@ -135,7 +140,13 @@ export function validateMasterPassword(password: unknown): asserts password is s
 
 export function normalizeRecoveryKey(value: unknown): string {
   if (typeof value !== "string") throw new Error("Enter your Recovery Key.");
-  const normalized = value.replace(/[\s-]/g, "").toUpperCase();
+  const normalized = value
+    .normalize("NFKC")
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, "")
+    .replace(/[\u0660-\u0669]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) - 0x06F0))
+    .replace(/[\s\-\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, "")
+    .toUpperCase();
   if (!new RegExp("^[0-9A-F]{" + RECOVERY_HEX_LENGTH + "}$").test(normalized)) {
     throw new Error("The Recovery Key format is not valid.");
   }
@@ -237,8 +248,12 @@ function readVault(workspaceDir: string): WorkspaceVault {
   let parsed: unknown;
   try {
     parsed = JSON.parse(readFileSync(vaultPath(workspaceDir), "utf8")) as unknown;
-  } catch {
-    throw new Error("The security metadata file cannot be read.");
+  } catch (primaryError) {
+    try {
+      parsed = JSON.parse(readFileSync(`${vaultPath(workspaceDir)}.bak`, "utf8")) as unknown;
+    } catch {
+      throw new Error("The security metadata file cannot be read.", { cause: primaryError });
+    }
   }
   if (typeof parsed !== "object" || parsed === null) {
     throw new Error("The security metadata file is invalid.");
@@ -257,9 +272,20 @@ function readVault(workspaceDir: string): WorkspaceVault {
   return value as unknown as WorkspaceVault;
 }
 
+function syncFile(path: string): void {
+  const descriptor = openSync(path, "r");
+  try { fsyncSync(descriptor); } finally { closeSync(descriptor); }
+}
+
+function syncDirectory(path: string): void {
+  const descriptor = openSync(path, "r");
+  try { fsyncSync(descriptor); } finally { closeSync(descriptor); }
+}
+
 function writeVault(workspaceDir: string, vault: WorkspaceVault): void {
   createWorkspaceDirectories(workspaceDir);
   const target = vaultPath(workspaceDir);
+  const backup = `${target}.bak`;
   const temporary = `${target}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
   try {
     writeFileSync(temporary, JSON.stringify(vault, null, 2), {
@@ -268,8 +294,15 @@ function writeVault(workspaceDir: string, vault: WorkspaceVault): void {
       mode: 0o600,
     });
     chmodSync(temporary, 0o600);
+    syncFile(temporary);
+    if (existsSync(target)) {
+      copyFileSync(target, backup);
+      chmodSync(backup, 0o600);
+      syncFile(backup);
+    }
     renameSync(temporary, target);
     chmodSync(target, 0o600);
+    syncDirectory(workspaceDir);
   } finally {
     rmSync(temporary, { force: true });
   }
@@ -364,7 +397,13 @@ function encryptLegacySnapshots(workspaceDir: string, databaseKey: Buffer): void
     try {
       verifyEncryptedDatabase(path, databaseKey);
     } catch {
-      encryptExistingPlainDatabase(path, databaseKey);
+      // A damaged snapshot is expendable history, not the authoritative workspace.
+      // Never let one corrupt snapshot prevent opening core.db.
+      try {
+        encryptExistingPlainDatabase(path, databaseKey);
+      } catch {
+        continue;
+      }
     }
     chmodSync(path, 0o600);
   }
@@ -467,10 +506,9 @@ export async function recoverWorkspace(
   const databaseKey = await unwrapDatabaseKey(recoveryKey, vault.recovery, "recovery");
   try {
     const passwordEnvelope = await wrapDatabaseKey(newPassword, databaseKey, "password");
-    const pendingVault: WorkspaceVault = { ...vault, state: "pending", password: passwordEnvelope };
-    writeVault(workspaceDir, pendingVault);
+    // Validate and open the authoritative database before committing new credentials.
     ensureEncryptedWorkspace(workspaceDir, databaseKey, vault.state === "pending" && !vault.databaseExpected);
-    writeVault(workspaceDir, { ...pendingVault, state: "ready", databaseExpected: true });
+    writeVault(workspaceDir, { ...vault, state: "ready", databaseExpected: true, password: passwordEnvelope });
     return databaseKey;
   } catch (error) {
     databaseKey.fill(0);
