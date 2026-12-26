@@ -144,8 +144,12 @@ const ERROR_TRANSLATIONS: Record<string, string> = {
 
 function localizedError(reason: unknown, fallback: string, language: SecurityLanguage): string {
   if (!(reason instanceof Error)) return fallback;
-  if (language === "en") return reason.message;
-  return ERROR_TRANSLATIONS[reason.message] ?? COPY.fa.genericError;
+  const message = reason.message
+    .replace(/^Error invoking remote method '[^']+':\\s*/, "")
+    .replace(/^Error:\\s*/, "")
+    .trim();
+  if (language === "en") return message || fallback;
+  return ERROR_TRANSLATIONS[message] ?? COPY.fa.genericError;
 }
 
 export function SecurityGate({ onUnlocked }: SecurityGateProps) {
