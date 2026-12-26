@@ -843,13 +843,28 @@ export function NoteEditor({
 
   useEffect(() => {
     if (!editor) return;
+    let singleMatchTimeout: number | undefined;
 
-    const updateHighlights = () => {
-      if (!searchHighlight?.query.trim()) {
+    const clearHighlights = () => {
+      if (singleMatchTimeout !== undefined) {
+        window.clearTimeout(singleMatchTimeout);
+        singleMatchTimeout = undefined;
+      }
+      if (!editor.isDestroyed) {
         editor.view.dispatch(editor.state.tr.setMeta(searchHighlightPluginKey, {
           ranges: [],
           activeIndex: 0,
         } satisfies SearchHighlightDecorationMeta));
+      }
+    };
+
+    const updateHighlights = () => {
+      if (singleMatchTimeout !== undefined) {
+        window.clearTimeout(singleMatchTimeout);
+        singleMatchTimeout = undefined;
+      }
+      if (!searchHighlight?.query.trim()) {
+        clearHighlights();
         return;
       }
 
@@ -875,18 +890,19 @@ export function NoteEditor({
         block: "center",
         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
       });
+
+      // A single match is a brief confirmation; multiple matches remain
+      // available for navigation until the query changes or the panel closes.
+      if (ranges.length === 1) {
+        singleMatchTimeout = window.setTimeout(clearHighlights, 2400);
+      }
     };
 
     updateHighlights();
     editor.on("update", updateHighlights);
     return () => {
       editor.off("update", updateHighlights);
-      if (!editor.isDestroyed) {
-        editor.view.dispatch(editor.state.tr.setMeta(searchHighlightPluginKey, {
-          ranges: [],
-          activeIndex: 0,
-        } satisfies SearchHighlightDecorationMeta));
-      }
+      clearHighlights();
     };
   }, [
     editor,
