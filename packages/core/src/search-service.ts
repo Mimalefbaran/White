@@ -70,7 +70,7 @@ export class SearchService {
       matches.push({
         id: note.id,
         title: note.title,
-        excerpt: createExcerpt(body, terms, normalizedQuery),
+        excerpt: "",
         matchCount: countSearchMatches(normalizedTitle, normalizedQuery) +
           countSearchMatches(normalizedBody, normalizedQuery),
         updatedHlc: note.updatedHlc,
@@ -79,7 +79,14 @@ export class SearchService {
     }
 
     matches.sort((a, b) => b.score - a.score || compareHlc(b.updatedHlc, a.updatedHlc));
-    return matches.slice(0, limit).map(({ score: _score, ...result }) => result);
+    return matches.slice(0, limit).map(({ score: _score, ...result }) => ({
+      ...result,
+      excerpt: createExcerpt(
+        extractPlainText(this.capture.getNote(result.id)!.doc),
+        terms,
+        normalizedQuery,
+      ),
+    }));
   }
 }
 
@@ -99,8 +106,10 @@ function normalizeSegment(value: string): string {
     .replace(/[ك]/g, "ک")
     .replace(/[يى]/g, "ی")
     .replace(/[ةۀە]/g, "ه")
+    .replace(/[۰-۹]/gu, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/gu, (digit) => String(digit.charCodeAt(0) - 0x0660))
     .toLocaleLowerCase()
-    .replace(/[\p{P}\p{S}]+/gu, " ")
+    .replace(/[^\p{L}\p{N}\s+#]/gu, " ")
     .replace(/\s+/g, " ");
 }
 
@@ -111,7 +120,7 @@ function normalize(value: string): string {
 function extractPlainText(node: PMNode): string {
   if (node.type === "text") return node.text ?? "";
   const children = node.content?.map(extractPlainText).filter(Boolean) ?? [];
-  if (node.type === "paragraph") return children.join("");
+  if (node.type === "paragraph" || node.type === "heading") return children.join("");
   return children.join(" ");
 }
 
