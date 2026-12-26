@@ -392,7 +392,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
       <section className="security-panel" aria-labelledby="security-title">
         <header className="security-brand" aria-label="White">
           <div className="security-brand__identity">
-            <div className="security-mark" aria-hidden="true">W</div>
+            <span className="security-mark" aria-hidden="true" />
             <span className="security-brand__name">WHITE</span>
           </div>
           <div className="security-language">
@@ -670,6 +670,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
           <span className="security-visual__bar" />
           <span className="security-visual__bar" />
           <span className="security-visual__bar" />
+          <span className="security-visual__bar" />
         </div>
 
         <div className="security-visual__copy">
@@ -694,7 +695,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
             dir={isRTL ? "rtl" : "ltr"}
           >
             <div className="security-confirm-dialog__eyebrow">
-              <span className="security-confirm-dialog__mark" aria-hidden="true">W</span>
+              <span className="security-confirm-dialog__mark" aria-hidden="true" />
               <span>{t.confirmEyebrow}</span>
             </div>
             <h2 id="security-confirm-title">{t.createNewWorkspaceConfirmTitle}</h2>
