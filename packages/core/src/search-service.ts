@@ -42,7 +42,7 @@ export class SearchService {
       ? Math.min(MAX_LIMIT, Math.max(1, Math.trunc(requestedLimit)))
       : DEFAULT_LIMIT;
 
-    const matches: Array<NoteSearchResult & { score: number; body: string }> = [];
+    const matches: Array<NoteSearchResult & { score: number }> = [];
 
     for (const id of this.capture.listNoteIds()) {
       const note = this.capture.getNote(id);
@@ -75,15 +75,15 @@ export class SearchService {
           countSearchMatches(normalizedBody, normalizedQuery),
         updatedHlc: note.updatedHlc,
         score,
-        body,
       });
     }
 
     matches.sort((a, b) => b.score - a.score || compareHlc(b.updatedHlc, a.updatedHlc));
-    return matches.slice(0, limit).map(({ score: _score, body, ...result }) => ({
-      ...result,
-      excerpt: createExcerpt(body, terms, normalizedQuery),
-    }));
+    return matches.slice(0, limit).map(({ score: _score, ...result }) => {
+      const note = this.capture.getNote(result.id);
+      const body = note ? extractPlainText(note.doc).normalize("NFKC") : "";
+      return { ...result, excerpt: createExcerpt(body, terms, normalizedQuery) };
+    });
   }
 }
 
