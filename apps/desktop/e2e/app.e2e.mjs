@@ -102,6 +102,36 @@ try {
     );
   });
 
+  await step("passphrase can be shown or hidden and Caps Lock is reported", async () => {
+    const password = win.locator('[data-testid="security-password"]');
+    const reveal = win.locator('[data-testid="security-password-toggle"]');
+
+    await reveal.click();
+    assert.equal(await password.getAttribute("type"), "text", "Show reveals the passphrase");
+    assert.equal(await reveal.getAttribute("aria-pressed"), "true");
+    await reveal.click();
+    assert.equal(await password.getAttribute("type"), "password", "Hide masks the passphrase again");
+    assert.equal(await reveal.getAttribute("aria-pressed"), "false");
+
+    await password.evaluate((input) => {
+      const event = new KeyboardEvent("keydown", { key: "a", bubbles: true });
+      Object.defineProperty(event, "getModifierState", {
+        value: (modifier) => modifier === "CapsLock",
+      });
+      input.dispatchEvent(event);
+    });
+    await win.getByRole("status").getByText("Caps Lock is on").waitFor();
+
+    await password.evaluate((input) => {
+      const event = new KeyboardEvent("keyup", { key: "a", bubbles: true });
+      Object.defineProperty(event, "getModifierState", {
+        value: () => false,
+      });
+      input.dispatchEvent(event);
+    });
+    await win.locator(".security-caps-lock").waitFor({ state: "detached" });
+  });
+
   await step("first run secures the workspace and displays a one-time Recovery Key", async () => {
     await win.locator('[data-testid="security-password"]').fill(FIRST_MASTER_PASSWORD);
     await win.locator('input[name="confirmPassword"]').fill(FIRST_MASTER_PASSWORD);
