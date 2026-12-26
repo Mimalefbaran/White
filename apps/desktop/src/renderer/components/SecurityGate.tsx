@@ -51,6 +51,11 @@ const COPY = {
     recovering: "Recovering workspace…",
     recoverUnlock: "Recover and unlock",
     backToPassphrase: "Back to passphrase",
+    createNewWorkspace: "Create a new workspace instead",
+    createNewWorkspaceConfirm: "The current workspace will be moved to a separate recovery folder and kept intact. A new empty workspace will be created. Continue?",
+    newWorkspaceFailed: "A new workspace could not be created.",
+    securityStep: "Security",
+    workspaceStep: "Workspace",
     localEncryption: "LOCAL ENCRYPTION",
     notesStay: "Your notes stay on this device.",
     visualAria: "A private workspace",
@@ -106,6 +111,11 @@ const COPY = {
     recovering: "در حال بازیابی فضای کاری…",
     recoverUnlock: "بازیابی و ورود",
     backToPassphrase: "بازگشت به عبارت عبور",
+    createNewWorkspace: "به‌جای آن، فضای کاری جدید بسازید",
+    createNewWorkspaceConfirm: "فضای کاری فعلی بدون تغییر به پوشه‌ای جداگانه منتقل و نگهداری می‌شود و یک فضای کاری خالی ساخته خواهد شد. ادامه می‌دهید؟",
+    newWorkspaceFailed: "ساخت فضای کاری جدید انجام نشد.",
+    securityStep: "امنیت",
+    workspaceStep: "فضای کاری",
     localEncryption: "رمزنگاری محلی",
     notesStay: "یادداشت‌های شما روی همین دستگاه می‌مانند.",
     visualAria: "فضای کاری خصوصی",
@@ -229,6 +239,26 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
     }
   };
 
+  const handleFreshWorkspace = async () => {
+    if (busy || !window.confirm(t.createNewWorkspaceConfirm)) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await window.kos.security.startFreshWorkspace();
+      setStatus({ state: "setup-required", hasExistingWorkspace: false });
+      setPassword("");
+      setConfirmPassword("");
+      setRecoveryInput("");
+      setRecoveryKey("");
+      setRecoverySaved(false);
+      setMode("setup");
+    } catch (reason) {
+      setError(localizedError(reason, t.newWorkspaceFailed, language));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleRecovery = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
@@ -265,6 +295,20 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
         </header>
 
         <section className="security-card">
+          <nav className="security-breadcrumb" aria-label={t.securityStep}>
+            <ol>
+              <li>{t.securityStep}</li>
+              <li>{t.workspaceStep}</li>
+              <li aria-current="step">
+                {mode === "unlock" ? t.unlockWorkspace
+                  : mode === "recovery" ? t.recoverTitle
+                  : mode === "damaged" ? t.damagedTitle
+                  : mode === "setup" ? t.createWorkspace
+                  : mode === "show-recovery" ? t.recoveryTitle
+                  : t.loadingTitle}
+              </li>
+            </ol>
+          </nav>
           <div className="security-card__heading">
             {mode === "loading" && (
               <>
@@ -314,6 +358,11 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
                   {t.damagedDescription}
                 </p>
               </>
+            )}
+            {mode === "damaged" && (
+              <button className="security-link security-link--secondary" type="button" disabled={busy} onClick={() => void handleFreshWorkspace()}>
+                {t.createNewWorkspace}
+              </button>
             )}
           </div>
 
@@ -418,6 +467,9 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
               </form>
               <button className="security-link" type="button" onClick={() => { setError(null); setPassword(""); setMode("recovery"); }}>
                 {t.forgotPassphrase} <span>{t.useRecoveryKey}</span>
+              </button>
+              <button className="security-link security-link--secondary" type="button" disabled={busy} onClick={() => void handleFreshWorkspace()}>
+                {t.createNewWorkspace}
               </button>
             </>
           )}
