@@ -527,6 +527,9 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
               <button className="security-link" type="button" onClick={() => { setError(null); setRecoveryInput(""); setPassword(""); setConfirmPassword(""); setMode("unlock"); }}>
                 {t.backToPassphrase}
               </button>
+              <button className="security-link security-link--secondary" type="button" disabled={busy} onClick={() => void handleFreshWorkspace()}>
+                {t.createNewWorkspace}
+              </button>
             </>
           )}
 
