@@ -52,7 +52,11 @@ const COPY = {
     recoverUnlock: "Recover and unlock",
     backToPassphrase: "Back to passphrase",
     createNewWorkspace: "Create a new workspace instead",
-    createNewWorkspaceConfirm: "The current workspace will be moved to a separate recovery folder and kept intact. A new empty workspace will be created. Continue?",
+    createNewWorkspaceConfirmTitle: "Create a new workspace?",
+    createNewWorkspaceConfirm: "The current workspace will be moved to a separate recovery folder and kept intact. A new, empty workspace will be created. Your existing data will not be deleted.",
+    confirmCancel: "Cancel",
+    confirmContinue: "Create new workspace",
+    confirmEyebrow: "WORKSPACE / NEW SPACE",
     newWorkspaceFailed: "A new workspace could not be created.",
     securityStep: "Security",
     workspaceStep: "Workspace",
@@ -112,7 +116,11 @@ const COPY = {
     recoverUnlock: "بازیابی و ورود",
     backToPassphrase: "بازگشت به عبارت عبور",
     createNewWorkspace: "به‌جای آن، فضای کاری جدید بسازید",
-    createNewWorkspaceConfirm: "فضای کاری فعلی بدون تغییر به پوشه‌ای جداگانه منتقل و نگهداری می‌شود و یک فضای کاری خالی ساخته خواهد شد. ادامه می‌دهید؟",
+    createNewWorkspaceConfirmTitle: "فضای کاری جدید ساخته شود؟",
+    createNewWorkspaceConfirm: "فضای کاری فعلی بدون تغییر به پوشه‌ای جداگانه منتقل و نگهداری می‌شود. فضای کاری جدید و خالی ساخته خواهد شد و هیچ‌یک از اطلاعات فعلی حذف نمی‌شوند.",
+    confirmCancel: "انصراف",
+    confirmContinue: "ایجاد فضای کاری جدید",
+    confirmEyebrow: "فضای کاری / فضای تازه",
     newWorkspaceFailed: "ساخت فضای کاری جدید انجام نشد.",
     securityStep: "امنیت",
     workspaceStep: "فضای کاری",
@@ -181,6 +189,16 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
   const [recoverySaved, setRecoverySaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showFreshWorkspaceConfirm, setShowFreshWorkspaceConfirm] = useState(false);
+
+  useEffect(() => {
+    if (!showFreshWorkspaceConfirm) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setShowFreshWorkspaceConfirm(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showFreshWorkspaceConfirm]);
 
   useEffect(() => {
     let cancelled = false;
@@ -240,7 +258,8 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
   };
 
   const handleFreshWorkspace = async () => {
-    if (busy || !window.confirm(t.createNewWorkspaceConfirm)) return;
+    if (busy) return;
+    setShowFreshWorkspaceConfirm(false);
     setError(null);
     setBusy(true);
     try {
@@ -565,6 +584,44 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
           </div>
         </div>
       </aside>
+
+      {showFreshWorkspaceConfirm && (
+        <div className="security-confirm-overlay">
+          <section
+            className="security-confirm-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="security-confirm-title"
+            aria-describedby="security-confirm-description"
+            dir={isRTL ? "rtl" : "ltr"}
+          >
+            <div className="security-confirm-dialog__eyebrow">
+              <span className="security-confirm-dialog__mark" aria-hidden="true">W</span>
+              <span>{t.confirmEyebrow}</span>
+            </div>
+            <h2 id="security-confirm-title">{t.createNewWorkspaceConfirmTitle}</h2>
+            <p id="security-confirm-description">{t.createNewWorkspaceConfirm}</p>
+            <div className="security-confirm-dialog__actions">
+              <button
+                className="security-confirm-dialog__cancel"
+                type="button"
+                autoFocus
+                onClick={() => setShowFreshWorkspaceConfirm(false)}
+              >
+                {t.confirmCancel}
+              </button>
+              <button
+                className="security-confirm-dialog__continue"
+                type="button"
+                disabled={busy}
+                onClick={() => void handleFreshWorkspace()}
+              >
+                {busy ? t.securing : t.confirmContinue}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }
