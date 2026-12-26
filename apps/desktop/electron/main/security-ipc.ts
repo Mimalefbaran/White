@@ -5,6 +5,7 @@ import {
   getWorkspaceSecurityStatus,
   recoverWorkspace,
   setupWorkspace,
+  startFreshWorkspace,
   unlockWorkspace,
 } from "./workspace-security";
 
@@ -62,6 +63,19 @@ export function registerSecurityIpc(options: SecurityIpcOptions): void {
       } finally {
         databaseKey.fill(0);
       }
+    } finally {
+      securityOperationInProgress = false;
+    }
+  });
+
+  ipcMain.handle(IPC.securityFreshWorkspace, (event): void => {
+    if (!trusted(event)) throw new Error("Untrusted sender");
+    if (options.isWorkspaceUnlocked()) throw new Error("Lock the current workspace before creating another.");
+    if (securityOperationInProgress) throw new Error("A security operation is already in progress.");
+
+    securityOperationInProgress = true;
+    try {
+      startFreshWorkspace(options.workspaceDir);
     } finally {
       securityOperationInProgress = false;
     }
