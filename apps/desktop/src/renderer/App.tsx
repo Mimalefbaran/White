@@ -49,6 +49,8 @@ export function App() {
   const imageNaturalSizesRef = useRef(new Map<string, { width: number; height: number }>());
   const removedImageRef = useRef<{ image: NotePageImage; index: number } | null>(null);
   const [removedImage, setRemovedImage] = useState<{ image: NotePageImage; index: number } | null>(null);
+  const moveUndoRef = useRef<NotePageImage[] | null>(null);
+  const [canUndoImageMove, setCanUndoImageMove] = useState(false);
   const [hasCopiedImage, setHasCopiedImage] = useState(false);
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
   const [expandedImageId, setExpandedImageId] = useState<string | null>(null);
@@ -296,6 +298,7 @@ export function App() {
   };
 
   const beginPageImageMove = (imageId: string) => {
+    moveUndoRef.current = imagesRef.current.map((image) => ({ ...image }));
     setDraggingPageImageId(imageId);
     setActiveSnapZone(null);
     setSnapOverlayBounds(readSnapBounds());
@@ -337,9 +340,21 @@ export function App() {
       imagesRef.current = updated;
       setImages(updated);
       setSelectedImageId(imageId);
+      if (moveUndoRef.current) setCanUndoImageMove(true);
     }
 
     setDraggingPageImageId(null);
+    setActiveSnapZone(null);
+    setSnapOverlayBounds(null);
+  };
+
+  const undoPageImageMove = () => {
+    const snapshot = moveUndoRef.current;
+    if (!snapshot) return;
+    imagesRef.current = snapshot;
+    setImages(snapshot);
+    moveUndoRef.current = null;
+    setCanUndoImageMove(false);
     setActiveSnapZone(null);
     setSnapOverlayBounds(null);
   };
@@ -479,6 +494,8 @@ export function App() {
             editor={editor}
             canRestoreImage={removedImage !== null}
             onRestoreImage={restoreRemovedImage}
+            canUndoImageMove={canUndoImageMove}
+            onUndoImageMove={undoPageImageMove}
             onCommentsVisibilityChange={onCommentsVisibilityChange}
           />
         </div>

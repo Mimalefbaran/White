@@ -392,6 +392,8 @@ export function EditingToolbar({
   editor,
   canRestoreImage = false,
   onRestoreImage,
+  canUndoImageMove = false,
+  onUndoImageMove,
   onCommentsVisibilityChange,
 }: EditingToolbarProps) {
   const [commentOpen, setCommentOpen] = useState(false);
