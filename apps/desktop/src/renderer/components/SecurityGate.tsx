@@ -379,7 +379,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
               </>
             )}
             {mode === "damaged" && (
-              <button className="security-link security-link--secondary" type="button" disabled={busy} onClick={() => void handleFreshWorkspace()}>
+              <button className="security-link security-link--secondary" type="button" disabled={busy} onClick={() => setShowFreshWorkspaceConfirm(true)}>
                 {t.createNewWorkspace}
               </button>
             )}
