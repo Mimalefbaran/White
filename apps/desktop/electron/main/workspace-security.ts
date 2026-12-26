@@ -438,6 +438,31 @@ function ensureEncryptedWorkspace(
   encryptLegacySnapshots(workspaceDir, databaseKey);
 }
 
+/**
+ * Move the current workspace out of the active path without deleting any data.
+ * The archived directory can be inspected or restored manually if needed.
+ */
+export function startFreshWorkspace(workspaceDir: string): void {
+  const parentDir = join(workspaceDir, "..");
+  mkdirSync(parentDir, { recursive: true, mode: 0o700 });
+  let archivedPath: string | undefined;
+
+  if (existsSync(workspaceDir)) {
+    const suffix = Date.now().toString(36) + "-" + randomBytes(6).toString("hex");
+    archivedPath = workspaceDir + ".recovery-" + suffix;
+    renameSync(workspaceDir, archivedPath);
+  }
+
+  try {
+    createWorkspaceDirectories(workspaceDir);
+  } catch (error) {
+    if (archivedPath && !existsSync(workspaceDir)) {
+      renameSync(archivedPath, workspaceDir);
+    }
+    throw error;
+  }
+}
+
 export async function setupWorkspace(
   workspaceDir: string,
   password: string,
