@@ -34,7 +34,7 @@ const newPageImageId = createUuidV7Generator({
 });
 
 export function App() {
-  const { note, title, images, direction: noteDirection, setTitle, setDoc, setImages } = useNote();
+  const { note, title, images, direction: noteDirection, saveError, retrySave, setTitle, setDoc, setImages } = useNote();
   const [editorBinding, setEditorBinding] = useState<{ noteId: string | null; editor: Editor | null }>({ noteId: null, editor: null });
   const [commentSidebar, setCommentSidebar] = useState<{ noteId: string | null; visible: boolean }>({ noteId: null, visible: false });
   const onEditorReady = useCallback((instance: Editor | null) => {
@@ -552,6 +552,13 @@ export function App() {
               onMoveCancel={cancelPageImageMove}
             />
           ))}
+
+          {saveError && (
+            <p className="page-image-error" role="alert">
+              {saveError}
+              <button type="button" onClick={retrySave}>Retry save</button>
+            </p>
+          )}
 
           {imageError && (
             <p className="page-image-error" role="alert">

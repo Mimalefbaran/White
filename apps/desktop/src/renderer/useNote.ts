@@ -19,6 +19,8 @@ export interface NoteState {
   title: string;
   images: NotePageImage[];
   direction: "rtl" | "ltr";
+  saveError: string | null;
+  retrySave: () => void;
   setTitle: (title: string) => void;
   setDoc: (doc: PMNode) => void;
   setImages: (images: NotePageImage[]) => void;
@@ -59,6 +61,8 @@ export function useNote(): NoteState {
   const [title, setTitleState] = useState("");
   const [images, setImagesState] = useState<NotePageImage[]>([]);
   const [direction, setDirection] = useState<"rtl" | "ltr">("ltr");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const closePending = useRef(false);
   const latest = useRef<LatestNoteData | null>(null);
   const dirty = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -74,27 +78,30 @@ export function useNote(): NoteState {
     const data = latest.current;
     if (!dirty.current || !id || !data) return inFlight.current;
     dirty.current = false;
-    inFlight.current = inFlight.current.then(() =>
-      window.kos
-        .saveNote({
-          id,
-          title: data.title,
-          doc: data.doc,
-          images: data.images,
-        })
-        .then(() => undefined)
-        .catch((err: unknown) => {
-          dirty.current = true;
-          console.error("Could not save the note", err);
-        }),
-    );
+    inFlight.current = inFlight.current
+      .catch(() => undefined)
+      .then(() => window.kos.saveNote({
+        id,
+        title: data.title,
+        doc: data.doc,
+        images: data.images,
+      }))
+      .then(() => {
+        setSaveError(null);
+      })
+      .catch((err: unknown) => {
+        dirty.current = true;
+        setSaveError("Could not save your changes. Check your connection or storage, then retry.");
+        console.error("Could not save the note", err);
+        throw err;
+      });
     return inFlight.current;
   }, []);
 
   const schedule = useCallback(() => {
     dirty.current = true;
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void flush(), AUTOSAVE_DELAY_MS);
+    timer.current = setTimeout(() => { void flush().catch(() => undefined); }, AUTOSAVE_DELAY_MS);
   }, [flush]);
 
   useEffect(() => {
@@ -157,10 +164,16 @@ export function useNote(): NoteState {
 
   useEffect(() => {
     const off = window.kos.onFlushRequest(() => {
-      void flush().finally(() => window.kos.flushDone());
+      void flush().then(() => {
+        closePending.current = false;
+        window.kos.flushDone();
+      }).catch(() => {
+        // Keep the close handshake pending until the user retries successfully.
+        closePending.current = true;
+      });
     });
     const onHide = () => {
-      if (document.visibilityState === "hidden") void flush();
+      if (document.visibilityState === "hidden") void flush().catch(() => undefined);
     };
     document.addEventListener("visibilitychange", onHide);
     return () => {
@@ -169,5 +182,15 @@ export function useNote(): NoteState {
     };
   }, [flush]);
 
-  return { note, title, images, direction, setTitle, setDoc, setImages };
+  const retrySave = useCallback(() => {
+    dirty.current = true;
+    void flush().then(() => {
+      if (closePending.current) {
+        closePending.current = false;
+        window.kos.flushDone();
+      }
+    }).catch(() => undefined);
+  }, [flush]);
+
+  return { note, title, images, direction, saveError, retrySave, setTitle, setDoc, setImages };
 }
