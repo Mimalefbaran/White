@@ -146,9 +146,24 @@ export function App() {
         setSearchHighlightRequest(null);
       }
     };
+    const onOpenCommandPalette = () => setCommandOpen(true);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("kos:open-command-palette", onOpenCommandPalette);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("kos:open-command-palette", onOpenCommandPalette);
+    };
   }, [commandOpen]);
+
+  useEffect(() => {
+    const clampPanel = () => {
+      setSearchPanelWidth((width) => width === null
+        ? null
+        : Math.min(width, Math.max(MIN_SEARCH_PANEL_WIDTH, window.innerWidth - 600)));
+    };
+    window.addEventListener("resize", clampPanel);
+    return () => window.removeEventListener("resize", clampPanel);
+  }, []);
 
   useEffect(() => {
     setSearchMatchIndex(0);
