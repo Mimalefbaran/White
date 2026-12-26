@@ -1,5 +1,6 @@
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { storageContract } from "@kos/ports/contract";
@@ -54,6 +55,68 @@ describe("SqliteStorage: database-level invariants (Day-One Contract #2)", () =>
              VALUES ('v2', 'i', 'OTHER', 'c', '{}', 'd', 'h2')`);
     expect(() => db.exec("COMMIT")).toThrow(/FOREIGN KEY/);
     db.exec("ROLLBACK");
+  });
+});
+
+describe("SqliteStorage: encrypted file support", () => {
+  let dir: string;
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "kos-encrypted-")); });
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+
+  it("encrypts new database files and refuses to open them without the key", () => {
+    const path = join(dir, "core.db");
+    const key = randomBytes(32);
+    const storage = SqliteStorage.open({ path, snapshotDir: dir, encryptionKey: key });
+    storage.writeMeta("secret", "private workspace data");
+    storage.close();
+
+    expect(() => SqliteStorage.open({ path, snapshotDir: dir })).toThrow();
+    const wrongKey = randomBytes(32);
+    expect(() => SqliteStorage.open({ path, snapshotDir: dir, encryptionKey: wrongKey })).toThrow();
+    wrongKey.fill(0);
+
+    const reopened = SqliteStorage.open({ path, snapshotDir: dir, encryptionKey: key });
+    expect(reopened.readMeta("secret")).toBe("private workspace data");
+    reopened.close();
+    key.fill(0);
+  });
+
+  it("keeps encrypted migration snapshots encrypted and readable with the same key", async () => {
+    const path = join(dir, "core.db");
+    const key = randomBytes(32);
+    const initial = SqliteStorage.open({ path, snapshotDir: dir, encryptionKey: key });
+    initial.writeMeta("snapshot-secret", "must remain encrypted");
+    initial.close();
+
+    const { CORE_DB_MIGRATIONS } = await import("./migrations.js");
+    const next: Migration = {
+      version: LATEST_CORE_DB_VERSION + 1,
+      description: "encrypted snapshot test",
+      up: "CREATE TABLE encrypted_snapshot_test (value TEXT) STRICT;",
+    };
+    const migrated = SqliteStorage.open({
+      path,
+      snapshotDir: dir,
+      encryptionKey: key,
+      migrations: [...CORE_DB_MIGRATIONS, next],
+    });
+    expect(migrated.schemaVersion()).toBe(next.version);
+    migrated.close();
+
+    const snapshotName = readdirSync(dir).find((file) => file.includes("pre-migration-v1"));
+    expect(snapshotName).toBeDefined();
+    const snapshotPath = join(dir, snapshotName!);
+    expect(() => SqliteStorage.open({ path: snapshotPath, snapshotDir: dir })).toThrow();
+
+    const snapshot = SqliteStorage.open({
+      path: snapshotPath,
+      snapshotDir: dir,
+      encryptionKey: key,
+    });
+    expect(snapshot.readMeta("snapshot-secret")).toBe("must remain encrypted");
+    expect(snapshot.schemaVersion()).toBe(LATEST_CORE_DB_VERSION);
+    snapshot.close();
+    key.fill(0);
   });
 });
 

@@ -8,13 +8,14 @@
  */
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const { _electron: electron } = require("playwright-core");
+const SqliteDatabase = require("better-sqlite3-multiple-ciphers");
 const electronPath = require("electron");
 
 const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -40,10 +41,182 @@ const step = async (name, fn) => {
   console.log(`  ok  ${name}`);
 };
 
+const FIRST_MASTER_PASSWORD = "correct horse battery staple";
+const RECOVERED_MASTER_PASSWORD = "a different correct horse battery staple";
+let recoveryKey = "";
+
 try {
   let app = await launch();
   let win = await app.firstWindow();
-  await win.waitForSelector(".note-body", { timeout: 30_000 });
+  await win.waitForSelector(".security-screen", { timeout: 30_000 });
+
+  await step("security gate uses a split sign-in layout with an architectural visual panel", async () => {
+    const layout = await win.evaluate(() => {
+      const card = document.querySelector(".security-card");
+      const heading = document.querySelector(".security-card h1");
+      const panel = document.querySelector(".security-panel");
+      const visual = document.querySelector(".security-visual");
+      const bars = Array.from(document.querySelectorAll(".security-visual__bar"));
+      return {
+        cardWidth: card?.getBoundingClientRect().width ?? 0,
+        headingSize: heading ? Number.parseFloat(getComputedStyle(heading).fontSize) : 0,
+        panelWidth: panel?.getBoundingClientRect().width ?? 0,
+        visualWidth: visual?.getBoundingClientRect().width ?? 0,
+        visualBackground: visual ? getComputedStyle(visual).backgroundColor : "",
+        barHeights: bars.map((bar) => bar.getBoundingClientRect().height),
+        hasSidebar: document.querySelector(".security-sidebar") !== null,
+      };
+    });
+    assert.ok(layout.cardWidth > 0 && layout.cardWidth <= 420);
+    assert.ok(layout.headingSize > 0, "The security heading is rendered");
+    assert.ok(layout.panelWidth > 380);
+    assert.ok(layout.visualWidth > 380);
+    assert.equal(layout.visualBackground, "rgb(0, 0, 0)");
+    assert.equal(layout.barHeights.length, 9);
+    assert.ok(layout.barHeights.every((height, index, values) => index === 0 || height > values[index - 1]));
+    assert.equal(layout.hasSidebar, false);
+  });
+
+  await step("security gate switches between English and Persian with matching text direction", async () => {
+    await win.waitForFunction(() =>
+      document.querySelector("#security-title")?.textContent === "A private space, protected.",
+    );
+    const languageSelect = win.locator('[data-testid="security-language"]');
+    assert.equal(await languageSelect.inputValue(), "en");
+    await languageSelect.selectOption("fa");
+    await win.waitForFunction(() => {
+      const screen = document.querySelector(".security-screen");
+      return screen?.getAttribute("dir") === "rtl" &&
+        document.querySelector("#security-title")?.textContent === "فضایی خصوصی، با حفاظت کامل.";
+    });
+    const rtlMetrics = await win.evaluate(() => {
+      const panel = document.querySelector(".security-panel")?.getBoundingClientRect();
+      const visual = document.querySelector(".security-visual")?.getBoundingClientRect();
+      const password = document.querySelector('input[name="password"]');
+      return {
+        panelOnRight: Boolean(panel && visual && panel.left > visual.left),
+        passwordDirection: password ? getComputedStyle(password).direction : "",
+        language: document.querySelector(".security-screen")?.getAttribute("lang"),
+      };
+    });
+    assert.equal(rtlMetrics.panelOnRight, true);
+    assert.equal(rtlMetrics.passwordDirection, "ltr");
+    assert.equal(rtlMetrics.language, "fa");
+    await languageSelect.selectOption("en");
+    await win.waitForFunction(() =>
+      document.querySelector(".security-screen")?.getAttribute("dir") === "ltr",
+    );
+  });
+
+  await step("security gate adapts without horizontal overflow across desktop, tablet and mobile widths", async () => {
+    const viewports = [
+      { width: 1440, height: 900, stacked: false },
+      { width: 1280, height: 800, stacked: false },
+      { width: 1024, height: 768, stacked: false },
+      { width: 960, height: 800, stacked: true },
+      { width: 768, height: 1024, stacked: true },
+      { width: 390, height: 844, stacked: true },
+      { width: 320, height: 700, stacked: true },
+    ];
+
+    for (const viewport of viewports) {
+      await win.setViewportSize({ width: viewport.width, height: viewport.height });
+      await win.waitForTimeout(40);
+      const metrics = await win.evaluate(() => {
+        const screen = document.querySelector(".security-screen");
+        const panel = document.querySelector(".security-panel");
+        const visual = document.querySelector(".security-visual");
+        const card = document.querySelector(".security-card");
+        if (!screen || !panel || !visual || !card) {
+          throw new Error("The security layout is incomplete");
+        }
+        const panelRect = panel.getBoundingClientRect();
+        const visualRect = visual.getBoundingClientRect();
+        const cardRect = card.getBoundingClientRect();
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          pageWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
+          panelRight: panelRect.right,
+          visualRight: visualRect.right,
+          panelBottom: panelRect.bottom,
+          visualTop: visualRect.top,
+          cardLeft: cardRect.left,
+          cardRight: cardRect.right,
+          stacked: visualRect.top >= panelRect.bottom - 1,
+        };
+      });
+
+      assert.ok(
+        metrics.pageWidth <= metrics.viewportWidth + 1,
+        `No horizontal overflow at ${viewport.width}px (content: ${metrics.pageWidth}px)`,
+      );
+      assert.ok(metrics.panelRight <= metrics.viewportWidth + 1);
+      assert.ok(metrics.visualRight <= metrics.viewportWidth + 1);
+      assert.ok(metrics.cardLeft >= -1 && metrics.cardRight <= metrics.viewportWidth + 1);
+      assert.equal(metrics.stacked, viewport.stacked, `Expected responsive composition at ${viewport.width}px`);
+    }
+
+    await win.setViewportSize({ width: 1280, height: 800 });
+    await win.waitForTimeout(40);
+  });
+
+  await step("passphrase can be shown or hidden and Caps Lock is reported", async () => {
+    const password = win.locator('[data-testid="security-password"]');
+    const reveal = win.locator('[data-testid="security-password-toggle"]');
+
+    await reveal.click();
+    assert.equal(await password.getAttribute("type"), "text", "Show reveals the passphrase");
+    assert.equal(await reveal.getAttribute("aria-pressed"), "true");
+    await reveal.click();
+    assert.equal(await password.getAttribute("type"), "password", "Hide masks the passphrase again");
+    assert.equal(await reveal.getAttribute("aria-pressed"), "false");
+
+    await password.evaluate((input) => {
+      const event = new KeyboardEvent("keydown", { key: "a", bubbles: true });
+      Object.defineProperty(event, "getModifierState", {
+        value: (modifier) => modifier === "CapsLock",
+      });
+      input.dispatchEvent(event);
+    });
+    await win.locator(".security-caps-lock").waitFor();
+    assert.match(await win.locator(".security-caps-lock").textContent(), /Caps Lock is on/);
+
+    await password.evaluate((input) => {
+      const event = new KeyboardEvent("keyup", { key: "a", bubbles: true });
+      Object.defineProperty(event, "getModifierState", {
+        value: () => false,
+      });
+      input.dispatchEvent(event);
+    });
+    await win.locator(".security-caps-lock").waitFor({ state: "detached" });
+  });
+
+  await step("first run secures the workspace and displays a one-time Recovery Key", async () => {
+    await win.locator('[data-testid="security-password"]').fill(FIRST_MASTER_PASSWORD);
+    await win.locator('input[name="confirmPassword"]').fill(FIRST_MASTER_PASSWORD);
+    await win.locator('[data-testid="security-create"]').click();
+    await win.waitForSelector('[data-testid="security-recovery-key"]');
+    recoveryKey = (await win.locator('[data-testid="security-recovery-key"]').textContent() ?? "").trim();
+    assert.match(recoveryKey, /^[0-9A-F]{4}(-[0-9A-F]{4}){11}$/);
+
+    const workspaceDir = join(dataDir, "workspace");
+    const vaultText = readFileSync(join(workspaceDir, "security.json"), "utf8");
+    assert.ok(!vaultText.includes(recoveryKey), "The plaintext Recovery Key is never written to disk");
+    assert.ok(!vaultText.includes(FIRST_MASTER_PASSWORD), "The master passphrase is never written to disk");
+    const encryptedDatabasePath = join(workspaceDir, "core.db");
+    assert.throws(() => {
+      const unkeyed = new SqliteDatabase(encryptedDatabasePath);
+      try {
+        unkeyed.prepare("SELECT name FROM sqlite_master").all();
+      } finally {
+        unkeyed.close();
+      }
+    }, "The workspace database must not be readable without its key");
+
+    await win.locator('[data-testid="security-recovery-saved"]').check();
+    await win.locator('[data-testid="security-continue"]').click();
+    await win.waitForSelector(".note-body", { timeout: 30_000 });
+  });
 
   await step("first run opens the designed screen without test-only groups", async () => {
     assert.equal(await win.inputValue(".note-title"), "Untitled");
@@ -569,7 +742,7 @@ try {
       process: typeof process,
       require: typeof require,
     }));
-    assert.deepEqual(info.keys, ["flushDone", "onFlushRequest", "openNote", "saveNote"]);
+    assert.deepEqual(info.keys, ["flushDone", "onFlushRequest", "openNote", "saveNote", "security"]);
     assert.equal(info.process, "undefined");
     assert.equal(info.require, "undefined");
   });
@@ -1079,14 +1252,16 @@ try {
       "Opening the comment composer must not reduce the note font size",
     );
 
-    // The composer auto-focuses its textarea. Collapse the still-preserved
-    // "Lorem" selection to its start with a real keyboard action; the saved
-    // comment range must then move forward when X is inserted before it.
-    await win.locator(".note-body").press("ArrowLeft");
+    // The composer auto-focuses its textarea. Re-focus the annotated text,
+    // place the caret at the start of its text block, and insert before the
+    // saved comment range. This avoids relying on browser-specific restoration
+    // of a DOM selection after focus has moved into the composer.
+    await boldText.click({ position: { x: 1, y: 7 } });
+    await win.keyboard.press("Home");
     assert.equal(
       await win.evaluate(() => window.getSelection()?.toString() ?? ""),
       "",
-      "ArrowLeft collapses the selected text to its start",
+      "The editor caret is collapsed before inserting text",
     );
     await win.keyboard.type("X");
     assert.match(await win.locator(".note-body strong").textContent(), /^XLorem/);
@@ -1225,9 +1400,33 @@ try {
 
   app = await launch();
   win = await app.firstWindow();
-  await win.waitForSelector(".note-body", { timeout: 30_000 });
+  await win.waitForSelector(".security-screen", { timeout: 30_000 });
 
-  await step("everything is still there after a restart", async () => {
+  await step("a forgotten master passphrase can be recovered without losing the workspace", async () => {
+    await win.locator('[data-testid="security-password"]').fill("this is the wrong passphrase");
+    await win.getByRole("button", { name: "Unlock workspace" }).click();
+    await win.getByRole("alert").waitFor();
+    assert.match(await win.getByRole("alert").textContent() ?? "", /incorrect/i);
+
+    await win.getByRole("button", { name: "Forgot your passphrase? Use Recovery Key" }).click();
+    // A well-formed but incorrect key must fail without damaging the vault or leaving recovery mode.
+    await win.locator('[data-testid="security-recovery-input"]').fill("FFFFFFFF".repeat(6));
+    await win.locator('[data-testid="security-new-password"]').fill(RECOVERED_MASTER_PASSWORD);
+    await win.locator('input[name="confirmPassword"]').fill(RECOVERED_MASTER_PASSWORD);
+    await win.getByRole("button", { name: "Recover and unlock" }).click();
+    await win.getByRole("alert").waitFor();
+    assert.match(await win.getByRole("alert").textContent() ?? "", /incorrect/i);
+    assert.equal(await win.locator(".security-screen").count(), 1, "A failed recovery attempt keeps the workspace locked");
+
+    // Recovery-key normalization accepts lowercase hexadecimal without separators.
+    await win.locator('[data-testid="security-recovery-input"]').fill(recoveryKey.toLowerCase().replaceAll("-", ""));
+    await win.locator('[data-testid="security-new-password"]').fill(RECOVERED_MASTER_PASSWORD);
+    await win.locator('input[name="confirmPassword"]').fill(RECOVERED_MASTER_PASSWORD);
+    await win.getByRole("button", { name: "Recover and unlock" }).click();
+    await win.waitForSelector(".note-body", { timeout: 30_000 });
+  });
+
+  await step("everything is still there after recovery", async () => {
     assert.equal(await win.inputValue(".note-title"), "Persisted title");
     const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
     assert.equal(await headingButton.getAttribute("aria-label"), "Heading 6");
@@ -1246,6 +1445,19 @@ try {
     assert.equal(await persistedCheckbox.getAttribute("aria-checked"), "true");
   });
 
+
+  await step("the recovered passphrase unlocks the same encrypted workspace after another restart", async () => {
+    await app.close();
+    app = await launch();
+    win = await app.firstWindow();
+    await win.waitForSelector(".security-screen", { timeout: 30_000 });
+    await win.locator('[data-testid="security-password"]').fill(RECOVERED_MASTER_PASSWORD);
+    await win.getByRole("button", { name: "Unlock workspace" }).click();
+    await win.waitForSelector(".note-body", { timeout: 30_000 });
+    assert.equal(await win.inputValue(".note-title"), "Persisted title");
+    const body = await win.textContent(".note-body");
+    assert.ok(body?.includes("EDIT-1") && body.includes("EDIT-2"));
+  });
 
   await step("table of contents follows a long mixed-level specimen and keeps the selected heading stable", async () => {
     // The test measures in-flight smooth scrolling; do not inherit a headless runner preference that disables it.
@@ -1628,6 +1840,54 @@ try {
   });
 
 
+  await app.close();
+  app = await launch();
+  win = await app.firstWindow();
+  await win.waitForSelector(".security-screen", { timeout: 30_000 });
+  await win.getByRole("combobox", { name: "Language" }).selectOption("fa");
+  await win.waitForFunction(() => document.querySelector(".security-screen")?.getAttribute("dir") === "rtl");
+  await app.close();
+  app = await launch();
+  win = await app.firstWindow();
+  await win.waitForSelector(".security-screen", { timeout: 30_000 });
+  await win.waitForFunction(() => document.querySelector(".security-screen")?.getAttribute("lang") === "fa");
+  assert.equal(await win.getByRole("combobox", { name: "زبان" }).inputValue(), "fa");
+  await win.locator('[data-testid="security-language"]').selectOption("en");
+  await win.locator('[data-testid="security-password"]').fill(RECOVERED_MASTER_PASSWORD);
+  await win.getByRole("button", { name: "Unlock workspace" }).click();
+  await win.waitForSelector(".note-body", { timeout: 30_000 });
+  await app.close();
+
+  app = await launch();
+  win = await app.firstWindow();
+  await win.waitForSelector(".security-screen", { timeout: 30_000 });
+  await step("new workspace confirmation uses the in-app security dialog and can be canceled safely", async () => {
+    await win.getByRole("button", { name: "Create a new workspace instead" }).click();
+    const dialog = win.getByRole("dialog", { name: "Create a new workspace?" });
+    await dialog.waitFor({ state: "visible" });
+    assert.equal(
+      await dialog.locator(".security-confirm-dialog__continue").textContent(),
+      "Create new workspace",
+    );
+    const dialogStyle = await dialog.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        background: style.backgroundColor,
+        borderRadius: style.borderRadius,
+        border: style.borderTopWidth,
+      };
+    });
+    assert.notEqual(dialogStyle.background, "rgba(0, 0, 0, 0)", "The confirmation is rendered as a themed surface");
+    assert.equal(await dialogStyle.border, "1px", "The dialog uses the security UI border treatment");
+    await win.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+
+    await win.getByRole("button", { name: "Create a new workspace instead" }).click();
+    await win.getByRole("dialog", { name: "Create a new workspace?" }).getByRole("button", { name: "Cancel" }).click();
+    await win.locator('[data-testid="security-password"]').fill(RECOVERED_MASTER_PASSWORD);
+    await win.getByRole("button", { name: "Unlock workspace" }).click();
+    await win.waitForSelector(".note-body", { timeout: 30_000 });
+  });
   await app.close();
   console.log(`\n${steps.length} end-to-end checks passed`);
 } finally {

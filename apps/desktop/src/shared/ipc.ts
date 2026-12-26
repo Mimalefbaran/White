@@ -1,10 +1,15 @@
 import type { PMNode } from "@kos/domain";
 
-/** IPC contract between the renderer (UI) and the core process. Types only. */
+/** IPC contract between the renderer (UI) and the core process. */
 export const IPC = {
   openNote: "kos:note:open",
   saveNote: "kos:note:save",
-  /** main -> renderer: save any pending edit now (window is closing). */
+  securityStatus: "kos:security:status",
+  securitySetup: "kos:security:setup",
+  securityUnlock: "kos:security:unlock",
+  securityRecover: "kos:security:recover",
+  securityFreshWorkspace: "kos:security:fresh-workspace",
+  /** main -> renderer: save any pending edit now (closing). */
   flushRequest: "kos:flush:request",
   /** renderer -> main: the pending edit has been saved. */
   flushDone: "kos:flush:done",
@@ -27,10 +32,28 @@ export interface SaveNoteResponse {
   changed: boolean;
 }
 
-/** What the preload script exposes as `window.kos`. */
+export type SecurityStatus =
+  | { state: "setup-required"; hasExistingWorkspace: boolean }
+  | { state: "locked"; hasExistingWorkspace: boolean }
+  | { state: "unlocked"; hasExistingWorkspace: boolean }
+  | { state: "damaged"; hasExistingWorkspace: boolean };
+
+export interface SecuritySetupResponse {
+  /** Displayed once so the user can store it away from this device. */
+  recoveryKey: string;
+}
+
+/** What the preload script exposes as window.kos. */
 export interface KosBridge {
   openNote(): Promise<NoteDto>;
   saveNote(request: SaveNoteRequest): Promise<SaveNoteResponse>;
+  security: {
+    getStatus(): Promise<SecurityStatus>;
+    setup(masterPassword: string): Promise<SecuritySetupResponse>;
+    unlock(masterPassword: string): Promise<void>;
+    recover(recoveryKey: string, newMasterPassword: string): Promise<void>;
+    startFreshWorkspace(): Promise<void>;
+  };
   /** Registers a handler for "save now"; returns an unsubscribe function. */
   onFlushRequest(handler: () => void): () => void;
   flushDone(): void;
