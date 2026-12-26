@@ -283,6 +283,9 @@ try {
       return panelWidth !== undefined && fieldWidth !== undefined &&
         Math.abs(panelWidth - fieldWidth) < 1;
     });
+    // Keyboard resizing also uses the 280ms grid transition; measure only
+    // after both the panel and the top-bar field have reached their final track.
+    await win.waitForTimeout(400);
     const keyboardAfter = await panel.evaluate((element) => element.getBoundingClientRect().width);
     const keyboardFieldAfter = await field.evaluate((element) => element.getBoundingClientRect().width);
     assert.ok(keyboardAfter < after, "ArrowLeft narrows the search pane");
