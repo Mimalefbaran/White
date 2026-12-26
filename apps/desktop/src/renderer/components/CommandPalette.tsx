@@ -72,7 +72,7 @@ export function CommandPalette({ onClose, onRun, onSearch }: CommandPaletteProps
     );
   }, [commandQuery]);
 
-  const isSearchIntent = trimmedQuery.length > 0 && !trimmedQuery.startsWith("/") && filteredCommands.length === 0;
+  const isSearchIntent = trimmedQuery.length > 0 && !trimmedQuery.startsWith("/");
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Escape") {
@@ -185,7 +185,7 @@ export function CommandPalette({ onClose, onRun, onSearch }: CommandPaletteProps
               <kbd>↵</kbd>
             </button>
           )}
-          {!isSearchIntent && filteredCommands.length === 0 && (
+          {isSearchIntent && (
             <p className="command-palette__empty">No matching commands</p>
           )}
         </div>
