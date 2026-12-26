@@ -160,9 +160,7 @@ export function CommandPalette({ onClose, onRun, onSearch }: CommandPaletteProps
                 className={active ? "command-palette__item command-palette__item--active" : "command-palette__item"}
                 style={{ animationDelay: index * 24 + "ms" }}
                 onMouseEnter={() => setActiveIndex(index)}
-                onClick={() => command.id === "search" && isSearchIntent
-                  ? onSearch(trimmedQuery)
-                  : onRun(command.id)}
+                onClick={() => onRun(command.id)}
               >
                 <span className="command-palette__icon">
                   <Glyph icon={Icon} size={16} />
