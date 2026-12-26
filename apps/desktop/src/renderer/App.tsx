@@ -166,6 +166,10 @@ export function App() {
     if (!removal) return;
 
     const current = imagesRef.current;
+    if (current.length >= MAX_NOTE_PAGE_IMAGES) {
+      setImageError("A note can contain up to " + MAX_NOTE_PAGE_IMAGES + " page images. Remove an image before restoring this one.");
+      return;
+    }
     if (current.some((image) => image.id === removal.image.id)) {
       removedImageRef.current = null;
       setRemovedImage(null);
@@ -361,10 +365,21 @@ export function App() {
     const dropY = event.clientY - pageRect.top;
 
     try {
-      const prepared = await Promise.all(files.map(preparePageImage));
+      const results = await Promise.allSettled(files.map(preparePageImage));
+      const prepared = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+      const failures = results.filter((result) => result.status === "rejected");
       const current = imagesRef.current;
       if (current.length + prepared.length > MAX_NOTE_PAGE_IMAGES) {
-        throw new Error("A note can contain up to " + MAX_NOTE_PAGE_IMAGES + " page images.");
+        throw new Error("A note can contain up to " + MAX_NOTE_PAGE_IMAGES + " page images. Remove an image before adding more.");
+      }
+      if (prepared.length === 0) {
+        const firstFailure = failures[0];
+        throw firstFailure?.status === "rejected" && firstFailure.reason instanceof Error
+          ? firstFailure.reason
+          : new Error("Could not import any of the selected images.");
+      }
+      if (failures.length > 0) {
+        setImageError(failures.length + " image file(s) could not be imported; the remaining images were added.");
       }
 
       const added = prepared.map((item, index): NotePageImage => {
@@ -372,10 +387,16 @@ export function App() {
         const availablePageWidth = Math.max(32, page.clientWidth || PAGE_IMAGE_DEFAULT_WIDTH);
         let width = Math.min(PAGE_IMAGE_DEFAULT_WIDTH, availablePageWidth);
         let height = width * ratio;
+        if (height < 32) {
+          height = 32;
+          width = Math.max(32, height / Math.max(ratio, Number.EPSILON));
+        }
         if (height > 8192) {
           height = 8192;
           width = height / ratio;
         }
+        width = Math.round(Math.min(8192, Math.max(32, width)));
+        height = Math.round(Math.min(8192, Math.max(32, height)));
 
         return {
           id: newPageImageId(),

@@ -491,7 +491,9 @@ export function PageImageElement({
       const availableLeft = menuRect.left - 8;
       const combinedWidth = menuRect.width + submenuWidth - 4;
 
-      if (viewportWidth <= 640 || combinedWidth > viewportWidth - 16) {
+      if (coverSubmenuPlacement === "below") {
+        placement = "below";
+      } else if (viewportWidth <= 640 || combinedWidth > viewportWidth - 16) {
         placement = "below";
       } else if (availableRight >= submenuWidth - 4) {
         placement = "right";
@@ -519,7 +521,7 @@ export function PageImageElement({
     let minTop = 8;
     let maxTop = Math.max(8, viewportHeight - menuRect.height - 8);
 
-    if (coverSubmenuOpen && submenuRect) {
+    if (coverSubmenuOpen && submenuRect && placement !== "below") {
       const submenuOffsetTop = submenuRect.top - menuRect.top;
       minTop = Math.max(minTop, 8 - submenuOffsetTop);
       maxTop = Math.min(maxTop, viewportHeight - 8 - submenuOffsetTop - submenuHeight);
@@ -547,7 +549,8 @@ export function PageImageElement({
     const submenuWidth = submenuRect.width;
     let placement: "right" | "left" | "below" = "right";
 
-    if (viewportWidth <= 640) placement = "below";
+    if (verticalSubmenuPlacement === "below") placement = "below";
+    else if (viewportWidth <= 640) placement = "below";
     else if (availableRight >= submenuWidth) placement = "right";
     else if (availableLeft >= submenuWidth) placement = "left";
     else placement = "below";

@@ -311,6 +311,17 @@ const ListItem = TiptapNode.create({
   name: "listItem",
   content: "paragraph block*",
   defining: true,
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => {
+        const view = this.editor.view;
+        const itemType = view.state.schema.nodes.listItem;
+        return itemType
+          ? splitListItem(itemType)(view.state, view.dispatch)
+          : false;
+      },
+    };
+  },
   parseHTML: () => [{ tag: "li:not([data-type='taskItem'])" }],
   renderHTML: ({ HTMLAttributes }) => ["li", mergeAttributes(HTMLAttributes), 0],
 });
@@ -375,6 +386,7 @@ const TaskItem = TiptapNode.create({
     return {
       checked: {
         default: false,
+        keepOnSplit: false,
         parseHTML: (element) => element.getAttribute("data-checked") === "true",
         renderHTML: (attributes) => ({ "data-checked": String(Boolean(attributes.checked)) }),
       },

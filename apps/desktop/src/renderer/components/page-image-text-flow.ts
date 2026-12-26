@@ -68,6 +68,7 @@ export function estimatePageImageCaptionHeight(
 function exclusionPolygon(
   rectangles: readonly ExclusionRect[],
   width: number,
+  side: "left" | "right",
 ): string {
   const valid = rectangles.filter((rect) =>
     rect.right > rect.left && rect.bottom > rect.top,
@@ -119,7 +120,7 @@ function exclusionPolygon(
     // This forward edge joins the next interval. The reverse edge below
     // retraces it, so the bridge has zero area and cannot fill the clear gap.
     const next = bands[bands.indexOf(band) + 1];
-    if (next) points.push({ x: next.left, y: next.top });
+    if (next) points.push({ x: side === "right" ? width : 0, y: next.top });
   }
 
   for (let index = bands.length - 1; index >= 0; index -= 1) {
@@ -127,7 +128,7 @@ function exclusionPolygon(
     points.push({ x: band.left, y: band.top });
     if (index > 0) {
       const previous = bands[index - 1] as typeof bands[number];
-      points.push({ x: previous.left, y: previous.bottom });
+      points.push({ x: side === "right" ? width : 0, y: previous.bottom });
     }
   }
 
@@ -149,7 +150,7 @@ function makeWrap(
   width: number,
   height: number,
 ): PageImageTextWrap | null {
-  const shapeOutside = exclusionPolygon(rectangles, width);
+  const shapeOutside = exclusionPolygon(rectangles, width, side);
   if (shapeOutside === "none" || width <= 0) return null;
 
   return {
