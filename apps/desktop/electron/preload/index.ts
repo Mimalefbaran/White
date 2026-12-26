@@ -11,6 +11,7 @@ const bridge: KosBridge = {
     unlock: (masterPassword) => ipcRenderer.invoke(IPC.securityUnlock, masterPassword),
     recover: (recoveryKey, newMasterPassword) =>
       ipcRenderer.invoke(IPC.securityRecover, recoveryKey, newMasterPassword),
+    startFreshWorkspace: () => ipcRenderer.invoke(IPC.securityFreshWorkspace),
   },
   onFlushRequest(handler) {
     const listener = () => handler();
