@@ -278,6 +278,9 @@ function syncFile(path: string): void {
 }
 
 function syncDirectory(path: string): void {
+  // Directory handles are not fsync-able on Windows; file contents are still
+  // flushed before the atomic rename on every platform.
+  if (process.platform === "win32") return;
   const descriptor = openSync(path, "r");
   try { fsyncSync(descriptor); } finally { closeSync(descriptor); }
 }
