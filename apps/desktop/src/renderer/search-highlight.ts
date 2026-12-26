@@ -22,8 +22,10 @@ function normalizeSegment(value: string): string {
     .replace(/[ك]/g, "ک")
     .replace(/[يى]/g, "ی")
     .replace(/[ةۀە]/g, "ه")
+    .replace(/[۰-۹]/gu, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/gu, (digit) => String(digit.charCodeAt(0) - 0x0660))
     .toLocaleLowerCase()
-    .replace(/[\p{P}\p{S}]+/gu, " ")
+    .replace(/[\p{P}\p{S}&&[^+#]]/gu, " ")
     .replace(/\s+/gu, " ");
 }
 
@@ -67,10 +69,6 @@ function trimTrailingSpace(mapped: MappedText): void {
   mapped.ends.pop();
 }
 
-function isWordCharacter(value: string | undefined): boolean {
-  return value !== undefined && /[\p{L}\p{N}]/u.test(value);
-}
-
 function collectOccurrences(text: string, query: string): Array<{ from: number; to: number }> {
   const matches: Array<{ from: number; to: number }> = [];
   let offset = 0;
@@ -79,9 +77,7 @@ function collectOccurrences(text: string, query: string): Array<{ from: number; 
     const from = text.indexOf(query, offset);
     if (from < 0) break;
     const to = from + query.length;
-    const hasWordBoundaries = !isWordCharacter(from > 0 ? text[from - 1] : undefined) &&
-      !isWordCharacter(to < text.length ? text[to] : undefined);
-    if (hasWordBoundaries) matches.push({ from, to });
+    matches.push({ from, to });
     offset = from + Math.max(1, query.length);
   }
 
