@@ -113,9 +113,8 @@ export function getWorkspaceSecurityStatus(
 
   const path = vaultPath(workspaceDir);
   if (!existsSync(path)) {
-    return hasExistingWorkspace
-      ? { state: "damaged", hasExistingWorkspace: true }
-      : { state: "setup-required", hasExistingWorkspace: false };
+    // A plaintext legacy workspace has no vault yet; let setup encrypt it in place.
+    return { state: "setup-required", hasExistingWorkspace };
   }
 
   try {
