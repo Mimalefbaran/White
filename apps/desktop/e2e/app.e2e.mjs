@@ -1768,6 +1768,38 @@ try {
   await win.getByRole("button", { name: "Unlock workspace" }).click();
   await win.waitForSelector(".note-body", { timeout: 30_000 });
   await app.close();
+
+  app = await launch();
+  win = await app.firstWindow();
+  await win.waitForSelector(".security-screen", { timeout: 30_000 });
+  await step("new workspace confirmation uses the in-app security dialog and can be canceled safely", async () => {
+    await win.getByRole("button", { name: "Create a new workspace instead" }).click();
+    const dialog = win.getByRole("dialog", { name: "Create a new workspace?" });
+    await dialog.waitFor({ state: "visible" });
+    assert.equal(
+      await dialog.locator(".security-confirm-dialog__continue").textContent(),
+      "Create new workspace",
+    );
+    const dialogStyle = await dialog.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        background: style.backgroundColor,
+        borderRadius: style.borderRadius,
+        border: style.borderTopWidth,
+      };
+    });
+    assert.notEqual(dialogStyle.background, "rgba(0, 0, 0, 0)", "The confirmation is rendered as a themed surface");
+    assert.equal(await dialogStyle.border, "1px", "The dialog uses the security UI border treatment");
+    await win.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+
+    await win.getByRole("button", { name: "Create a new workspace instead" }).click();
+    await win.getByRole("dialog", { name: "Create a new workspace?" }).getByRole("button", { name: "Cancel" }).click();
+    await win.locator('[data-testid="security-password"]').fill(RECOVERED_MASTER_PASSWORD);
+    await win.getByRole("button", { name: "Unlock workspace" }).click();
+    await win.waitForSelector(".note-body", { timeout: 30_000 });
+  });
+  await app.close();
   console.log(`\n${steps.length} end-to-end checks passed`);
 } finally {
   rmSync(dataDir, { recursive: true, force: true });
