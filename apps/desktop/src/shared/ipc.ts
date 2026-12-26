@@ -8,6 +8,7 @@ export const IPC = {
   securitySetup: "kos:security:setup",
   securityUnlock: "kos:security:unlock",
   securityRecover: "kos:security:recover",
+  securityFreshWorkspace: "kos:security:fresh-workspace",
   /** main -> renderer: save any pending edit now (closing). */
   flushRequest: "kos:flush:request",
   /** renderer -> main: the pending edit has been saved. */
@@ -51,6 +52,7 @@ export interface KosBridge {
     setup(masterPassword: string): Promise<SecuritySetupResponse>;
     unlock(masterPassword: string): Promise<void>;
     recover(recoveryKey: string, newMasterPassword: string): Promise<void>;
+    startFreshWorkspace(): Promise<void>;
   };
   /** Registers a handler for "save now"; returns an unsubscribe function. */
   onFlushRequest(handler: () => void): () => void;
