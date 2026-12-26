@@ -145,8 +145,8 @@ const ERROR_TRANSLATIONS: Record<string, string> = {
 function localizedError(reason: unknown, fallback: string, language: SecurityLanguage): string {
   if (!(reason instanceof Error)) return fallback;
   const message = reason.message
-    .replace(/^Error invoking remote method '[^']+':\\s*/, "")
-    .replace(/^Error:\\s*/, "")
+    .replace(/^Error invoking remote method '[^']+':\s*/, "")
+    .replace(/^Error:\s*/, "")
     .trim();
   if (language === "en") return message || fallback;
   return ERROR_TRANSLATIONS[message] ?? COPY.fa.genericError;
