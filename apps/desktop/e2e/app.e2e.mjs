@@ -223,7 +223,8 @@ try {
 
     await win.waitForTimeout(70);
     const openingWidth = await panel.evaluate((element) => element.getBoundingClientRect().width);
-    await win.waitForTimeout(280);
+    // Wait beyond the 280ms grid transition before measuring the final geometry.
+    await win.waitForTimeout(400);
     const before = await panel.evaluate((element) => element.getBoundingClientRect().width);
     const openTrackCount = await appFrame.evaluate((element) =>
       getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length,
