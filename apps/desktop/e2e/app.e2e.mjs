@@ -56,11 +56,14 @@ try {
       const heading = document.querySelector(".security-card h1");
       const panel = document.querySelector(".security-panel");
       const visual = document.querySelector(".security-visual");
+      const bars = Array.from(document.querySelectorAll(".security-visual__bar"));
       return {
         cardWidth: card?.getBoundingClientRect().width ?? 0,
         headingSize: heading ? Number.parseFloat(getComputedStyle(heading).fontSize) : 0,
         panelWidth: panel?.getBoundingClientRect().width ?? 0,
         visualWidth: visual?.getBoundingClientRect().width ?? 0,
+        visualBackground: visual ? getComputedStyle(visual).backgroundColor : "",
+        barHeights: bars.map((bar) => bar.getBoundingClientRect().height),
         hasSidebar: document.querySelector(".security-sidebar") !== null,
       };
     });
@@ -68,6 +71,9 @@ try {
     assert.ok(layout.headingSize >= 29);
     assert.ok(layout.panelWidth > 380);
     assert.ok(layout.visualWidth > 380);
+    assert.equal(layout.visualBackground, "rgb(0, 0, 0)");
+    assert.equal(layout.barHeights.length, 8);
+    assert.ok(layout.barHeights.every((height, index, values) => index === 0 || height > values[index - 1]));
     assert.equal(layout.hasSidebar, false);
   });
 
@@ -75,9 +81,9 @@ try {
     await win.waitForFunction(() =>
       document.querySelector("#security-title")?.textContent === "A private space, protected.",
     );
-    const languageGroup = win.getByRole("group", { name: "Language" });
-    assert.equal(await win.locator('[data-testid="language-en"]').getAttribute("aria-pressed"), "true");
-    await win.locator('[data-testid="language-fa"]').click();
+    const languageSelect = win.getByRole("combobox", { name: "Language" });
+    assert.equal(await languageSelect.inputValue(), "en");
+    await languageSelect.selectOption("fa");
     await win.waitForFunction(() => {
       const screen = document.querySelector(".security-screen");
       return screen?.getAttribute("dir") === "rtl" &&
@@ -96,7 +102,7 @@ try {
     assert.equal(rtlMetrics.panelOnRight, true);
     assert.equal(rtlMetrics.passwordDirection, "ltr");
     assert.equal(rtlMetrics.language, "fa");
-    await win.locator('[data-testid="language-en"]').click();
+    await languageSelect.selectOption("en");
     await win.waitForFunction(() =>
       document.querySelector(".security-screen")?.getAttribute("dir") === "ltr",
     );
@@ -1786,15 +1792,15 @@ try {
   app = await launch();
   win = await app.firstWindow();
   await win.waitForSelector(".security-screen", { timeout: 30_000 });
-  await win.locator('[data-testid="language-fa"]').click();
+  await win.getByRole("combobox", { name: "Language" }).selectOption("fa");
   await win.waitForFunction(() => document.querySelector(".security-screen")?.getAttribute("dir") === "rtl");
   await app.close();
   app = await launch();
   win = await app.firstWindow();
   await win.waitForSelector(".security-screen", { timeout: 30_000 });
   await win.waitForFunction(() => document.querySelector(".security-screen")?.getAttribute("lang") === "fa");
-  assert.equal(await win.locator('[data-testid="language-fa"]').getAttribute("aria-pressed"), "true");
-  await win.locator('[data-testid="language-en"]').click();
+  assert.equal(await win.getByRole("combobox", { name: "زبان" }).inputValue(), "fa");
+  await win.locator('[data-testid="security-language"]').selectOption("en");
   await win.locator('[data-testid="security-password"]').fill(RECOVERED_MASTER_PASSWORD);
   await win.getByRole("button", { name: "Unlock workspace" }).click();
   await win.waitForSelector(".note-body", { timeout: 30_000 });

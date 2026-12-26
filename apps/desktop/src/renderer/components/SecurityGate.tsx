@@ -395,9 +395,19 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
             <div className="security-mark" aria-hidden="true">W</div>
             <span className="security-brand__name">WHITE</span>
           </div>
-          <div className="security-language" role="group" aria-label={t.language}>
-            <button type="button" data-testid="language-en" aria-pressed={language === "en"} onClick={() => changeLanguage("en")}>EN</button>
-            <button type="button" data-testid="language-fa" aria-pressed={language === "fa"} onClick={() => changeLanguage("fa")}>FA</button>
+          <div className="security-language">
+            <label className="security-language__label" htmlFor="security-language-select">{t.language}</label>
+            <select
+              id="security-language-select"
+              data-testid="security-language"
+              aria-label={t.language}
+              value={language}
+              onChange={(event) => changeLanguage(event.target.value as SecurityLanguage)}
+            >
+              <option value="en">EN</option>
+              <option value="fa">FA</option>
+            </select>
+            <span className="security-language__chevron" aria-hidden="true" />
           </div>
         </header>
 
@@ -651,11 +661,15 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
       </section>
 
       <aside className="security-visual" aria-label={t.visualAria}>
-        <div className="security-visual__art" aria-hidden="true">
-          <span className="security-visual__plane security-visual__plane--one" />
-          <span className="security-visual__plane security-visual__plane--two" />
-          <span className="security-visual__dots" />
-          <span className="security-visual__curve" />
+        <div className="security-visual__bars" data-testid="security-visual-bars" aria-hidden="true">
+          <span className="security-visual__bar" />
+          <span className="security-visual__bar" />
+          <span className="security-visual__bar" />
+          <span className="security-visual__bar" />
+          <span className="security-visual__bar" />
+          <span className="security-visual__bar" />
+          <span className="security-visual__bar" />
+          <span className="security-visual__bar" />
         </div>
 
         <div className="security-visual__copy">
@@ -666,10 +680,6 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
 
         <div className="security-visual__footer">
           <span>{mode === "damaged" ? t.workspaceIntegrity : t.privateDesign}</span>
-          <div className="security-visual__indicator" aria-hidden="true">
-            <span />
-            <span />
-          </div>
         </div>
       </aside>
 
