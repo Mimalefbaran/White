@@ -17,6 +17,7 @@ export interface SecurityIpcOptions {
 
 /** Security operations are available only to the main frame of the app window. */
 export function registerSecurityIpc(options: SecurityIpcOptions): void {
+  let securityOperationInProgress = false;
   const trusted = (event: IpcMainInvokeEvent): boolean => {
     const contents = options.trustedContents();
     return Boolean(contents) && event.sender === contents && event.senderFrame === contents?.mainFrame;
@@ -30,27 +31,39 @@ export function registerSecurityIpc(options: SecurityIpcOptions): void {
   ipcMain.handle(IPC.securitySetup, async (event, rawPassword: unknown): Promise<SecuritySetupResponse> => {
     if (!trusted(event)) throw new Error("Untrusted sender");
     if (options.isWorkspaceUnlocked()) throw new Error("The workspace is already unlocked.");
+    if (securityOperationInProgress) throw new Error("A security operation is already in progress.");
     if (typeof rawPassword !== "string") throw new Error("Enter a master passphrase.");
 
-    const result = await setupWorkspace(options.workspaceDir, rawPassword);
+    securityOperationInProgress = true;
     try {
-      options.onWorkspaceUnlocked(result.databaseKey);
-      return { recoveryKey: result.recoveryKey };
+      const result = await setupWorkspace(options.workspaceDir, rawPassword);
+      try {
+        options.onWorkspaceUnlocked(result.databaseKey);
+        return { recoveryKey: result.recoveryKey };
+      } finally {
+        result.databaseKey.fill(0);
+      }
     } finally {
-      result.databaseKey.fill(0);
+      securityOperationInProgress = false;
     }
   });
 
   ipcMain.handle(IPC.securityUnlock, async (event, rawPassword: unknown): Promise<void> => {
     if (!trusted(event)) throw new Error("Untrusted sender");
     if (options.isWorkspaceUnlocked()) return;
+    if (securityOperationInProgress) throw new Error("A security operation is already in progress.");
     if (typeof rawPassword !== "string") throw new Error("Enter your master passphrase.");
 
-    const databaseKey = await unlockWorkspace(options.workspaceDir, rawPassword);
+    securityOperationInProgress = true;
     try {
-      options.onWorkspaceUnlocked(databaseKey);
+      const databaseKey = await unlockWorkspace(options.workspaceDir, rawPassword);
+      try {
+        options.onWorkspaceUnlocked(databaseKey);
+      } finally {
+        databaseKey.fill(0);
+      }
     } finally {
-      databaseKey.fill(0);
+      securityOperationInProgress = false;
     }
   });
 
@@ -59,19 +72,25 @@ export function registerSecurityIpc(options: SecurityIpcOptions): void {
     async (event, rawRecoveryKey: unknown, rawNewPassword: unknown): Promise<void> => {
       if (!trusted(event)) throw new Error("Untrusted sender");
       if (options.isWorkspaceUnlocked()) return;
+      if (securityOperationInProgress) throw new Error("A security operation is already in progress.");
       if (typeof rawRecoveryKey !== "string" || typeof rawNewPassword !== "string") {
         throw new Error("Enter your Recovery Key and a new master passphrase.");
       }
 
-      const databaseKey = await recoverWorkspace(
-        options.workspaceDir,
-        rawRecoveryKey,
-        rawNewPassword,
-      );
+      securityOperationInProgress = true;
       try {
-        options.onWorkspaceUnlocked(databaseKey);
+        const databaseKey = await recoverWorkspace(
+          options.workspaceDir,
+          rawRecoveryKey,
+          rawNewPassword,
+        );
+        try {
+          options.onWorkspaceUnlocked(databaseKey);
+        } finally {
+          databaseKey.fill(0);
+        }
       } finally {
-        databaseKey.fill(0);
+        securityOperationInProgress = false;
       }
     },
   );
