@@ -827,3 +827,91 @@
     transition: none;
   }
 }
+
+
+.security-password-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  direction: ltr;
+}
+
+.security-form .security-password-field input {
+  padding-right: 72px;
+  direction: ltr;
+  text-align: left;
+}
+
+.security-password-toggle {
+  position: absolute;
+  inset-inline-end: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  min-height: 27px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: #888;
+  background: transparent;
+  font: inherit;
+  font-size: 9px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 120ms ease, background 120ms ease, border-color 120ms ease;
+}
+
+.security-password-toggle:hover {
+  border-color: #3d3d3d;
+  color: #eee;
+  background: #191919;
+}
+
+.security-password-toggle:focus-visible {
+  outline: 1px solid #858585;
+  outline-offset: 1px;
+}
+
+.security-caps-lock {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: -1px 0 3px;
+  color: #d3b77f;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.security-caps-lock span {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  flex: none;
+  border: 1px solid #766344;
+  border-radius: 3px;
+  color: #e4c995;
+  font-size: 10px;
+  line-height: 1;
+}
+
+.security-screen[dir="rtl"] .security-caps-lock {
+  direction: rtl;
+  text-align: right;
+}
+
+.security-screen[dir="rtl"] .security-password-field {
+  direction: ltr;
+}
+
+.security-screen[dir="rtl"] .security-password-toggle {
+  direction: ltr;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .security-password-toggle {
+    transition: none;
+  }
+}
