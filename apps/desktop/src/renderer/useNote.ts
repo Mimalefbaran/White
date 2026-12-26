@@ -1,47 +1,73 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PMNode } from "@kos/domain";
+import {
+  createUuidV7Generator,
+  type NoteBanner,
+  type NotePageImage,
+  type PMNode,
+} from "@kos/domain";
 import type { NoteDto } from "../shared/ipc";
+import { getNoteDirection } from "./note-direction";
 
 const AUTOSAVE_DELAY_MS = 800;
+const newPageImageId = createUuidV7Generator({
+  nowMs: () => Date.now(),
+  randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+});
 
 export interface NoteState {
   note: NoteDto | null;
   title: string;
+  images: NotePageImage[];
+  direction: "rtl" | "ltr";
+  saveError: string | null;
+  retrySave: () => void;
   setTitle: (title: string) => void;
   setDoc: (doc: PMNode) => void;
+  setImages: (images: NotePageImage[]) => void;
+}
+
+interface LatestNoteData {
+  title: string;
+  doc: PMNode;
+  images: NotePageImage[];
+}
+
+function migrateLegacyBanner(banner: NoteBanner): NotePageImage {
+  const width = banner.layout === "vertical" ? (banner.width ?? 233) : 640;
+  const height = banner.layout === "vertical" ? 640 : (banner.height ?? 250);
+  return {
+    id: newPageImageId(),
+    src: banner.src,
+    alt: banner.alt,
+    x: 0,
+    y: 0,
+    width,
+    height,
+    crop: banner.crop ?? { x: 50, y: 50, zoom: 1 },
+    banner: {
+      layout: banner.layout,
+      ...(banner.layout === "vertical" ? { side: banner.side ?? "left" } : {}),
+    },
+  };
 }
 
 /**
- * Loads the open note and saves edits through the bridge.
- * Saves are debounced; a pending edit is flushed when the window asks for it
- * (closing) or loses visibility. Identical content never creates a version
- * (the core de-duplicates by content hash).
+ * Loads and saves note content through the bridge. Former header banners are
+ * migrated once into page-image records with their fixed banner layout metadata,
+ * preserving their position, side, frame dimensions and crop across versions.
  */
 export function useNote(): NoteState {
   const [note, setNote] = useState<NoteDto | null>(null);
   const [title, setTitleState] = useState("");
-  const latest = useRef<{ title: string; doc: PMNode } | null>(null);
+  const [images, setImagesState] = useState<NotePageImage[]>([]);
+  const [direction, setDirection] = useState<"rtl" | "ltr">("ltr");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const closePending = useRef(false);
+  const latest = useRef<LatestNoteData | null>(null);
   const dirty = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const noteId = useRef<string | null>(null);
   const inFlight = useRef<Promise<void>>(Promise.resolve());
-
-  useEffect(() => {
-    let cancelled = false;
-    window.kos
-      .openNote()
-      .then((n) => {
-        if (cancelled) return;
-        noteId.current = n.id;
-        latest.current = { title: n.title, doc: n.doc };
-        setTitleState(n.title);
-        setNote(n);
-      })
-      .catch((err: unknown) => console.error("Could not open the note", err));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const flush = useCallback((): Promise<void> => {
     if (timer.current) {
@@ -52,23 +78,60 @@ export function useNote(): NoteState {
     const data = latest.current;
     if (!dirty.current || !id || !data) return inFlight.current;
     dirty.current = false;
-    inFlight.current = inFlight.current.then(() =>
-      window.kos
-        .saveNote({ id, title: data.title, doc: data.doc })
-        .then(() => undefined)
-        .catch((err: unknown) => {
-          dirty.current = true; // keep the edit, retry on the next change or flush
-          console.error("Could not save the note", err);
-        }),
-    );
+    inFlight.current = inFlight.current
+      .catch(() => undefined)
+      .then(() => window.kos.saveNote({
+        id,
+        title: data.title,
+        doc: data.doc,
+        images: data.images,
+      }))
+      .then(() => {
+        setSaveError(null);
+      })
+      .catch((err: unknown) => {
+        dirty.current = true;
+        setSaveError("Could not save your changes. Check your connection or storage, then retry.");
+        console.error("Could not save the note", err);
+        throw err;
+      });
     return inFlight.current;
   }, []);
 
   const schedule = useCallback(() => {
     dirty.current = true;
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void flush(), AUTOSAVE_DELAY_MS);
+    timer.current = setTimeout(() => { void flush().catch(() => undefined); }, AUTOSAVE_DELAY_MS);
   }, [flush]);
+
+  useEffect(() => {
+    let cancelled = false;
+    window.kos
+      .openNote()
+      .then((opened) => {
+        if (cancelled) return;
+        noteId.current = opened.id;
+        const savedImages = opened.images ?? [];
+        const migrated = savedImages.length > 0
+          ? savedImages
+          : opened.banner
+            ? [migrateLegacyBanner(opened.banner)]
+            : [];
+
+        latest.current = { title: opened.title, doc: opened.doc, images: migrated };
+        setTitleState(opened.title);
+        setImagesState(migrated);
+        setNote({ ...opened, images: migrated });
+        setDirection(getNoteDirection(opened.doc));
+
+        // Persist the one-time migration as an ordinary immutable note version.
+        if (opened.banner && migrated.length > 0 && savedImages.length === 0) schedule();
+      })
+      .catch((err: unknown) => console.error("Could not open the note", err));
+    return () => {
+      cancelled = true;
+    };
+  }, [schedule]);
 
   const setTitle = useCallback(
     (next: string) => {
@@ -82,6 +145,18 @@ export function useNote(): NoteState {
   const setDoc = useCallback(
     (doc: PMNode) => {
       if (latest.current) latest.current = { ...latest.current, doc };
+      // Only a direction change rerenders the shell; ordinary keystrokes do not.
+      setDirection(getNoteDirection(doc));
+      schedule();
+    },
+    [schedule],
+  );
+
+  const setImages = useCallback(
+    (next: NotePageImage[]) => {
+      setImagesState(next);
+      setNote((current) => current ? { ...current, images: next } : current);
+      if (latest.current) latest.current = { ...latest.current, images: next };
       schedule();
     },
     [schedule],
@@ -89,10 +164,16 @@ export function useNote(): NoteState {
 
   useEffect(() => {
     const off = window.kos.onFlushRequest(() => {
-      void flush().finally(() => window.kos.flushDone());
+      void flush().then(() => {
+        closePending.current = false;
+        window.kos.flushDone();
+      }).catch(() => {
+        // Keep the close handshake pending until the user retries successfully.
+        closePending.current = true;
+      });
     });
     const onHide = () => {
-      if (document.visibilityState === "hidden") void flush();
+      if (document.visibilityState === "hidden") void flush().catch(() => undefined);
     };
     document.addEventListener("visibilitychange", onHide);
     return () => {
@@ -101,5 +182,15 @@ export function useNote(): NoteState {
     };
   }, [flush]);
 
-  return { note, title, setTitle, setDoc };
+  const retrySave = useCallback(() => {
+    dirty.current = true;
+    void flush().then(() => {
+      if (closePending.current) {
+        closePending.current = false;
+        window.kos.flushDone();
+      }
+    }).catch(() => undefined);
+  }, [flush]);
+
+  return { note, title, images, direction, saveError, retrySave, setTitle, setDoc, setImages };
 }

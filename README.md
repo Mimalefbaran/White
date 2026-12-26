@@ -25,13 +25,13 @@ pnpm build && pnpm test:e2e   # the real app end to end (11 checks)
 The Electron binary is downloaded by Electron's package installer during `pnpm install`; the desktop postinstall script verifies the installed runtime.
 Renderer network requests are blocked. Explicitly activated external links are validated by Electron and handed to the operating system.
 
-Unit, contract and architecture-boundary tests cover the domain, adapters, core and desktop packages.
-There are also 11 end-to-end checks on the real app, including checklist state/style persistence,
-highlight palette replacement, comment anchoring and preservation, math editing, sandboxing,
-network lockdown, autosave, flush on close and restart persistence.
+Unit, contract and architecture-boundary tests cover the domain, adapters, core and desktop packages, including page-image placement and editing.
+There are also 11 end-to-end checks on the real app, including checklist state/style persistence, highlight palette replacement, comment anchoring and preservation, math editing, page-image interactions, sandboxing, network lockdown, autosave, flush on close and restart persistence.
 
-Data lives in the OS user-data folder under `workspace/core.db`
-(set `KOS_USER_DATA=<dir>` to use another folder, e.g. a throw-away one).
+Data lives in the OS user-data folder under `workspace/core.db` and
+`workspace/blobs/<BLAKE3-hash>` (set `KOS_USER_DATA=<dir>` to use another folder,
+e.g. a throw-away one). Back up or move the complete `workspace` directory;
+copying `core.db` alone does not include page-image blobs.
 On a fresh install the app opens on the note shown in the design.
 
 ## What works
@@ -40,11 +40,21 @@ On a fresh install the app opens on the note shown in the design.
 |---|---|
 | **UI** | The screen in `Note.png`: top bar (sidebar toggle, search, tabs, new-tab, tab list, right-sidebar toggle), left and right rails, breadcrumb, editing toolbar, Add Icon / Add Banner, title, property chips, New Property, and rich-text body. |
 | **Tab groups** | All tabs start independent; no groups are created for a fresh session. Dropping one independent tab on the middle 52% of another creates a group; the first/last 24% reorder before/after. Dropping on a group header moves a tab into it, while dropping a grouped tab into unused strip space or outside tab/group targets ungroups it. Groups can be collapsed, resized, renamed, recoloured, and ungrouped. |
+| **Page images** | Drop image files from Windows Explorer directly onto `div.page`. Each image is an independent, freely positioned element with four single-axis side grips and four L-shaped proportional corner grips, drag-to-move, double-click crop mode, guides, two-axis pan and zoom. Images are rasterised locally to bounded WebP data URLs, then stored once in the content-addressed blob directory using BLAKE3; note versions and events retain only `blob:<hash>` references. |
 
 | **Editing** | Rich-text formatting (headings, bold, italic, underline, strike, highlight, quotes, alignment, lists, circular checklists with selectable marker styles, links, inline code), undo/redo, inline LaTeX equations rendered as MathML, and anchored comments with edit/delete. The tab label and breadcrumb follow the title. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
-| **Persistence** | `core.db` (SQLite, WAL, `synchronous=FULL`): append-only `events`, `items`, `item_versions`, forward-only migrations with a pre-migration snapshot. |
+| **Persistence** | `core.db` (SQLite, WAL, `synchronous=FULL`): append-only `events`, `items`, `item_versions`, forward-only migrations with a pre-migration snapshot. Immutable image blobs are stored separately under `workspace/blobs`; keep that directory with the database in backups. |
 | **Privacy posture** | Renderer is sandboxed (`contextIsolation`, no Node, typed bridge only), strict CSP (`connect-src 'none'`), egress gateway with a default-deny policy and a local audit log, all permissions refused, downloads and renderer-created windows blocked. Renderer fetch/XHR traffic is denied; explicitly activated http, https, mailto and tel links are validated in Electron before being opened by the operating system. |
+
+
+## Free page images
+
+Drop one or more supported image files (PNG, JPEG, WebP, GIF or AVIF) from Windows Explorer onto any point inside `div.page`. Each dropped image is prepared locally as bounded WebP data and placed around the drop point while retaining its source aspect ratio.
+
+Select an image to reveal four small white side grips and four white L-shaped corner grips. The left/right side grips change width only; the top/bottom grips change height only. Drag a corner grip to resize the frame proportionally. Drag the image itself to move it around the page. Double-click the image to enter crop mode: the frame stays in place, thirds guides appear, and dragging pans the image inside the frame (a small zoom is added automatically when needed to make both axes movable). Use the mouse wheel to zoom while cropping, double-click again or press Escape to leave crop mode. Delete/Backspace removes the selected image.
+
+Position, dimensions and crop state are part of the note's immutable version and are restored on restart. Existing notes that still contain a legacy horizontal or vertical banner are migrated to an ordinary page image the first time the note is opened and saved; no image is discarded.
 
 ## How it follows the architecture
 
@@ -94,8 +104,8 @@ one-line addition if you do want it drawn.
 
 Rendered as designed but **inert** (no behaviour is defined for them yet):
 sidebar toggles, search, tab switching / closing / new tab, tab list, back and
-forward, Add Icon, Add Banner, the property chips and toggle, New Property, the
-more-options and new-note buttons, and the three bottom-left rail buttons.
+forward, Add Icon, the property chips and toggle, New Property, the more-options
+and new-note buttons, and the three bottom-left rail buttons.
 The Calendar and Canvas tabs have no content designed, so switching to them
 does not change the note editor content.
 

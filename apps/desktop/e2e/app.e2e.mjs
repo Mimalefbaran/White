@@ -34,10 +34,102 @@ const launch = () =>
   });
 
 const steps = [];
+let persistedImageBeforeRestart = null;
 const step = async (name, fn) => {
   await fn();
   steps.push(name);
   console.log(`  ok  ${name}`);
+};
+
+
+const dropOnePixelImage = async (win, x = 240, y = 320) => {
+  const dropState = await win.locator(".page").evaluate((page, position) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 32;
+    canvas.height = 32;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Could not create the PNG fixture");
+    context.fillStyle = "#345";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    const base64 = canvas.toDataURL("image/png").split(",")[1];
+    if (!base64) throw new Error("Could not encode the PNG fixture");
+    const binary = atob(base64);
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    const file = new File([bytes], "page-image.png", { type: "image/png" });
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    const bounds = page.getBoundingClientRect();
+    const eventInit = {
+      bubbles: true,
+      cancelable: true,
+      dataTransfer: transfer,
+      clientX: bounds.left + position.x,
+      clientY: bounds.top + position.y,
+    };
+    page.dispatchEvent(new DragEvent("dragenter", eventInit));
+    page.dispatchEvent(new DragEvent("dragover", eventInit));
+    page.dispatchEvent(new DragEvent("drop", eventInit));
+    return { fileCount: transfer.files.length, types: Array.from(transfer.types) };
+  }, { x, y });
+
+  assert.equal(dropState.fileCount, 1, "The synthetic drop must contain one file");
+  assert.ok(dropState.types.includes("Files"), "The synthetic drop must advertise the Files type");
+};
+
+const dropPortraitImage = async (win, x = 700, y = 235) => {
+  await win.locator(".page").evaluate((page, position) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 900;
+    canvas.height = 1600;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not create the portrait fixture');
+    context.fillStyle = '#345';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = '#f80';
+    context.fillRect(0, 0, canvas.width, 360);
+    context.fillStyle = '#0af';
+    context.fillRect(0, 1240, canvas.width, 360);
+    const base64 = canvas.toDataURL('image/png').split(',')[1];
+    const binary = atob(base64);
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    const file = new File([bytes], 'portrait-test.png', { type: 'image/png' });
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    const bounds = page.getBoundingClientRect();
+    page.dispatchEvent(new DragEvent('drop', {
+      bubbles: true, cancelable: true, dataTransfer: transfer,
+      clientX: bounds.left + position.x,
+      clientY: bounds.top + position.y,
+    }));
+  }, { x, y });
+};
+
+const dropLandscapeImage = async (win, x = 700, y = 235) => {
+  await win.locator(".page").evaluate((page, position) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1600;
+    canvas.height = 900;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not create the landscape fixture');
+    context.fillStyle = '#345';
+    context.fillRect(0, 0, 1600, 900);
+    context.fillStyle = '#f80';
+    context.fillRect(0, 0, 400, 900);
+    context.fillStyle = '#0af';
+    context.fillRect(1200, 0, 400, 900);
+    const base64 = canvas.toDataURL('image/png').split(',')[1];
+    const binary = atob(base64);
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    const file = new File([bytes], 'landscape-test.png', { type: 'image/png' });
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    const bounds = page.getBoundingClientRect();
+    page.dispatchEvent(new DragEvent('drop', {
+      bubbles: true, cancelable: true, dataTransfer: transfer,
+      clientX: bounds.left + position.x,
+      clientY: bounds.top + position.y,
+    }));
+  }, { x, y });
 };
 
 try {
@@ -65,6 +157,13 @@ try {
     assert.match(await win.textContent(".note-body"), /^Lorem Ipsum is simply dummy text/);
     assert.equal(await win.locator(".note-body hr").count(), 1);
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
+    assert.equal(await win.locator(".note-banner").count(), 0);
+    assert.equal(await win.locator(".note-banner-picker").count(), 0);
+    assert.deepEqual(await win.locator(".note-header__actions .note-action").allTextContents(), ["Add Icon"]);
+    assert.equal(await win.getByRole("region", { name: "Note page" }).count(), 1);
+    assert.equal(await win.getByRole("button", { name: "Add Icon" }).isDisabled(), true);
+    assert.equal(await win.getByRole("button", { name: "Toggle properties" }).isDisabled(), true);
+    assert.equal(await win.getByRole("button", { name: "New Property" }).isDisabled(), true);
     assert.equal(await win.locator(".note-toc").count(), 0);
   });
 
@@ -72,6 +171,10 @@ try {
     const row = win.locator(".editor-toolbar-row");
     const breadcrumb = win.locator(".breadcrumb");
     const path = win.locator(".breadcrumb__path");
+
+    // Restore the exact previous inline style after this layout probe. An
+    // explicit width:100% persists into later viewport-sensitive image tests.
+    const previousInlineWidth = await row.evaluate((element) => element.style.width);
 
     // A narrow toolbar must keep the breadcrumb path completely hidden.
     await row.evaluate((element) => {
@@ -107,9 +210,10 @@ try {
     );
 
     // Restore the natural application width for the remaining end-to-end checks.
-    await row.evaluate((element) => {
-      element.style.width = "100%";
-    });
+    await row.evaluate((element, previousWidth) => {
+      if (previousWidth) element.style.width = previousWidth;
+      else element.style.removeProperty("width");
+    }, previousInlineWidth);
   });
 
   await step("comment sidebar is hidden until a thread or composer needs it", async () => {
@@ -559,6 +663,2170 @@ try {
     assert.equal(await win.locator(".tabs > .tab").count(), 3);
   });
 
+  await step("traditional cover controls are removed", async () => {
+    assert.equal(await win.locator(".note-banner").count(), 0);
+    assert.equal(await win.locator(".note-banner-picker").count(), 0);
+    assert.deepEqual(await win.locator(".note-header__actions .note-action").allTextContents(), ["Add Icon"]);
+  });
+
+  await step("the note pane still scrolls vertically without a cover layout", async () => {
+    const scrollState = await win.locator(".main").evaluate((main) => {
+      const page = main.querySelector(".page");
+      const breadcrumb = main.querySelector(".breadcrumb");
+      if (!page || !breadcrumb) throw new Error("The note page or breadcrumb is missing");
+      const previousMinHeight = page.style.minHeight;
+      page.style.minHeight = "1400px";
+      main.scrollTop = 0;
+      main.scrollTop = 600;
+      const mainBounds = main.getBoundingClientRect();
+      const breadcrumbBounds = breadcrumb.getBoundingClientRect();
+      const state = {
+        overflowY: getComputedStyle(main).overflowY,
+        scrollHeight: main.scrollHeight,
+        clientHeight: main.clientHeight,
+        scrollTop: main.scrollTop,
+        breadcrumbOffset: Math.round(breadcrumbBounds.top - mainBounds.top),
+      };
+      page.style.minHeight = previousMinHeight;
+      main.scrollTop = 0;
+      return state;
+    });
+    assert.equal(scrollState.overflowY, "auto");
+    assert.ok(scrollState.scrollHeight > scrollState.clientHeight);
+    assert.ok(scrollState.scrollTop > 0);
+    assert.equal(scrollState.breadcrumbOffset, 0);
+  });
+
+  await step("a Windows-style image drop creates an independent page image", async () => {
+    await dropOnePixelImage(win);
+    await win.locator(".page-image, .page-image-error").first().waitFor({ timeout: 10_000 });
+    const importError = await win.locator(".page-image-error").textContent().catch(() => null);
+    assert.equal(importError, null, importError ?? "The dropped image was not imported");
+    await win.waitForSelector(".page-image", { timeout: 10_000 });
+    const image = win.locator(".page-image");
+    await image.waitFor();
+    assert.equal(await image.getAttribute("aria-roledescription"), "movable image");
+    assert.equal(await image.locator(".page-image__handle").count(), 4);
+    assert.equal(await image.locator(".page-image__corner").count(), 4);
+    assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 8);
+    const geometry = await image.evaluate((element) => ({
+      left: Number.parseFloat(element.style.left),
+      top: Number.parseFloat(element.style.top),
+      width: Number.parseFloat(element.style.width),
+      height: Number.parseFloat(element.style.height),
+      handles: Array.from(element.querySelectorAll(".page-image__handle")).map((handle) => ({
+        display: getComputedStyle(handle).display,
+        opacity: getComputedStyle(handle).opacity,
+      })),
+    }));
+    assert.equal(geometry.left, 0);
+    assert.equal(geometry.top, 80);
+    assert.equal(geometry.width, 480);
+    assert.equal(geometry.height, 480);
+    assert.ok(geometry.handles.every((handle) => handle.display !== "none" && Number(handle.opacity) > 0));
+
+    const headerFlow = await win.evaluate(() => {
+      const header = document.querySelector(".note-header");
+      const image = document.querySelector(".page-image");
+      if (!header || !image) throw new Error("Header or page image is missing");
+      const headerRect = header.getBoundingClientRect();
+      const imageRect = image.getBoundingClientRect();
+      const verticalOverlap = headerRect.bottom > imageRect.top && headerRect.top < imageRect.bottom;
+      const horizontalGap = Math.max(
+        imageRect.left - headerRect.right,
+        headerRect.left - imageRect.right,
+      );
+      const paddingTop = Number.parseFloat(getComputedStyle(header).paddingTop) || 0;
+      return {
+        verticalOverlap,
+        horizontalGap,
+        headerContentTop: headerRect.top + paddingTop,
+        imageBottom: imageRect.bottom,
+      };
+    });
+    assert.ok(
+      !headerFlow.verticalOverlap || headerFlow.horizontalGap >= 17 ||
+        headerFlow.headerContentTop >= headerFlow.imageBottom + 17,
+      "the header must use the clear side lane or move its content below the image",
+    );
+
+    // Create a temporary heading so the TOC button exists in this initial
+    // image-flow scenario, then restore the original paragraph after the check.
+    const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
+    await headingButton.click({ button: "right" });
+    await win.getByRole("menuitemradio", { name: "H6" }).click();
+    await win.locator(".note-toc__link").first().waitFor({ state: "visible" });
+
+    // Backspace/Delete on a non-image page control must not remove a previously
+    // selected image. The image itself owns deletion, and Ctrl/Cmd+Z restores it.
+    const originalImageId = await image.getAttribute("data-image-id");
+    await image.click();
+    const tocLink = win.locator(".note-toc__link").first();
+    await tocLink.waitFor({ state: "visible" });
+    await tocLink.focus();
+    await tocLink.press("Backspace");
+    await tocLink.press("Delete");
+    assert.equal(await win.locator(".page-image").count(), 1,
+      "page navigation controls must not delete the previously selected image");
+
+    await image.focus();
+    await image.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 0);
+
+    const body = win.locator(".note-body");
+    await body.locator("p").last().click();
+    await win.keyboard.press("End");
+    await win.keyboard.type(" text entered after deleting the image");
+    const undoButton = win.getByRole("button", { name: "Undo" });
+    await undoButton.waitFor({ state: "visible" });
+    assert.equal(
+      await win.getByRole("button", { name: "Restore image" }).count(),
+      0,
+      "image restoration must not have a separate toolbar button",
+    );
+    await undoButton.click();
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
+    assert.equal(
+      await win.locator(".page-image").first().getAttribute("data-image-id"),
+      originalImageId,
+      "Undo restores the deleted image even after text has changed",
+    );
+    assert.match(
+      await body.innerText(),
+      /text entered after deleting the image/,
+      "restoring an image through Undo must preserve subsequent text edits",
+    );
+
+    const temporaryHeading = body.locator("h6").first();
+    await temporaryHeading.waitFor({ state: "visible" });
+    await temporaryHeading.click();
+    await headingButton.click();
+    await win.waitForFunction(() =>
+      document.querySelectorAll(".note-body h1, .note-body h2, .note-body h3, .note-body h4, .note-body h5, .note-body h6").length === 0 &&
+      document.querySelectorAll(".note-toc__link").length === 0,
+    );
+
+    // Two images on the same side must share one float, with a separate path
+    // sub-shape for each image instead of stacking their float boxes.
+    const extraLeftDrop = await win.evaluate(() => {
+      const page = document.querySelector(".page");
+      const body = document.querySelector(".note-body");
+      if (!page || !body) throw new Error("Page or note body is missing");
+      const pageRect = page.getBoundingClientRect();
+      const bodyRect = body.getBoundingClientRect();
+      const firstImage = document.querySelector(".page-image");
+      if (!(firstImage instanceof HTMLElement)) throw new Error("The first page image is missing");
+      const firstImageRect = firstImage.getBoundingClientRect();
+      return {
+        x: Math.max(0, bodyRect.left + bodyRect.width * 0.22 - pageRect.left - 240),
+        // Leave a real clear vertical bridge after the first image's frame.
+        // The exclusion algorithm adds its own gap on both sides of each frame.
+        y: Math.max(
+          bodyRect.top - pageRect.top + 420,
+          firstImageRect.bottom - pageRect.top + firstImageRect.height / 2 + 120,
+        ),
+      };
+    });
+    await dropOnePixelImage(win, extraLeftDrop.x, extraLeftDrop.y);
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
+    await win.waitForFunction(() => document.querySelectorAll(".note-body__image-exclusion").length === 1);
+
+    const sameSideFlow = await win.evaluate(() => {
+      const body = document.querySelector(".note-body");
+      const images = Array.from(document.querySelectorAll(".page-image"));
+      const floats = Array.from(document.querySelectorAll(".note-body__image-exclusion"));
+      if (!body || images.length !== 2 || floats.length !== 1) {
+        throw new Error("Two same-side images must be represented by one combined float");
+      }
+      // Measure actual text fragments only. Selecting the entire body also
+      // returns the bounding boxes of our invisible float widgets, which are
+      // exclusions rather than rendered text and would create false overlaps.
+      const textRects = [];
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
+        acceptNode: (node) => (node.textContent ?? "").trim()
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_REJECT,
+      });
+      while (walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(walker.currentNode);
+        textRects.push(...Array.from(range.getClientRects()).filter((rect) =>
+          rect.width > 0 && rect.height > 0
+        ));
+      }
+      const imageRects = images.map((image) => image.getBoundingClientRect());
+      const overlaps = textRects.flatMap((textRect) =>
+        imageRects.flatMap((imageRect, imageIndex) =>
+          textRect.right > imageRect.left + 1 &&
+          textRect.left < imageRect.right - 1 &&
+          textRect.bottom > imageRect.top + 1 &&
+          textRect.top < imageRect.bottom - 1
+            ? [{ imageIndex, text: [textRect.left, textRect.top, textRect.right, textRect.bottom],
+                image: [imageRect.left, imageRect.top, imageRect.right, imageRect.bottom] }]
+            : []
+        )
+      );
+      const shape = getComputedStyle(floats[0]).shapeOutside;
+      return {
+        floatCount: floats.length,
+        shape,
+        float: floats.map((element) => {
+          const rect = element.getBoundingClientRect();
+          return [rect.left, rect.top, rect.width, rect.height, getComputedStyle(element).cssFloat];
+        }),
+        images: imageRects.map((rect) => [rect.left, rect.top, rect.right, rect.bottom]),
+        verticalImageGap: imageRects[1] && imageRects[0]
+          ? imageRects[1].top - imageRects[0].bottom
+          : null,
+        isPolygon: shape.startsWith("polygon("),
+        polygonPointCount: shape.split(",").length - 1,
+        overlapCount: overlaps.length,
+        overlaps: overlaps.slice(0, 6),
+      };
+    });
+    assert.equal(sameSideFlow.floatCount, 1);
+    assert.ok(
+      sameSideFlow.verticalImageGap > 44,
+      "the two image frames must have a clear gap between their vertical intervals: " +
+        JSON.stringify(sameSideFlow.images),
+    );
+    assert.equal(sameSideFlow.isPolygon, true, "one float must use one continuous polygon");
+    assert.ok(
+      sameSideFlow.polygonPointCount >= 8,
+      "the polygon must include both image intervals and the clear bridge between them: " +
+        JSON.stringify(sameSideFlow),
+    );
+    assert.equal(
+      sameSideFlow.overlapCount,
+      0,
+      "text must not overlap either same-side image: " + JSON.stringify(sameSideFlow),
+    );
+
+    const extraLeftImage = win.locator(".page-image").nth(1);
+    await extraLeftImage.click();
+    await extraLeftImage.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
+
+    // A centred image produces two coordinated half-column floats, not a
+    // second float that can be displaced over text by the first image.
+    const centeredDrop = await win.evaluate(() => {
+      const page = document.querySelector(".page");
+      const body = document.querySelector(".note-body");
+      if (!page || !body) throw new Error("Page or note body is missing");
+      const pageRect = page.getBoundingClientRect();
+      const bodyRect = body.getBoundingClientRect();
+      return {
+        x: bodyRect.left + bodyRect.width / 2 - pageRect.left - 240,
+        y: bodyRect.top - pageRect.top + 420,
+      };
+    });
+    await dropOnePixelImage(win, centeredDrop.x, centeredDrop.y);
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
+    await win.waitForFunction(() => document.querySelectorAll(".note-body__image-exclusion").length === 2);
+
+    const centeredFlow = await win.evaluate(() => {
+      const body = document.querySelector(".note-body");
+      const images = Array.from(document.querySelectorAll(".page-image"));
+      const floats = Array.from(document.querySelectorAll(".note-body__image-exclusion"));
+      if (!body || images.length !== 2 || floats.length !== 2) {
+        throw new Error("A centred image must coordinate exactly two side floats");
+      }
+      // Measure actual text fragments only. Selecting the entire body also
+      // returns the bounding boxes of our invisible float widgets, which are
+      // exclusions rather than rendered text and would create false overlaps.
+      const textRects = [];
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
+        acceptNode: (node) => (node.textContent ?? "").trim()
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_REJECT,
+      });
+      while (walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(walker.currentNode);
+        textRects.push(...Array.from(range.getClientRects()).filter((rect) =>
+          rect.width > 0 && rect.height > 0
+        ));
+      }
+      const imageRects = images.map((image) => image.getBoundingClientRect());
+      const overlapCount = textRects.filter((textRect) =>
+        imageRects.some((imageRect) =>
+          textRect.right > imageRect.left + 1 &&
+          textRect.left < imageRect.right - 1 &&
+          textRect.bottom > imageRect.top + 1 &&
+          textRect.top < imageRect.bottom - 1
+        )
+      ).length;
+      return {
+        floatCount: floats.length,
+        floatWidths: floats.map((element) => element.getBoundingClientRect().width),
+        bodyWidth: body.getBoundingClientRect().width,
+        shapes: floats.map((element) => getComputedStyle(element).shapeOutside),
+        overlapCount,
+      };
+    });
+    assert.equal(centeredFlow.floatCount, 2);
+    assert.ok(
+      Math.abs(centeredFlow.floatWidths[0] + centeredFlow.floatWidths[1] - centeredFlow.bodyWidth) < 2,
+      "the two coordinated floats must span the reading column",
+    );
+    assert.ok(centeredFlow.shapes.every((shape) => shape.startsWith("polygon(")),
+      "both coordinated floats use continuous polygons");
+    assert.equal(centeredFlow.overlapCount, 0, "a centred image must not overlap flowing text");
+
+    const centeredImage = win.locator(".page-image").nth(1);
+    await centeredImage.click();
+    await centeredImage.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
+  });
+
+  await step("the image context menu prioritizes captions and keeps image shortcuts available", async () => {
+    const image = win.locator(".page-image").first();
+    const menu = win.getByRole("menu", { name: "Image actions" });
+    const activateMenuItem = async (scope, name) => {
+      const item = scope.getByRole("menuitem", { name });
+      // Resized images can cause the fixed context menu to reposition after
+      // its first paint. Wait until its geometry stops changing, then resolve
+      // and activate the current native button without focusing a stale node.
+      await scope.evaluate(async (menu) => {
+        const geometry = () => {
+          const rect = menu.getBoundingClientRect();
+          return [rect.left, rect.top, rect.width, rect.height].map(Math.round).join(":");
+        };
+        let previous = geometry();
+        for (let frame = 0; frame < 5; frame += 1) {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          const current = geometry();
+          if (current === previous) return;
+          previous = current;
+        }
+      });
+      await item.evaluate((button) => {
+        if (!(button instanceof HTMLButtonElement) || !button.isConnected) {
+          throw new Error("The requested live menu action is not a button");
+        }
+        button.click();
+      });
+    };
+
+    const assertBannerContentLane = async () => {
+      const geometry = await win.evaluate(() => {
+        const main = document.querySelector(".main");
+        const page = main?.querySelector(".page");
+        const toolbar = main?.querySelector(".editor-toolbar-row");
+        const breadcrumb = toolbar?.querySelector(".breadcrumb");
+        const content = document.querySelector(".note-content");
+        const banner = main?.querySelector(".page-image--banner-vertical");
+        if (!main || !page || !toolbar || !breadcrumb || !content || !banner) {
+          throw new Error("The banner, toolbar, breadcrumb, page or note content is missing");
+        }
+        const bannerWidth = Number.parseFloat(
+          getComputedStyle(main).getPropertyValue("--note-banner-vertical-width"),
+        );
+        const pageRect = page.getBoundingClientRect();
+        const toolbarRect = toolbar.getBoundingClientRect();
+        const breadcrumbRect = breadcrumb.getBoundingClientRect();
+        const contentRect = content.getBoundingClientRect();
+        const bannerRect = banner.getBoundingClientRect();
+        return {
+          bannerWidth,
+          availableWidth: main.clientWidth - bannerWidth,
+          pageWidth: pageRect.width,
+          pageCenter: pageRect.left + pageRect.width / 2,
+          contentCenter: contentRect.left + contentRect.width / 2,
+          toolbarWidth: toolbarRect.width,
+          toolbarCenter: toolbarRect.left + toolbarRect.width / 2,
+          toolbarLeft: toolbarRect.left,
+          toolbarRight: toolbarRect.right,
+          breadcrumbLeft: breadcrumbRect.left,
+          breadcrumbRight: breadcrumbRect.right,
+          bannerLeft: bannerRect.left,
+          bannerRight: bannerRect.right,
+          bannerOnRight: main.classList.contains("main--banner-right"),
+        };
+      });
+      assert.ok(Number.isFinite(geometry.bannerWidth) && geometry.bannerWidth > 0);
+      assert.ok(
+        Math.abs(geometry.pageWidth - geometry.availableWidth) < 1.5,
+        "the page width excludes the vertical banner lane instead of overflowing beneath it",
+      );
+      assert.ok(
+        Math.abs(geometry.pageCenter - geometry.contentCenter) < 1.5,
+        "the note content is centered inside the space remaining beside the banner",
+      );
+      assert.ok(
+        Math.abs(geometry.toolbarWidth - geometry.availableWidth) < 1.5,
+        "the editor toolbar width excludes the vertical banner lane",
+      );
+      assert.ok(
+        Math.abs(geometry.toolbarCenter - geometry.pageCenter) < 1.5,
+        "the editor toolbar aligns with the note page inside the remaining content lane",
+      );
+      assert.ok(
+        geometry.breadcrumbLeft >= geometry.toolbarLeft - 1 &&
+          geometry.breadcrumbRight <= geometry.toolbarRight + 1,
+        "the breadcrumb remains inside the constrained editor toolbar",
+      );
+      assert.ok(
+        geometry.bannerOnRight
+          ? geometry.toolbarRight <= geometry.bannerLeft + 1
+          : geometry.toolbarLeft >= geometry.bannerRight - 1,
+        "the editor toolbar must not overlap the vertical banner",
+      );
+    };
+
+    // In a short viewport the root menu becomes its own scroll container.
+    // Scrolling that menu must keep it open; scrolling the note behind it must
+    // still dismiss it.
+    const originalViewport = await win.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+    await win.setViewportSize({
+      width: originalViewport.width,
+      height: Math.min(originalViewport.height, 320),
+    });
+    await image.scrollIntoViewIfNeeded();
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    const shortMenuMetrics = await menu.evaluate(async (element) => {
+      await new Promise((resolve) => requestAnimationFrame(() =>
+        requestAnimationFrame(resolve),
+      ));
+      const style = getComputedStyle(element);
+      return {
+        overflowY: style.overflowY,
+        scrollHeight: element.scrollHeight,
+        clientHeight: element.clientHeight,
+      };
+    });
+    assert.ok(
+      ["auto", "scroll"].includes(shortMenuMetrics.overflowY) &&
+        shortMenuMetrics.scrollHeight > shortMenuMetrics.clientHeight,
+      "a short viewport must make the context menu internally scrollable",
+    );
+    await menu.evaluate((element) => {
+      element.scrollTop = Math.min(120, element.scrollHeight - element.clientHeight);
+    });
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".page-image-context-menu");
+      return element instanceof HTMLElement && element.scrollTop > 0;
+    });
+    assert.equal(await menu.isVisible(), true,
+      "scrolling inside the context menu must not dismiss it");
+
+    await win.locator(".main").evaluate((element) => {
+      element.dispatchEvent(new Event("scroll"));
+    });
+    await menu.waitFor({ state: "detached" });
+    await win.setViewportSize(originalViewport);
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    assert.equal(await menu.getByRole("menuitem").count(), 8);
+    assert.equal(await menu.getByRole("menuitem", { name: "Reset crop" }).count(), 0);
+    assert.equal(await menu.getByRole("menuitem", { name: "Duplicate image" }).count(), 0);
+    assert.equal(await menu.getByRole("menuitem", { name: "Paste image" }).isDisabled(), true);
+    // The accessible first command is the authoritative current state: a note
+    // can restore an image with its caption before the caption paragraph has
+    // completed its first layout pass.
+    const captionActionName = (await menu.locator('[role="menuitem"]').first().textContent())?.trim();
+    assert.ok(
+      captionActionName === "Add caption" || captionActionName === "Edit caption",
+      "the first context-menu command must offer adding or editing a caption",
+    );
+    const captionTrigger = menu.getByRole("menuitem", { name: captionActionName });
+    assert.equal(await captionTrigger.isVisible(), true);
+    await captionTrigger.click();
+
+    await menu.waitFor({ state: "detached" });
+    const captionInput = win.getByRole("textbox", { name: "Image caption" });
+    assert.equal(await captionInput.isVisible(), true);
+    assert.ok(
+      (await captionInput.boundingBox()).y >
+        (await image.boundingBox()).y + (await image.boundingBox()).height - 1,
+      "the caption input must be positioned below the image",
+    );
+    await captionInput.fill("A quiet study in monochrome.");
+    await win.getByRole("button", { name: "Save caption" }).click();
+    const caption = win.locator("#page-image-caption-" + await image.getAttribute("data-image-id"));
+    assert.equal(await caption.textContent(), "A quiet study in monochrome.");
+    assert.ok(
+      (await image.getAttribute("aria-describedby") ?? "").split(/\s+/).includes(await caption.getAttribute("id")),
+      "the image description references its keyboard instructions and visible caption",
+    );
+
+    // Clicking a caption must not select its image or reveal resize handles.
+    await image.press("Escape");
+    assert.equal(await image.evaluate((element) => element.classList.contains("page-image--selected")), false);
+    await caption.click();
+    assert.equal(await image.evaluate((element) => element.classList.contains("page-image--selected")), false);
+    assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 0);
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Edit caption" }).click();
+    await menu.waitFor({ state: "detached" });
+    const editCaptionInput = win.getByRole("textbox", { name: "Image caption" });
+    assert.equal(await editCaptionInput.inputValue(), "A quiet study in monochrome.");
+    await editCaptionInput.fill("A revised image caption.");
+    await win.getByRole("button", { name: "Save caption" }).click();
+    assert.equal(await caption.textContent(), "A revised image caption.");
+
+    // Escape discards an unfinished inline edit and keeps the saved caption.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Edit caption" }).click();
+    await menu.waitFor({ state: "detached" });
+    const cancelledCaptionInput = win.getByRole("textbox", { name: "Image caption" });
+    await cancelledCaptionInput.fill("This edit should be discarded.");
+    await cancelledCaptionInput.press("Escape");
+    assert.equal(await cancelledCaptionInput.count(), 0);
+    assert.equal(await caption.textContent(), "A revised image caption.");
+
+    // The full-screen viewer is available for ordinary images as well as banners.
+    // Its filmstrip includes every image in the current article and supports
+    // direct selection plus previous/next navigation.
+    await dropOnePixelImage(win, 780, 420);
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
+    const secondImage = win.locator(".page-image").nth(1);
+    await secondImage.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "View image" }).click();
+    const gallery = win.getByRole("dialog", { name: "Article image viewer" });
+    await gallery.waitFor({ state: "visible" });
+    const filmstrip = gallery.getByRole("toolbar", { name: "Article images" });
+    const thumbnails = filmstrip.getByRole("button");
+    const filmstripScrollbar = await filmstrip.evaluate((element) => ({
+      width: getComputedStyle(element, "::-webkit-scrollbar").width,
+      height: getComputedStyle(element, "::-webkit-scrollbar").height,
+      size: getComputedStyle(document.documentElement).getPropertyValue("--scrollbar-size").trim(),
+    }));
+    assert.equal(filmstripScrollbar.width, filmstripScrollbar.size,
+      "the horizontal filmstrip scrollbar uses the same custom width token");
+    assert.equal(filmstripScrollbar.height, filmstripScrollbar.size,
+      "the horizontal filmstrip scrollbar uses the same custom thickness as vertical scrollbars");
+    assert.equal(await thumbnails.count(), 2);
+    assert.equal(await thumbnails.nth(1).getAttribute("aria-current"), "true");
+    await thumbnails.nth(0).click();
+    assert.equal(await thumbnails.nth(0).getAttribute("aria-current"), "true");
+    await gallery.getByRole("button", { name: "Next image" }).click();
+    assert.equal(await thumbnails.nth(1).getAttribute("aria-current"), "true");
+    await win.keyboard.press("ArrowLeft");
+    assert.equal(await thumbnails.nth(0).getAttribute("aria-current"), "true");
+    await win.keyboard.press("Escape");
+    await gallery.waitFor({ state: "detached" });
+    await secondImage.focus();
+    await secondImage.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
+
+    // Locking prevents movement, resizing and crop mode; unlocking restores grips.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Lock image" }).click();
+    assert.equal(await image.evaluate((element) => element.classList.contains("page-image--locked")), true);
+    assert.equal(await image.getAttribute("aria-roledescription"), "locked image");
+    assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 0);
+    await image.focus();
+    await image.press("Enter");
+    const expandedImage = win.getByRole("dialog", { name: "Article image viewer" });
+    await expandedImage.waitFor({ state: "visible" });
+    assert.equal(await expandedImage.locator(".locked-image-focus__landscape-layout").count(), 1);
+    assert.equal(await expandedImage.locator(".locked-image-focus__landscape-copy").textContent(), "A revised image caption.");
+    assert.equal(await expandedImage.getByText("Lorem Ipsum", { exact: false }).count(), 0,
+      "landscape reading view must not repeat the full note body");
+    await win.keyboard.press("Tab");
+    const expandedClose = expandedImage.getByRole("button", { name: "Close image viewer" });
+    assert.equal(
+      await expandedClose.evaluate((element) => element === document.activeElement),
+      true,
+      "Tab enters the modal at its close control",
+    );
+    const expandedThumbnails = expandedImage.getByRole("toolbar", { name: "Article images" }).getByRole("button");
+    assert.equal(await expandedThumbnails.count(), 1);
+    await win.keyboard.press("Shift+Tab");
+    assert.equal(
+      await expandedThumbnails.nth(0).evaluate((element) => element === document.activeElement),
+      true,
+      "Shift+Tab wraps to the final filmstrip thumbnail",
+    );
+    await win.keyboard.press("Tab");
+    assert.equal(
+      await expandedClose.evaluate((element) => element === document.activeElement),
+      true,
+      "Tab wraps from the final thumbnail back to the close control",
+    );
+    await win.keyboard.press("Escape");
+    await expandedImage.waitFor({ state: "detached" });
+    assert.equal(
+      await image.evaluate((element) => element === document.activeElement),
+      true,
+      "closing the image viewer restores focus to the image",
+    );
+    const lockedBefore = await image.boundingBox();
+    assert.ok(lockedBefore);
+    await win.mouse.move(lockedBefore.x + lockedBefore.width / 2, lockedBefore.y + lockedBefore.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(lockedBefore.x + lockedBefore.width / 2 + 90, lockedBefore.y + lockedBefore.height / 2 + 70, { steps: 6 });
+    await win.mouse.up();
+    // A locked-image pointer gesture can still produce its normal click event,
+    // which opens the focus dialog. Dismiss that view before the next context action.
+    const dragFocus = win.getByRole("dialog", { name: "Article image viewer" });
+    if (await dragFocus.isVisible()) {
+      await win.keyboard.press("Escape");
+      await dragFocus.waitFor({ state: "detached" });
+    }
+    const lockedAfter = await image.boundingBox();
+    assert.ok(lockedAfter);
+    assert.equal(Math.round(lockedAfter.x), Math.round(lockedBefore.x));
+    assert.equal(Math.round(lockedAfter.y), Math.round(lockedBefore.y));
+    // Dispatch the double-click handler directly: a real first click on a
+    // locked image opens the focus dialog, which intercepts the second pointer
+    // click. The locked guard must still reject crop mode.
+    await image.evaluate((element) => {
+      element.dispatchEvent(new MouseEvent("dblclick", {
+        bubbles: true,
+        cancelable: true,
+        view: window,
+      }));
+    });
+    assert.equal(await image.evaluate((element) => element.classList.contains("page-image--cropping")), false);
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Unlock image" }).click();
+    assert.equal(await image.evaluate((element) => element.classList.contains("page-image--locked")), false);
+    assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 8);
+
+    // A portrait frame must not override the square source image orientation.
+    await image.scrollIntoViewIfNeeded();
+    const frameBottomGrip = await image.locator('[data-resize="bottom"]').boundingBox();
+    assert.ok(frameBottomGrip);
+    await win.mouse.move(frameBottomGrip.x + frameBottomGrip.width / 2, frameBottomGrip.y + frameBottomGrip.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(frameBottomGrip.x + frameBottomGrip.width / 2, frameBottomGrip.y + frameBottomGrip.height / 2 + 160, { steps: 6 });
+    await win.mouse.up();
+    const resizedFrame = await image.evaluate((element) => ({
+      width: element.getBoundingClientRect().width,
+      height: element.getBoundingClientRect().height,
+      sourceWidth: element.querySelector("img").naturalWidth,
+      sourceHeight: element.querySelector("img").naturalHeight,
+    }));
+    assert.ok(resizedFrame.height > resizedFrame.width, "the resized frame is portrait");
+    assert.ok(resizedFrame.sourceWidth >= resizedFrame.sourceHeight,
+      "the source fixture remains square despite its portrait frame");
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    // The resized frame can cause the fixed menu to reposition once. Activate
+    // this item by keyboard after it is mounted, avoiding a stale pointer target.
+    await activateMenuItem(menu, "Edit caption");
+    await menu.waitFor({ state: "detached" });
+    const rtlCaptionInput = win.getByRole("textbox", { name: "Image caption" });
+    await rtlCaptionInput.waitFor({ state: "visible" });
+    assert.equal(
+      await rtlCaptionInput.evaluate((element) => element === document.activeElement),
+      true,
+      "opening the caption editor moves focus into the caption field",
+    );
+    await rtlCaptionInput.fill("این یک کپشن فارسی برای چیدمان راست به چپ است.");
+    await win.getByRole("button", { name: "Save caption" }).click();
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Lock image");
+    await image.click();
+    const resizedFrameView = win.getByRole("dialog", { name: "Article image viewer" });
+    await resizedFrameView.waitFor({ state: "visible" });
+    assert.equal(await resizedFrameView.getAttribute("data-layout"), "landscape",
+      "a square source must stay landscape even when its editable frame is portrait");
+    assert.equal(await resizedFrameView.locator(".locked-image-focus__landscape-copy").textContent(), "این یک کپشن فارسی برای چیدمان راست به چپ است.");
+    assert.equal(await resizedFrameView.locator(".locked-image-focus__portrait-layout").count(), 0);
+    assert.equal(await resizedFrameView.getByText("Lorem Ipsum", { exact: false }).count(), 0,
+      "a landscape reading view must not include the note body");
+    await win.keyboard.press("Escape");
+    await resizedFrameView.waitFor({ state: "detached" });
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Unlock image");
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Edit caption");
+    const restoreCaptionInput = win.getByRole("textbox", { name: "Image caption" });
+    await restoreCaptionInput.fill("A revised image caption.");
+    await win.getByRole("button", { name: "Save caption" }).click();
+    await image.scrollIntoViewIfNeeded();
+    const restoredGrip = await image.locator(".page-image__handle--bottom").boundingBox();
+    assert.ok(restoredGrip);
+    await win.mouse.move(restoredGrip.x + restoredGrip.width / 2, restoredGrip.y + restoredGrip.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(restoredGrip.x + restoredGrip.width / 2, restoredGrip.y + restoredGrip.height / 2 - 160, { steps: 6 });
+    await win.mouse.up();
+
+    // Reopen the image menu for the cover actions.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    const coverTrigger = menu.getByRole("menuitem", { name: "Set as cover" });
+    assert.equal(await coverTrigger.isVisible(), true);
+    await activateMenuItem(menu, "Set as cover");
+
+    const coverSubmenu = menu.getByRole("menu", { name: "Cover orientation" });
+    await coverSubmenu.waitFor({ state: "visible" });
+    assert.equal(await coverSubmenu.getByRole("menuitem").count(), 2);
+    assert.equal(await coverSubmenu.getByRole("menuitem", { name: "Horizontal" }).isVisible(), true);
+    const verticalTrigger = coverSubmenu.getByRole("menuitem", { name: "Vertical" });
+    assert.equal(await verticalTrigger.isVisible(), true);
+
+    assert.equal(
+      await coverTrigger.locator(".page-image-context-menu__item-main > svg").getAttribute("width"),
+      "18",
+      "menu icons should render at 18px",
+    );
+    assert.equal(
+      await coverTrigger.locator(":scope > svg").evaluate((icon) => getComputedStyle(icon).transform),
+      "none",
+      "the submenu chevron must keep pointing right",
+    );
+    const triggerBox = await coverTrigger.boundingBox();
+    const submenuBox = await coverSubmenu.boundingBox();
+    const coverPlacement = await coverSubmenu.getAttribute("class");
+    if (coverPlacement.includes("--below")) {
+      assert.ok(triggerBox.y + triggerBox.height - submenuBox.y >= 3 &&
+        triggerBox.y + triggerBox.height - submenuBox.y <= 8,
+      "a below-opening submenu should overlap its trigger by about 5px");
+    } else {
+      const rightOverlap = triggerBox.x + triggerBox.width - submenuBox.x;
+      const leftOverlap = submenuBox.x + submenuBox.width - triggerBox.x;
+      assert.ok(
+        (rightOverlap >= 8 && rightOverlap <= 20) ||
+        (leftOverlap >= 8 && leftOverlap <= 20),
+        "a side-opening cover submenu should overlap its parent by about 12px",
+      );
+    }
+
+    await activateMenuItem(coverSubmenu, "Vertical");
+    const verticalSubmenu = menu.getByRole("menu", { name: "Vertical banner side" });
+    await verticalSubmenu.waitFor({ state: "visible" });
+    assert.equal(await verticalSubmenu.getByRole("menuitem").count(), 2);
+    assert.equal(await verticalSubmenu.getByRole("menuitem", { name: "Left" }).isVisible(), true);
+    assert.equal(await verticalSubmenu.getByRole("menuitem", { name: "Right" }).isVisible(), true);
+    const verticalTriggerBox = await verticalTrigger.boundingBox();
+    const verticalSubmenuBox = await verticalSubmenu.boundingBox();
+    const nestedPlacement = await verticalSubmenu.getAttribute("class");
+    if (nestedPlacement.includes("--below")) {
+      assert.ok(verticalTriggerBox.y + verticalTriggerBox.height - verticalSubmenuBox.y >= 3 &&
+        verticalTriggerBox.y + verticalTriggerBox.height - verticalSubmenuBox.y <= 8,
+      "a nested below-opening submenu should overlap its trigger by about 5px");
+    } else {
+      const nestedRightOverlap = verticalTriggerBox.x + verticalTriggerBox.width - verticalSubmenuBox.x;
+      const nestedLeftOverlap = verticalSubmenuBox.x + verticalSubmenuBox.width - verticalTriggerBox.x;
+      assert.ok(
+        (nestedRightOverlap >= 8 && nestedRightOverlap <= 20) ||
+        (nestedLeftOverlap >= 8 && nestedLeftOverlap <= 20),
+        "the vertical side submenu should overlap its parent from either side",
+      );
+    }
+    assert.equal(
+      await verticalTrigger.locator(":scope > svg").evaluate((icon) => getComputedStyle(icon).transform),
+      "none",
+      "the nested submenu chevron must always point right",
+    );
+
+    // Arrow keys enter and leave both submenu levels without losing focus.
+    await verticalTrigger.focus();
+    await verticalTrigger.press("ArrowRight");
+    assert.equal(
+      await verticalSubmenu.getByRole("menuitem", { name: "Left" })
+        .evaluate((element) => element === document.activeElement),
+      true,
+    );
+    await verticalSubmenu.getByRole("menuitem", { name: "Left" }).press("ArrowLeft");
+    assert.equal(await verticalSubmenu.isVisible(), false);
+    assert.equal(
+      await verticalTrigger.evaluate((element) => element === document.activeElement),
+      true,
+    );
+    await coverSubmenu.getByRole("menuitem", { name: "Horizontal" }).press("ArrowLeft");
+    assert.equal(
+      await coverTrigger.evaluate((element) => element === document.activeElement),
+      true,
+    );
+    assert.equal(await coverSubmenu.isVisible(), false);
+
+    // Escape closes the submenu first while keeping the main context menu open.
+    await activateMenuItem(menu, "Set as cover");
+    await coverTrigger.press("Escape");
+    assert.equal(await coverSubmenu.isVisible(), false);
+    assert.equal(await menu.isVisible(), true);
+    assert.equal(await coverTrigger.getAttribute("aria-expanded"), "false");
+
+    // Menu navigation skips disabled commands and supports Home/End and arrow keys.
+    await menu.getByRole("menuitem", { name: "Edit image" }).focus();
+    await win.keyboard.press("ArrowDown");
+    assert.match(
+      await menu.locator('[role="menuitem"]:focus').textContent(),
+      /Lock image/,
+    );
+    const currentFirstMenuItem = (await menu.locator('[role="menuitem"]').first().textContent())?.trim();
+    await win.keyboard.press("Home");
+    assert.equal(
+      (await menu.locator('[role="menuitem"]:focus').textContent())?.trim(),
+      currentFirstMenuItem,
+      "Home focuses the current first command after the caption state changes",
+    );
+    await win.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+
+    // Duplication is intentionally absent from the context menu but remains
+    // available through the Ctrl+D keyboard shortcut.
+    await image.focus();
+    await image.press("Control+d");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
+    const keyboardDuplicate = win.locator(".page-image").nth(1);
+    assert.equal(await keyboardDuplicate.getAttribute("aria-roledescription"), "movable image");
+    await keyboardDuplicate.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
+
+    // Copy and paste through the context menu, without changing the banner actions.
+    const originalSrc = await image.locator("img").getAttribute("src");
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Copy image");
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    assert.equal(await menu.getByRole("menuitem", { name: "Paste image" }).isDisabled(), false);
+    await activateMenuItem(menu, "Paste image");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
+    const pastedId = await win.locator(".page-image").nth(1).getAttribute("data-image-id");
+    assert.ok(pastedId);
+    const pasted = win.locator('.page-image[data-image-id="' + pastedId + '"]');
+    assert.equal(await pasted.locator("img").getAttribute("src"), originalSrc);
+    assert.equal(await pasted.getAttribute("aria-roledescription"), "movable image");
+    assert.equal(
+      await win.locator("#page-image-caption-" + pastedId).textContent(),
+      "A revised image caption.",
+    );
+    await pasted.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
+
+    // Keyboard copy and paste operate on the selected image, not editor text.
+    await image.focus();
+    await image.press("Control+c");
+    await image.press("Control+v");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
+    const shortcutPasteId = await win.locator(".page-image").nth(1).getAttribute("data-image-id");
+    assert.ok(shortcutPasteId);
+    const shortcutPasted = win.locator('.page-image[data-image-id="' + shortcutPasteId + '"]');
+    assert.equal(await shortcutPasted.locator("img").getAttribute("src"), originalSrc);
+    assert.equal(
+      await win.locator("#page-image-caption-" + shortcutPasteId).textContent(),
+      "A revised image caption.",
+    );
+    await shortcutPasted.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
+
+    // Convert to a top-of-page horizontal banner, then move it to a fixed right banner.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Set as cover");
+    await activateMenuItem(menu.getByRole("menu", { name: "Cover orientation" }), "Horizontal");
+    assert.equal(await image.evaluate((element) =>
+      element.classList.contains("page-image--banner-horizontal")
+    ), true);
+    assert.equal(await image.locator("[data-banner-resize]").count(), 1);
+    assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 0);
+
+    // Locking a banner also disables its dedicated resize grip.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Lock image");
+    assert.equal(await image.locator("[data-banner-resize]").count(), 0);
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Unlock image");
+    assert.equal(await image.locator("[data-banner-resize]").count(), 1);
+
+    // In horizontal cover mode, the inline caption field follows the banner frame.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Edit caption");
+    await menu.waitFor({ state: "detached" });
+    const horizontalInput = win.getByRole("textbox", { name: "Image caption" });
+    const horizontalImageBox = await image.boundingBox();
+    const horizontalInputBox = await horizontalInput.boundingBox();
+    assert.ok(horizontalInputBox.y >= horizontalImageBox.y + horizontalImageBox.height - 1);
+    await horizontalInput.press("Escape");
+    assert.equal(await caption.textContent(), "A revised image caption.");
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Set as cover");
+    const rightCoverMenu = menu.getByRole("menu", { name: "Cover orientation" });
+    await activateMenuItem(rightCoverMenu, "Vertical");
+    await activateMenuItem(menu.getByRole("menu", { name: "Vertical banner side" }), "Right");
+    assert.equal(await image.evaluate((element) =>
+      element.classList.contains("page-image--banner-right")
+    ), true);
+    assert.equal(await image.evaluate((element) => getComputedStyle(element).position), "fixed");
+    assert.equal(await caption.isVisible(), true);
+    assert.equal(await caption.evaluate((element) => getComputedStyle(element).position), "fixed");
+    assert.equal(await image.evaluate((element) => getComputedStyle(element).bottom), "0px",
+      "a vertical banner keeps its full viewport height when it has a caption");
+    const verticalCaptionBox = await caption.boundingBox();
+    const verticalBannerBox = await image.boundingBox();
+    assert.ok(verticalCaptionBox && verticalBannerBox);
+    assert.ok(verticalCaptionBox.y < verticalBannerBox.y + verticalBannerBox.height - 1,
+      "the caption overlays the banner image instead of occupying a separate footer");
+    assert.match(
+      await caption.evaluate((element) => getComputedStyle(element).backgroundImage),
+      /linear-gradient/,
+      "the caption uses a black-to-transparent gradient over the image",
+    );
+    await assertBannerContentLane();
+
+    // In vertical cover mode, the caption editor overlays the image without reducing its frame.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Edit caption");
+    await menu.waitFor({ state: "detached" });
+    const verticalInput = win.getByRole("textbox", { name: "Image caption" });
+    const verticalImageBox = await image.boundingBox();
+    const verticalInputBox = await verticalInput.boundingBox();
+    assert.ok(verticalInputBox && verticalImageBox);
+    assert.ok(verticalInputBox.y < verticalImageBox.y + verticalImageBox.height - 1,
+      "the vertical caption editor overlays the banner image");
+    assert.ok(
+      verticalInputBox.y + verticalInputBox.height <= verticalImageBox.y + verticalImageBox.height + 1,
+      "the vertical caption field stays inside the banner frame",
+    );
+    assert.equal(await image.evaluate((element) => getComputedStyle(element).bottom), "0px",
+      "editing a vertical caption must not shorten the banner frame");
+    assert.equal(await image.evaluate((element) =>
+      element.classList.contains("page-image--editing-caption")
+    ), true);
+    await verticalInput.press("Escape");
+    assert.equal(await caption.textContent(), "A revised image caption.");
+
+    // Ctrl+D duplicates a banner as an ordinary image and leaves the original pinned.
+    await image.focus();
+    await image.press("Control+d");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
+    const duplicatedBanner = win.locator(".page-image").nth(1);
+    assert.equal(await duplicatedBanner.getAttribute("aria-roledescription"), "movable image");
+    assert.equal(await image.evaluate((element) =>
+      element.classList.contains("page-image--banner-right")
+    ), true);
+    await duplicatedBanner.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
+
+    // Reposition a vertical banner to the other edge using the same menu.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Set as cover");
+    const leftCoverMenu = menu.getByRole("menu", { name: "Cover orientation" });
+    await activateMenuItem(leftCoverMenu, "Vertical");
+    await activateMenuItem(menu.getByRole("menu", { name: "Vertical banner side" }), "Left");
+    assert.equal(await image.evaluate((element) =>
+      element.classList.contains("page-image--banner-vertical") &&
+      !element.classList.contains("page-image--banner-right")
+    ), true);
+    await assertBannerContentLane();
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Restore as movable image");
+    assert.equal(await image.getAttribute("aria-roledescription"), "movable image");
+    assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 8);
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Edit image");
+    assert.equal(
+      await image.evaluate((element) => element.classList.contains("page-image--cropping")),
+      true,
+    );
+
+    // Right-clicking in image-edit mode exposes the transform and crop tools,
+    // with Exit kept as the final menu action.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    const editMenuItems = await menu.locator(":scope > [role='menuitem']").allTextContents();
+    assert.match(editMenuItems.at(-1)?.trim() ?? "", /^Exit$/);
+    for (const action of ["Rotate left", "Rotate right", "Flip horizontal", "Flip vertical", "Crop", "Reset crop", "Move image"]) {
+      assert.equal(await menu.getByRole("menuitem", { name: action, exact: true }).count(), 1, action + " is available in image-edit mode");
+    }
+
+    await activateMenuItem(menu, "Rotate right");
+    await win.waitForFunction(() =>
+      document.querySelector(".page-image img")?.style.transform.includes("rotate(90deg)"),
+    );
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Flip horizontal");
+    await win.waitForFunction(() =>
+      document.querySelector(".page-image img")?.style.transform.includes("scaleX(-1)"),
+    );
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Reset image");
+    await win.waitForFunction(() =>
+      document.querySelector(".page-image img")?.style.transform === "none",
+    );
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Move image");
+    assert.equal(
+      await image.evaluate((element) => element.classList.contains("page-image--cropping")),
+      false,
+      "Move switches back to the image positioning tool",
+    );
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Edit image");
+    assert.equal(
+      await image.evaluate((element) => element.classList.contains("page-image--cropping")),
+      true,
+    );
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    const exitMenuItems = await menu.locator(":scope > [role='menuitem']").allTextContents();
+    assert.match(exitMenuItems.at(-1)?.trim() ?? "", /^Exit$/);
+    await activateMenuItem(menu, "Exit");
+    assert.equal(
+      await image.evaluate((element) => element.classList.contains("page-image--cropping")),
+      false,
+      "Exit leaves image-edit mode",
+    );
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".page-image");
+      return element instanceof HTMLElement &&
+        !element.classList.contains("page-image--cropping");
+    }, { timeout: 5_000 });
+
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await win.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".page-image");
+      return element instanceof HTMLElement &&
+        element.classList.contains("page-image--selected");
+    }, { timeout: 5_000 });
+  });
+
+  await step("page images can be moved, resized and operated without a pointer", async () => {
+    const image = win.locator(".page-image").first();
+    await image.focus();
+    await win.waitForFunction(() =>
+      document.querySelector(".page-image--selected .page-image__handle") !== null
+    );
+
+    const beforeMove = await image.boundingBox();
+    assert.ok(beforeMove);
+    await image.press("ArrowRight");
+    await win.waitForFunction((beforeX) => {
+      const element = document.querySelector(".page-image");
+      return element instanceof HTMLElement &&
+        element.getBoundingClientRect().left >= beforeX + 7;
+    }, beforeMove.x);
+    const afterMove = await image.boundingBox();
+    assert.ok(afterMove && afterMove.x >= beforeMove.x + 7);
+    assert.match(
+      await image.locator(".page-image__announcer").textContent(),
+      /Image position/,
+    );
+
+    const bottomHandle = image.locator('[data-resize="bottom"]');
+    assert.equal(await bottomHandle.getAttribute("tabindex"), "0");
+    await bottomHandle.focus();
+    const beforeResize = await image.boundingBox();
+    assert.ok(beforeResize);
+    await bottomHandle.press("ArrowDown");
+    await win.waitForFunction((beforeHeight) => {
+      const element = document.querySelector(".page-image");
+      return element instanceof HTMLElement &&
+        element.getBoundingClientRect().height >= beforeHeight + 7;
+    }, beforeResize.height);
+    const afterResize = await image.boundingBox();
+    assert.ok(afterResize && afterResize.height >= beforeResize.height + 7);
+
+    await image.focus();
+    await image.press("Shift+F10");
+    const menu = win.getByRole("menu", { name: "Image actions" });
+    await menu.waitFor({ state: "visible" });
+    assert.equal(await image.getAttribute("aria-haspopup"), "menu");
+    assert.equal(await image.getAttribute("aria-expanded"), "true");
+    await win.keyboard.press("ArrowDown");
+    assert.match(
+      await menu.locator('[role="menuitem"]:focus').textContent(),
+      /View image/,
+    );
+    await win.keyboard.press("ArrowDown");
+    assert.match(
+      await menu.locator('[role="menuitem"]:focus').textContent(),
+      /Edit image/,
+    );
+    await win.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+    assert.equal(
+      await image.evaluate((element) => element === document.activeElement),
+      true,
+      "closing the keyboard-opened menu restores focus to its image",
+    );
+    assert.equal(await image.getAttribute("aria-expanded"), "false");
+  });
+
+  await step("free-positioned images stay visible when the reading column narrows", async () => {
+    const image = win.locator(".page-image").first();
+    const originalViewport = await win.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+
+    // Give the main column enough room for the full frame at x=900.
+    // The test image is 480px wide, so a barely-wide viewport could clamp it
+    // before the responsive behavior under test is reached.
+    const wideViewportWidth = 2400;
+    await win.setViewportSize({ width: wideViewportWidth, height: originalViewport.height });
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".page-image");
+      return element instanceof HTMLElement &&
+        Number(element.dataset.renderedX) === Number(element.dataset.storedX);
+    });
+
+    const before = await image.evaluate((element) => ({
+      storedX: Number(element.dataset.storedX),
+      renderedX: Number(element.dataset.renderedX),
+      rect: element.getBoundingClientRect().toJSON(),
+    }));
+    const delta = 900 - before.storedX;
+    if (Math.abs(delta) > 0.5) {
+      const startX = before.rect.x + before.rect.width / 2;
+      const startY = before.rect.y + before.rect.height / 2;
+      await win.mouse.move(startX, startY);
+      await win.mouse.down();
+      await win.mouse.move(startX + delta, startY, { steps: 10 });
+      await win.mouse.up();
+    }
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".page-image");
+      return element instanceof HTMLElement &&
+        Number(element.dataset.storedX) === 900;
+    });
+
+    await win.setViewportSize({ width: 760, height: originalViewport.height });
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".page-image");
+      const main = element?.closest(".main");
+      if (!(element instanceof HTMLElement) || !(main instanceof HTMLElement)) return false;
+      const imageRect = element.getBoundingClientRect();
+      const mainRect = main.getBoundingClientRect();
+      const visibleLeft = mainRect.left + main.clientLeft;
+      const visibleRight = visibleLeft + main.clientWidth;
+      return Number(element.dataset.storedX) === 900 &&
+        Number(element.dataset.renderedX) < 900 &&
+        imageRect.left >= visibleLeft - 1 &&
+        imageRect.right <= visibleRight + 1;
+    });
+
+    const narrowMetrics = await image.evaluate((element) => {
+      const main = element.closest(".main");
+      const textRoot = document.querySelector(".note-body");
+      if (!(main instanceof HTMLElement) || !(textRoot instanceof HTMLElement)) {
+        throw new Error("Main column or note text is missing");
+      }
+      const rect = element.getBoundingClientRect();
+      const mainRect = main.getBoundingClientRect();
+      const textRect = textRoot.getBoundingClientRect();
+      const exclusions = Array.from(document.querySelectorAll(".note-body__image-exclusion"));
+      const exclusion = exclusions[0];
+      return {
+        storedX: Number(element.dataset.storedX),
+        renderedX: Number(element.dataset.renderedX),
+        imageLeft: rect.left,
+        imageRight: rect.right,
+        imageTop: rect.top,
+        imageBottom: rect.bottom,
+        mainLeft: mainRect.left + main.clientLeft,
+        mainRight: mainRect.left + main.clientLeft + main.clientWidth,
+        overlapsText: rect.right > textRect.left + 1 &&
+          rect.left < textRect.right - 1 &&
+          rect.bottom > textRect.top + 1 &&
+          rect.top < textRect.bottom - 1,
+        exclusionCount: exclusions.length,
+        exclusionShape: exclusion ? getComputedStyle(exclusion).shapeOutside : null,
+        exclusionWidth: exclusion ? exclusion.getBoundingClientRect().width : 0,
+      };
+    });
+    assert.equal(narrowMetrics.storedX, 900,
+      "narrowing the window must not overwrite the saved image coordinate");
+    assert.ok(narrowMetrics.renderedX < narrowMetrics.storedX,
+      "the render-only coordinate must be clamped in the narrow column");
+    assert.ok(narrowMetrics.imageLeft >= narrowMetrics.mainLeft - 1);
+    assert.ok(narrowMetrics.imageRight <= narrowMetrics.mainRight + 1,
+      "the complete image frame must remain inside the visible main column");
+    if (narrowMetrics.overlapsText) {
+      assert.equal(
+        narrowMetrics.exclusionCount,
+        1,
+        "an image overlapping the reading column must install exactly one text exclusion: " +
+          JSON.stringify(narrowMetrics),
+      );
+      assert.match(
+        narrowMetrics.exclusionShape ?? "",
+        /^polygon\(evenodd,/,
+        "text flow uses the same rendered image position as the clamped frame",
+      );
+      assert.ok(narrowMetrics.exclusionWidth > 0);
+    } else {
+      assert.equal(
+        narrowMetrics.exclusionCount,
+        0,
+        "an image outside the text column must not add an unnecessary exclusion: " +
+          JSON.stringify(narrowMetrics),
+      );
+    }
+
+    await win.setViewportSize({ width: wideViewportWidth, height: originalViewport.height });
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".page-image");
+      return element instanceof HTMLElement &&
+        Number(element.dataset.renderedX) === Number(element.dataset.storedX);
+    });
+    assert.equal(await image.getAttribute("data-stored-x"), "900");
+    assert.equal(await image.getAttribute("data-rendered-x"), "900",
+      "widening the window restores the original image position");
+
+    await win.setViewportSize(originalViewport);
+  });
+
+  await step("a wide source shows only its caption below even inside a portrait frame", async () => {
+    const initialCount = await win.locator(".page-image").count();
+    await dropLandscapeImage(win, 720, 420);
+    await win.waitForFunction((count) => document.querySelectorAll(".page-image").length === count + 1, initialCount);
+    const wideImage = win.locator(".page-image").last();
+    const sourceSize = await wideImage.locator("img").evaluate((element) => ({
+      width: element.naturalWidth,
+      height: element.naturalHeight,
+    }));
+    assert.ok(sourceSize.width > sourceSize.height, "the image file itself is landscape");
+
+    const bottomGrip = await wideImage.locator('[data-resize="bottom"]').boundingBox();
+    assert.ok(bottomGrip);
+    await win.mouse.move(bottomGrip.x + bottomGrip.width / 2, bottomGrip.y + bottomGrip.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(bottomGrip.x + bottomGrip.width / 2, bottomGrip.y + bottomGrip.height / 2 + 300, { steps: 8 });
+    await win.mouse.up();
+    const frame = await wideImage.boundingBox();
+    assert.ok(frame && frame.height > frame.width, "the editable frame is intentionally portrait");
+
+    const menu = win.getByRole("menu", { name: "Image actions" });
+    await wideImage.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Add caption" }).click();
+    const captionInput = win.getByRole("textbox", { name: "Image caption" });
+    await captionInput.fill("Caption below the wide image");
+    await win.getByRole("button", { name: "Save caption" }).click();
+
+    await wideImage.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Lock image" }).click();
+    await wideImage.click();
+    const viewer = win.getByRole("dialog", { name: "Article image viewer" });
+    await viewer.waitFor({ state: "visible" });
+    assert.equal(await viewer.getAttribute("data-layout"), "landscape",
+      "layout must follow the source aspect ratio rather than the frame");
+    assert.equal(await viewer.locator(".locked-image-focus__landscape-copy").textContent(), "Caption below the wide image");
+    assert.equal(await viewer.locator(".locked-image-focus__portrait-layout").count(), 0);
+    assert.equal(await viewer.getByText("Lorem Ipsum", { exact: false }).count(), 0,
+      "the full note article must not appear in the landscape viewer");
+    await win.keyboard.press("Escape");
+    await viewer.waitFor({ state: "detached" });
+
+    await wideImage.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Unlock image" }).click();
+    await wideImage.click();
+    await wideImage.press("Delete");
+    await win.waitForFunction((count) => document.querySelectorAll(".page-image").length === count, initialCount);
+  });
+
+  await step("a portrait source shows only its caption in the direction-matched column", async () => {
+    const initialCount = await win.locator(".page-image").count();
+    await dropPortraitImage(win, 700, 420);
+    await win.waitForFunction((count) => document.querySelectorAll(".page-image").length === count + 1, initialCount);
+    const portraitImage = win.locator(".page-image").last();
+    const sourceSize = await portraitImage.locator("img").evaluate((element) => ({
+      width: element.naturalWidth,
+      height: element.naturalHeight,
+    }));
+    assert.ok(sourceSize.height > sourceSize.width, "the image file itself is portrait");
+
+    const menu = win.getByRole("menu", { name: "Image actions" });
+    await portraitImage.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Add caption" }).click();
+    const rtlCaption = win.getByRole("textbox", { name: "Image caption" });
+    await rtlCaption.fill("این کپشن فارسی باید در ستون راست باشد.");
+    await win.getByRole("button", { name: "Save caption" }).click();
+
+    await portraitImage.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Lock image" }).click();
+    await portraitImage.click();
+    const viewer = win.getByRole("dialog", { name: "Article image viewer" });
+    await viewer.waitFor({ state: "visible" });
+    assert.equal(await viewer.getAttribute("data-layout"), "portrait");
+    assert.equal(await viewer.locator(".locked-image-focus__column--ltr").textContent(), "",
+      "an RTL caption must not appear in the LTR column");
+    assert.equal(await viewer.locator(".locked-image-focus__column--rtl").textContent(), "این کپشن فارسی باید در ستون راست باشد.");
+    assert.equal(await viewer.getByText("Lorem Ipsum", { exact: false }).count(), 0,
+      "the portrait image view must never render the note article");
+    await win.keyboard.press("Escape");
+    await viewer.waitFor({ state: "detached" });
+
+    await portraitImage.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Unlock image" }).click();
+    await portraitImage.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Edit caption" }).click();
+    const ltrCaption = win.getByRole("textbox", { name: "Image caption" });
+    await ltrCaption.fill("This English caption belongs on the left.");
+    await win.getByRole("button", { name: "Save caption" }).click();
+    await portraitImage.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Lock image" }).click();
+    await portraitImage.click();
+    await viewer.waitFor({ state: "visible" });
+    assert.equal(await viewer.locator(".locked-image-focus__column--ltr").textContent(), "This English caption belongs on the left.");
+    assert.equal(await viewer.locator(".locked-image-focus__column--rtl").textContent(), "",
+      "an LTR caption must not appear in the RTL column");
+    assert.equal(await viewer.getByText("Lorem Ipsum", { exact: false }).count(), 0);
+    await win.keyboard.press("Escape");
+    await viewer.waitFor({ state: "detached" });
+
+    await portraitImage.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Unlock image" }).click();
+    await portraitImage.click();
+    await portraitImage.press("Delete");
+    await win.waitForFunction((count) => document.querySelectorAll(".page-image").length === count, initialCount);
+  });
+
+  await step("two staggered page images wrap only their own vertical intervals", async () => {
+    // Put the existing landscape frame clearly on the left side of the text
+    // column, then drop a second frame on the right at a lower Y coordinate.
+    // The combined-float implementation emits one widget per occupied side,
+    // not one widget per image.
+    const firstImage = win.locator(".page-image").first();
+    const firstBox = await firstImage.boundingBox();
+    assert.ok(firstBox);
+    const firstStoredX = Number(await firstImage.getAttribute("data-stored-x"));
+    const targetFirstX = 100;
+    const dragDelta = targetFirstX - firstStoredX;
+    if (Math.abs(dragDelta) > 1) {
+      await win.mouse.move(firstBox.x + firstBox.width / 2, firstBox.y + firstBox.height / 2);
+      await win.mouse.down();
+      await win.mouse.move(
+        firstBox.x + firstBox.width / 2 + dragDelta,
+        firstBox.y + firstBox.height / 2,
+        { steps: 8 },
+      );
+      await win.mouse.up();
+    }
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".page-image");
+      return element instanceof HTMLElement && Number(element.dataset.storedX) === 100;
+    });
+
+    const secondDropX = await win.evaluate(() => {
+      const page = document.querySelector(".page");
+      const body = document.querySelector(".note-body");
+      if (!page || !body) throw new Error("Page or note body is missing");
+      const pageRect = page.getBoundingClientRect();
+      const bodyRect = body.getBoundingClientRect();
+      // dropOnePixelImage centres its 480px frame at x. This places its right
+      // edge 30px inside the text column's right boundary.
+      return Math.max(240, bodyRect.right - pageRect.left - 270);
+    });
+    // Start the second frame far enough below the first to leave a real text
+    // corridor between their exclusion intervals.
+    await dropOnePixelImage(win, secondDropX, 1120);
+    await win.waitForFunction(() => {
+      const count = document.querySelectorAll(".note-body__image-exclusion").length;
+      return count >= 1 && count <= 2;
+    });
+
+    const layout = await win.evaluate(() => {
+      const images = Array.from(document.querySelectorAll(".page-image"));
+      const body = document.querySelector(".note-body");
+      if (images.length !== 2 || !body) throw new Error("Both page images and note text must be present");
+
+      const [firstImage, secondImage] = images;
+      const firstRect = firstImage.getBoundingClientRect();
+      const secondRect = secondImage.getBoundingClientRect();
+      const bodyRect = body.getBoundingClientRect();
+      const exclusions = Array.from(body.querySelectorAll(".note-body__image-exclusion"));
+      if (exclusions.some((item) => item.parentElement !== body)) {
+        throw new Error("Image floats must be direct children of the editable ProseMirror root");
+      }
+
+      // Measure actual text fragments only. Selecting the entire body also
+      // returns the bounding boxes of our invisible float widgets, which are
+      // exclusions rather than rendered text and would create false overlaps.
+      const textRects = [];
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
+        acceptNode: (node) => (node.textContent ?? "").trim()
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_REJECT,
+      });
+      while (walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(walker.currentNode);
+        textRects.push(...Array.from(range.getClientRects()).filter((rect) =>
+          rect.width > 0 && rect.height > 0
+        ));
+      }
+      const firstLineTop = textRects[0]?.top;
+      const firstLineRects = firstLineTop === undefined
+        ? []
+        : textRects.filter((rect) => Math.abs(rect.top - firstLineTop) < 1);
+      const overlaps = textRects.filter((rect) =>
+        [firstRect, secondRect].some((imageRect) =>
+          rect.right > imageRect.left + 1 &&
+          rect.left < imageRect.right - 1 &&
+          rect.bottom > imageRect.top + 1 &&
+          rect.top < imageRect.bottom - 1
+        )
+      );
+
+      const exclusionPaths = exclusions.map((element) => getComputedStyle(element).shapeOutside);
+      const polygonPointCount = exclusionPaths.reduce((total, path) => {
+        if (!path.startsWith("polygon(evenodd,")) return total;
+        // CSS polygon() stores its vertices as comma-separated coordinate pairs;
+        // it does not use SVG path commands such as "M".
+        return total + path.slice(path.indexOf(",") + 1, -1).split(",")
+          .filter((point) => point.trim().length > 0).length;
+      }, 0);
+      return {
+        floatCount: exclusions.length,
+        polygonPointCount,
+        exclusionPaths,
+        textLineCount: textRects.length,
+        overlapCount: overlaps.length,
+        textBetweenImages: textRects.some((rect) =>
+          rect.top >= firstRect.bottom + 1 && rect.bottom <= secondRect.top - 1
+        ),
+        firstImageBottom: firstRect.bottom,
+        secondImageTop: secondRect.top,
+        firstAndSecondImagesStaggered: secondRect.top > firstRect.top,
+      };
+    });
+
+    assert.ok(layout.floatCount >= 1 && layout.floatCount <= 2,
+      "two images should be represented by at most one combined float per side");
+    assert.ok(
+      layout.exclusionPaths.every((path) => path.startsWith("polygon(evenodd,")),
+      "each combined text exclusion must be a CSS polygon: " + JSON.stringify(layout.exclusionPaths),
+    );
+    assert.ok(
+      layout.polygonPointCount >= 8,
+      "the combined polygons must preserve both image exclusion intervals: " +
+        JSON.stringify(layout.exclusionPaths),
+    );
+    assert.ok(layout.firstAndSecondImagesStaggered, "the second image must start lower than the first");
+    assert.ok(layout.textLineCount > 0, "the note should contain measurable text lines");
+    assert.ok(layout.textBetweenImages,
+      "text must resume in the clear vertical corridor between the two image exclusions");
+    assert.equal(layout.overlapCount, 0,
+      "no rendered text line should cross either image frame");
+
+    // Keep the existing resize/crop checks focused on the original first image.
+    const secondImage = win.locator(".page-image").nth(1);
+    await secondImage.click();
+    await secondImage.press("Delete");
+    await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
+  });
+
+  await step("snapping page images creates fixed banners with one-edge resizing", async () => {
+    const main = win.locator(".main");
+    // Earlier image-flow cases can leave the reading pane scrolled. A
+    // horizontal banner is anchored at the page's top edge, so reset the
+    // scroll position before testing its pointer resize grip.
+    await main.evaluate((element) => { element.scrollTop = 0; });
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".main");
+      return element instanceof HTMLElement && element.scrollTop === 0;
+    });
+    const mainBounds = await main.boundingBox();
+    assert.ok(mainBounds);
+
+    const addImage = async () => {
+      const previousCount = await win.locator(".page-image").count();
+      await dropOnePixelImage(win, 760, 480);
+      await win.waitForFunction((count) =>
+        document.querySelectorAll(".page-image").length === count + 1
+      , previousCount);
+      return win.locator(".page-image").last();
+    };
+
+    const dragTo = async (image, targetX, targetY) => {
+      const frame = await image.boundingBox();
+      assert.ok(frame);
+      await win.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
+      await win.mouse.down();
+      await win.mouse.move(targetX, targetY, { steps: 8 });
+      assert.equal(await win.locator(".page-image-snap-zone").count(), 3,
+        "three snap grips appear only while an image is being dragged");
+      await win.mouse.up();
+      await win.locator(".page-image-snap-zone").waitFor({ state: "detached" });
+    };
+
+    const removeBanner = async (image) => {
+      const previousCount = await win.locator(".page-image").count();
+      await image.press("Delete");
+      await win.waitForFunction((count) =>
+        document.querySelectorAll(".page-image").length === count - 1
+      , previousCount);
+    };
+
+    // Left-side vertical banner: the frame is fixed and only its inner/right edge resizes.
+    let image = await addImage();
+    await dragTo(image, mainBounds.x + 16, mainBounds.y + mainBounds.height / 2);
+    assert.equal(await image.evaluate((element) =>
+      element.classList.contains("page-image--banner-vertical")
+    ), true);
+    assert.equal(await image.evaluate((element) => getComputedStyle(element).position), "fixed");
+    assert.equal(await image.locator("[data-banner-resize]").count(), 1);
+    assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 0);
+    let before = await image.boundingBox();
+    assert.ok(before);
+    const leftGrip = image.locator('[data-banner-resize="vertical-left"]');
+    let grip = await leftGrip.boundingBox();
+    assert.ok(grip);
+    await win.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(grip.x + grip.width / 2 + 36, grip.y + grip.height / 2, { steps: 5 });
+    await win.mouse.up();
+    let after = await image.boundingBox();
+    assert.ok(after && after.width > before.width + 20);
+    assert.ok(Math.abs(after.x - before.x) < 1, "the outer left edge stays fixed while the inner edge moves");
+    await removeBanner(image);
+    assert.equal(await win.locator(".main").evaluate((element) =>
+      element.classList.contains("main--banner-vertical")
+    ), false);
+
+    // Right-side vertical banner: its outer/right edge stays fixed.
+    image = await addImage();
+    await dragTo(image, mainBounds.x + mainBounds.width - 16, mainBounds.y + mainBounds.height / 2);
+    assert.equal(await image.evaluate((element) =>
+      element.classList.contains("page-image--banner-right")
+    ), true);
+    before = await image.boundingBox();
+    assert.ok(before);
+    grip = await image.locator('[data-banner-resize="vertical-right"]').boundingBox();
+    assert.ok(grip);
+    await win.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(grip.x + grip.width / 2 - 36, grip.y + grip.height / 2, { steps: 5 });
+    await win.mouse.up();
+    after = await image.boundingBox();
+    assert.ok(after && after.width > before.width + 20);
+    assert.ok(Math.abs((after.x + after.width) - (before.x + before.width)) < 1,
+      "the outer right edge stays fixed while the inner edge moves");
+    await removeBanner(image);
+
+    // Horizontal banner: the target is at the top center, and only the lower edge resizes.
+    image = await addImage();
+    await dragTo(image, mainBounds.x + mainBounds.width / 2, mainBounds.y + 16);
+    assert.equal(await image.evaluate((element) =>
+      element.classList.contains("page-image--banner-horizontal")
+    ), true);
+    assert.equal(await image.evaluate((element) => getComputedStyle(element).position), "relative");
+    assert.equal(await image.locator("[data-banner-resize]").count(), 1);
+    assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 0);
+    before = await image.boundingBox();
+    assert.ok(before);
+    grip = await image.locator('[data-banner-resize="horizontal"]').boundingBox();
+    assert.ok(grip);
+    const horizontalGripCenter = {
+      x: grip.x + grip.width / 2,
+      y: grip.y + grip.height / 2,
+    };
+    await win.mouse.move(horizontalGripCenter.x, horizontalGripCenter.y);
+    await win.mouse.down();
+    await win.mouse.move(horizontalGripCenter.x, horizontalGripCenter.y + 36, { steps: 5 });
+    await win.mouse.up();
+    after = await image.boundingBox();
+    const horizontalResizeMetrics = await image.evaluate((element) => {
+      const resize = element.querySelector('[data-banner-resize="horizontal"]');
+      const frame = element.getBoundingClientRect();
+      const handle = resize?.getBoundingClientRect();
+      const point = {
+        x: handle ? handle.x + handle.width / 2 : 0,
+        y: handle ? handle.y + handle.height / 2 : 0,
+      };
+      const hit = document.elementFromPoint(point.x, point.y);
+      const handleStyle = resize ? getComputedStyle(resize) : null;
+      return {
+        layout: element.className,
+        inlineHeight: element.style.height,
+        computedHeight: getComputedStyle(element).height,
+        frame: { x: frame.x, y: frame.y, width: frame.width, height: frame.height },
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        handle: handle ? {
+          x: handle.x,
+          y: handle.y,
+          width: handle.width,
+          height: handle.height,
+          position: handleStyle?.position,
+          top: handleStyle?.top,
+          bottom: handleStyle?.bottom,
+          pointerEvents: handleStyle?.pointerEvents,
+          zIndex: handleStyle?.zIndex,
+        } : null,
+        hitTarget: hit ? {
+          tagName: hit.tagName,
+          className: typeof hit.className === "string" ? hit.className : "",
+          bannerResize: hit.closest("[data-banner-resize]")?.getAttribute("data-banner-resize") ?? null,
+        } : null,
+      };
+    });
+    assert.ok(
+      after && after.height > before.height + 20,
+      "horizontal banner handle should increase height: " + JSON.stringify({
+        beforeHeight: before.height,
+        afterHeight: after?.height,
+        horizontalGripCenter,
+        horizontalResizeMetrics,
+      }),
+    );
+    assert.ok(Math.abs(after.y - before.y) < 1,
+      "the upper edge stays fixed while the lower edge moves");
+    await removeBanner(image);
+    assert.equal(await win.locator(".page-image-snap-zone").count(), 0);
+  });
+
+  await step("side grips resize on one axis and corner grips resize proportionally", async () => {
+    const image = win.locator(".page-image").first();
+    // Removing the temporary snapped banner clears selection; explicitly
+    // select the remaining free image before expecting its resize handles.
+    await image.click();
+    await win.waitForFunction(() => {
+      const selected = document.querySelector(".page-image.page-image--selected");
+      return selected instanceof HTMLElement &&
+        selected.querySelectorAll(".page-image__handle, .page-image__corner").length === 8;
+    });
+    const beforeResize = await image.boundingBox();
+    assert.ok(beforeResize);
+    const handle = image.locator('[data-resize="right"]');
+    const grip = await handle.boundingBox();
+    assert.ok(grip && grip.width >= 3 && grip.height >= 30);
+    await win.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(grip.x + grip.width / 2 + 72, grip.y + grip.height / 2, { steps: 6 });
+    await win.mouse.up();
+
+    const afterResize = await image.boundingBox();
+    assert.ok(afterResize && afterResize.width > beforeResize.width + 40);
+    assert.equal(Math.round(afterResize.height), Math.round(beforeResize.height),
+      "the right-side grip changes width only");
+
+    const topHandle = image.locator('[data-resize="top"]');
+    await topHandle.scrollIntoViewIfNeeded();
+    const beforeHeightResize = await image.boundingBox();
+    assert.ok(beforeHeightResize);
+    const topBounds = await topHandle.boundingBox();
+    assert.ok(topBounds);
+    const topGripCenter = {
+      x: topBounds.x + topBounds.width / 2,
+      y: topBounds.y + topBounds.height / 2,
+    };
+    const topGripHit = await win.evaluate((point) => {
+      const hit = document.elementFromPoint(point.x, point.y);
+      return {
+        tagName: hit?.tagName ?? null,
+        className: hit && typeof hit.className === "string" ? hit.className : "",
+        resize: hit?.closest("[data-resize]")?.getAttribute("data-resize") ?? null,
+      };
+    }, topGripCenter);
+    assert.equal(
+      topGripHit.resize,
+      "top",
+      "the visible top grip must be the actual pointer hit target: " + JSON.stringify({
+        topGripCenter, topBounds, topGripHit,
+      }),
+    );
+
+    const pageBoundsForTopResize = await win.locator(".page").boundingBox();
+    assert.ok(pageBoundsForTopResize);
+    const availableTopExpansion = Math.max(0, beforeHeightResize.y - pageBoundsForTopResize.y);
+    const topDragDistance = Math.min(42, Math.max(0, availableTopExpansion - 2));
+    assert.ok(
+      topDragDistance > 5,
+      "the image must have enough space above it to exercise the top grip: " +
+        JSON.stringify({beforeHeightResize, pageBoundsForTopResize, availableTopExpansion}),
+    );
+    const fixedBottomBeforeTopResize = beforeHeightResize.y + beforeHeightResize.height;
+    await win.mouse.move(topGripCenter.x, topGripCenter.y);
+    await win.mouse.down();
+    await win.mouse.move(topGripCenter.x, topGripCenter.y - topDragDistance, { steps: 5 });
+    await win.mouse.up();
+    const afterHeightResize = await image.boundingBox();
+    assert.ok(
+      afterHeightResize && afterHeightResize.height > beforeHeightResize.height + topDragDistance - 3,
+      "the top resize grip grows by the available drag distance without crossing the page top: " +
+        JSON.stringify({
+          beforeHeight: beforeHeightResize.height,
+          afterHeight: afterHeightResize?.height,
+          topDragDistance,
+          availableTopExpansion,
+          topGripCenter,
+          topGripHit,
+        }),
+    );
+    assert.ok(afterHeightResize.y >= pageBoundsForTopResize.y - 1,
+      "top resizing cannot move the image above the page boundary");
+    assert.ok(
+      Math.abs((afterHeightResize.y + afterHeightResize.height) - fixedBottomBeforeTopResize) < 2,
+      "the top grip keeps the lower edge fixed",
+    );
+    assert.equal(Math.round(afterHeightResize.width), Math.round(beforeHeightResize.width),
+      "the top grip changes height only");
+
+    const beforeCornerResize = await image.boundingBox();
+    assert.ok(beforeCornerResize);
+    const corner = image.locator('[data-resize="bottom-right"]');
+    const cornerBounds = await corner.boundingBox();
+    assert.ok(cornerBounds);
+    await win.mouse.move(cornerBounds.x + cornerBounds.width / 2, cornerBounds.y + cornerBounds.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(cornerBounds.x + cornerBounds.width / 2 + 34,
+      cornerBounds.y + cornerBounds.height / 2 + 24, { steps: 5 });
+    await win.mouse.up();
+    const afterCornerResize = await image.boundingBox();
+    assert.ok(afterCornerResize && afterCornerResize.width > beforeCornerResize.width + 10);
+    assert.ok(afterCornerResize.height > beforeCornerResize.height + 10);
+    assert.ok(Math.abs(
+      afterCornerResize.width / afterCornerResize.height -
+      beforeCornerResize.width / beforeCornerResize.height
+    ) < 0.01, "corner grips preserve the image frame aspect ratio");
+
+    const beforeMove = await image.boundingBox();
+    assert.ok(beforeMove);
+    await win.mouse.move(beforeMove.x + beforeMove.width / 2, beforeMove.y + beforeMove.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(beforeMove.x + beforeMove.width / 2 + 38, beforeMove.y + beforeMove.height / 2 + 26, { steps: 4 });
+    await win.mouse.up();
+    const afterMove = await image.boundingBox();
+    assert.ok(afterMove && afterMove.x > beforeMove.x + 30 && afterMove.y > beforeMove.y + 18);
+
+    const page = win.locator(".page");
+    const main = win.locator(".main");
+    const pageBounds = await page.boundingBox();
+    const mainBounds = await main.boundingBox();
+    assert.ok(pageBounds && mainBounds);
+
+    // Attempt to drag beyond the upper-left edge. The image must stay reachable.
+    const current = await image.boundingBox();
+    assert.ok(current);
+    await win.mouse.move(current.x + current.width / 2, current.y + current.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(current.x - 1500, current.y - 1500, { steps: 8 });
+    await win.mouse.up();
+    const atTopLeft = await image.boundingBox();
+    assert.ok(atTopLeft);
+    assert.ok(atTopLeft.x >= mainBounds.x - 1, "the image must not cross main's left edge");
+    assert.ok(atTopLeft.y >= pageBounds.y - 1, "the image must not cross the page's top edge");
+
+    // Attempt to drag beyond the lower-right edge of the current scrollable page.
+    await win.mouse.move(atTopLeft.x + atTopLeft.width / 2, atTopLeft.y + atTopLeft.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(atTopLeft.x + atTopLeft.width / 2 + 3000,
+      atTopLeft.y + atTopLeft.height / 2 + 3000, { steps: 8 });
+    await win.mouse.up();
+    const atBottomRight = await image.boundingBox();
+    const expandedPage = await page.boundingBox();
+    const contentWidth = await main.evaluate((element) => element.clientWidth);
+    const pageHeight = await page.evaluate((element) => element.clientHeight);
+    assert.ok(atBottomRight && expandedPage);
+    assert.ok(atBottomRight.x + atBottomRight.width <= mainBounds.x + contentWidth + 1,
+      "the image must not cross main's right edge");
+    assert.ok(atBottomRight.y + atBottomRight.height <= expandedPage.y + pageHeight + 1,
+      "the image must not cross the page's bottom edge");
+
+    // Return to a safe visible position for the following crop-mode checks.
+    await win.mouse.move(atBottomRight.x + atBottomRight.width / 2, atBottomRight.y + atBottomRight.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(atBottomRight.x + atBottomRight.width / 2 + 40,
+      atBottomRight.y + atBottomRight.height / 2 - 80, { steps: 4 });
+    await win.mouse.up();
+    const restoredPosition = await image.boundingBox();
+    assert.ok(restoredPosition && restoredPosition.x > 30 && restoredPosition.y > 60);
+  });
+
+  await step("double-click crop mode shows guides and supports pan and zoom", async () => {
+    const image = win.locator(".page-image");
+    await image.dblclick();
+    await image.waitFor({ state: "visible" });
+    assert.equal(await image.evaluate((element) => element.classList.contains("page-image--cropping")), true);
+    assert.equal(await image.locator(".page-image__guides").count(), 1);
+
+    // Clicking anywhere outside the active image exits crop mode. A click
+    // inside the image (tested below) must continue to support crop gestures.
+    await win.locator(".breadcrumb").click();
+    assert.equal(
+      await image.evaluate((element) => element.classList.contains("page-image--cropping")),
+      false,
+      "clicking outside the image exits crop mode",
+    );
+    assert.equal(await image.locator(".page-image__guides").count(), 0);
+    await image.dblclick();
+    assert.equal(await image.evaluate((element) => element.classList.contains("page-image--cropping")), true);
+
+    const readImageLayout = () => image.locator("img").evaluate((element) => ({
+      width: Number.parseFloat(element.style.width),
+      height: Number.parseFloat(element.style.height),
+      left: Number.parseFloat(element.style.left),
+      top: Number.parseFloat(element.style.top),
+    }));
+
+    const bounds = await image.boundingBox();
+    assert.ok(bounds);
+    const centerX = bounds.x + bounds.width / 2;
+    const centerY = bounds.y + bounds.height / 2;
+    const beforeClick = await readImageLayout();
+
+    await win.mouse.click(centerX, centerY);
+    assert.deepEqual(
+      await readImageLayout(),
+      beforeClick,
+      "clicking in crop mode must not change the crop zoom or position",
+    );
+
+    await win.mouse.move(centerX, centerY);
+    await win.mouse.down();
+    await win.mouse.move(centerX + 28, centerY + 18, { steps: 4 });
+    await win.mouse.up();
+    const afterDefaultZoomDrag = await readImageLayout();
+    assert.equal(afterDefaultZoomDrag.width, beforeClick.width,
+      "dragging must not automatically increase the crop image width");
+    assert.equal(afterDefaultZoomDrag.height, beforeClick.height,
+      "dragging must not automatically increase the crop image height");
+
+    await win.mouse.move(centerX, centerY);
+    const main = win.locator(".main");
+    const scrollBeforeZoom = await main.evaluate((element) => element.scrollTop);
+    await win.mouse.wheel(0, -100);
+    const afterWheelZoom = await readImageLayout();
+    const scrollAfterZoom = await main.evaluate((element) => element.scrollTop);
+    assert.ok(afterWheelZoom.width > afterDefaultZoomDrag.width,
+      "the wheel must zoom the image in crop mode");
+    assert.ok(afterWheelZoom.height > afterDefaultZoomDrag.height,
+      "the wheel must zoom the image in crop mode");
+    assert.ok(Math.abs(afterWheelZoom.width / afterDefaultZoomDrag.width - 1.1) < 0.02,
+      "one wheel step should apply only the requested 10 percent zoom");
+
+    await win.mouse.move(centerX, centerY);
+    await win.mouse.down();
+    await win.mouse.move(centerX + 20, centerY + 14, { steps: 4 });
+    await win.mouse.up();
+    const afterPan = await readImageLayout();
+    assert.ok(afterPan.left !== afterWheelZoom.left || afterPan.top !== afterWheelZoom.top,
+      "dragging after an explicit zoom visibly pans the image");
+    assert.equal(afterPan.width, afterWheelZoom.width);
+    assert.equal(afterPan.height, afterWheelZoom.height);
+    assert.equal(scrollAfterZoom, scrollBeforeZoom,
+      "the same wheel gesture must not scroll the main text pane");
+
+    // Preserve the crop zoom while changing the frame height from the bottom.
+    await image.dblclick();
+    assert.equal(await image.evaluate((element) => element.classList.contains("page-image--cropping")), false);
+    const bottomGrip = image.locator('[data-resize="bottom"]');
+    const bottomGripBounds = await bottomGrip.boundingBox();
+    assert.ok(bottomGripBounds);
+    await win.mouse.move(bottomGripBounds.x + bottomGripBounds.width / 2, bottomGripBounds.y + bottomGripBounds.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(bottomGripBounds.x + bottomGripBounds.width / 2, bottomGripBounds.y + bottomGripBounds.height / 2 + 100, { steps: 5 });
+    await win.mouse.up();
+
+    const resizedCoverage = await image.evaluate((frame) => {
+      const content = frame.querySelector(".page-image__content");
+      if (!content) throw new Error("Image content is missing");
+      const f = frame.getBoundingClientRect();
+      const i = content.getBoundingClientRect();
+      return { frame: [f.left, f.top, f.right, f.bottom], image: [i.left, i.top, i.right, i.bottom] };
+    });
+    assert.ok(resizedCoverage.image[0] <= resizedCoverage.frame[0] + 1);
+    assert.ok(resizedCoverage.image[1] <= resizedCoverage.frame[1] + 1);
+    assert.ok(resizedCoverage.image[2] >= resizedCoverage.frame[2] - 1);
+    assert.ok(resizedCoverage.image[3] >= resizedCoverage.frame[3] - 1, "bottom resizing must not reveal the #111 background");
+
+    // Zoom all the way out at an extreme crop position; the frame stays covered.
+    await image.dblclick();
+    for (let index = 0; index < 6; index += 1) await win.mouse.wheel(0, 120);
+    const zoomOutCoverage = await image.evaluate((frame) => {
+      const content = frame.querySelector(".page-image__content");
+      if (!content) throw new Error("Image content is missing");
+      const f = frame.getBoundingClientRect();
+      const i = content.getBoundingClientRect();
+      return { frame: [f.left, f.top, f.right, f.bottom], image: [i.left, i.top, i.right, i.bottom], transform: getComputedStyle(content).transform };
+    });
+    assert.ok(zoomOutCoverage.image[0] <= zoomOutCoverage.frame[0] + 1);
+    assert.ok(zoomOutCoverage.image[1] <= zoomOutCoverage.frame[1] + 1);
+    assert.ok(zoomOutCoverage.image[2] >= zoomOutCoverage.frame[2] - 1);
+    assert.ok(zoomOutCoverage.image[3] >= zoomOutCoverage.frame[3] - 1, "zooming out must not reveal the #111 background");
+
+    // Clicking at minimum crop zoom must not trigger the deferred pan-headroom zoom.
+    const minimumZoomLayout = await image.locator("img").evaluate((element) => ({
+      width: element.style.width,
+      height: element.style.height,
+      left: element.style.left,
+      top: element.style.top,
+    }));
+    const minimumZoomFrame = await image.boundingBox();
+    assert.ok(minimumZoomFrame);
+    await win.mouse.click(
+      minimumZoomFrame.x + minimumZoomFrame.width / 2,
+      minimumZoomFrame.y + minimumZoomFrame.height / 2,
+    );
+    const layoutAfterSimpleClick = await image.locator("img").evaluate((element) => ({
+      width: element.style.width,
+      height: element.style.height,
+      left: element.style.left,
+      top: element.style.top,
+    }));
+    assert.deepEqual(layoutAfterSimpleClick, minimumZoomLayout,
+      "a simple click at minimum crop zoom must not zoom the image in");
+
+    // Restore a known persisted zoom level after verifying the minimum zoom.
+    for (let index = 0; index < 3; index += 1) await win.mouse.wheel(0, -100);
+
+    await image.dblclick();
+    assert.equal(await image.evaluate((element) => element.classList.contains("page-image--cropping")), false);
+    assert.equal(await image.locator(".page-image__guides").count(), 0);
+    assert.equal(await image.locator(".page-image__corner").count(), 4);
+    assert.equal(await image.locator(".page-image__handle").count(), 4);
+    // A landscape source inside a square frame must pan across the full original photo.
+    // Drop near the top of the page so its bottom edge has enough remaining
+    // page space to grow the landscape frame into a square. Earlier crop
+    // gestures may have scrolled the main pane, so reset it before using the
+    // page-relative drop coordinate.
+    const mainForLandscape = win.locator(".main");
+    await mainForLandscape.evaluate((element) => { element.scrollTop = 0; });
+    await win.waitForFunction(() => {
+      const main = document.querySelector(".main");
+      return main instanceof HTMLElement && main.scrollTop === 0;
+    });
+    await dropLandscapeImage(win, 700, 150);
+    await win.waitForFunction(() => document.querySelectorAll('.page-image').length === 2);
+    const landscape = win.locator('.page-image').nth(1);
+    const initialLandscape = await landscape.boundingBox();
+    const pageBoundsForSquare = await win.locator(".page").boundingBox();
+    assert.ok(initialLandscape && pageBoundsForSquare);
+    assert.ok(
+      initialLandscape.y >= 0 && initialLandscape.y < (await win.evaluate(() => window.innerHeight)),
+      "the landscape frame must start inside the viewport before resizing: " +
+        JSON.stringify({initialLandscape, pageBoundsForSquare}),
+    );
+    const targetHeight = initialLandscape.width;
+    const availableHeight = pageBoundsForSquare.y + pageBoundsForSquare.height - initialLandscape.y;
+    assert.ok(
+      availableHeight >= targetHeight - 1,
+      "the landscape fixture must have enough page space to become square: " +
+        JSON.stringify({initialLandscape, pageBoundsForSquare, targetHeight, availableHeight}),
+    );
+    const bottomResize = landscape.locator('[data-resize="bottom"]');
+    const resizeGrip = await bottomResize.boundingBox();
+    assert.ok(resizeGrip);
+    await win.mouse.move(resizeGrip.x + resizeGrip.width / 2, resizeGrip.y + resizeGrip.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(resizeGrip.x + resizeGrip.width / 2, resizeGrip.y + resizeGrip.height / 2 + targetHeight - initialLandscape.height, { steps: 6 });
+    await win.mouse.up();
+    const squareFrame = await landscape.boundingBox();
+    assert.ok(
+      squareFrame && Math.abs(squareFrame.width - squareFrame.height) < 3,
+      "the landscape image frame should be square: " + JSON.stringify({
+        squareFrame, targetHeight, availableHeight,
+      }),
+    );
+    await landscape.dblclick();
+
+    const panAndMeasure = async (dx, dy) => {
+      const bounds = await landscape.boundingBox();
+      assert.ok(bounds);
+      await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+      await win.mouse.down();
+      await win.mouse.move(bounds.x + bounds.width / 2 + dx, bounds.y + bounds.height / 2 + dy, { steps: 8 });
+      await win.mouse.up();
+      return landscape.evaluate((frame) => {
+        const content = frame.querySelector('.page-image__content');
+        const f = frame.getBoundingClientRect();
+        const i = content.getBoundingClientRect();
+        return { frame: [f.left, f.top, f.right, f.bottom], image: [i.left, i.top, i.right, i.bottom] };
+      });
+    };
+
+    const landscapeLeft = await panAndMeasure(900, 0);
+    assert.ok(Math.abs(landscapeLeft.image[0] - landscapeLeft.frame[0]) < 2, 'landscape photo must reach its left edge');
+    const landscapeRight = await panAndMeasure(-1800, 0);
+    assert.ok(Math.abs(landscapeRight.image[2] - landscapeRight.frame[2]) < 2, 'landscape photo must reach its right edge');
+    const landscapeTop = await panAndMeasure(0, 1800);
+    assert.ok(Math.abs(landscapeTop.image[1] - landscapeTop.frame[1]) < 2, 'zoomed landscape photo must reach its top edge');
+    const landscapeBottom = await panAndMeasure(0, -3600);
+    assert.ok(Math.abs(landscapeBottom.image[3] - landscapeBottom.frame[3]) < 2, 'zoomed landscape photo must reach its bottom edge');
+
+    await landscape.dblclick();
+    await landscape.click();
+    await landscape.press('Delete');
+    await win.waitForFunction(() => document.querySelectorAll('.page-image').length === 1);
+
+    await step("centering a page image keeps heading and text layout stable", async () => {
+      // Use a fresh, visible fixture rather than the image left at the edge by
+      // previous resize-boundary tests. Keep the original image untouched for
+      // the persistence-after-restart scenario.
+      const main = win.locator(".main");
+      await main.evaluate((element) => { element.scrollTop = 0; });
+      await win.waitForFunction(() => {
+        const element = document.querySelector(".main");
+        return element instanceof HTMLElement && element.scrollTop === 0;
+      });
+      await dropOnePixelImage(win, 180, 380);
+      await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
+      const image = win.locator(".page-image").last();
+      const imageBefore = await image.boundingBox();
+      const pageBounds = await win.locator(".page").boundingBox();
+      const contentBounds = await win.locator(".note-content").boundingBox();
+      assert.ok(imageBefore && pageBounds && contentBounds);
+      assert.ok(
+        imageBefore.y >= 0 && imageBefore.y < (await win.evaluate(() => window.innerHeight)),
+        "the centering fixture must begin inside the viewport: " +
+          JSON.stringify({imageBefore, pageBounds}),
+      );
+
+      const targetLeft = contentBounds.x + (contentBounds.width - imageBefore.width) / 2;
+      const targetTop = pageBounds.y + 110;
+      const startX = imageBefore.x + imageBefore.width / 2;
+      const startY = imageBefore.y + imageBefore.height / 2;
+      const deltaX = targetLeft - imageBefore.x;
+      const deltaY = targetTop - imageBefore.y;
+
+      await win.mouse.move(startX, startY);
+      await win.mouse.down();
+      await win.mouse.move(startX + deltaX, startY + deltaY, { steps: 10 });
+      await win.mouse.up();
+      await win.waitForTimeout(100);
+
+      const snapshots = await win.evaluate(() => new Promise((resolve) => {
+        const round = (value) => Math.round(value * 10) / 10;
+        const sample = () => {
+          const header = document.querySelector(".note-header");
+          const title = document.querySelector(".note-title");
+          const editor = document.querySelector(".note-editor");
+          const body = document.querySelector(".note-body");
+          if (!header || !title || !editor || !body) throw new Error("Note layout is incomplete");
+          return [header, title, editor, body].flatMap((element) => {
+            const rect = element.getBoundingClientRect();
+            return [round(rect.left), round(rect.top), round(rect.width), round(rect.height)];
+          });
+        };
+
+        const values = [];
+        const nextFrame = () => {
+          values.push(sample());
+          if (values.length === 12) resolve(values);
+          else requestAnimationFrame(nextFrame);
+        };
+        requestAnimationFrame(nextFrame);
+      }));
+
+      assert.equal(
+        new Set(snapshots.map((value) => JSON.stringify(value))).size,
+        1,
+        "the heading and note text geometry must not oscillate after centering an image",
+      );
+
+      const centred = await image.boundingBox();
+      const titleBounds = await win.locator(".note-title").boundingBox();
+      assert.ok(centred && titleBounds);
+      assert.ok(
+        Math.abs((centred.x + centred.width / 2) -
+          (contentBounds.x + contentBounds.width / 2)) < 2,
+        "the temporary image should be horizontally centred: " + JSON.stringify({
+          centred, contentBounds, imageBefore, targetLeft, deltaX, deltaY,
+        }),
+      );
+      assert.ok(titleBounds.y >= centred.y + centred.height + 17,
+        "the heading should remain below a centred image");
+
+      // Delete only the temporary fixture. The original image remains intact
+      // for the persistence and restart checks below.
+      await image.click();
+      await image.press("Delete");
+      await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
+    });
+
+    await win.waitForTimeout(1200);
+    // Snapshot the original image's persisted geometry after all edits have
+    // settled. Comparing against this snapshot avoids assumptions about a
+    // fixed width that earlier resize tests may legitimately change.
+    persistedImageBeforeRestart = await win.locator(".page-image").first().evaluate((element) => {
+      const content = element.querySelector("img");
+      if (!(content instanceof HTMLImageElement)) throw new Error("Original image content is missing");
+      return {
+        left: element.style.left,
+        top: element.style.top,
+        width: element.style.width,
+        height: element.style.height,
+        imageLeft: content.style.left,
+        imageTop: content.style.top,
+        imageWidth: content.style.width,
+        imageHeight: content.style.height,
+        imageTransform: content.style.transform,
+        objectPosition: content.style.objectPosition,
+      };
+    });
+    await app.close();
+  });
+
+  app = await launch();
+  win = await app.firstWindow();
+  await win.waitForSelector(".note-body", { timeout: 30_000 });
+
+  await step("position, dimensions and crop survive an application restart", async () => {
+    const image = win.locator(".page-image");
+    await image.waitFor({ timeout: 10_000 });
+    const restored = await image.evaluate((element) => {
+      const content = element.querySelector("img");
+      return {
+        left: element.style.left,
+        top: element.style.top,
+        width: element.style.width,
+        height: element.style.height,
+        imageLeft: content.style.left,
+        imageTop: content.style.top,
+        imageWidth: content.style.width,
+        imageHeight: content.style.height,
+        imageTransform: content.style.transform,
+        objectPosition: content.style.objectPosition,
+      };
+    });
+    assert.ok(persistedImageBeforeRestart, "the image geometry must be captured before restart");
+    assert.deepEqual(
+      restored,
+      persistedImageBeforeRestart,
+      "position, frame dimensions and crop geometry must persist exactly across restart",
+    );
+    assert.ok(Number.isFinite(Number.parseFloat(restored.left)));
+    assert.ok(Number.isFinite(Number.parseFloat(restored.top)));
+    assert.ok(Number.parseFloat(restored.width) > 0);
+    assert.ok(Number.parseFloat(restored.height) > 0);
+    assert.ok(Number.parseFloat(restored.imageWidth) >= Number.parseFloat(restored.width));
+    assert.ok(Number.parseFloat(restored.imageHeight) >= Number.parseFloat(restored.height));
+  });
+
   await step("window content is 1280x800", async () => {
     assert.deepEqual(await win.evaluate(() => [innerWidth, innerHeight]), [1280, 800]);
   });
@@ -834,17 +3102,134 @@ try {
     );
   });
 
+  await step("numbered list markers align with the first line of item text", async () => {
+    const body = win.locator(".note-body");
+    await body.click();
+    await win.keyboard.press("ControlOrMeta+End");
+    await win.keyboard.press("Enter");
+    await win.getByRole("button", { name: "Numbered list" }).click();
+    const longNumberedLabel = "Numbered list marker remains aligned with the first line even when this item wraps onto several lines. ".repeat(4);
+    await win.keyboard.type(longNumberedLabel);
+
+    const item = body.locator('ol[data-type="orderedList"] > li').last();
+    await item.waitFor({ state: "visible" });
+    const layout = await item.evaluate((element) => {
+      const paragraph = element.querySelector(":scope > p");
+      if (!paragraph) throw new Error("The numbered list item has no paragraph");
+      const list = element.parentElement;
+      if (!list) throw new Error("The numbered list has no parent");
+      const range = document.createRange();
+      range.selectNodeContents(paragraph);
+      const lines = Array.from(range.getClientRects());
+      if (lines.length < 2) throw new Error("The numbered-item fixture did not wrap to a second line");
+      const itemRect = element.getBoundingClientRect();
+      const paragraphRect = paragraph.getBoundingClientRect();
+      return {
+        listStylePosition: getComputedStyle(list).listStylePosition,
+        listDirection: getComputedStyle(list).direction,
+        itemTop: itemRect.top,
+        paragraphTop: paragraphRect.top,
+        firstGlyphTop: lines[0].top,
+        lineCount: lines.length,
+      };
+    });
+
+    assert.equal(layout.listStylePosition, "outside");
+    assert.ok(
+      Math.abs(layout.itemTop - layout.paragraphTop) < 2,
+      "the numbered marker stays aligned with the first paragraph line box of a wrapped item: " +
+        JSON.stringify(layout),
+    );
+    assert.equal(layout.listDirection, "ltr");
+    assert.ok(layout.lineCount >= 2, "the numbered-item regression covers wrapped text");
+  });
+
   await step("checklists toggle with a click and expose keyboard-accessible styles", async () => {
     await win.locator(".note-body").click();
     await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.press("Enter");
     await win.getByRole("button", { name: "Checklist" }).click();
-    await win.keyboard.type("Checklist regression");
+    const longChecklistLabel = "Checklist regression keeps wrapped text aligned beneath the first line. ".repeat(5);
+    await win.keyboard.type(longChecklistLabel);
 
     const checkbox = win.locator(".task-list__checkbox").last();
     assert.equal(await checkbox.getAttribute("data-check-style"), "circle");
     assert.equal(await checkbox.getAttribute("aria-checked"), "false");
     assert.equal(await checkbox.getAttribute("aria-haspopup"), "menu");
+
+    const measureChecklistAlignment = () => checkbox.evaluate((element) => {
+      const item = element.closest(".task-list__item");
+      const content = item?.querySelector(".task-list__content");
+      const paragraph = content?.querySelector("p");
+      if (!(item instanceof HTMLElement) || !(content instanceof HTMLElement) ||
+          !(paragraph instanceof HTMLElement)) {
+        throw new Error("The checklist item is missing its marker or paragraph content");
+      }
+
+      const range = document.createRange();
+      range.selectNodeContents(paragraph);
+      const textLines = Array.from(range.getClientRects());
+      if (textLines.length < 2) throw new Error("The checklist fixture did not wrap to a second line");
+      const firstLine = textLines[0];
+      const checkboxRect = element.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      const direction = getComputedStyle(paragraph).direction;
+      return {
+        display: getComputedStyle(item).display,
+        direction: getComputedStyle(item).direction,
+        paragraphDirection: direction,
+        lineCount: textLines.length,
+        textLineRects: textLines.map((line) => ({ left: line.left, right: line.right })),
+        checkboxCenterY: checkboxRect.top + checkboxRect.height / 2,
+        firstLineCenterY: firstLine.top + firstLine.height / 2,
+        firstLineLeft: firstLine.left,
+        firstLineRight: firstLine.right,
+        checkboxLeft: checkboxRect.left,
+        checkboxRight: checkboxRect.right,
+        contentLeft: contentRect.left,
+        contentRight: contentRect.right,
+      };
+    });
+
+    const ltrAlignment = await measureChecklistAlignment();
+    assert.equal(ltrAlignment.display, "flex", "Checklist marker and text share a flex row");
+    assert.equal(ltrAlignment.paragraphDirection, "ltr");
+    assert.ok(ltrAlignment.lineCount >= 2, "The checklist fixture covers wrapped text");
+    assert.ok(
+      Math.abs(ltrAlignment.checkboxCenterY - ltrAlignment.firstLineCenterY) < 2,
+      "The checkbox is vertically centred against the first text line in LTR",
+    );
+    assert.ok(ltrAlignment.checkboxRight < ltrAlignment.firstLineLeft, "The checkbox sits before the text in LTR");
+    assert.ok(
+      ltrAlignment.textLineRects.every((line) =>
+        line.left > ltrAlignment.checkboxRight && line.left >= ltrAlignment.contentLeft - 1 &&
+        line.right <= ltrAlignment.contentRight + 6),
+      "Every wrapped LTR line stays inside the text column and clear of the checkbox: " +
+        JSON.stringify(ltrAlignment),
+    );
+
+    const body = win.locator(".note-body");
+    const previousDirection = await body.getAttribute("dir");
+    await body.evaluate((element) => { element.setAttribute("dir", "rtl"); });
+    const rtlAlignment = await measureChecklistAlignment();
+    assert.equal(rtlAlignment.direction, "rtl");
+    assert.ok(rtlAlignment.lineCount >= 2);
+    assert.ok(
+      Math.abs(rtlAlignment.checkboxCenterY - rtlAlignment.firstLineCenterY) < 2,
+      "The checkbox is vertically centred against the first text line in RTL",
+    );
+    assert.ok(rtlAlignment.checkboxLeft > rtlAlignment.firstLineRight, "The checkbox sits after the text in RTL");
+    assert.ok(
+      rtlAlignment.textLineRects.every((line) =>
+        line.right < rtlAlignment.checkboxLeft && line.left >= rtlAlignment.contentLeft - 1 &&
+        line.right <= rtlAlignment.contentRight + 6),
+      "Every wrapped RTL line stays inside the text column and clear of the checkbox: " +
+        JSON.stringify(rtlAlignment),
+    );
+    await body.evaluate((element, direction) => {
+      if (direction === null) element.removeAttribute("dir");
+      else element.setAttribute("dir", direction);
+    }, previousDirection);
 
     await checkbox.click();
     assert.equal(await checkbox.getAttribute("aria-checked"), "true");
@@ -867,6 +3252,40 @@ try {
     );
     assert.equal(await checkbox.getAttribute("data-check-style"), "check");
     assert.equal(await checkbox.getAttribute("aria-checked"), "true");
+
+    // Open the style picker from the checkbox keyboard shortcut, move from
+    // Checkmark to Square, and select it without using the pointer.
+    await checkbox.press("Shift+F10");
+    await win.waitForFunction(() =>
+      document.activeElement?.textContent?.trim() === "Checkmark",
+    );
+    await win.keyboard.press("ArrowUp");
+    await win.waitForFunction(() =>
+      document.activeElement?.textContent?.trim() === "Square",
+    );
+    await win.keyboard.press("Enter");
+    await win.waitForFunction(() =>
+      document.querySelector(".task-list__checkbox")?.getAttribute("data-check-style") === "square" &&
+      document.querySelector(".task-list__checkbox")?.getAttribute("aria-expanded") === "false",
+    );
+    assert.equal(await checkbox.getAttribute("aria-checked"), "true");
+
+    // Escape closes the keyboard-opened menu without changing the check state.
+    await checkbox.press("Shift+F10");
+    await win.keyboard.press("Escape");
+    assert.equal(await checkbox.getAttribute("aria-expanded"), "false");
+    assert.equal(await checkbox.getAttribute("aria-checked"), "true");
+
+    // Space is the native keyboard activation for the role=checkbox button.
+    await checkbox.focus();
+    await checkbox.press("Space");
+    await win.waitForFunction(() =>
+      document.querySelector(".task-list__checkbox")?.getAttribute("aria-checked") === "false",
+    );
+    await checkbox.press("Space");
+    await win.waitForFunction(() =>
+      document.querySelector(".task-list__checkbox")?.getAttribute("aria-checked") === "true",
+    );
   });
 
   await step("highlight palette replaces a swatch without growing the palette", async () => {
@@ -1187,7 +3606,9 @@ try {
     const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
     const icon = headingButton.locator("svg");
 
-    assert.match(await icon.getAttribute("class") ?? "", /lucide-letter-h/);
+    // The toolbar may already remember a heading size selected by an
+    // earlier editing step; both the generic H and a stored level are valid.
+    assert.match(await icon.getAttribute("class") ?? "", /lucide-(letter-h|heading-[1-6])/);
     await headingButton.click({ button: "right" });
     await win.getByRole("menuitemradio", { name: "H6" }).click();
 
@@ -1233,8 +3654,8 @@ try {
     assert.equal(await headingButton.getAttribute("aria-label"), "Heading 6");
     assert.match(await headingButton.locator("svg").getAttribute("class") ?? "", /lucide-heading-6/);
     assert.equal(await win.locator(".note-body h6").count(), 2);
-    const body = await win.textContent(".note-body");
-    assert.ok(body.includes("EDIT-1") && body.includes("EDIT-2"));
+    const text = await win.textContent(".note-body");
+    assert.ok(text.includes("EDIT-1") && text.includes("EDIT-2"));
     assert.equal(await win.locator(".note-body hr").count(), 1);
     assert.equal(await win.locator(".note-body .note-comment").count(), 1);
     await win.locator(".note-body .note-comment").click();
@@ -1242,8 +3663,85 @@ try {
     assert.equal(await win.locator(".note-comments__reply p").textContent(), "Thanks for reviewing.");
     assert.equal(await win.locator(".note-body .note-math").getAttribute("data-latex"), "E=mc^2");
     const persistedCheckbox = win.locator(".task-list__checkbox").last();
-    assert.equal(await persistedCheckbox.getAttribute("data-check-style"), "check");
+    assert.equal(
+      await persistedCheckbox.getAttribute("data-check-style"),
+      "square",
+      "the keyboard-selected checklist style persists across restart",
+    );
     assert.equal(await persistedCheckbox.getAttribute("aria-checked"), "true");
+    assert.equal(await win.locator(".page-image").count(), 1, "the free-positioned image should survive restart");
+  });
+
+  await step("a snapped horizontal banner stays fixed after an application restart", async () => {
+    const main = win.locator(".main");
+    const image = win.locator(".page-image");
+    // The persisted free image may be lower on the page after earlier
+    // geometry tests. Bring both the image and the snap target into view
+    // before issuing a real pointer drag.
+    await main.evaluate((element) => { element.scrollTop = 0; });
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".main");
+      return element instanceof HTMLElement && element.scrollTop === 0;
+    });
+    await image.scrollIntoViewIfNeeded();
+    const mainBounds = await main.boundingBox();
+    const imageBounds = await image.boundingBox();
+    assert.ok(mainBounds && imageBounds);
+    assert.ok(
+      imageBounds.y >= 0 && imageBounds.y < (await win.evaluate(() => window.innerHeight)),
+      "the persisted image must be in the viewport before banner snapping: " +
+        JSON.stringify({mainBounds, imageBounds}),
+    );
+    await win.mouse.move(imageBounds.x + imageBounds.width / 2, imageBounds.y + imageBounds.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(
+      mainBounds.x + mainBounds.width / 2,
+      mainBounds.y + 16,
+      { steps: 10 },
+    );
+    await win.mouse.up();
+    await win.waitForFunction(() =>
+      document.querySelector(".page-image")?.classList.contains("page-image--banner-horizontal"),
+    );
+    assert.equal(await image.evaluate((element) =>
+      element.classList.contains("page-image--banner-horizontal")
+    ), true);
+    assert.equal(await image.evaluate((element) => getComputedStyle(element).position), "relative");
+
+    await win.waitForTimeout(1200);
+    await app.close();
+
+    app = await launch();
+    win = await app.firstWindow();
+    await win.waitForSelector(".note-body", { timeout: 30_000 });
+
+    const restoredBanner = win.locator(".page-image");
+    await restoredBanner.waitFor({ timeout: 10_000 });
+    assert.equal(await restoredBanner.evaluate((element) =>
+      element.classList.contains("page-image--banner-horizontal")
+    ), true, "the banner layout metadata should survive restart");
+    assert.equal(await restoredBanner.evaluate((element) => getComputedStyle(element).position), "relative");
+    await restoredBanner.click();
+    assert.equal(await restoredBanner.locator("[data-banner-resize]").count(), 1);
+    assert.equal(await restoredBanner.locator(".page-image__handle, .page-image__corner").count(), 0,
+      "a restored banner exposes only its single permitted resize grip");
+  });
+
+  await step("removing the selected page image is persisted", async () => {
+    const image = win.locator(".page-image");
+    await image.click();
+    await image.press("Delete");
+    await win.waitForSelector(".page-image", { state: "detached" });
+    await win.waitForTimeout(1200);
+    await app.close();
+  });
+
+  app = await launch();
+  win = await app.firstWindow();
+  await win.waitForSelector(".note-body", { timeout: 30_000 });
+
+  await step("a removed page image stays removed after restart", async () => {
+    assert.equal(await win.locator(".page-image").count(), 0);
   });
 
 
@@ -1339,8 +3837,22 @@ try {
       const pageRect = page.getBoundingClientRect();
       const contentRect = content.getBoundingClientRect();
       const outlineRect = outline.getBoundingClientRect();
+      const list = outline.querySelector(".note-toc__list");
+      const marker = outline.querySelector(".note-toc__indicator");
+      if (!list || !marker) throw new Error("The LTR TOC progress track is missing");
+      const listRect = list.getBoundingClientRect();
+      const markerRect = marker.getBoundingClientRect();
+      const markerStyle = getComputedStyle(marker);
+      const trackStyle = getComputedStyle(list, "::before");
 
       return {
+        layoutDirection: getComputedStyle(document.querySelector(".note-layout")).direction,
+        outlineOnLeft: outlineRect.right < contentRect.left,
+        indicatorOnLeft: Math.abs(listRect.left - markerRect.left) < 1,
+        indicatorLeftInset: markerStyle.left,
+        indicatorRightInset: markerStyle.right,
+        trackLeftInset: trackStyle.left,
+        trackRightInset: trackStyle.right,
         layoutFontSize: getComputedStyle(document.querySelector(".note-layout")).fontSize,
         contentWidth: contentRect.width,
         centerOffset: Math.abs(
@@ -1350,9 +3862,112 @@ try {
         outlineGap: contentRect.left - outlineRect.right,
       };
     });
+    assert.equal(outlineMetrics.layoutDirection, "ltr", "the initial TOC fixture is left-to-right");
+    assert.equal(outlineMetrics.outlineOnLeft, true, "LTR places the table of contents to the left of the article");
+    assert.equal(outlineMetrics.indicatorOnLeft, true, "the LTR TOC indicator sits on the left edge");
+    assert.equal(outlineMetrics.indicatorLeftInset, "0px", "the LTR active progress indicator is anchored to the physical left edge");
+    assert.ok(
+      Number.parseFloat(outlineMetrics.indicatorRightInset) > 0,
+      "the LTR indicator's opposite inset resolves outside its anchored left edge",
+    );
+    assert.equal(outlineMetrics.trackLeftInset, "0px", "the LTR progress track is anchored to the physical left edge");
+    assert.ok(
+      Number.parseFloat(outlineMetrics.trackRightInset) > 0,
+      "the LTR track's opposite inset resolves outside its anchored left edge",
+    );
     assert.ok(outlineMetrics.contentWidth >= 500, "The article keeps a comfortable width beside the outline");
     assert.ok(outlineMetrics.centerOffset < 1.5, "The article remains centred when the outline is visible");
     assert.ok(Math.abs(outlineMetrics.outlineGap - 32) < 2, "The outline keeps a consistent 32px gap");
+
+    const rtlMetrics = await win.evaluate(() => {
+      const layout = document.querySelector(".note-layout");
+      const content = document.querySelector(".note-content");
+      const outline = document.querySelector(".note-toc");
+      const body = document.querySelector(".note-body");
+      const list = document.querySelector(".note-toc__list");
+      const marker = document.querySelector(".note-toc__indicator");
+      if (!layout || !content || !outline || !body || !list || !marker) {
+        throw new Error("The RTL layout fixture is incomplete");
+      }
+
+      const previousDirections = [
+        layout.getAttribute("dir"),
+        outline.getAttribute("dir"),
+        list.getAttribute("dir"),
+        body.getAttribute("dir"),
+      ];
+      layout.setAttribute("dir", "rtl");
+      outline.setAttribute("dir", "rtl");
+      list.setAttribute("dir", "rtl");
+      body.setAttribute("dir", "rtl");
+
+      const bulletList = document.createElement("ul");
+      bulletList.dataset.type = "bulletList";
+      bulletList.dataset.rtlFixture = "true";
+      const bulletItem = document.createElement("li");
+      bulletItem.textContent = "فهرست آزمایشی راست به چپ";
+      bulletList.append(bulletItem);
+
+      const quote = document.createElement("blockquote");
+      quote.dataset.rtlFixture = "true";
+      const quoteParagraph = document.createElement("p");
+      quoteParagraph.textContent = "این یک نقل‌قول راست‌چین است.";
+      quote.append(quoteParagraph);
+      body.append(bulletList, quote);
+
+      const outlineRect = outline.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      const listRect = list.getBoundingClientRect();
+      const markerRect = marker.getBoundingClientRect();
+      const trackStyle = getComputedStyle(list, "::before");
+      const markerStyle = getComputedStyle(marker);
+      const bulletStyle = getComputedStyle(bulletList);
+      const bulletItemStyle = getComputedStyle(bulletItem);
+      const quoteStyle = getComputedStyle(quote);
+      const result = {
+        outlineOnRight: outlineRect.left > contentRect.right,
+        outlineGap: outlineRect.left - contentRect.right,
+        indicatorOnRight: Math.abs(listRect.right - markerRect.right) < 1,
+        indicatorRightInset: markerStyle.right,
+        trackRightInset: trackStyle.right,
+        trackLeftInset: trackStyle.left,
+        tocTextAlign: getComputedStyle(outline.querySelector(".note-toc__link")).textAlign,
+        bulletDirection: bulletStyle.direction,
+        bulletTextAlign: bulletStyle.textAlign,
+        bulletItemDirection: bulletItemStyle.direction,
+        quoteDirection: quoteStyle.direction,
+        quoteTextAlign: quoteStyle.textAlign,
+        quoteBorderRight: quoteStyle.borderRightWidth,
+        quoteBorderLeft: quoteStyle.borderLeftWidth,
+      };
+
+      bulletList.remove();
+      quote.remove();
+      [layout, outline, list, body].forEach((element, index) => {
+        const previous = previousDirections[index];
+        if (previous === null) element.removeAttribute("dir");
+        else element.setAttribute("dir", previous);
+      });
+      return result;
+    });
+
+    assert.equal(rtlMetrics.outlineOnRight, true, "RTL places the table of contents to the right of the article");
+    assert.ok(Math.abs(rtlMetrics.outlineGap - 32) < 2, "RTL keeps the same TOC/article gap");
+    assert.equal(rtlMetrics.indicatorOnRight, true, "the TOC indicator moves to the right edge in RTL");
+    assert.equal(rtlMetrics.indicatorRightInset, "0px", "the active progress indicator is anchored to the physical right edge");
+    assert.equal(rtlMetrics.trackRightInset, "0px", "the TOC progress track is anchored to the physical right edge");
+    assert.ok(
+      Number.parseFloat(rtlMetrics.trackLeftInset) > 0,
+      "the RTL track's opposite inset resolves outside its anchored right edge",
+    );
+    assert.equal(rtlMetrics.tocTextAlign, "right");
+    assert.equal(rtlMetrics.bulletDirection, "rtl");
+    assert.equal(rtlMetrics.bulletTextAlign, "right");
+    assert.equal(rtlMetrics.bulletItemDirection, "rtl");
+    assert.equal(rtlMetrics.quoteDirection, "rtl");
+    assert.equal(rtlMetrics.quoteTextAlign, "right");
+    assert.equal(rtlMetrics.quoteBorderRight, "2px");
+    assert.equal(rtlMetrics.quoteBorderLeft, "0px");
 
     const sticky = await toc.evaluate((element) => ({
       position: getComputedStyle(element).position,
@@ -1625,11 +4240,313 @@ try {
     await win.waitForFunction((width) => window.innerWidth === width, originalViewport.width);
 
     await win.locator(".note-comments__composer").getByRole("button", { name: "Close" }).click();
+
+    // Change the actual editable content in both directions. The app must
+    // recalculate the TOC side and its progress rail without DOM manipulation.
+    const firstTextBlock = noteBody.locator("p, h1, h2, h3, h4, h5, h6").first();
+    await firstTextBlock.fill("متن آزمایشی راست به چپ");
+    await win.waitForFunction(() => {
+      const layout = document.querySelector(".note-layout");
+      const toc = document.querySelector(".note-toc");
+      const body = document.querySelector(".note-body");
+      return layout?.getAttribute("dir") === "rtl" &&
+        toc?.getAttribute("dir") === "rtl" &&
+        body?.getAttribute("dir") === "rtl" &&
+        getComputedStyle(body).direction === "rtl";
+    });
+
+    // A blank paragraph has no strong character for dir=auto to inspect.
+    // It must inherit the RTL editing-host direction so a fresh caret starts
+    // on the right, instead of falling back to the browser's default LTR.
+    await noteBody.click();
+    await win.keyboard.press("ControlOrMeta+End");
+    await win.keyboard.press("Enter");
+    const emptyRtlParagraph = noteBody.locator('p[dir="auto"]').last();
+    await win.waitForFunction(() => {
+      const paragraph = Array.from(document.querySelectorAll('.note-body p[dir="auto"]'))
+        .at(-1);
+      return paragraph instanceof HTMLElement &&
+        paragraph.textContent === "" &&
+        Boolean(paragraph.querySelector(":scope > br.ProseMirror-trailingBreak")) &&
+        getComputedStyle(paragraph).direction === "rtl";
+    });
+    assert.equal(
+      await emptyRtlParagraph.evaluate((element) => getComputedStyle(element).direction),
+      "rtl",
+      "A new empty paragraph inherits RTL instead of placing its caret at the left",
+    );
+    await win.keyboard.type("ادامه فارسی");
+    const typedRtlMetrics = await emptyRtlParagraph.evaluate((paragraph) => {
+      const paragraphRect = paragraph.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(paragraph);
+      const textRect = range.getBoundingClientRect();
+      return {
+        direction: getComputedStyle(paragraph).direction,
+        rightGap: Math.abs(paragraphRect.right - textRect.right),
+        leftGap: Math.abs(textRect.left - paragraphRect.left),
+      };
+    });
+    assert.equal(typedRtlMetrics.direction, "rtl");
+    assert.ok(
+      typedRtlMetrics.rightGap < typedRtlMetrics.leftGap,
+      "Text typed into the new paragraph begins from its RTL right edge",
+    );
+
+    const automaticRtlMetrics = await win.evaluate(() => {
+      const layout = document.querySelector(".note-layout");
+      const content = document.querySelector(".note-content");
+      const toc = document.querySelector(".note-toc");
+      const list = document.querySelector(".note-toc__list");
+      const marker = document.querySelector(".note-toc__indicator");
+      if (!layout || !content || !toc || !list || !marker) {
+        throw new Error("The automatically directed RTL layout is incomplete");
+      }
+      const tocRect = toc.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      const track = getComputedStyle(list, "::before");
+      const indicator = getComputedStyle(marker);
+      return {
+        tocOnRight: tocRect.left > contentRect.right,
+        trackLeft: track.left,
+        trackRight: track.right,
+        indicatorLeft: indicator.left,
+        indicatorRight: indicator.right,
+      };
+    });
+    assert.equal(automaticRtlMetrics.tocOnRight, true, "editing RTL text moves the TOC to the right");
+    assert.ok(
+      Number.parseFloat(automaticRtlMetrics.trackLeft) > 0,
+      "the RTL track's opposite inset resolves outside its anchored right edge",
+    );
+    assert.equal(automaticRtlMetrics.trackRight, "0px", "the RTL progress track follows the TOC to the right");
+    assert.ok(
+      Number.parseFloat(automaticRtlMetrics.indicatorLeft) > 0,
+      "the RTL indicator's opposite inset resolves outside its anchored right edge",
+    );
+    assert.equal(automaticRtlMetrics.indicatorRight, "0px", "the RTL progress indicator follows the TOC to the right");
+
+    await firstTextBlock.fill("Automatic left-to-right direction.");
+    await win.waitForFunction(() => {
+      const layout = document.querySelector(".note-layout");
+      const toc = document.querySelector(".note-toc");
+      const body = document.querySelector(".note-body");
+      return layout?.getAttribute("dir") === "ltr" &&
+        toc?.getAttribute("dir") === "ltr" &&
+        body?.getAttribute("dir") === "ltr";
+    });
+    const automaticLtrMetrics = await win.evaluate(() => {
+      const content = document.querySelector(".note-content");
+      const toc = document.querySelector(".note-toc");
+      const list = document.querySelector(".note-toc__list");
+      const marker = document.querySelector(".note-toc__indicator");
+      if (!content || !toc || !list || !marker) {
+        throw new Error("The automatically directed LTR layout is incomplete");
+      }
+      const tocRect = toc.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      const track = getComputedStyle(list, "::before");
+      const indicator = getComputedStyle(marker);
+      return {
+        tocOnLeft: tocRect.right < contentRect.left,
+        trackLeft: track.left,
+        trackRight: track.right,
+        indicatorLeft: indicator.left,
+        indicatorRight: indicator.right,
+      };
+    });
+    assert.equal(automaticLtrMetrics.tocOnLeft, true, "editing LTR text moves the TOC to the left");
+    assert.equal(automaticLtrMetrics.trackLeft, "0px", "the LTR progress track follows the TOC to the left");
+    assert.ok(
+      Number.parseFloat(automaticLtrMetrics.trackRight) > 0,
+      "the LTR track's opposite inset resolves outside its anchored left edge",
+    );
+    assert.equal(automaticLtrMetrics.indicatorLeft, "0px", "the LTR progress indicator follows the TOC to the left");
+    assert.ok(
+      Number.parseFloat(automaticLtrMetrics.indicatorRight) > 0,
+      "the LTR indicator's opposite inset resolves outside its anchored left edge",
+    );
   });
 
 
+  await step("RTL editing keeps the caret at the right and handles mixed-direction paragraphs and checklists", async () => {
+    const body = win.locator(".note-body");
+    const firstTextBlock = body.locator("p, h1, h2, h3, h4, h5, h6").first();
+    await firstTextBlock.fill("یادداشت فارسی");
+    await win.waitForFunction(() => {
+      const editor = document.querySelector(".note-body");
+      return editor?.getAttribute("dir") === "rtl" &&
+        getComputedStyle(editor).direction === "rtl";
+    });
+
+    await body.click();
+    await win.keyboard.press("ControlOrMeta+End");
+    await win.keyboard.press("Enter");
+
+    const emptyRtlParagraph = body.locator('p[dir="auto"]').last();
+    await win.waitForFunction(() => {
+      const paragraph = Array.from(document.querySelectorAll('.note-body p[dir="auto"]')).at(-1);
+      return paragraph instanceof HTMLElement &&
+        paragraph.textContent === "" &&
+        Boolean(paragraph.querySelector(":scope > br.ProseMirror-trailingBreak")) &&
+        getComputedStyle(paragraph).direction === "rtl";
+    });
+    assert.equal(
+      await emptyRtlParagraph.evaluate((paragraph) => getComputedStyle(paragraph).direction),
+      "rtl",
+      "A new empty paragraph inherits RTL from its note",
+    );
+
+    await win.keyboard.type("شروع فارسی");
+    const initialCaretMetrics = await emptyRtlParagraph.evaluate((paragraph) => {
+      const paragraphRect = paragraph.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(paragraph);
+      const firstLine = range.getBoundingClientRect();
+      return {
+        direction: getComputedStyle(paragraph).direction,
+        rightGap: Math.abs(paragraphRect.right - firstLine.right),
+        leftGap: Math.abs(firstLine.left - paragraphRect.left),
+      };
+    });
+    assert.equal(initialCaretMetrics.direction, "rtl");
+    assert.ok(
+      initialCaretMetrics.rightGap < initialCaretMetrics.leftGap,
+      "Text entered in a fresh RTL paragraph is anchored to its right edge",
+    );
+
+    // Home inserts at the logical start of an RTL paragraph (the visual right).
+    await win.keyboard.press("Home");
+    await win.keyboard.type("ابتدا: ");
+    assert.match(await emptyRtlParagraph.textContent() ?? "", /^ابتدا: شروع فارسی/);
+    await win.keyboard.press("End");
+    await win.keyboard.type(" :پایان");
+    assert.match(await emptyRtlParagraph.textContent() ?? "", / :پایان$/);
+
+    // A Latin-only paragraph remains LTR even while the note's base direction
+    // remains RTL. Neutral characters before the first strong letter must not
+    // make a Persian paragraph fall back to LTR.
+    await win.keyboard.press("Enter");
+    await win.keyboard.type("English paragraph inside an RTL note");
+    const englishParagraph = body.locator('p[dir="auto"]').last();
+    await win.waitForFunction(() => {
+      const paragraphs = Array.from(document.querySelectorAll('.note-body p[dir="auto"]'));
+      const paragraph = paragraphs.at(-1);
+      const editor = document.querySelector(".note-body");
+      return paragraph instanceof HTMLElement &&
+        paragraph.textContent?.startsWith("English paragraph") &&
+        getComputedStyle(paragraph).direction === "ltr" &&
+        editor?.getAttribute("dir") === "rtl";
+    });
+    assert.equal(
+      await englishParagraph.evaluate((paragraph) => getComputedStyle(paragraph).direction),
+      "ltr",
+    );
+
+    await win.keyboard.press("Enter");
+    const neutralRtlParagraph = body.locator('p[dir="auto"]').last();
+    await win.waitForFunction(() => {
+      const paragraph = Array.from(document.querySelectorAll('.note-body p[dir="auto"]')).at(-1);
+      return paragraph instanceof HTMLElement &&
+        paragraph.textContent === "" &&
+        getComputedStyle(paragraph).direction === "rtl";
+    });
+    await win.keyboard.type("2026 — فارسی");
+    await win.waitForFunction(() => {
+      const paragraph = Array.from(document.querySelectorAll('.note-body p[dir="auto"]')).at(-1);
+      return paragraph instanceof HTMLElement &&
+        paragraph.textContent === "2026 — فارسی" &&
+        getComputedStyle(paragraph).direction === "rtl";
+    });
+    assert.equal(
+      await neutralRtlParagraph.evaluate((paragraph) => getComputedStyle(paragraph).direction),
+      "rtl",
+      "Neutral digits and punctuation do not override the first Persian strong character",
+    );
+
+    // Exercise the real checklist NodeView in an RTL note, with enough text to
+    // wrap and prove the checkbox tracks the first text line at the right.
+    await win.keyboard.press("Enter");
+    await win.getByRole("button", { name: "Checklist" }).click();
+    const rtlChecklistLabel = "این یک مورد فهرست کارهای فارسی است که باید پس از شکستن متن نیز با چک‌باکس هم‌تراز بماند. ".repeat(4);
+    await win.keyboard.type(rtlChecklistLabel);
+
+    const rtlTaskList = body.locator('ul[data-type="taskList"]').last();
+    const rtlTaskItem = rtlTaskList.locator("li").last();
+    const rtlTaskCheckbox = rtlTaskItem.locator(".task-list__checkbox");
+    const rtlChecklistMetrics = await rtlTaskItem.evaluate((item) => {
+      const content = item.querySelector(".task-list__content");
+      const paragraph = content?.querySelector("p");
+      const checkbox = item.querySelector(".task-list__checkbox");
+      if (!(content instanceof HTMLElement) || !(paragraph instanceof HTMLElement) ||
+          !(checkbox instanceof HTMLElement)) {
+        throw new Error("The RTL checklist node view is incomplete");
+      }
+      const range = document.createRange();
+      range.selectNodeContents(paragraph);
+      const lines = Array.from(range.getClientRects());
+      if (lines.length < 2) throw new Error("The RTL checklist label did not wrap");
+      const firstLine = lines[0];
+      const checkboxRect = checkbox.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      return {
+        listDirection: getComputedStyle(item.parentElement).direction,
+        itemDirection: getComputedStyle(item).direction,
+        paragraphDirection: getComputedStyle(paragraph).direction,
+        lineCount: lines.length,
+        checkboxCenterY: checkboxRect.top + checkboxRect.height / 2,
+        firstLineCenterY: firstLine.top + firstLine.height / 2,
+        checkboxLeft: checkboxRect.left,
+        firstLineRight: firstLine.right,
+        contentLeft: contentRect.left,
+        contentRight: contentRect.right,
+        lineRects: lines.map((line) => ({ left: line.left, right: line.right })),
+      };
+    });
+    assert.equal(rtlChecklistMetrics.listDirection, "rtl");
+    assert.equal(rtlChecklistMetrics.itemDirection, "rtl");
+    assert.equal(rtlChecklistMetrics.paragraphDirection, "rtl");
+    assert.ok(rtlChecklistMetrics.lineCount >= 2);
+    assert.ok(
+      Math.abs(rtlChecklistMetrics.checkboxCenterY - rtlChecklistMetrics.firstLineCenterY) < 2,
+      "The RTL checkbox is vertically centred against the first text line",
+    );
+    assert.ok(
+      rtlChecklistMetrics.checkboxLeft > rtlChecklistMetrics.firstLineRight,
+      "The checkbox appears to the right of the RTL text",
+    );
+    assert.ok(
+      rtlChecklistMetrics.lineRects.every((line) =>
+        line.right < rtlChecklistMetrics.checkboxLeft),
+      "No wrapped RTL text fragment may intrude into the checkbox region: " +
+        JSON.stringify(rtlChecklistMetrics),
+    );
+
+    assert.equal(await rtlTaskCheckbox.getAttribute("aria-checked"), "false");
+    await rtlTaskCheckbox.focus();
+    await rtlTaskCheckbox.press("Space");
+    assert.equal(await rtlTaskCheckbox.getAttribute("aria-checked"), "true");
+
+    const rtlTaskParagraph = rtlTaskItem.locator(".task-list__content p");
+    await rtlTaskParagraph.click();
+    await win.keyboard.press("End");
+    await win.keyboard.press("Enter");
+    const secondRtlTaskItem = rtlTaskList.locator(":scope > li").nth(1);
+    await secondRtlTaskItem.waitFor({ state: "visible" });
+    await win.keyboard.type("مورد دوم");
+    await win.waitForFunction(() => {
+      const items = document.querySelectorAll('.note-body ul[data-type="taskList"] > li');
+      return items.length >= 2 && items[1]?.textContent?.includes("مورد دوم");
+    });
+    assert.equal(await rtlTaskList.locator("li").count(), 2, "Enter creates another RTL task item");
+    assert.equal(
+      await rtlTaskList.locator(".task-list__checkbox").nth(1).getAttribute("aria-checked"),
+      "false",
+    );
+  });
+
   await app.close();
-  console.log(`\n${steps.length} end-to-end checks passed`);
+  console.log(`\\n${steps.length} end-to-end checks passed`);
 } finally {
   rmSync(dataDir, { recursive: true, force: true });
 }

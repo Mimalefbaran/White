@@ -60,6 +60,19 @@ export function storageContract(name: string, make: () => StoragePort): void {
       s.close();
     });
 
+    it("stores binary content once under a stable BLAKE3 key", () => {
+      const s = make();
+      const bytes = new Uint8Array([0, 1, 2, 127, 255]);
+      const firstHash = s.putBlob(bytes, "image/webp");
+      const secondHash = s.putBlob(new Uint8Array(bytes), "image/webp");
+
+      expect(firstHash).toMatch(/^[0-9a-f]{64}$/);
+      expect(secondHash).toBe(firstHash);
+      expect(s.getBlob(firstHash)).toEqual({ mediaType: "image/webp", bytes });
+      expect(s.getBlob("0".repeat(64))).toBeUndefined();
+      s.close();
+    });
+
     it("projects item.created into an item with its first version as head", () => {
       const s = make(); const b = builder();
       const e = b.created("A");

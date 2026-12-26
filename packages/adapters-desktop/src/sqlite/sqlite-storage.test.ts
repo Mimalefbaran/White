@@ -9,6 +9,29 @@ import { LATEST_CORE_DB_VERSION, type Migration } from "./migrations.js";
 // Every adapter must pass the shared contract.
 storageContract("SqliteStorage (:memory:)", () => SqliteStorage.open({ path: ":memory:" }));
 
+describe("SqliteStorage: content-addressed blobs", () => {
+  let dir: string;
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "kos-blobs-")); });
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+
+  it("writes identical image bytes once and reads them after reopening", () => {
+    const path = join(dir, "core.db");
+    const blobDir = join(dir, "blobs");
+    const bytes = new Uint8Array([82, 73, 70, 70, 0, 0, 0, 0, 87, 69, 66, 80]);
+
+    const first = SqliteStorage.open({ path, blobDir });
+    const hash = first.putBlob(bytes, "image/webp");
+    expect(readdirSync(blobDir)).toEqual([hash]);
+    expect(first.putBlob(bytes, "image/webp")).toBe(hash);
+    expect(readdirSync(blobDir)).toEqual([hash]);
+    first.close();
+
+    const reopened = SqliteStorage.open({ path, blobDir });
+    expect(reopened.getBlob(hash)).toEqual({ mediaType: "image/webp", bytes });
+    reopened.close();
+  });
+});
+
 describe("SqliteStorage: database-level invariants (Day-One Contract #2)", () => {
   const seed = () => {
     const s = SqliteStorage.open({ path: ":memory:" });

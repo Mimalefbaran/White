@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import {
   Extension,
@@ -14,14 +14,81 @@ import { Bold } from "@tiptap/extension-bold";
 import { HorizontalRule } from "@tiptap/extension-horizontal-rule";
 import { UniqueID } from "@tiptap/extension-unique-id";
 import { TrailingNode, UndoRedo } from "@tiptap/extensions";
-import { createUuidV7Generator, type PMNode } from "@kos/domain";
+import { createUuidV7Generator, type NotePageImage, type PMNode } from "@kos/domain";
 import { MathExpression } from "./MathExpression";
 import { MultiCursor } from "./MultiCursor";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { calculatePageImageTextWraps, type PageImageTextWrap } from "./page-image-text-flow";
+import { getRenderedPageImageX } from "./page-image-bounds";
+import { splitListItem } from "@tiptap/pm/schema-list";
+import { getNoteDirection } from "../note-direction";
 
 const newBlockId = createUuidV7Generator({
   nowMs: () => Date.now(),
   randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
 });
+
+function sameWraps(a: PageImageTextWrap[], b: PageImageTextWrap[]): boolean {
+  return a.length === b.length && a.every((item, index) => {
+    const other = b[index];
+    if (other === undefined) return false;
+
+    return item.id === other.id &&
+      item.side === other.side &&
+      item.width === other.width &&
+      item.height === other.height &&
+      item.shapeOutside === other.shapeOutside;
+  });
+}
+
+function createImageFlowExtension(wrapsRef: { current: PageImageTextWrap[] }) {
+  const pluginKey = new PluginKey("noteImageTextFlow");
+  const extension = Extension.create({
+    name: "noteImageTextFlow",
+    addProseMirrorPlugins() {
+      return [
+        new Plugin({
+          key: pluginKey,
+          props: {
+            decorations(state) {
+              const decorations = wrapsRef.current.map((wrap) =>
+                Decoration.widget(0, () => {
+                  const spacer = document.createElement("span");
+                  spacer.className = "note-body__image-exclusion";
+                  spacer.setAttribute("aria-hidden", "true");
+                  spacer.style.display = "block";
+                  spacer.style.cssFloat = wrap.side;
+                  spacer.style.width = `${wrap.width}px`;
+                  spacer.style.height = `${wrap.height}px`;
+                  spacer.style.margin = "0";
+                  spacer.style.shapeOutside = wrap.shapeOutside;
+                  spacer.style.visibility = "hidden";
+                  spacer.style.pointerEvents = "none";
+                  spacer.style.userSelect = "none";
+                  return spacer;
+                }, {
+                  key: [
+                    wrap.id,
+                    wrap.side,
+                    wrap.width,
+                    wrap.height,
+                    wrap.shapeOutside,
+                  ].join(":"),
+                  side: -1,
+                }),
+              );
+              return DecorationSet.create(state.doc, decorations);
+            },
+          },
+        }),
+      ];
+    },
+  });
+
+  return { extension, pluginKey };
+}
+
 
 const ItalicMark = Mark.create({
   name: "italic",
@@ -222,7 +289,7 @@ const Heading = TiptapNode.create({
   ],
   renderHTML: ({ node, HTMLAttributes }) => [
     "h" + String(node.attrs.level),
-    mergeAttributes(HTMLAttributes),
+    mergeAttributes(HTMLAttributes, { dir: "auto" }),
     0,
   ],
 });
@@ -233,13 +300,28 @@ const Blockquote = TiptapNode.create({
   content: "block+",
   defining: true,
   parseHTML: () => [{ tag: "blockquote" }],
-  renderHTML: ({ HTMLAttributes }) => ["blockquote", mergeAttributes(HTMLAttributes), 0],
+  renderHTML: ({ HTMLAttributes }) => [
+    "blockquote",
+    mergeAttributes(HTMLAttributes),
+    0,
+  ],
 });
 
 const ListItem = TiptapNode.create({
   name: "listItem",
   content: "paragraph block*",
   defining: true,
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => {
+        const view = this.editor.view;
+        const itemType = view.state.schema.nodes.listItem;
+        return itemType
+          ? splitListItem(itemType)(view.state, view.dispatch)
+          : false;
+      },
+    };
+  },
   parseHTML: () => [{ tag: "li:not([data-type='taskItem'])" }],
   renderHTML: ({ HTMLAttributes }) => ["li", mergeAttributes(HTMLAttributes), 0],
 });
@@ -304,6 +386,7 @@ const TaskItem = TiptapNode.create({
     return {
       checked: {
         default: false,
+        keepOnSplit: false,
         parseHTML: (element) => element.getAttribute("data-checked") === "true",
         renderHTML: (attributes) => ({ "data-checked": String(Boolean(attributes.checked)) }),
       },
@@ -318,6 +401,19 @@ const TaskItem = TiptapNode.create({
             ? attributes.checkStyle
             : "circle",
         }),
+      },
+    };
+  },
+  addKeyboardShortcuts() {
+    return {
+      // TaskItem uses a custom NodeView and its own node type, so the standard
+      // ListItem Enter shortcut (which targets "listItem") cannot split it.
+      Enter: () => {
+        const view = this.editor.view;
+        const itemType = view.state.schema.nodes.taskItem;
+        return itemType
+          ? splitListItem(itemType)(view.state, view.dispatch)
+          : false;
       },
     };
   },
@@ -713,6 +809,11 @@ const TextAlignment = Extension.create({
 
 interface NoteEditorProps {
   initialDoc: PMNode;
+  direction: "rtl" | "ltr";
+  images: NotePageImage[];
+  pageRef: RefObject<HTMLDivElement | null>;
+  /** Re-measure when content above the editor changes its vertical position. */
+  layoutVersion: string;
   onChange: (doc: PMNode) => void;
   onEditorReady: (editor: Editor | null) => void;
 }
@@ -721,9 +822,16 @@ interface NoteEditorProps {
  * The note body and its persisted Tiptap schema. Every block keeps a stable
  * UUIDv7 id; inline formatting is stored as ordinary ProseMirror marks/nodes.
  */
-export function NoteEditor({ initialDoc, onChange, onEditorReady }: NoteEditorProps) {
-  const editor = useEditor({
-    extensions: [
+export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersion, onChange, onEditorReady }: NoteEditorProps) {
+  const wrapsRef = useRef<PageImageTextWrap[]>([]);
+  const imagesRef = useRef(images);
+  const measureRef = useRef<() => void>(() => {});
+  imagesRef.current = images;
+  const { extension: imageFlowExtension, pluginKey } = useMemo(
+    () => createImageFlowExtension(wrapsRef),
+    [],
+  );
+  const extensions = useMemo(() => [
       MultiCursor,
       Document,
       Paragraph.configure({ HTMLAttributes: { dir: "auto" } }),
@@ -765,13 +873,106 @@ export function NoteEditor({ initialDoc, onChange, onEditorReady }: NoteEditorPr
         attributeName: "id",
         generateID: () => newBlockId(),
       }),
-    ],
+      imageFlowExtension,
+    ], [imageFlowExtension]);
+
+  const editor = useEditor({
+    extensions,
     content: initialDoc,
     editorProps: {
-      attributes: { class: "note-body", spellcheck: "false", "aria-label": "Note body" },
+      attributes: {
+        class: "note-body",
+        dir: direction,
+        spellcheck: "false",
+        "aria-label": "Note body",
+      },
     },
-    onUpdate: ({ editor: ed }) => onChange(ed.getJSON() as PMNode),
+    onUpdate: ({ editor: ed }) => {
+      const doc = ed.getJSON() as PMNode;
+      // Update the editable root before the browser places the next caret.
+      // React's state/effect cycle is too late for the first character in a
+      // newly RTL note or paragraph.
+      ed.view.dom.setAttribute("dir", getNoteDirection(doc));
+      onChange(doc);
+    },
   });
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    // Keep ProseMirror's live DOM in sync when the note's first strong character changes.
+    editor.view.dom.setAttribute("dir", direction);
+  }, [editor, direction]);
+
+  useLayoutEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+
+    const measure = () => {
+      const page = pageRef.current;
+      const textRoot = editor.view.dom;
+      if (!page || !textRoot.isConnected) return;
+
+      const pageRect = page.getBoundingClientRect();
+      const main = page.closest<HTMLElement>(".main");
+      const mainRect = main?.getBoundingClientRect();
+      const boundsInput = main && mainRect
+        ? {
+            pageLeft: pageRect.left,
+            pageWidth: page.clientWidth,
+            pageHeight: page.clientHeight,
+            mainLeft: mainRect.left,
+            mainClientLeft: main.clientLeft,
+            mainClientWidth: main.clientWidth,
+          }
+        : null;
+
+      // Mirror PageImageElement's render-only X clamp. Using image.x here
+      // would make text flow ignore a frame that has moved to the visible edge
+      // on 760px/600px layouts and allow text to run behind that image.
+      const flowImages = imagesRef.current.map((image) => {
+        if (image.banner || !boundsInput) return image;
+        const renderedX = getRenderedPageImageX(
+          image.x,
+          image.width,
+          image.height,
+          boundsInput,
+        );
+        return renderedX === image.x ? image : { ...image, x: renderedX };
+      });
+      const next = calculatePageImageTextWraps(
+        flowImages,
+        pageRect,
+        textRoot.getBoundingClientRect(),
+      );
+
+      if (!sameWraps(wrapsRef.current, next)) {
+        wrapsRef.current = next;
+        editor.view.dispatch(editor.state.tr.setMeta(pluginKey, "refresh-image-wraps"));
+      }
+    };
+
+    measureRef.current = measure;
+    measure();
+
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    if (observer && pageRef.current) {
+      observer.observe(pageRef.current);
+      const main = pageRef.current.closest<HTMLElement>(".main");
+      if (main) observer.observe(main);
+    }
+    if (observer) observer.observe(editor.view.dom);
+    window.addEventListener("resize", measure);
+
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+      measureRef.current = () => {};
+    };
+  }, [editor, pageRef, layoutVersion, pluginKey]);
+
+  // Recalculate when image geometry changes, without recreating the observer.
+  useLayoutEffect(() => {
+    measureRef.current();
+  }, [images]);
 
   useEffect(() => {
     onEditorReady(editor);
