@@ -70,6 +70,41 @@ describe("findSearchHighlightRanges", () => {
     ]);
   });
 
+  it("highlights partial-word matches such as کتاب inside کتاب‌ها", () => {
+    const sample = "کتاب‌ها برای مطالعه";
+    const doc = schema.node("doc", null, [
+      schema.node("paragraph", null, [schema.text(sample)]),
+    ]);
+
+    const ranges = findSearchHighlightRanges(doc, "کتاب");
+    expect(ranges).toHaveLength(1);
+    expect(doc.textBetween(ranges[0]!.from, ranges[0]!.to, "")).toBe("کتاب");
+  });
+
+  it("keeps words contiguous when bold marks split adjacent text nodes", () => {
+    const doc = schema.node("doc", null, [
+      schema.node("paragraph", null, [
+        schema.text("کتاب"),
+        schema.text("خانه", [schema.mark("bold")]),
+      ]),
+    ]);
+
+    const ranges = findSearchHighlightRanges(doc, "کتابخانه");
+    expect(ranges).toHaveLength(1);
+    expect(doc.textBetween(ranges[0]!.from, ranges[0]!.to, "")).toBe("کتابخانه");
+  });
+
+  it("normalizes Persian and Arabic-Indic digits and preserves C++/C# symbols", () => {
+    const sample = "تاریخ ۱۴۰۵ و C++ و C#";
+    const doc = schema.node("doc", null, [
+      schema.node("paragraph", null, [schema.text(sample)]),
+    ]);
+
+    expect(findSearchHighlightRanges(doc, "1405")).toHaveLength(1);
+    expect(findSearchHighlightRanges(doc, "C++")).toHaveLength(1);
+    expect(findSearchHighlightRanges(doc, "C#")).toHaveLength(1);
+  });
+
   it("returns no ranges for punctuation-only queries or notes without a match", () => {
     const doc = schema.node("doc", null, [
       schema.node("paragraph", null, [schema.text("متن یادداشت")]),
