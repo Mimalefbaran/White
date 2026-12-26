@@ -59,6 +59,7 @@ export function App() {
   }>({ noteId: null, query: "", count: 0 });
   const [searchMatchIndex, setSearchMatchIndex] = useState(0);
   const searchHighlightRequestRef = useRef(0);
+  const searchContentChangedRef = useRef(false);
   const searchPanelResizeRef = useRef<SearchPanelResizeState | null>(null);
 
   const defaultSearchPanelWidth = Math.min(358, Math.max(240, window.innerWidth * 0.28));
@@ -195,7 +196,9 @@ export function App() {
     let cancelled = false;
     setSearchLoading(true);
     setSearchError(null);
+    const searchDelay = searchContentChangedRef.current ? 950 : 140;
     const timer = window.setTimeout(() => {
+      searchContentChangedRef.current = false;
       window.kos.searchNotes(searchQuery)
         .then((results) => {
           if (cancelled) return;
@@ -210,7 +213,7 @@ export function App() {
           setSearchError(message);
           setSearchLoading(false);
         });
-    }, searchContentRevision > 0 ? 950 : 140);
+    }, searchDelay);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -255,11 +258,13 @@ export function App() {
   };
 
   const onDocumentChanged = (doc: Parameters<typeof setDoc>[0]) => {
+    searchContentChangedRef.current = true;
     setDoc(doc);
     setSearchContentRevision((revision) => revision + 1);
   };
 
   const onTitleChanged = (nextTitle: string) => {
+    searchContentChangedRef.current = true;
     setTitle(nextTitle);
     setSearchContentRevision((revision) => revision + 1);
   };
