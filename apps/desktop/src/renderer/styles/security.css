@@ -903,3 +903,236 @@
     transition: none;
   }
 }
+
+
+/* Responsive refinements for narrow desktop, tablet and mobile viewports. */
+.security-screen,
+.security-screen *,
+.security-screen *::before,
+.security-screen *::after {
+  box-sizing: border-box;
+}
+
+@media (min-width: 961px) and (max-width: 1100px) {
+  .security-panel {
+    padding-inline: clamp(28px, 4vw, 40px);
+  }
+
+  .security-visual {
+    padding-inline: clamp(28px, 4vw, 44px);
+  }
+}
+
+@media (min-width: 961px) {
+  .security-visual__bars {
+    left: clamp(120px, 25.3%, 232px);
+    width: min(463px, calc(100% - 25.3% - 48px));
+    gap: clamp(8px, calc((100% - 63px) / 8), 50px);
+  }
+}
+
+@media (max-width: 960px) {
+  .security-screen {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    min-height: 100svh;
+    overflow-x: hidden;
+    overflow-y: visible;
+  }
+
+  .security-panel {
+    min-height: 100svh;
+    padding-block: clamp(24px, 5svh, 48px);
+    padding-inline: clamp(24px, 6vw, 64px);
+  }
+
+  .security-card {
+    width: min(100%, 420px);
+    margin: auto;
+    padding-block: clamp(28px, 5svh, 56px);
+  }
+
+  .security-breadcrumb {
+    margin-bottom: clamp(18px, 3svh, 26px);
+    line-height: 1.65;
+  }
+
+  .security-card__heading {
+    margin-bottom: clamp(20px, 3.5svh, 30px);
+  }
+
+  .security-visual {
+    min-height: clamp(380px, 52svh, 460px);
+    padding: clamp(28px, 4vw, 44px) clamp(24px, 6vw, 64px);
+  }
+
+  .security-visual__copy {
+    width: min(100%, 420px);
+    margin: 0 0 auto;
+  }
+
+  .security-visual__bars {
+    left: clamp(24px, 25.3%, 180px);
+    bottom: clamp(76px, 10svh, 96px);
+    width: min(463px, calc(100% - 25.3% - 48px));
+    height: clamp(160px, 22svh, 190px);
+    gap: clamp(8px, calc((100% - 63px) / 8), 50px);
+  }
+}
+
+@media (max-width: 600px) {
+  .security-panel {
+    padding-inline: max(20px, env(safe-area-inset-left));
+    padding-right: max(20px, env(safe-area-inset-right));
+  }
+
+  .security-card {
+    width: 100%;
+    padding-block: 28px;
+  }
+
+  .security-card h1 {
+    font-size: clamp(27px, 7vw, 32px);
+  }
+
+  .security-description {
+    font-size: 12px;
+    line-height: 1.7;
+  }
+
+  .security-visual {
+    min-height: 400px;
+    padding: 28px 20px;
+    padding-bottom: max(28px, env(safe-area-inset-bottom));
+  }
+
+  .security-visual__copy {
+    width: 100%;
+  }
+
+  .security-visual__copy h2 {
+    max-width: 340px;
+    font-size: clamp(25px, 6.7vw, 30px);
+  }
+
+  .security-visual__copy > p:last-child {
+    max-width: 340px;
+  }
+
+  .security-visual__bars {
+    left: 20px;
+    bottom: 84px;
+    width: calc(100% - 40px);
+    height: clamp(140px, 22svh, 172px);
+    gap: clamp(8px, calc((100% - 45px) / 8), 50px);
+  }
+
+  .security-visual__bar {
+    flex-basis: 5px;
+    width: 5px;
+    border-radius: 2px 0 0 0;
+  }
+
+  .security-form input {
+    height: 46px;
+  }
+
+  .security-form textarea {
+    min-height: 88px;
+  }
+
+  .security-primary {
+    min-height: 46px;
+    padding-block: 10px;
+    line-height: 1.5;
+  }
+
+  .security-language {
+    min-width: 48px;
+    height: 40px;
+  }
+
+  .security-language__chevron {
+    top: 15px;
+  }
+
+  .security-password-toggle {
+    min-height: 36px;
+    min-width: 56px;
+  }
+
+  .security-confirm-overlay {
+    align-items: start;
+    overflow-y: auto;
+    padding: max(18px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom));
+  }
+
+  .security-confirm-dialog {
+    max-height: calc(100svh - 36px);
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 380px) {
+  .security-panel {
+    padding-inline: 18px;
+  }
+
+  .security-breadcrumb li {
+    gap: 5px;
+  }
+
+  .security-breadcrumb li + li::before {
+    margin-inline: 6px;
+  }
+
+  .security-card h1 {
+    font-size: 26px;
+  }
+
+  .security-visual {
+    padding-inline: 18px;
+  }
+
+  .security-visual__bars {
+    left: 18px;
+    width: calc(100% - 36px);
+  }
+
+  .security-visual__copy h2 {
+    font-size: 25px;
+  }
+}
+
+@media (max-height: 640px) and (min-width: 961px) {
+  .security-screen {
+    height: auto;
+    min-height: 100svh;
+  }
+
+  .security-panel,
+  .security-visual {
+    min-height: 100svh;
+  }
+
+  .security-panel {
+    padding-block: 24px;
+  }
+
+  .security-card {
+    padding-block: 22px;
+  }
+
+  .security-card__heading {
+    margin-bottom: 18px;
+  }
+
+  .security-visual__copy {
+    margin-top: clamp(54px, 9svh, 76px);
+  }
+
+  .security-visual__bars {
+    bottom: 14%;
+    height: min(42svh, 280px);
+  }
+}
