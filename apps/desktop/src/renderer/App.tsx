@@ -45,6 +45,7 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFilter, setSearchFilter] = useState<SearchFilter>("all");
   const [searchResults, setSearchResults] = useState<SearchNoteDto[]>([]);
+  const [searchContentRevision, setSearchContentRevision] = useState(0);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [commandOpen, setCommandOpen] = useState(false);
@@ -63,7 +64,7 @@ export function App() {
   const defaultSearchPanelWidth = Math.min(358, Math.max(240, window.innerWidth * 0.28));
   const maxSearchPanelWidth = Math.max(
     MIN_SEARCH_PANEL_WIDTH,
-    Math.min(MAX_SEARCH_PANEL_WIDTH, window.innerWidth - 415),
+    Math.min(MAX_SEARCH_PANEL_WIDTH, window.innerWidth - 600),
   );
   const currentSearchPanelWidth = searchPanelWidth ?? defaultSearchPanelWidth;
 
@@ -134,18 +135,20 @@ export function App() {
         event.preventDefault();
         setSearchOpen(true);
         setFullScreenSearchOpen(false);
-      } else if (event.key === "/" && event.target instanceof Element && event.target.closest(".note-body")) {
-        event.preventDefault();
-        setCommandOpen(true);
       } else if (event.key === "Escape") {
+        if (event.target instanceof Element && event.target.closest(".note-title")) return;
+        if (commandOpen) {
+          setCommandOpen(false);
+          return;
+        }
         setFullScreenSearchOpen(false);
         setSearchOpen(false);
-        setCommandOpen(false);
+        setSearchHighlightRequest(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [commandOpen]);
 
   useEffect(() => {
     setSearchMatchIndex(0);
@@ -186,15 +189,18 @@ export function App() {
         })
         .catch((error: unknown) => {
           if (cancelled) return;
-          setSearchError(error instanceof Error ? error.message : "Search is unavailable");
+          const message = error instanceof Error
+            ? error.message.replace(/^Error invoking remote method '[^']+':\s*/, "").replace(/^Error:\s*/, "")
+            : "Search is unavailable";
+          setSearchError(message);
           setSearchLoading(false);
         });
-    }, 140);
+    }, searchContentRevision > 0 ? 950 : 140);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [searchOpen, searchQuery]);
+  }, [searchOpen, searchQuery, searchContentRevision]);
 
   if (!note) return null;
 
@@ -231,6 +237,23 @@ export function App() {
       .catch((error: unknown) => {
         setSearchError(error instanceof Error ? error.message : "The note could not be opened");
       });
+  };
+
+  const onDocumentChanged = (doc: Parameters<typeof setDoc>[0]) => {
+    setDoc(doc);
+    setSearchContentRevision((revision) => revision + 1);
+  };
+
+  const onTitleChanged = (nextTitle: string) => {
+    setTitle(nextTitle);
+    setSearchContentRevision((revision) => revision + 1);
+  };
+
+  const closeSearch = () => {
+    setFullScreenSearchOpen(false);
+    setSearchOpen(false);
+    setSearchHighlightRequest(null);
+    setSearchMatchInfo({ noteId: null, query: "", count: 0 });
   };
 
   const runCommand = (command: SoftwareCommandId) => {
@@ -334,14 +357,14 @@ export function App() {
               <div className="note-content">
                 <NoteHeader
                   title={title}
-                  onTitleChange={setTitle}
+                  onTitleChange={onTitleChanged}
                   folderNoteLabel={DESIGN_FIXTURE.folderNoteLabel}
                   tagLabel={DESIGN_FIXTURE.tagLabel}
                 />
                 <NoteEditor
                   key={note.id}
                   initialDoc={note.doc}
-                  onChange={setDoc}
+                  onChange={onDocumentChanged}
                   onEditorReady={onEditorReady}
                   searchHighlight={searchHighlightRequest?.noteId === note.id &&
                     searchHighlightRequest.query === searchQuery && searchQuery.trim()
@@ -385,8 +408,7 @@ export function App() {
           activeMatchIndex={searchMatchIndex}
           onNavigateMatch={navigateSearchMatch}
           onClose={() => {
-            setFullScreenSearchOpen(false);
-            setSearchOpen(false);
+            closeSearch();
           }}
         />
       )}
