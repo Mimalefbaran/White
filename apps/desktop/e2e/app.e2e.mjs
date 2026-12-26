@@ -81,7 +81,7 @@ try {
     await win.waitForFunction(() =>
       document.querySelector("#security-title")?.textContent === "A private space, protected.",
     );
-    const languageSelect = win.getByRole("combobox", { name: "Language" });
+    const languageSelect = win.locator('[data-testid="security-language"]');
     assert.equal(await languageSelect.inputValue(), "en");
     await languageSelect.selectOption("fa");
     await win.waitForFunction(() => {
