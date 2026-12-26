@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { SecurityStatus } from "../../shared/ipc";
 
 type GateMode = "loading" | "setup" | "unlock" | "recovery" | "show-recovery" | "damaged";
@@ -70,6 +70,9 @@ const COPY = {
     privateDesign: "PRIVATE BY DESIGN",
     passphraseMismatch: "The passphrases do not match.",
     newPassphraseMismatch: "The new passphrases do not match.",
+    showPassphrase: "Show",
+    hidePassphrase: "Hide",
+    capsLockOn: "Caps Lock is on",
     statusReadError: "Security status could not be read. Check the workspace files and restart the app.",
     setupFailed: "The workspace could not be secured.",
     unlockFailed: "The workspace could not be unlocked.",
@@ -134,6 +137,9 @@ const COPY = {
     privateDesign: "حریم خصوصی از ابتدا",
     passphraseMismatch: "عبارت‌های عبور با یکدیگر مطابقت ندارند.",
     newPassphraseMismatch: "عبارت‌های عبور جدید با یکدیگر مطابقت ندارند.",
+    showPassphrase: "نمایش",
+    hidePassphrase: "مخفی‌کردن",
+    capsLockOn: "کلید Caps Lock روشن است",
     statusReadError: "وضعیت امنیتی خوانده نشد. فایل‌های فضای کاری را بررسی و برنامه را دوباره راه‌اندازی کنید.",
     setupFailed: "ایمن‌سازی فضای کاری انجام نشد.",
     unlockFailed: "قفل فضای کاری باز نشد.",
@@ -168,6 +174,88 @@ function localizedError(reason: unknown, fallback: string, language: SecurityLan
     .trim();
   if (language === "en") return message || fallback;
   return ERROR_TRANSLATIONS[message] ?? COPY.fa.genericError;
+}
+
+type PasswordFieldProps = {
+  id: string;
+  testId?: string;
+  name: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  autoComplete: string;
+  showLabel: string;
+  hideLabel: string;
+  capsLockLabel: string;
+  minLength?: number;
+  maxLength?: number;
+  autoFocus?: boolean;
+};
+
+function PasswordField({
+  id,
+  testId,
+  name,
+  label,
+  value,
+  onChange,
+  placeholder,
+  autoComplete,
+  showLabel,
+  hideLabel,
+  capsLockLabel,
+  minLength,
+  maxLength,
+  autoFocus = false,
+}: PasswordFieldProps) {
+  const [visible, setVisible] = useState(false);
+  const [capsLockActive, setCapsLockActive] = useState(false);
+  const updateCapsLock = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    setCapsLockActive(event.getModifierState("CapsLock"));
+  };
+
+  return (
+    <>
+      <label htmlFor={id}>{label}</label>
+      <div className="security-password-field">
+        <input
+          id={id}
+          data-testid={testId}
+          name={name}
+          type={visible ? "text" : "password"}
+          dir="ltr"
+          autoComplete={autoComplete}
+          minLength={minLength}
+          maxLength={maxLength}
+          required
+          autoFocus={autoFocus}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          onKeyDown={updateCapsLock}
+          onKeyUp={updateCapsLock}
+          onBlur={() => setCapsLockActive(false)}
+          placeholder={placeholder}
+        />
+        <button
+          className="security-password-toggle"
+          type="button"
+          data-testid={testId ? `${testId}-toggle` : undefined}
+          aria-label={visible ? hideLabel : showLabel}
+          aria-pressed={visible}
+          onClick={() => setVisible((current) => !current)}
+        >
+          {visible ? hideLabel : showLabel}
+        </button>
+      </div>
+      {capsLockActive && (
+        <p className="security-caps-lock" role="status" aria-live="polite">
+          <span aria-hidden="true">⇧</span>
+          {capsLockLabel}
+        </p>
+      )}
+    </>
+  );
 }
 
 export function SecurityGate({ onUnlocked }: SecurityGateProps) {
@@ -394,34 +482,34 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
                 </div>
               )}
               <form className="security-form" onSubmit={(event) => void handleSetup(event)}>
-                <label htmlFor="security-password">{t.masterPassphrase}</label>
-                <input
+                <PasswordField
                   id="security-password"
-                  data-testid="security-password"
+                  testId="security-password"
                   name="password"
-                  type="password"
-                  dir="ltr"
+                  label={t.masterPassphrase}
+                  value={password}
+                  onChange={setPassword}
+                  placeholder={t.createPlaceholder}
                   autoComplete="new-password"
                   minLength={12}
                   maxLength={1024}
-                  required
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder={t.createPlaceholder}
+                  showLabel={t.showPassphrase}
+                  hideLabel={t.hidePassphrase}
+                  capsLockLabel={t.capsLockOn}
                 />
-                <label htmlFor="security-confirm-password">{t.confirmPassphrase}</label>
-                <input
+                <PasswordField
                   id="security-confirm-password"
                   name="confirmPassword"
-                  type="password"
-                  dir="ltr"
+                  label={t.confirmPassphrase}
+                  value={confirmPassword}
+                  onChange={setConfirmPassword}
+                  placeholder={t.enterAgain}
                   autoComplete="new-password"
                   minLength={12}
                   maxLength={1024}
-                  required
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  placeholder={t.enterAgain}
+                  showLabel={t.showPassphrase}
+                  hideLabel={t.hidePassphrase}
+                  capsLockLabel={t.capsLockOn}
                 />
                 <p className="security-hint">{t.passphraseHint}</p>
                 <button className="security-primary" data-testid="security-create" type="submit" disabled={busy}>
@@ -465,20 +553,20 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
           {mode === "unlock" && (
             <>
               <form className="security-form" onSubmit={(event) => void handleUnlock(event)}>
-                <label htmlFor="security-password">{t.masterPassphrase}</label>
-                <input
+                <PasswordField
                   id="security-password"
-                  data-testid="security-password"
+                  testId="security-password"
                   name="password"
-                  type="password"
-                  dir="ltr"
+                  label={t.masterPassphrase}
+                  value={password}
+                  onChange={setPassword}
+                  placeholder={t.yourPassphrase}
                   autoComplete="current-password"
                   maxLength={1024}
-                  required
                   autoFocus
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder={t.yourPassphrase}
+                  showLabel={t.showPassphrase}
+                  hideLabel={t.hidePassphrase}
+                  capsLockLabel={t.capsLockOn}
                 />
                 <button className="security-primary" type="submit" disabled={busy}>
                   {busy ? t.unlocking : t.unlockWorkspace} <span aria-hidden="true">{isRTL ? "←" : "→"}</span>
@@ -510,34 +598,34 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
                   onChange={(event) => setRecoveryInput(event.target.value)}
                   placeholder={t.recoveryPlaceholder}
                 />
-                <label htmlFor="security-password">{t.newMasterPassphrase}</label>
-                <input
+                <PasswordField
                   id="security-password"
-                  data-testid="security-new-password"
+                  testId="security-new-password"
                   name="password"
-                  type="password"
-                  dir="ltr"
+                  label={t.newMasterPassphrase}
+                  value={password}
+                  onChange={setPassword}
+                  placeholder={t.createPlaceholder}
                   autoComplete="new-password"
                   minLength={12}
                   maxLength={1024}
-                  required
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder={t.createPlaceholder}
+                  showLabel={t.showPassphrase}
+                  hideLabel={t.hidePassphrase}
+                  capsLockLabel={t.capsLockOn}
                 />
-                <label htmlFor="security-confirm-password">{t.confirmNewPassphrase}</label>
-                <input
+                <PasswordField
                   id="security-confirm-password"
                   name="confirmPassword"
-                  type="password"
-                  dir="ltr"
+                  label={t.confirmNewPassphrase}
+                  value={confirmPassword}
+                  onChange={setConfirmPassword}
+                  placeholder={t.enterAgain}
                   autoComplete="new-password"
                   minLength={12}
                   maxLength={1024}
-                  required
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  placeholder={t.enterAgain}
+                  showLabel={t.showPassphrase}
+                  hideLabel={t.hidePassphrase}
+                  capsLockLabel={t.capsLockOn}
                 />
                 <button className="security-primary" type="submit" disabled={busy}>
                   {busy ? t.recovering : t.recoverUnlock} <span aria-hidden="true">{isRTL ? "←" : "→"}</span>
