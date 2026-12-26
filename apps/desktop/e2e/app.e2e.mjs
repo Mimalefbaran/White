@@ -120,7 +120,8 @@ try {
       });
       input.dispatchEvent(event);
     });
-    await win.getByRole("status").getByText("Caps Lock is on").waitFor();
+    await win.locator(".security-caps-lock").waitFor();
+    assert.match(await win.locator(".security-caps-lock").textContent(), /Caps Lock is on/);
 
     await password.evaluate((input) => {
       const event = new KeyboardEvent("keyup", { key: "a", bubbles: true });
