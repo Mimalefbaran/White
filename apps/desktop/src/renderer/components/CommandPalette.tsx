@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent } from "react";
 import {
   AlignCenter,
   AlignJustify,
@@ -6,7 +6,8 @@ import {
   AlignRight,
   Bold,
   Code,
-  Command as CommandIcon,
+  FileText,
+  Filter,
   Heading1,
   Heading2,
   Heading3,
@@ -14,6 +15,7 @@ import {
   Heading5,
   Heading6,
   Highlighter,
+  History,
   Italic,
   List,
   ListChecks,
@@ -21,13 +23,14 @@ import {
   Minus,
   Quote,
   Redo2,
-  Scan,
   Search,
   Strikethrough,
   Underline,
   Undo2,
+  X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import type { SearchFilter } from "./SearchPanel";
 import { Glyph } from "./Glyph";
 
 export type SoftwareCommandId =
@@ -250,58 +253,153 @@ const COMMANDS: readonly SoftwareCommand[] = [
   },
 ];
 
+const QUICK_ACTION_IDS: readonly SoftwareCommandId[] = [
+  "bold",
+  "italic",
+  "underline",
+  "highlight",
+  "checklist",
+  "divider",
+  "undo",
+  "redo",
+];
+
+const QUICK_NAVIGATION = [
+  {
+    id: "all-notes",
+    label: "Search all notes",
+    description: "Find a note by title or content",
+    icon: Search,
+  },
+  {
+    id: "current-note",
+    label: "Current note",
+    description: "Return to the note you're editing",
+    icon: FileText,
+  },
+] as const;
+
+const FILTERS: readonly { id: SearchFilter; label: string }[] = [
+  { id: "all", label: "All results" },
+  { id: "pages", label: "Pages" },
+  { id: "canvases", label: "Canvases" },
+];
+
+interface PaletteSelection {
+  key: string;
+  run: () => void;
+}
+
 interface CommandPaletteProps {
+  initialQuery?: string;
+  recentSearches: readonly string[];
+  activeFilter: SearchFilter;
   onClose: () => void;
   onRun: (command: SoftwareCommandId) => void;
   onSearch: (query: string) => void;
+  onFocusNote: () => void;
+  onFilterChange: (filter: SearchFilter) => void;
 }
 
-/** Slash-triggered commands with a direct route into full-screen text search. */
-export function CommandPalette({ onClose, onRun, onSearch }: CommandPaletteProps) {
-  const [query, setQuery] = useState("/");
-  const [activeIndex, setActiveIndex] = useState(0);
+/** Search launcher with recent searches, app navigation and editing actions. */
+export function CommandPalette({
+  initialQuery = "/",
+  recentSearches,
+  activeFilter,
+  onClose,
+  onRun,
+  onSearch,
+  onFocusNote,
+  onFilterChange,
+}: CommandPaletteProps) {
+  const [query, setQuery] = useState(initialQuery);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const [filterOpen, setFilterOpen] = useState(false);
   const trimmedQuery = query.trim();
-  const commandQuery = trimmedQuery.startsWith("/")
-    ? trimmedQuery.slice(1).trim().toLocaleLowerCase()
-    : trimmedQuery.toLocaleLowerCase();
+  const isCommandMode = trimmedQuery.startsWith("/");
+  const isSearchIntent = trimmedQuery.length > 0 && !isCommandMode;
+  const filterTerm = (isCommandMode ? trimmedQuery.slice(1).trim() : trimmedQuery)
+    .toLocaleLowerCase();
 
-  const filteredCommands = useMemo(() => {
-    if (!commandQuery) return COMMANDS;
-    return COMMANDS.filter((command) =>
-      [
+  const matchesFilter = (value: string) =>
+    !filterTerm || value.toLocaleLowerCase().includes(filterTerm);
+
+  const visibleRecentSearches = isCommandMode
+    ? []
+    : recentSearches.filter(matchesFilter);
+
+  const visibleNavigation = isCommandMode
+    ? []
+    : QUICK_NAVIGATION.filter((item) =>
+        matchesFilter(item.label + " " + item.description),
+      );
+
+  const visibleCommands = (isCommandMode
+    ? COMMANDS
+    : COMMANDS.filter((command) => QUICK_ACTION_IDS.includes(command.id)))
+    .filter((command) =>
+      matchesFilter([
         command.id,
         command.label,
         command.description,
         ...command.keywords,
-      ].join(" ").toLocaleLowerCase().includes(commandQuery),
+      ].join(" ")),
     );
-  }, [commandQuery]);
 
-  const isSearchIntent = trimmedQuery.length > 0 && !trimmedQuery.startsWith("/");
+  const selections: PaletteSelection[] = [
+    ...visibleRecentSearches.map((search): PaletteSelection => ({
+      key: "recent:" + search,
+      run: () => onSearch(search),
+    })),
+    ...visibleNavigation.map((item): PaletteSelection => ({
+      key: "navigation:" + item.id,
+      run: () => item.id === "all-notes" ? onSearch("") : onFocusNote(),
+    })),
+    ...visibleCommands.map((command): PaletteSelection => ({
+      key: "command:" + command.id,
+      run: () => onRun(command.id),
+    })),
+    ...(isSearchIntent
+      ? [{ key: "search-query", run: () => onSearch(trimmedQuery) }]
+      : []),
+  ];
+
+  const selectionIndex = (key: string) =>
+    selections.findIndex((selection) => selection.key === key);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      onClose();
+      if (filterOpen) {
+        setFilterOpen(false);
+      } else {
+        onClose();
+      }
       return;
     }
+
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
+      if (selections.length === 0) return;
       setActiveIndex((current) => {
-        if (filteredCommands.length === 0) return 0;
         const delta = event.key === "ArrowDown" ? 1 : -1;
-        return (current + delta + filteredCommands.length) % filteredCommands.length;
+        if (current < 0) return delta > 0 ? 0 : selections.length - 1;
+        return (current + delta + selections.length) % selections.length;
       });
       return;
     }
+
     if (event.key === "Enter") {
-      if (isSearchIntent) {
+      if (activeIndex >= 0 && selections[activeIndex]) {
+        event.preventDefault();
+        selections[activeIndex]!.run();
+      } else if (isCommandMode && visibleCommands[0]) {
+        event.preventDefault();
+        onRun(visibleCommands[0].id);
+      } else if (isSearchIntent) {
         event.preventDefault();
         onSearch(trimmedQuery);
-      } else if (filteredCommands[activeIndex]) {
-        event.preventDefault();
-        onRun(filteredCommands[activeIndex].id);
       }
     }
   };
@@ -318,19 +416,10 @@ export function CommandPalette({ onClose, onRun, onSearch }: CommandPaletteProps
         className="command-palette"
         role="dialog"
         aria-modal="true"
-        aria-label="Software commands"
+        aria-label="Search and quick actions"
       >
         <div className="command-palette__search">
-          <button
-            type="button"
-            className={isSearchIntent ? "command-palette__mode command-palette__mode--search" : "command-palette__mode"}
-            aria-label={isSearchIntent ? "Search all notes" : "Command mode"}
-            title={isSearchIntent ? "Open full-screen search" : "Commands"}
-            disabled={!isSearchIntent}
-            onClick={() => onSearch(trimmedQuery)}
-          >
-            <Glyph icon={isSearchIntent ? Scan : CommandIcon} size={17} />
-          </button>
+          <Glyph icon={Search} size={18} />
           <input
             className="command-palette__input"
             type="text"
@@ -339,71 +428,202 @@ export function CommandPalette({ onClose, onRun, onSearch }: CommandPaletteProps
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
-              setActiveIndex(0);
+              setActiveIndex(-1);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Type / to filter commands, or text to search…"
-            aria-label="Filter commands or search text"
+            placeholder="Search notes and actions…"
+            aria-label="Search notes and actions"
             autoComplete="off"
             spellCheck={false}
           />
+          {query.length > 0 && (
+            <button
+              type="button"
+              className="command-palette__clear"
+              aria-label="Clear search"
+              title="Clear search"
+              onClick={() => {
+                setQuery("");
+                setActiveIndex(-1);
+              }}
+            >
+              <Glyph icon={X} size={17} />
+            </button>
+          )}
+          <div className="command-palette__filter-wrap">
+            <button
+              type="button"
+              className={filterOpen || activeFilter !== "all"
+                ? "command-palette__filter command-palette__filter--active"
+                : "command-palette__filter"}
+              aria-label="Filter search results"
+              aria-haspopup="menu"
+              aria-expanded={filterOpen}
+              title="Filter search results"
+              onClick={() => setFilterOpen((open) => !open)}
+            >
+              <Glyph icon={Filter} size={17} />
+            </button>
+            {filterOpen && (
+              <div className="command-palette__filter-menu" role="menu" aria-label="Search filters">
+                {FILTERS.map((filter) => (
+                  <button
+                    key={filter.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={activeFilter === filter.id}
+                    className={activeFilter === filter.id
+                      ? "command-palette__filter-option command-palette__filter-option--active"
+                      : "command-palette__filter-option"}
+                    onClick={() => {
+                      onFilterChange(filter.id);
+                      setFilterOpen(false);
+                    }}
+                  >
+                    <span>{filter.label}</span>
+                    {activeFilter === filter.id && <span aria-hidden="true">✓</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
-        <div className="command-palette__heading">
-          {isSearchIntent ? "TEXT SEARCH" : "AVAILABLE COMMANDS"}
-          {!isSearchIntent && <span className="command-palette__count">{filteredCommands.length} commands</span>}
-        </div>
-        <div className="command-palette__items" role="listbox" aria-label="Commands">
-          {filteredCommands.map((command, index) => {
-            const Icon = command.icon;
-            const active = activeIndex === index;
-            return (
-              <button
-                key={command.id}
-                type="button"
-                role="option"
-                aria-selected={active}
-                aria-posinset={index + 1}
-                aria-setsize={filteredCommands.length}
-                data-command={command.id}
-                className={active ? "command-palette__item command-palette__item--active" : "command-palette__item"}
-                style={{ animationDelay: index * 24 + "ms" }}
-                onMouseEnter={() => setActiveIndex(index)}
-                onClick={() => onRun(command.id)}
-              >
-                <span className="command-palette__icon">
-                  <Glyph icon={Icon} size={16} />
-                </span>
-                <span className="command-palette__copy">
-                  <span className="command-palette__label">{command.label}</span>
-                  <span className="command-palette__description">{command.description}</span>
-                </span>
-                {command.shortcut && <kbd className="command-palette__shortcut">{command.shortcut}</kbd>}
-                <span className="command-palette__enter" aria-hidden="true">↵</span>
-              </button>
-            );
-          })}
+        <div className="command-palette__content" role="listbox" aria-label="Search suggestions and actions">
+          {visibleRecentSearches.length > 0 && (
+            <section className="command-palette__section" aria-label="Recent searches">
+              <h2 className="command-palette__section-title">Recent Searches</h2>
+              <div className="command-palette__recent-list">
+                {visibleRecentSearches.map((search) => {
+                  const key = "recent:" + search;
+                  const index = selectionIndex(key);
+                  return (
+                    <button
+                      key={search}
+                      type="button"
+                      role="option"
+                      aria-selected={activeIndex === index}
+                      className={activeIndex === index
+                        ? "command-palette__recent-item command-palette__recent-item--active"
+                        : "command-palette__recent-item"}
+                      data-palette-recent-search={search}
+                      dir="auto"
+                      onMouseEnter={() => setActiveIndex(index)}
+                      onClick={() => onSearch(search)}
+                    >
+                      <Glyph icon={History} size={15} />
+                      <span>{search}</span>
+                      <span className="command-palette__enter" aria-hidden="true">↵</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {visibleNavigation.length > 0 && (
+            <section className="command-palette__section" aria-label="Quick navigation">
+              <h2 className="command-palette__section-title">Quick Navigation</h2>
+              <div className="command-palette__navigation">
+                {visibleNavigation.map((item) => {
+                  const Icon = item.icon;
+                  const key = "navigation:" + item.id;
+                  const index = selectionIndex(key);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="option"
+                      aria-selected={activeIndex === index}
+                      className={activeIndex === index
+                        ? "command-palette__navigation-item command-palette__navigation-item--active"
+                        : "command-palette__navigation-item"}
+                      onMouseEnter={() => setActiveIndex(index)}
+                      onClick={() => item.id === "all-notes" ? onSearch("") : onFocusNote()}
+                    >
+                      <Glyph icon={Icon} size={15} />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {visibleCommands.length > 0 && (
+            <section className="command-palette__section" aria-label={isCommandMode ? "Commands" : "Quick actions"}>
+              <h2 className="command-palette__section-title">
+                {isCommandMode ? "Available Commands" : "Quick Actions"}
+                {isCommandMode && <span className="command-palette__count">{visibleCommands.length} commands</span>}
+              </h2>
+              <div className="command-palette__items">
+                {visibleCommands.map((command, index) => {
+                  const Icon = command.icon;
+                  const key = "command:" + command.id;
+                  const selectedIndex = selectionIndex(key);
+                  const active = activeIndex === selectedIndex;
+                  return (
+                    <button
+                      key={command.id}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      aria-posinset={index + 1}
+                      aria-setsize={visibleCommands.length}
+                      data-command={command.id}
+                      className={active
+                        ? "command-palette__item command-palette__item--active"
+                        : "command-palette__item"}
+                      onMouseEnter={() => setActiveIndex(selectedIndex)}
+                      onClick={() => onRun(command.id)}
+                    >
+                      <span className="command-palette__icon">
+                        <Glyph icon={Icon} size={16} />
+                      </span>
+                      <span className="command-palette__copy">
+                        <span className="command-palette__label">{command.label}</span>
+                        <span className="command-palette__description">{command.description}</span>
+                      </span>
+                      {command.shortcut && <kbd className="command-palette__shortcut">{command.shortcut}</kbd>}
+                      <span className="command-palette__enter" aria-hidden="true">↵</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           {isSearchIntent && (
             <button
               type="button"
-              className="command-palette__search-suggestion"
+              role="option"
+              aria-selected={activeIndex === selectionIndex("search-query")}
+              className={activeIndex === selectionIndex("search-query")
+                ? "command-palette__search-suggestion command-palette__search-suggestion--active"
+                : "command-palette__search-suggestion"}
+              onMouseEnter={() => setActiveIndex(selectionIndex("search-query"))}
               onClick={() => onSearch(trimmedQuery)}
             >
-              <Glyph icon={Scan} size={16} />
+              <Glyph icon={Search} size={16} />
               <span>Search all notes for <strong>“{trimmedQuery}”</strong></span>
               <kbd>↵</kbd>
             </button>
           )}
-          {filteredCommands.length === 0 && (
-            <p className="command-palette__empty">
-              {isSearchIntent ? "No matching commands. Press Enter to search notes." : "No matching commands"}
-            </p>
-          )}
+
+          {filterTerm.length > 0 &&
+            visibleRecentSearches.length === 0 &&
+            visibleNavigation.length === 0 &&
+            visibleCommands.length === 0 && (
+              <p className="command-palette__empty">
+                No matching shortcuts. Press Enter to search all notes.
+              </p>
+            )}
         </div>
+
         <footer className="command-palette__footer">
-          <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
-          <span><kbd>↵</kbd> Run command</span>
-          <span><kbd>Esc</kbd> Close</span>
+          <span><kbd>↑</kbd><kbd>↓</kbd> To navigate</span>
+          <span><kbd>↵</kbd> To select</span>
+          <span><kbd>Esc</kbd> To close</span>
         </footer>
       </section>
     </div>

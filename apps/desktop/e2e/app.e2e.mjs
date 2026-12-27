@@ -346,7 +346,7 @@ try {
     await win.locator(".note-body").press("/");
     await win.waitForSelector(".command-palette");
     assert.equal(await win.locator(".command-palette__item").count(), 25);
-    assert.equal(await win.locator('.command-palette__mode[aria-label="Command mode"]').count(), 1);
+    assert.equal(await win.locator(".command-palette__filter").count(), 1);
     assert.equal(await win.inputValue(".command-palette__input"), "/");
 
     // The slash that opened the palette is prefilled; typing the command name
@@ -368,8 +368,8 @@ try {
 
     await win.fill(".command-palette__input", "printing typesetting");
     assert.equal(await win.locator(".command-palette__item").count(), 0);
-    assert.equal(await win.locator('.command-palette__mode[aria-label="Search all notes"]').count(), 1);
-    await win.click(".command-palette__mode--search");
+    assert.equal(await win.locator(".command-palette__search-suggestion").count(), 1);
+    await win.locator(".command-palette__input").press("Enter");
     await win.waitForSelector(".search-fullscreen");
     assert.equal(await win.inputValue(".search-fullscreen__input"), "printing typesetting");
     await win.locator(".search-fullscreen .search-result").first().waitFor();
@@ -380,6 +380,17 @@ try {
     });
     await win.fill(".search-fullscreen__input", "");
     await win.locator('[data-recent-search="printing typesetting"]').waitFor();
+
+    // The global launcher exposes the same persisted recent searches.
+    await win.keyboard.press("ControlOrMeta+Shift+p");
+    await win.waitForSelector(".command-palette");
+    await win.locator('[data-palette-recent-search="printing typesetting"]').waitFor();
+    await win.click('[data-palette-recent-search="printing typesetting"]');
+    await win.waitForSelector(".search-fullscreen");
+    assert.equal(await win.inputValue(".search-fullscreen__input"), "printing typesetting");
+    await win.fill(".search-fullscreen__input", "");
+    await win.locator('[data-recent-search="printing typesetting"]').waitFor();
+
     await win.click('[data-recent-search="printing typesetting"]');
     assert.equal(await win.inputValue(".search-fullscreen__input"), "printing typesetting");
     await win.locator(".search-fullscreen .search-result").first().waitFor();
@@ -401,6 +412,40 @@ try {
     await win.locator(".search-fullscreen__input").press("Escape");
     await win.waitForSelector(".search-fullscreen", { state: "detached" });
     await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
+  await step("global search launcher exposes navigation, actions, filters and keyboard selection", async () => {
+    const noteBody = win.locator(".note-body");
+    await noteBody.click();
+    await noteBody.press("ControlOrMeta+Shift+p");
+    await win.waitForSelector(".command-palette");
+
+    const paletteInput = win.locator(".command-palette__input");
+    assert.equal(await win.inputValue(".command-palette__input"), "");
+    assert.equal(await win.locator(".command-palette__navigation-item").count(), 2);
+    assert.equal(await win.locator(".command-palette__item").count(), 8);
+
+    await paletteInput.fill("draft");
+    assert.equal(await win.locator(".command-palette__clear").count(), 1);
+    await win.locator(".command-palette__clear").click();
+    assert.equal(await win.inputValue(".command-palette__input"), "");
+
+    await win.locator(".command-palette__filter").click();
+    const filterMenu = win.getByRole("menu", { name: "Search filters" });
+    await filterMenu.waitFor();
+    await filterMenu.getByRole("menuitemradio", { name: "Canvases" }).click();
+    await win.locator(".command-palette__filter").click();
+    await win.getByRole("menu", { name: "Search filters" })
+      .getByRole("menuitemradio", { name: "All results" }).click();
+
+    await paletteInput.focus();
+    await paletteInput.press("ArrowDown");
+    await paletteInput.press("Enter");
+    await win.waitForSelector(".search-fullscreen");
+    assert.equal(await win.inputValue(".search-fullscreen__input"), "");
+    await win.locator(".search-fullscreen__input").press("Escape");
+    await win.waitForSelector(".search-fullscreen", { state: "detached" });
+    await win.waitForSelector(".command-palette", { state: "detached" });
   });
 
   await step("slash command palette runs available commands", async () => {
@@ -2370,6 +2415,13 @@ try {
     await paletteInput.press("Enter");
     await win.waitForSelector(".search-fullscreen");
     assert.equal(await win.inputValue(".search-fullscreen__input"), "SAFE_SEARCH_RENDERER_PROBE");
+
+    const missingQuery = "no-search-result-" + Date.now();
+    await win.fill(".search-fullscreen__input", missingQuery);
+    const emptyState = win.locator(".search-panel__empty-state");
+    await emptyState.waitFor();
+    assert.ok((await emptyState.textContent())?.includes(missingQuery));
+
     await win.locator(".search-fullscreen__input").press("Escape");
     await win.waitForSelector(".search-fullscreen", { state: "detached" });
     await win.waitForSelector(".search-panel", { state: "detached" });

@@ -57,6 +57,7 @@ export function App() {
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [commandPaletteInitialQuery, setCommandPaletteInitialQuery] = useState("/");
   const [searchPanelWidth, setSearchPanelWidth] = useState<number | null>(null);
   const [searchPanelResizing, setSearchPanelResizing] = useState(false);
   const [searchHighlightRequest, setSearchHighlightRequest] = useState<SearchHighlightRequest | null>(null);
@@ -148,7 +149,15 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      const modifierPressed = event.metaKey || event.ctrlKey;
+      if (modifierPressed && event.shiftKey && event.key.toLowerCase() === "p") {
+        event.preventDefault();
+        setCommandPaletteInitialQuery("");
+        setCommandOpen(true);
+        setFullScreenSearchOpen(false);
+        setSearchOpen(false);
+        setSearchHighlightRequest(null);
+      } else if (modifierPressed && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setSearchOpen(true);
         setFullScreenSearchOpen(false);
@@ -163,7 +172,10 @@ export function App() {
         setSearchHighlightRequest(null);
       }
     };
-    const onOpenCommandPalette = () => setCommandOpen(true);
+    const onOpenCommandPalette = () => {
+      setCommandPaletteInitialQuery("/");
+      setCommandOpen(true);
+    };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("kos:open-command-palette", onOpenCommandPalette);
     return () => {
@@ -438,9 +450,18 @@ export function App() {
 
       {commandOpen && (
         <CommandPalette
+          key={commandPaletteInitialQuery}
+          initialQuery={commandPaletteInitialQuery}
+          recentSearches={recentSearches}
+          activeFilter={searchFilter}
           onClose={() => setCommandOpen(false)}
           onRun={runCommand}
           onSearch={openFullScreenSearch}
+          onFocusNote={() => {
+            setCommandOpen(false);
+            editor?.chain().focus().run();
+          }}
+          onFilterChange={setSearchFilter}
         />
       )}
       {fullScreenSearchOpen && (

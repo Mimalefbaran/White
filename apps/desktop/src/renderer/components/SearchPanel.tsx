@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowDown, ArrowUp, FileText, History, X } from "lucide-react";
+import { ArrowDown, ArrowUp, FileText, History, Search, X } from "lucide-react";
 import type { SearchNoteDto } from "../../shared/ipc";
 import { Glyph } from "./Glyph";
 import { findTextHighlightRanges } from "../search-highlight";
@@ -73,6 +73,8 @@ export function SearchPanel({
   // records become searchable here when that domain feature is introduced.
   const visibleResults = activeFilter === "canvases" ? [] : results;
   const showRecentSearches = !query.trim() && recentSearches.length > 0;
+  const showFullscreenEmptyState = presentation === "fullscreen" &&
+    query.trim().length > 0 && !loading && !error && visibleResults.length === 0;
   const emptyLabel = activeFilter === "canvases"
     ? "No canvases yet"
     : query.trim()
@@ -185,9 +187,21 @@ export function SearchPanel({
             </div>
           );
         })}
-        {!loading && !error && visibleResults.length === 0 && !showRecentSearches && (
+        {showFullscreenEmptyState ? (
+          <div className="search-panel__empty-state" role="status">
+            <span className="search-panel__empty-state-icon">
+              <Glyph icon={Search} size={20} />
+            </span>
+            <p className="search-panel__empty-state-title">
+              No results found for “{query}”
+            </p>
+            <span className="search-panel__empty-state-hint">
+              Try a different search item or adjust filters
+            </span>
+          </div>
+        ) : !loading && !error && visibleResults.length === 0 && !showRecentSearches ? (
           <p className="search-panel__empty">{emptyLabel}</p>
-        )}
+        ) : null}
       </div>
     </aside>
   );
