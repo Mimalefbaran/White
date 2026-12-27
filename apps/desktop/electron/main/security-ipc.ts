@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent, type OpenDialogOptions, type WebContents } from "electron";
 import { existsSync, renameSync } from "node:fs";
 import { basename, join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -256,10 +256,10 @@ export function registerSecurityIpc(options: SecurityIpcOptions): void {
       }
       const contents = options.trustedContents();
       if (!contents) throw new Error("The workspace window is not available.");
-      const openOptions = {
+      const openOptions: OpenDialogOptions = {
         title: "Restore encrypted White backup",
         buttonLabel: "Verify and restore",
-        properties: ["openFile"] as const,
+        properties: ["openFile"],
         filters: [{ name: "White encrypted workspace", extensions: ["wbackup"] }],
       };
       const owner = BrowserWindow.fromWebContents(contents);
