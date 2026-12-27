@@ -107,7 +107,7 @@ describe("SearchService", () => {
     expect(result?.excerpt).toContain("tincidunt consequat");
   });
 
-  it("reports all whole-word occurrences of a single query term", () => {
+  it("reports every occurrence of a single query term", () => {
     const { core } = openReplica();
     const note = core.capture.createNote({
       title: "Occurrence count",
@@ -129,7 +129,7 @@ describe("SearchService", () => {
     expect(result?.matchCount).toBe(2);
   });
 
-  it("counts separate whole-word terms when no contiguous phrase is present", () => {
+  it("counts separate query-term occurrences when no contiguous phrase is present", () => {
     const { core } = openReplica();
     const note = core.capture.createNote({
       title: "Separate terms",

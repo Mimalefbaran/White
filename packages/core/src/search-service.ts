@@ -1,4 +1,4 @@
-import { compareHlc, type PMNode } from "@kos/domain";
+import { compareHlc, normalizeSearchText, normalizeSearchTextSegment, type PMNode } from "@kos/domain";
 import type { CaptureService } from "./capture-service.js";
 
 const DEFAULT_LIMIT = 50;
@@ -32,7 +32,7 @@ export class SearchService {
       throw new Error("Invalid search query");
     }
 
-    const normalizedQuery = normalize(query.trim());
+    const normalizedQuery = normalizeSearchText(query.trim());
     const terms = [...new Set(normalizedQuery.split(/\s+/).filter(Boolean))];
     if (terms.length === 0) return [];
     if (terms.length > MAX_QUERY_TERMS) {
@@ -48,9 +48,9 @@ export class SearchService {
       const note = this.capture.getNote(id);
       if (!note) continue;
 
-      const body = extractPlainText(note.doc).normalize("NFKC");
-      const normalizedTitle = normalize(note.title);
-      const normalizedBody = normalize(body);
+      const body = extractPlainText(note.doc);
+      const normalizedTitle = normalizeSearchText(note.title);
+      const normalizedBody = normalizeSearchText(body);
       let score = 0;
       let matchesEveryTerm = true;
 
@@ -81,37 +81,10 @@ export class SearchService {
     matches.sort((a, b) => b.score - a.score || compareHlc(b.updatedHlc, a.updatedHlc));
     return matches.slice(0, limit).map(({ score: _score, ...result }) => {
       const note = this.capture.getNote(result.id);
-      const body = note ? extractPlainText(note.doc).normalize("NFKC") : "";
+      const body = note ? extractPlainText(note.doc) : "";
       return { ...result, excerpt: createExcerpt(body, terms, normalizedQuery) };
     });
   }
-}
-
-/**
- * Canonicalizes Persian/Arabic text before matching. NFKD exposes optional
- * vowel/hamza marks so they can be ignored; formatting controls (including
- * ZWNJ) and punctuation become word boundaries rather than breaking matches.
- */
-function normalizeSegment(value: string): string {
-  return value.normalize("NFKC")
-    .normalize("NFKD")
-    .replace(/\p{M}+/gu, "")
-    .replace(/\u200c/gu, "")
-    .replace(/\p{Cf}/gu, " ")
-    .replace(/[\u0640]/g, "")
-    .replace(/ٱ/g, "ا")
-    .replace(/[ك]/g, "ک")
-    .replace(/[يى]/g, "ی")
-    .replace(/[ةۀە]/g, "ه")
-    .replace(/[۰-۹]/gu, (digit) => String(digit.charCodeAt(0) - 0x06f0))
-    .replace(/[٠-٩]/gu, (digit) => String(digit.charCodeAt(0) - 0x0660))
-    .toLocaleLowerCase()
-    .replace(/[^\p{L}\p{N}\s+#]/gu, " ")
-    .replace(/\s+/g, " ");
-}
-
-function normalize(value: string): string {
-  return normalizeSegment(value).trim();
 }
 
 function extractPlainText(node: PMNode): string {
@@ -171,7 +144,7 @@ function normalizeWithOffsets(value: string): { text: string; offsets: number[] 
 
   for (const match of value.matchAll(/\P{M}\p{M}*/gu)) {
     const sourceStart = match.index ?? 0;
-    const normalizedSegment = normalizeSegment(match[0]!);
+    const normalizedSegment = normalizeSearchTextSegment(match[0]!);
 
     for (const character of normalizedSegment) {
       if (/\s/u.test(character)) {

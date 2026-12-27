@@ -1,3 +1,4 @@
+import { normalizeSearchText, normalizeSearchTextSegment } from "@kos/domain";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 
 export interface SearchHighlightRange {
@@ -9,28 +10,6 @@ interface MappedText {
   text: string;
   starts: number[];
   ends: number[];
-}
-
-function normalizeSegment(value: string): string {
-  return value.normalize("NFKC")
-    .normalize("NFKD")
-    .replace(/\p{M}+/gu, "")
-    .replace(/\u200c/gu, "")
-    .replace(/\p{Cf}/gu, " ")
-    .replace(/[\u0640]/g, "")
-    .replace(/ٱ/g, "ا")
-    .replace(/[ك]/g, "ک")
-    .replace(/[يى]/g, "ی")
-    .replace(/[ةۀە]/g, "ه")
-    .replace(/[۰-۹]/gu, (digit) => String(digit.charCodeAt(0) - 0x06f0))
-    .replace(/[٠-٩]/gu, (digit) => String(digit.charCodeAt(0) - 0x0660))
-    .toLocaleLowerCase()
-    .replace(/[^\p{L}\p{N}\s+#]/gu, " ")
-    .replace(/\s+/gu, " ");
-}
-
-function normalizeSearchText(value: string): string {
-  return normalizeSegment(value).trim();
 }
 
 function appendNormalized(mapped: MappedText, value: string, from: number, to: number): void {
@@ -56,7 +35,7 @@ function createMappedText(value: string): MappedText {
   const mapped: MappedText = { text: "", starts: [], ends: [] };
   for (const match of value.matchAll(/\P{M}\p{M}*/gu)) {
     const sourceStart = match.index ?? 0;
-    appendNormalized(mapped, normalizeSegment(match[0]!), sourceStart, sourceStart + match[0]!.length);
+    appendNormalized(mapped, normalizeSearchTextSegment(match[0]!), sourceStart, sourceStart + match[0]!.length);
   }
   trimTrailingSpace(mapped);
   return mapped;
@@ -139,7 +118,7 @@ export function findSearchHighlightRanges(
 
     for (const match of node.text.matchAll(/\P{M}\p{M}*/gu)) {
       const sourceStart = position + (match.index ?? 0);
-      appendNormalized(mapped, normalizeSegment(match[0]!), sourceStart, sourceStart + match[0]!.length);
+      appendNormalized(mapped, normalizeSearchTextSegment(match[0]!), sourceStart, sourceStart + match[0]!.length);
     }
   });
 

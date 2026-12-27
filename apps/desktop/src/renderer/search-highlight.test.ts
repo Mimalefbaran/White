@@ -61,7 +61,7 @@ describe("findSearchHighlightRanges", () => {
     ]);
   });
 
-  it("uses whole-word fallback when all query terms exist but the phrase does not", () => {
+  it("falls back to query terms, including partial-word matches, when the phrase does not exist", () => {
     const sample = "tincidunt elementum and consequat nisi";
     const ranges = findTextHighlightRanges(sample, "tincidunt consequat");
     expect(ranges.map((range) => sample.slice(range.from, range.to))).toEqual([
