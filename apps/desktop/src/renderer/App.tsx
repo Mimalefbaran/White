@@ -18,6 +18,7 @@ import { addRecentSearch, parseRecentSearches, RECENT_SEARCHES_STORAGE_KEY, remo
 
 const MIN_SEARCH_PANEL_WIDTH = 240;
 const MAX_SEARCH_PANEL_WIDTH = 560;
+const SEARCH_PANEL_CLOSE_DRAG_DISTANCE = 72;
 
 interface SearchPanelResizeState {
   pointerId: number;
@@ -120,9 +121,18 @@ export function App() {
     const drag = searchPanelResizeRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
 
+    const requestedWidth = drag.startWidth + event.clientX - drag.startX;
+    // Keep the panel visibly pinned at its minimum width. Only a deliberate
+    // extra pull past that point dismisses search instead of shrinking it.
+    if (requestedWidth <= MIN_SEARCH_PANEL_WIDTH - SEARCH_PANEL_CLOSE_DRAG_DISTANCE) {
+      finishSearchPanelResize();
+      closeSearch();
+      return;
+    }
+
     const nextWidth = Math.min(
       maxSearchPanelWidth,
-      Math.max(MIN_SEARCH_PANEL_WIDTH, drag.startWidth + event.clientX - drag.startX),
+      Math.max(MIN_SEARCH_PANEL_WIDTH, requestedWidth),
     );
     setSearchPanelWidth(nextWidth);
   };
@@ -136,15 +146,18 @@ export function App() {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
 
-    setSearchPanelWidth((currentWidth) => {
-      const width = currentWidth ?? defaultSearchPanelWidth;
-      const nextWidth = event.key === "Home"
-        ? MIN_SEARCH_PANEL_WIDTH
-        : event.key === "End"
-          ? maxSearchPanelWidth
-          : width + (event.key === "ArrowRight" ? 16 : -16);
-      return Math.min(maxSearchPanelWidth, Math.max(MIN_SEARCH_PANEL_WIDTH, nextWidth));
-    });
+    const width = searchPanelWidth ?? defaultSearchPanelWidth;
+    if (event.key === "ArrowLeft" && width <= MIN_SEARCH_PANEL_WIDTH) {
+      closeSearch();
+      return;
+    }
+
+    const nextWidth = event.key === "Home"
+      ? MIN_SEARCH_PANEL_WIDTH
+      : event.key === "End"
+        ? maxSearchPanelWidth
+        : width + (event.key === "ArrowRight" ? 16 : -16);
+    setSearchPanelWidth(Math.min(maxSearchPanelWidth, Math.max(MIN_SEARCH_PANEL_WIDTH, nextWidth)));
   };
 
   useEffect(() => {

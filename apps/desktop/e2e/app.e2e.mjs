@@ -695,8 +695,41 @@ try {
     assert.ok(keyboardAfter < after, "ArrowLeft narrows the search pane");
     assert.ok(Math.abs(keyboardAfter - keyboardFieldAfter) < 1);
 
-    await field.locator("input").press("Escape");
+    await handle.focus();
+    await handle.press("Home");
+    await win.waitForFunction(() => {
+      const width = document.querySelector(".search-panel")?.getBoundingClientRect().width;
+      return width !== undefined && width <= 241;
+    });
+    assert.equal(await win.locator(".search-panel").count(), 1,
+      "The panel remains open and stops shrinking at its minimum width");
+    await handle.press("ArrowLeft");
     await win.waitForSelector(".search-panel", { state: "detached" });
+    assert.equal(await win.locator(".topbar__search-field").count(), 0,
+      "An additional ArrowLeft at minimum width closes search");
+
+    await win.click(".topbar__search");
+    await win.waitForSelector(".search-panel");
+    await win.waitForFunction(() =>
+      (document.querySelector(".search-panel")?.getBoundingClientRect().width ?? 0) >= 239,
+    );
+    const minBounds = await win.locator(".line--v-search").boundingBox();
+    assert.ok(minBounds);
+    const dragX = minBounds.x + minBounds.width / 2;
+    const dragY = minBounds.y + 120;
+    await win.mouse.move(dragX, dragY);
+    await win.mouse.down();
+    await win.mouse.move(dragX - 56, dragY, { steps: 5 });
+    await win.waitForFunction(() =>
+      (document.querySelector(".search-panel")?.getBoundingClientRect().width ?? Infinity) <= 241,
+    );
+    assert.equal(await win.locator(".search-panel").count(), 1,
+      "Dragging to the minimum width does not close the panel");
+    await win.mouse.move(dragX - 88, dragY, { steps: 4 });
+    await win.waitForSelector(".search-panel", { state: "detached" });
+    await win.mouse.up();
+    assert.equal(await win.locator(".topbar__search-field").count(), 0,
+      "Continuing the drag past the close threshold dismisses search");
   });
 
   await step("breadcrumb path only appears when it fits before toolbar controls", async () => {
