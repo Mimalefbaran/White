@@ -1201,7 +1201,6 @@
 
 .security-screen--intro .security-visual {
   clip-path: inset(0 0 0 0);
-  padding-inline-start: clamp(32px, 3.8vw, 58px);
 }
 
 .security-screen--intro .security-visual::before {
@@ -1210,8 +1209,12 @@
 
 .security-screen--intro .security-visual__copy,
 .security-screen--intro .security-visual__footer {
-  margin-inline-start: clamp(76px, 7.2vw, 110px);
-  transform: translate3d(0, 0, 0);
+  margin-inline-start: 0;
+  transform: translate3d(
+    calc(clamp(32px, 3.8vw, 58px) + clamp(76px, 7.2vw, 110px) - clamp(34px, 5.2vw, 76px)),
+    0,
+    0
+  );
 }
 
 .security-screen--intro .security-visual__bars {
@@ -1251,7 +1254,11 @@
 
 .security-screen[dir="rtl"].security-screen--intro .security-visual__copy,
 .security-screen[dir="rtl"].security-screen--intro .security-visual__footer {
-  transform: translate3d(0, 0, 0);
+  transform: translate3d(
+    calc(clamp(34px, 5.2vw, 76px) - clamp(32px, 3.8vw, 58px) - clamp(76px, 7.2vw, 110px)),
+    0,
+    0
+  );
 }
 
 .security-screen[dir="rtl"].security-screen--revealed .security-visual {
