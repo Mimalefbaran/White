@@ -293,16 +293,28 @@ function readVault(workspaceDir: string): WorkspaceVault {
 }
 
 function syncFile(path: string): void {
-  const descriptor = openSync(path, "r");
+  // fsync requires a writable descriptor on some platforms (notably Windows).
+  const descriptor = openSync(path, "r+");
   try { fsyncSync(descriptor); } finally { closeSync(descriptor); }
 }
 
 function syncDirectory(path: string): void {
-  // Directory handles are not fsync-able on Windows; file contents are still
-  // flushed before the atomic rename on every platform.
+  // Directory handles are not fsync-able on Windows and some filesystems.
+  // The vault files themselves have already been fsynced before these renames.
   if (process.platform === "win32") return;
   const descriptor = openSync(path, "r");
-  try { fsyncSync(descriptor); } finally { closeSync(descriptor); }
+  try {
+    try {
+      fsyncSync(descriptor);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "EPERM" && code !== "EINVAL" && code !== "ENOTSUP" && code !== "EISDIR") {
+        throw error;
+      }
+    }
+  } finally {
+    closeSync(descriptor);
+  }
 }
 
 function writeVault(workspaceDir: string, vault: WorkspaceVault): void {
