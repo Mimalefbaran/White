@@ -48,7 +48,50 @@ let recoveryKey = "";
 try {
   let app = await launch();
   let win = await app.firstWindow();
-  await win.waitForSelector(".security-screen", { timeout: 30_000 });
+  await win.waitForSelector('.security-screen[data-stage="intro"]', { timeout: 30_000 });
+
+  await step("welcome visual fills the window, then moves aside to reveal the form behind a one-pixel divider", async () => {
+    const intro = await win.evaluate(() => {
+      const screen = document.querySelector(".security-screen");
+      const panel = document.querySelector(".security-panel");
+      const visual = document.querySelector(".security-visual");
+      if (!screen || !panel || !visual) throw new Error("The welcome composition is incomplete");
+      const bounds = visual.getBoundingClientRect();
+      const line = getComputedStyle(visual, "::before");
+      return {
+        stage: screen.getAttribute("data-stage"),
+        visualLeft: bounds.left,
+        visualWidth: bounds.width,
+        viewportWidth: window.innerWidth,
+        lineLeft: Number.parseFloat(line.left),
+        lineWidth: Number.parseFloat(line.width),
+        lineColor: line.backgroundColor,
+        panelInert: panel.inert,
+      };
+    });
+    assert.equal(intro.stage, "intro");
+    assert.ok(Math.abs(intro.visualLeft) < 1, "The visual begins at the leading edge");
+    assert.ok(Math.abs(intro.visualWidth - intro.viewportWidth) < 1, "The welcome visual initially covers the full window");
+    assert.ok(intro.lineLeft >= 32 && intro.lineLeft <= 58, "The opening rule sits near the left edge like the reference");
+    assert.equal(intro.lineWidth, 1, "The opening rule is exactly one pixel");
+    assert.equal(intro.lineColor, "rgb(34, 33, 29)", "The opening rule uses White's #22211D divider");
+    assert.equal(intro.panelInert, true, "The hidden form cannot receive focus during the welcome");
+
+    await win.waitForSelector('.security-screen[data-stage="revealed"]', { timeout: 5_000 });
+    await win.waitForFunction(() => {
+      const screen = document.querySelector(".security-screen");
+      const panel = document.querySelector(".security-panel");
+      const visual = document.querySelector(".security-visual");
+      if (!screen || !panel || !visual || screen.getAttribute("data-stage") !== "revealed") return false;
+      const bounds = visual.getBoundingClientRect();
+      const divider = getComputedStyle(visual);
+      return bounds.left >= window.innerWidth * 0.40 &&
+        bounds.width <= window.innerWidth * 0.60 + 2 &&
+        divider.borderInlineStartWidth === "1px" &&
+        divider.borderInlineStartColor === "rgb(34, 33, 29)" &&
+        !panel.inert;
+    }, { timeout: 5_000 });
+  });
 
   await step("security gate uses a split sign-in layout with an architectural visual panel", async () => {
     const layout = await win.evaluate(() => {

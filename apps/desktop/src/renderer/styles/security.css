@@ -1136,3 +1136,145 @@
     height: min(42svh, 280px);
   }
 }
+
+
+/* Welcome composition: the visual begins full-screen, then travels aside to
+   uncover the workspace form beneath a single 1px architectural rule. */
+.security-screen {
+  position: relative;
+  isolation: isolate;
+}
+
+.security-panel {
+  position: relative;
+  z-index: 1;
+}
+
+.security-visual {
+  position: absolute;
+  z-index: 5;
+  inset-block: 0;
+  inset-inline-start: 42%;
+  width: 58%;
+  min-height: 100vh;
+  border-inline-start: 1px solid #22211D;
+  transition:
+    inset-inline-start 1180ms cubic-bezier(0.76, 0, 0.24, 1),
+    width 1180ms cubic-bezier(0.76, 0, 0.24, 1),
+    border-inline-start-color 240ms ease 780ms;
+}
+
+.security-visual::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  top: 8%;
+  bottom: 14%;
+  inset-inline-start: 0;
+  width: 1px;
+  background: #22211D;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    inset-inline-start 1180ms cubic-bezier(0.76, 0, 0.24, 1),
+    opacity 220ms ease 900ms;
+}
+
+.security-screen--intro .security-visual {
+  inset-inline-start: 0;
+  width: 100%;
+  border-inline-start-color: transparent;
+  padding-inline-start: clamp(32px, 3.8vw, 58px);
+}
+
+.security-screen--intro .security-visual::before {
+  inset-inline-start: clamp(32px, 3.8vw, 58px);
+  opacity: 1;
+  transition-delay: 0ms, 0ms;
+}
+
+.security-screen--intro .security-visual__copy,
+.security-screen--intro .security-visual__footer {
+  margin-inline-start: clamp(76px, 7.2vw, 110px);
+}
+
+.security-screen--intro .security-visual__bars {
+  opacity: 0;
+  transform: translateY(14px);
+}
+
+.security-visual__bars {
+  transition: opacity 520ms ease 420ms, transform 620ms ease 420ms;
+}
+
+.security-screen--revealed .security-visual {
+  inset-inline-start: 42%;
+  width: 58%;
+  border-inline-start-color: #22211D;
+}
+
+.security-screen--revealed .security-visual::before {
+  inset-inline-start: 0;
+  opacity: 0;
+}
+
+.security-screen--revealed .security-visual__copy,
+.security-screen--revealed .security-visual__footer {
+  margin-inline-start: 0;
+}
+
+.security-screen--revealed .security-visual__bars {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.security-screen--intro .security-panel {
+  pointer-events: none;
+}
+
+.security-screen--revealed .security-panel {
+  pointer-events: auto;
+}
+
+@media (max-width: 960px) {
+  .security-screen--revealed .security-panel {
+    position: relative;
+    inset: auto;
+    width: auto;
+    min-height: 100svh;
+  }
+
+  .security-screen--revealed .security-visual {
+    position: relative;
+    inset: auto;
+    width: auto;
+    min-height: clamp(380px, 52svh, 460px);
+    border-inline-start: 0;
+    border-top: 1px solid #22211D;
+    transition: none;
+  }
+
+  .security-screen--revealed .security-visual::before {
+    display: none;
+  }
+
+  .security-screen--revealed .security-visual__copy,
+  .security-screen--revealed .security-visual__footer {
+    margin-inline-start: 0;
+  }
+
+  .security-screen--revealed .security-visual__bars {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .security-visual,
+  .security-visual::before,
+  .security-visual__bars,
+  .security-panel {
+    transition: none !important;
+  }
+}

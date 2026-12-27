@@ -278,6 +278,21 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showFreshWorkspaceConfirm, setShowFreshWorkspaceConfirm] = useState(false);
+  const [visualStage, setVisualStage] = useState<"intro" | "revealed">("intro");
+  const visualRevealed = visualStage === "revealed";
+
+  // Give the welcome composition its own quiet moment before the form is
+  // uncovered. Narrow layouts and reduced-motion preferences skip the travel.
+  useEffect(() => {
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const stackedLayout = window.matchMedia("(max-width: 960px)").matches;
+    if (reducedMotion || stackedLayout) {
+      setVisualStage("revealed");
+      return;
+    }
+    const timer = window.setTimeout(() => setVisualStage("revealed"), 850);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     if (!showFreshWorkspaceConfirm) return;
@@ -431,8 +446,19 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
   };
 
   return (
-    <main className="security-screen" lang={language} dir={isRTL ? "rtl" : "ltr"} data-testid="security-screen">
-      <section className="security-panel" aria-labelledby="security-title">
+    <main
+      className={`security-screen security-screen--${visualStage}`}
+      lang={language}
+      dir={isRTL ? "rtl" : "ltr"}
+      data-testid="security-screen"
+      data-stage={visualStage}
+    >
+      <section
+        className="security-panel"
+        aria-labelledby="security-title"
+        aria-hidden={!visualRevealed}
+        inert={!visualRevealed}
+      >
         <header className="security-brand" aria-label="White">
           <div className="security-brand__identity">
             <span className="security-mark" aria-hidden="true" />
