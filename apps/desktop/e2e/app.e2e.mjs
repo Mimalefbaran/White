@@ -389,6 +389,8 @@ try {
     await win.waitForSelector(".search-panel", { state: "detached" });
 
     await win.locator(".note-body").click();
+    await win.locator(".note-body").press("ControlOrMeta+End");
+    await win.locator(".note-body").press("Enter");
     await win.locator(".note-body").press("/");
     await win.waitForSelector(".command-palette");
     await win.fill(".command-palette__input", "/heading-2");
@@ -397,6 +399,8 @@ try {
     await win.waitForFunction(() => document.querySelectorAll(".note-body h2").length > 0);
 
     await win.locator(".note-body").click();
+    await win.locator(".note-body").press("ControlOrMeta+End");
+    await win.locator(".note-body").press("Enter");
     await win.locator(".note-body").press("/");
     await win.waitForSelector(".command-palette");
     await win.fill(".command-palette__input", "/divider");
