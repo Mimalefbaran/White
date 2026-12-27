@@ -328,12 +328,29 @@ try {
     assert.equal(await win.locator(".note-toc").count(), 0);
   });
 
+  await step("top bar search icons use matching 18px Lucide glyphs", async () => {
+    await win.click(".topbar__search");
+    const iconSizes = await win.locator(".topbar__search-field svg").evaluateAll((icons) =>
+      icons.map((icon) => {
+        const rect = icon.getBoundingClientRect();
+        return [Math.round(rect.width), Math.round(rect.height)];
+      }),
+    );
+    assert.deepEqual(iconSizes, [[18, 18], [18, 18]]);
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
   await step("slash command palette switches to full-screen text search with Scan", async () => {
     await win.locator(".note-body").click();
     await win.locator(".note-body").press("/");
     await win.waitForSelector(".command-palette");
     assert.equal(await win.locator(".command-palette__item").count(), 5);
     assert.equal(await win.locator('.command-palette__mode[aria-label="Command mode"]').count(), 1);
+
+    await win.fill(".command-palette__input", "/bold");
+    assert.equal(await win.locator(".command-palette__item").count(), 1);
+    assert.equal(await win.locator(".command-palette__item").getAttribute("data-command"), "bold");
 
     await win.fill(".command-palette__input", "printing typesetting");
     assert.equal(await win.locator(".command-palette__item").count(), 0);

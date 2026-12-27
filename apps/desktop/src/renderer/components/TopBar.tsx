@@ -9,6 +9,7 @@ import type {
 import {
   Calendar,
   ChevronDown,
+  Command as CommandIcon,
   File,
   GalleryVerticalEnd,
   LayoutDashboard,
@@ -146,7 +147,7 @@ interface SearchFieldProps {
 export function SearchField({ query, onQueryChange }: SearchFieldProps) {
   return (
     <label className="topbar__search-field">
-      <Glyph icon={Search} size={19} />
+      <Glyph icon={Search} size={18} />
       <input
         className="topbar__search-input"
         type="text"
@@ -159,7 +160,7 @@ export function SearchField({ query, onQueryChange }: SearchFieldProps) {
         spellCheck={false}
         autoFocus
       />
-      <span className="topbar__search-shortcut" aria-hidden="true">⌘</span>
+      <span className="topbar__search-shortcut" aria-hidden="true"><Glyph icon={CommandIcon} size={18} /></span>
     </label>
   );
 }

@@ -68,7 +68,7 @@ export function CommandPalette({ onClose, onRun, onSearch }: CommandPaletteProps
   const filteredCommands = useMemo(() => {
     if (!commandQuery) return COMMANDS;
     return COMMANDS.filter((command) =>
-      (command.label + " " + command.description).toLocaleLowerCase().includes(commandQuery),
+      (command.id + " " + command.label + " " + command.description).toLocaleLowerCase().includes(commandQuery),
     );
   }, [commandQuery]);
 
@@ -136,7 +136,7 @@ export function CommandPalette({ onClose, onRun, onSearch }: CommandPaletteProps
               setActiveIndex(0);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Type a command or text to search…"
+            placeholder="Type / to filter commands, or text to search…"
             aria-label="Filter commands or search text"
             autoComplete="off"
             spellCheck={false}

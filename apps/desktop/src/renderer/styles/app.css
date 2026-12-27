@@ -558,11 +558,23 @@
   color: var(--fg-muted);
   opacity: 1;
 }
-.topbar__search-shortcut {
+.topbar__search-field > svg {
   flex: none;
+  width: 18px;
+  height: 18px;
+}
+.topbar__search-shortcut {
+  display: grid;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  place-items: center;
   color: #777;
-  font-size: 15px;
-  line-height: 1;
+}
+.topbar__search-shortcut svg {
+  display: block;
+  width: 18px;
+  height: 18px;
 }
 @keyframes search-field-in {
   from { opacity: 0; transform: translateX(-6px); }
