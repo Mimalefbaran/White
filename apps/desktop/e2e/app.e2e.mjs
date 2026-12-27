@@ -62,7 +62,7 @@ try {
         stage: screen.getAttribute("data-stage"),
         visualLeft: bounds.left,
         visualWidth: bounds.width,
-        viewportWidth: window.innerWidth,
+        viewportWidth: screen.clientWidth,
         lineLeft: Number.parseFloat(line.left),
         lineWidth: Number.parseFloat(line.width),
         lineColor: line.backgroundColor,
@@ -88,9 +88,9 @@ try {
       const divider = getComputedStyle(visual, "::before");
       const panelStyle = getComputedStyle(panel);
       return Math.abs(bounds.left) < 1 &&
-        Math.abs(bounds.width - window.innerWidth) < 1 &&
+        Math.abs(bounds.width - screen.clientWidth) < 1 &&
         visualStyle.clipPath.includes("42%") &&
-        Number.parseFloat(divider.left) >= window.innerWidth * 0.40 &&
+        Number.parseFloat(divider.left) >= screen.clientWidth * 0.40 &&
         divider.width === "1px" &&
         divider.backgroundColor === "rgb(34, 33, 29)" &&
         Number.parseFloat(panelStyle.opacity) > 0.99 &&
