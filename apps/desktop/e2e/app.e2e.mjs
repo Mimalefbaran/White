@@ -328,15 +328,38 @@ try {
     assert.equal(await win.locator(".note-toc").count(), 0);
   });
 
-  await step("top bar search icons use matching 18px Lucide glyphs", async () => {
+  await step("top bar search includes a Lucide result filter menu", async () => {
     await win.click(".topbar__search");
-    const iconSizes = await win.locator(".topbar__search-field svg").evaluateAll((icons) =>
-      icons.map((icon) => {
+    const searchIcon = win.locator(".topbar__search-field > svg");
+    const filterIcon = win.locator(".topbar__search-filter-button svg");
+    const [searchSize, filterSize] = await Promise.all([
+      searchIcon.evaluate((icon) => {
         const rect = icon.getBoundingClientRect();
         return [Math.round(rect.width), Math.round(rect.height)];
       }),
-    );
-    assert.deepEqual(iconSizes, [[18, 18], [18, 18]]);
+      filterIcon.evaluate((icon) => {
+        const rect = icon.getBoundingClientRect();
+        return [Math.round(rect.width), Math.round(rect.height)];
+      }),
+    ]);
+    assert.deepEqual(searchSize, [18, 18]);
+    assert.deepEqual(filterSize, [18, 18]);
+
+    const filterButton = win.getByRole("button", { name: "Filter search results" });
+    await filterButton.click();
+    const menu = win.getByRole("menu", { name: "Search filters" });
+    await menu.waitFor();
+    assert.equal(await menu.getByRole("menuitemradio").count(), 3);
+    await menu.getByRole("menuitemradio", { name: "Canvases" }).click();
+    assert.equal(await filterButton.getAttribute("aria-pressed"), "true");
+    assert.equal(await win.locator(".search-result").count(), 0);
+    assert.match(await win.textContent(".search-panel__empty"), /No canvases/);
+
+    await filterButton.click();
+    await win.getByRole("menu", { name: "Search filters" })
+      .getByRole("menuitemradio", { name: "All results" }).click();
+    assert.equal(await filterButton.getAttribute("aria-pressed"), "false");
+
     await win.locator(".topbar__search-input").press("Escape");
     await win.waitForSelector(".search-panel", { state: "detached" });
   });
@@ -511,14 +534,16 @@ try {
 
     await win.fill(".topbar__search-input", "Lorem");
     await win.locator(".search-result").first().waitFor();
-    await win.click('.search-filter[data-filter="pages"]');
-    assert.equal(await win.locator(".search-result").count(), 1);
-
-    await win.click('.search-filter[data-filter="canvases"]');
+    await win.getByRole("button", { name: "Filter search results" }).click();
+    await win.getByRole("menu", { name: "Search filters" })
+      .getByRole("menuitemradio", { name: "Canvases" }).click();
     assert.equal(await win.locator(".search-result").count(), 0);
     assert.match(await win.textContent(".search-panel__empty"), /No canvases/);
 
-    await win.click('.search-filter[data-filter="pages"]');
+    await win.getByRole("button", { name: "Filter search results" }).click();
+    await win.getByRole("menu", { name: "Search filters" })
+      .getByRole("menuitemradio", { name: "Pages" }).click();
+    assert.equal(await win.locator(".search-result").count(), 1);
     await win.locator(".search-result").first().click();
     await win.waitForSelector(".search-panel");
     await win.waitForSelector(".note-body .note-search-highlight");

@@ -9,8 +9,8 @@ import type {
 import {
   Calendar,
   ChevronDown,
-  Command as CommandIcon,
   File,
+  Filter,
   GalleryVerticalEnd,
   LayoutDashboard,
   PanelLeft,
@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Glyph } from "./Glyph";
+import type { SearchFilter } from "./SearchPanel";
 
 interface TabItem {
   id: string;
@@ -138,15 +139,51 @@ function Tab({
   );
 }
 
+const SEARCH_FILTERS: readonly { id: SearchFilter; label: string }[] = [
+  { id: "all", label: "All results" },
+  { id: "pages", label: "Pages" },
+  { id: "canvases", label: "Canvases" },
+];
+
 interface SearchFieldProps {
   query: string;
+  activeFilter: SearchFilter;
   onQueryChange: (query: string) => void;
+  onFilterChange: (filter: SearchFilter) => void;
 }
 
-/** Search input shown in the top bar while the results pane is open. */
-export function SearchField({ query, onQueryChange }: SearchFieldProps) {
+/** Search input and result-type filter shown in the top bar. */
+export function SearchField({
+  query,
+  activeFilter,
+  onQueryChange,
+  onFilterChange,
+}: SearchFieldProps) {
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!filterOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !filterRef.current?.contains(event.target)) {
+        setFilterOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => window.removeEventListener("pointerdown", onPointerDown);
+  }, [filterOpen]);
+
   return (
-    <label className="topbar__search-field">
+    <div
+      className="topbar__search-field"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && filterOpen) {
+          event.preventDefault();
+          event.stopPropagation();
+          setFilterOpen(false);
+        }
+      }}
+    >
       <Glyph icon={Search} size={18} />
       <input
         className="topbar__search-input"
@@ -161,8 +198,45 @@ export function SearchField({ query, onQueryChange }: SearchFieldProps) {
         spellCheck={false}
         autoFocus
       />
-      <span className="topbar__search-shortcut" aria-hidden="true"><Glyph icon={CommandIcon} size={18} /></span>
-    </label>
+      <div className="topbar__search-filter" ref={filterRef}>
+        <button
+          type="button"
+          className={filterOpen || activeFilter !== "all"
+            ? "topbar__search-filter-button topbar__search-filter-button--active"
+            : "topbar__search-filter-button"}
+          aria-label="Filter search results"
+          aria-haspopup="menu"
+          aria-expanded={filterOpen}
+          aria-pressed={activeFilter !== "all"}
+          title="Filter search results"
+          onClick={() => setFilterOpen((open) => !open)}
+        >
+          <Glyph icon={Filter} size={18} />
+        </button>
+        {filterOpen && (
+          <div className="topbar__search-filter-menu" role="menu" aria-label="Search filters">
+            {SEARCH_FILTERS.map((filter) => (
+              <button
+                key={filter.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={activeFilter === filter.id}
+                className={activeFilter === filter.id
+                  ? "topbar__search-filter-option topbar__search-filter-option--active"
+                  : "topbar__search-filter-option"}
+                onClick={() => {
+                  onFilterChange(filter.id);
+                  setFilterOpen(false);
+                }}
+              >
+                <span>{filter.label}</span>
+                {activeFilter === filter.id && <span aria-hidden="true">✓</span>}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 

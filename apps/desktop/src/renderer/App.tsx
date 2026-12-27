@@ -345,7 +345,12 @@ export function App() {
     >
       <SidebarToggle />
       {searchOpen && !fullScreenSearchOpen && (
-        <SearchField query={searchQuery} onQueryChange={setSearchQuery} />
+        <SearchField
+          query={searchQuery}
+          activeFilter={searchFilter}
+          onQueryChange={setSearchQuery}
+          onFilterChange={setSearchFilter}
+        />
       )}
       <TabStrip
         noteLabel={label}
