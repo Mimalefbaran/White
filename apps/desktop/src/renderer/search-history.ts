@@ -19,6 +19,12 @@ export function addRecentSearch(recentSearches: readonly string[], query: string
   return [normalizedQuery, ...uniqueSearches].slice(0, MAX_RECENT_SEARCHES);
 }
 
+export function removeRecentSearch(recentSearches: readonly string[], query: string): string[] {
+  const normalizedKey = normalizeSearchQuery(query).toLocaleLowerCase();
+  if (!normalizedKey) return [...recentSearches];
+  return recentSearches.filter((item) => normalizeSearchQuery(item).toLocaleLowerCase() !== normalizedKey);
+}
+
 export function parseRecentSearches(serialized: string | null): string[] {
   if (!serialized) return [];
 

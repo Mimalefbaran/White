@@ -3,6 +3,7 @@ import {
   addRecentSearch,
   MAX_RECENT_SEARCHES,
   parseRecentSearches,
+  removeRecentSearch,
 } from "./search-history.js";
 
 describe("recent search history", () => {
@@ -34,6 +35,14 @@ describe("recent search history", () => {
       "",
       "second query",
     ]))).toEqual(["first query", "second query"]);
+  });
+
+  it("removes one selected search and preserves the order of the rest", () => {
+    expect(removeRecentSearch(["third", "second", "first"], " SECOND ")).toEqual(["third", "first"]);
+  });
+
+  it("returns a copy when the requested search is absent", () => {
+    expect(removeRecentSearch(["first", "second"], "missing")).toEqual(["first", "second"]);
   });
 
   it("returns an empty history for invalid storage data", () => {

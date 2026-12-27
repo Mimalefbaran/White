@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowDown, ArrowUp, FileText, History } from "lucide-react";
+import { ArrowDown, ArrowUp, FileText, History, X } from "lucide-react";
 import type { SearchNoteDto } from "../../shared/ipc";
 import { Glyph } from "./Glyph";
 import { findTextHighlightRanges } from "../search-highlight";
@@ -25,6 +25,7 @@ interface SearchPanelProps {
   recentSearches: readonly string[];
   onSelectRecentSearch: (query: string) => void;
   onClearRecentSearches: () => void;
+  onRemoveRecentSearch: (query: string) => void;
   matchCount: number;
   activeMatchIndex: number;
   onNavigateMatch: (direction: -1 | 1) => void;
@@ -62,6 +63,7 @@ export function SearchPanel({
   recentSearches,
   onSelectRecentSearch,
   onClearRecentSearches,
+  onRemoveRecentSearch,
   matchCount,
   activeMatchIndex,
   onNavigateMatch,
@@ -148,17 +150,15 @@ export function SearchPanel({
             </div>
             <div className="search-panel__recent-list" role="list">
               {recentSearches.map((recentSearch) => (
-                <button
-                  key={recentSearch}
-                  type="button"
-                  role="listitem"
-                  className="search-panel__recent-item"
-                  data-recent-search={recentSearch}
-                  onClick={() => onSelectRecentSearch(recentSearch)}
-                >
-                  <Glyph icon={History} size={14} stroke={1.7} />
-                  <span>{recentSearch}</span>
-                </button>
+                <div key={recentSearch} className="search-panel__recent-item" data-recent-search={recentSearch} dir="auto">
+                  <button type="button" className="search-panel__recent-select" onClick={() => onSelectRecentSearch(recentSearch)} aria-label={`Search again: ${recentSearch}`}>
+                    <Glyph icon={History} size={14} stroke={1.7} />
+                    <span>{recentSearch}</span>
+                  </button>
+                  <button type="button" className="search-panel__remove-recent" onClick={() => onRemoveRecentSearch(recentSearch)} aria-label={`Remove recent search: ${recentSearch}`} title="Remove from recent searches">
+                    <Glyph icon={X} size={14} stroke={1.8} />
+                  </button>
+                </div>
               ))}
             </div>
           </section>

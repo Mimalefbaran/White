@@ -14,7 +14,7 @@ import { SearchPanel, type SearchFilter } from "./components/SearchPanel";
 import { RightSidebarToggle, SearchField, SidebarToggle, TabStrip } from "./components/TopBar";
 import { DESIGN_FIXTURE, UNTITLED } from "./design";
 import { useNote } from "./useNote";
-import { addRecentSearch, parseRecentSearches, RECENT_SEARCHES_STORAGE_KEY } from "./search-history.js";
+import { addRecentSearch, parseRecentSearches, RECENT_SEARCHES_STORAGE_KEY, removeRecentSearch } from "./search-history.js";
 
 const MIN_SEARCH_PANEL_WIDTH = 240;
 const MAX_SEARCH_PANEL_WIDTH = 560;
@@ -384,6 +384,8 @@ export function App() {
           recentSearches={recentSearches}
           onSelectRecentSearch={setSearchQuery}
           onClearRecentSearches={() => setRecentSearches([])}
+          onRemoveRecentSearch={(query) => setRecentSearches((current) => removeRecentSearch(current, query))}
+          onRemoveRecentSearch={(query) => setRecentSearches((current) => removeRecentSearch(current, query))}
           onOpenResult={openSearchResult}
           matchCount={activeSearchMatchCount}
           activeMatchIndex={searchMatchIndex}

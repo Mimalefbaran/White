@@ -17,6 +17,7 @@ interface FullScreenSearchProps {
   recentSearches: readonly string[];
   onSelectRecentSearch: (query: string) => void;
   onClearRecentSearches: () => void;
+  onRemoveRecentSearch: (query: string) => void;
   matchCount: number;
   activeMatchIndex: number;
   onNavigateMatch: (direction: -1 | 1) => void;
@@ -37,6 +38,7 @@ export function FullScreenSearch({
   recentSearches,
   onSelectRecentSearch,
   onClearRecentSearches,
+  onRemoveRecentSearch,
   matchCount,
   activeMatchIndex,
   onNavigateMatch,
@@ -83,6 +85,7 @@ export function FullScreenSearch({
           recentSearches={recentSearches}
           onSelectRecentSearch={onSelectRecentSearch}
           onClearRecentSearches={onClearRecentSearches}
+          onRemoveRecentSearch={onRemoveRecentSearch}
           matchCount={matchCount}
           activeMatchIndex={activeMatchIndex}
           onNavigateMatch={onNavigateMatch}
