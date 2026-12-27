@@ -801,21 +801,22 @@ function togglePaletteDropCap(editor: Editor) {
     if (paragraph.type.name !== "paragraph") continue;
 
     const paragraphStart = $from.before(depth);
-    let range: { from: number; to: number; active: boolean } | null = null;
+    const ranges: Array<{ from: number; to: number; active: boolean }> = [];
     paragraph.descendants((node, offset) => {
-      if (range || !node.isText || !node.text) return;
+      if (ranges.length > 0 || !node.isText || !node.text) return;
       const firstText = /\\S/u.exec(node.text);
       if (!firstText) return;
       const character = Array.from(node.text.slice(firstText.index))[0];
       if (!character) return;
       const from = paragraphStart + 1 + offset + firstText.index;
-      range = {
+      ranges.push({
         from,
         to: from + character.length,
         active: node.marks.some((mark) => mark.type.name === "dropCap"),
-      };
+      });
     });
 
+    const range = ranges[0];
     if (!range) return;
     const markType = editor.state.schema.marks.dropCap;
     if (!markType) return;
