@@ -896,13 +896,13 @@ try {
     }, lockedBrowserWidth);
 
     await app.evaluate(({ BrowserWindow }) => {
-      const window = BrowserWindow.getFocusedWindow();
-      if (!window) throw new Error("The application window is unavailable");
-      window.setFullScreen(true);
+      const nativeWindow = BrowserWindow.getAllWindows()[0];
+      if (!nativeWindow) throw new Error("The application window is unavailable");
+      nativeWindow.setFullScreen(true);
     });
     await win.waitForTimeout(180);
     const enteredFullScreen = await app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getFocusedWindow()?.isFullScreen() ?? false,
+      BrowserWindow.getAllWindows()[0]?.isFullScreen() ?? false,
     );
     assert.equal(enteredFullScreen, true, "The native application window enters full-screen mode");
     assert.equal(
@@ -918,7 +918,7 @@ try {
       "Full-screen mode preserves the browser pane's pinned width",
     );
     await app.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getFocusedWindow()?.setFullScreen(false);
+      BrowserWindow.getAllWindows()[0]?.setFullScreen(false);
     });
     await win.setViewportSize(originalViewport);
     await win.waitForFunction((width) => window.innerWidth === width, originalViewport.width);
