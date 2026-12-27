@@ -334,6 +334,7 @@ export function CommandPalette({ onClose, onRun, onSearch }: CommandPaletteProps
           <input
             className="command-palette__input"
             type="text"
+            maxLength={200}
             autoFocus
             value={query}
             onChange={(event) => {
