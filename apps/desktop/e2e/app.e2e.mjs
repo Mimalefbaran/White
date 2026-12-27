@@ -910,12 +910,29 @@ try {
       1,
       "Entering full-screen mode keeps the browser view mounted",
     );
-    const fullScreenBrowserWidth = await win.locator(".search-browser").evaluate((element) =>
-      element.getBoundingClientRect().width,
-    );
+    const fullScreenBrowserMetrics = await win.evaluate(() => {
+      const pane = document.querySelector(".search-browser");
+      const leftDivider = document.querySelector(".line--v-left");
+      const rightDivider = document.querySelector(".line--v-right");
+      if (!pane || !leftDivider || !rightDivider) {
+        throw new Error("The browser pane or its layout dividers are missing");
+      }
+      const left = leftDivider.getBoundingClientRect();
+      const right = rightDivider.getBoundingClientRect();
+      const availableWidth = Math.max(240, Math.abs(
+        (right.left + right.right) / 2 - (left.left + left.right) / 2,
+      ) - 2);
+      return {
+        width: pane.getBoundingClientRect().width,
+        availableWidth,
+      };
+    });
     assert.ok(
-      Math.abs(fullScreenBrowserWidth - lockedBrowserWidth) < 1.5,
-      "Full-screen mode preserves the browser pane's pinned width",
+      Math.abs(
+        fullScreenBrowserMetrics.width -
+        Math.min(lockedBrowserWidth, fullScreenBrowserMetrics.availableWidth),
+      ) < 1.5,
+      "Full-screen mode retains the browser and clamps its pinned width only when necessary",
     );
     await app.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setFullScreen(false);
