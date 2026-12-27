@@ -345,12 +345,23 @@ try {
     await win.locator(".note-body").click();
     await win.locator(".note-body").press("/");
     await win.waitForSelector(".command-palette");
-    assert.equal(await win.locator(".command-palette__item").count(), 5);
+    assert.equal(await win.locator(".command-palette__item").count(), 25);
     assert.equal(await win.locator('.command-palette__mode[aria-label="Command mode"]').count(), 1);
 
     await win.fill(".command-palette__input", "/bold");
     assert.equal(await win.locator(".command-palette__item").count(), 1);
     assert.equal(await win.locator(".command-palette__item").getAttribute("data-command"), "bold");
+
+    await win.fill(".command-palette__input", "/h3");
+    assert.equal(await win.locator(".command-palette__item").count(), 1);
+    assert.equal(await win.locator(".command-palette__item").getAttribute("data-command"), "heading-3");
+
+    await win.fill(".command-palette__input", "/todo");
+    assert.equal(await win.locator(".command-palette__item").count(), 1);
+    assert.equal(await win.locator(".command-palette__item").getAttribute("data-command"), "checklist");
+
+    await win.fill(".command-palette__input", "/alignment");
+    assert.equal(await win.locator(".command-palette__item").count(), 4);
 
     await win.fill(".command-palette__input", "printing typesetting");
     assert.equal(await win.locator(".command-palette__item").count(), 0);
@@ -376,6 +387,21 @@ try {
     assert.equal(await win.locator(".topbar__search-input").getAttribute("type"), "text");
     await win.locator(".topbar__search-input").press("Escape");
     await win.waitForSelector(".search-panel", { state: "detached" });
+
+    await win.locator(".note-body").click();
+    await win.locator(".note-body").press("/");
+    await win.waitForSelector(".command-palette");
+    await win.fill(".command-palette__input", "/heading-2");
+    assert.equal(await win.locator(".command-palette__item").count(), 1);
+    await win.click('[data-command="heading-2"]');
+    await win.waitForFunction(() => document.querySelectorAll(".note-body h2").length > 0);
+
+    await win.locator(".note-body").click();
+    await win.locator(".note-body").press("/");
+    await win.waitForSelector(".command-palette");
+    await win.fill(".command-palette__input", "/divider");
+    await win.click('[data-command="divider"]');
+    await win.waitForFunction(() => document.querySelectorAll(".note-body hr").length >= 2);
   });
 
   await step("search input has no native blue clear control", async () => {

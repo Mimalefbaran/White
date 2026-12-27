@@ -8,6 +8,8 @@ import {
   type Editor,
 } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { liftListItem, wrapInList } from "@tiptap/pm/schema-list";
+import type { SoftwareCommandId } from "./CommandPalette";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { Document } from "@tiptap/extension-document";
 import { Paragraph } from "@tiptap/extension-paragraph";
@@ -737,6 +739,94 @@ const SearchHighlight = Extension.create({
   },
 });
 
+type PaletteListName = "bulletList" | "orderedList" | "taskList";
+
+function getActivePaletteList(editor: Editor): PaletteListName | null {
+  const { $from } = editor.state.selection;
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const name = $from.node(depth).type.name;
+    if (name === "bulletList" || name === "orderedList" || name === "taskList") {
+      return name;
+    }
+  }
+  return null;
+}
+
+function togglePaletteList(editor: Editor, listName: PaletteListName) {
+  const activeList = getActivePaletteList(editor);
+  const activeItemName = activeList === "taskList" ? "taskItem" : "listItem";
+  const activeItemType = editor.state.schema.nodes[activeItemName];
+
+  if (activeList === listName) {
+    if (!activeItemType) return;
+    editor.chain().focus()
+      .command(({ state, dispatch }) => liftListItem(activeItemType)(state, dispatch))
+      .run();
+    return;
+  }
+
+  if (activeList && activeList !== "taskList" && listName !== "taskList") {
+    editor.chain().focus().command(({ state, dispatch }) => {
+      const targetType = state.schema.nodes[listName];
+      if (!targetType) return false;
+      const { $from } = state.selection;
+      for (let depth = $from.depth; depth > 0; depth -= 1) {
+        const node = $from.node(depth);
+        if (node.type.name !== activeList) continue;
+        if (dispatch) dispatch(state.tr.setNodeMarkup($from.before(depth), targetType, node.attrs));
+        return true;
+      }
+      return false;
+    }).run();
+    return;
+  }
+
+  if (activeList && activeItemType) {
+    const lifted = editor.chain().focus()
+      .command(({ state, dispatch }) => liftListItem(activeItemType)(state, dispatch))
+      .run();
+    if (!lifted) return;
+  }
+
+  editor.chain().focus().command(({ state, dispatch }) => {
+    const targetType = state.schema.nodes[listName];
+    return targetType ? wrapInList(targetType)(state, dispatch) : false;
+  }).run();
+}
+
+function togglePaletteDropCap(editor: Editor) {
+  const { $from } = editor.state.selection;
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const paragraph = $from.node(depth);
+    if (paragraph.type.name !== "paragraph") continue;
+
+    const paragraphStart = $from.before(depth);
+    let range: { from: number; to: number; active: boolean } | null = null;
+    paragraph.descendants((node, offset) => {
+      if (range || !node.isText || !node.text) return;
+      const firstText = /\\S/u.exec(node.text);
+      if (!firstText) return;
+      const character = Array.from(node.text.slice(firstText.index))[0];
+      if (!character) return;
+      const from = paragraphStart + 1 + offset + firstText.index;
+      range = {
+        from,
+        to: from + character.length,
+        active: node.marks.some((mark) => mark.type.name === "dropCap"),
+      };
+    });
+
+    if (!range) return;
+    const markType = editor.state.schema.marks.dropCap;
+    if (!markType) return;
+    const transaction = editor.state.tr;
+    if (range.active) transaction.removeMark(range.from, range.to, markType);
+    else transaction.addMark(range.from, range.to, markType.create());
+    editor.view.dispatch(transaction.scrollIntoView());
+    return;
+  }
+}
+
 const TextAlignment = Extension.create({
   name: "textAlignment",
   addGlobalAttributes() {
@@ -915,11 +1005,62 @@ export function NoteEditor({
   useEffect(() => {
     if (!editor) return;
     const runCommand = (event: Event) => {
-      const command = (event as CustomEvent<"bold" | "undo" | "redo" | "divider">).detail;
+      const command = (event as CustomEvent<SoftwareCommandId>).detail;
       const chain = editor.chain().focus();
       switch (command) {
+        case "search":
+          return;
         case "bold":
           chain.toggleBold().run();
+          break;
+        case "italic":
+          chain.toggleMark("italic").run();
+          break;
+        case "underline":
+          chain.toggleMark("underline").run();
+          break;
+        case "strikethrough":
+          chain.toggleMark("strike").run();
+          break;
+        case "highlight":
+          chain.toggleMark("highlight", { color: "rgba(204, 169, 79, 0.38)" }).run();
+          break;
+        case "inline-code":
+          chain.toggleMark("code").run();
+          break;
+        case "heading-1":
+        case "heading-2":
+        case "heading-3":
+        case "heading-4":
+        case "heading-5":
+        case "heading-6": {
+          const level = Number(command.slice("heading-".length));
+          chain.setNode("heading", { level }).run();
+          break;
+        }
+        case "blockquote":
+          chain.toggleWrap("blockquote").run();
+          break;
+        case "bullet-list":
+          togglePaletteList(editor, "bulletList");
+          break;
+        case "numbered-list":
+          togglePaletteList(editor, "orderedList");
+          break;
+        case "checklist":
+          togglePaletteList(editor, "taskList");
+          break;
+        case "align-left":
+        case "align-center":
+        case "align-right":
+        case "align-justify": {
+          const textAlign = command.slice("align-".length);
+          const nodeName = editor.isActive("heading") ? "heading" : "paragraph";
+          chain.updateAttributes(nodeName, { textAlign }).run();
+          break;
+        }
+        case "drop-cap":
+          togglePaletteDropCap(editor);
           break;
         case "undo":
           chain.undo().run();
