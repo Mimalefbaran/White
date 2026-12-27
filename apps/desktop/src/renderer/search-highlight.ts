@@ -66,8 +66,7 @@ function collectOccurrences(text: string, query: string): Array<{ from: number; 
 /**
  * Prefer whole-phrase matches so a multi-word query does not colour unrelated
  * occurrences of its individual words. When the exact phrase is absent, fall
- * back to whole-word matches for each query term so AND-search results remain
- * understandable.
+ * back to each distinct query term; partial-word matches are intentional.
  */
 function findNormalizedMatches(text: string, query: string): Array<{ from: number; to: number }> {
   const normalizedQuery = normalizeSearchText(query);
