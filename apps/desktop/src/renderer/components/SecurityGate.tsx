@@ -281,12 +281,55 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
 
   useEffect(() => {
     if (!showFreshWorkspaceConfirm) return;
+    const dialog = document.querySelector<HTMLElement>(".security-confirm-dialog");
+    const focusable = () => Array.from(
+      dialog?.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      ) ?? []
+    ).filter((element) => element.getAttribute("aria-hidden") !== "true");
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setShowFreshWorkspaceConfirm(false);
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setShowFreshWorkspaceConfirm(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = focusable();
+      if (items.length === 0) {
+        event.preventDefault();
+        dialog?.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !dialog?.contains(document.activeElement))) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !dialog?.contains(document.activeElement))) {
+        event.preventDefault();
+        first?.focus();
+      }
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    window.addEventListener("keydown", handleKeyDown, true);
+    focusable()[0]?.focus();
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown, true);
+      previousFocus?.focus();
+    };
   }, [showFreshWorkspaceConfirm]);
+
+  // The Recovery Key is intentionally shown only once. Warn before a normal
+  // window close/navigation while it has not yet been acknowledged as saved.
+  useEffect(() => {
+    if (mode !== "show-recovery" || recoverySaved) return;
+    const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warnBeforeLeaving);
+    return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
+  }, [mode, recoverySaved]);
 
   useEffect(() => {
     let cancelled = false;
@@ -690,6 +733,7 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
             className="security-confirm-dialog"
             role="dialog"
             aria-modal="true"
+            tabIndex={-1}
             aria-labelledby="security-confirm-title"
             aria-describedby="security-confirm-description"
             dir={isRTL ? "rtl" : "ltr"}
