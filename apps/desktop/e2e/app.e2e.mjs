@@ -846,6 +846,83 @@ try {
       document.querySelector(".search-browser__page-title")?.textContent?.includes("KOS Browser Fixture Two"),
     );
 
+    const originalViewport = await win.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+    const lockedBrowserWidth = await win.locator(".search-browser").evaluate((element) =>
+      element.getBoundingClientRect().width,
+    );
+    const expandedViewport = {
+      width: originalViewport.width + 180,
+      height: originalViewport.height,
+    };
+    await win.setViewportSize(expandedViewport);
+    await win.waitForFunction((width) => window.innerWidth === width, expandedViewport.width);
+    await win.waitForFunction(() => Boolean(document.querySelector(".search-browser")));
+    const expandedBrowserWidth = await win.locator(".search-browser").evaluate((element) =>
+      element.getBoundingClientRect().width,
+    );
+    assert.ok(
+      Math.abs(expandedBrowserWidth - lockedBrowserWidth) < 1.5,
+      "Expanding the application window keeps the browser pane at its activation width",
+    );
+    assert.ok(
+      (await win.locator(".search-browser__page-title").textContent())?.includes("KOS Browser Fixture Two"),
+      "Window resizing does not unload the active browser page",
+    );
+
+    await win.setViewportSize({
+      width: originalViewport.width - 120,
+      height: originalViewport.height,
+    });
+    await win.waitForFunction((width) => window.innerWidth === width, originalViewport.width - 120);
+    await win.waitForFunction((lockedWidth) => {
+      const pane = document.querySelector(".search-browser");
+      return pane instanceof HTMLElement && pane.getBoundingClientRect().width < lockedWidth - 80;
+    }, lockedBrowserWidth);
+    assert.equal(
+      await win.locator(".search-browser").count(),
+      1,
+      "The browser remains active when the window temporarily becomes narrower",
+    );
+
+    await win.setViewportSize(expandedViewport);
+    await win.waitForFunction((width) => window.innerWidth === width, expandedViewport.width);
+    await win.waitForFunction((lockedWidth) => {
+      const pane = document.querySelector(".search-browser");
+      return pane instanceof HTMLElement &&
+        Math.abs(pane.getBoundingClientRect().width - lockedWidth) < 1.5;
+    }, lockedBrowserWidth);
+
+    await app.evaluate(({ BrowserWindow }) => {
+      const window = BrowserWindow.getFocusedWindow();
+      if (!window) throw new Error("The application window is unavailable");
+      window.setFullScreen(true);
+    });
+    await win.waitForTimeout(180);
+    const enteredFullScreen = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getFocusedWindow()?.isFullScreen() ?? false,
+    );
+    assert.equal(enteredFullScreen, true, "The native application window enters full-screen mode");
+    assert.equal(
+      await win.locator(".search-browser").count(),
+      1,
+      "Entering full-screen mode keeps the browser view mounted",
+    );
+    const fullScreenBrowserWidth = await win.locator(".search-browser").evaluate((element) =>
+      element.getBoundingClientRect().width,
+    );
+    assert.ok(
+      Math.abs(fullScreenBrowserWidth - lockedBrowserWidth) < 1.5,
+      "Full-screen mode preserves the browser pane's pinned width",
+    );
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getFocusedWindow()?.setFullScreen(false);
+    });
+    await win.setViewportSize(originalViewport);
+    await win.waitForFunction((width) => window.innerWidth === width, originalViewport.width);
+
     await win.getByRole("button", { name: "Back to note search" }).click();
     await win.waitForSelector(".search-browser", { state: "detached" });
     await win.waitForSelector(".search-panel");
