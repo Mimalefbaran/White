@@ -110,10 +110,6 @@
   padding: 0 14px;
   font-size: 12px;
 }
-.search-panel--fullscreen .search-panel__meta {
-  margin-top: 28px;
-  padding: 0 10px;
-}
 .search-panel--fullscreen .search-panel__results {
   gap: 7px;
   margin-top: 14px;

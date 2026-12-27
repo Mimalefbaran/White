@@ -101,11 +101,6 @@ export function SearchPanel({
         ))}
       </div>
 
-      <div className="search-panel__meta">
-        <span>{loading ? "Searching…" : showRecentSearches ? "Recent searches" : visibleResults.length + (visibleResults.length === 1 ? " result" : " results")}</span>
-        <span className="search-panel__sort">{query.trim() ? "Best match first" : showRecentSearches ? "Select one to search again" : "Recently updated"}</span>
-      </div>
-
       {matchCount > 1 && (
         <div className="search-panel__match-navigation">
           <span className="search-panel__match-position" aria-label="Search match position" aria-live="polite">
