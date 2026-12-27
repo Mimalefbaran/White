@@ -76,6 +76,7 @@ export function App() {
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandPaletteInitialQuery, setCommandPaletteInitialQuery] = useState("/");
   const [searchPanelWidth, setSearchPanelWidth] = useState<number | null>(null);
+  const [browserPanelWidth, setBrowserPanelWidth] = useState<number | null>(null);
   const [searchPanelResizing, setSearchPanelResizing] = useState(false);
   const [searchHighlightRequest, setSearchHighlightRequest] = useState<SearchHighlightRequest | null>(null);
   const [searchMatchInfo, setSearchMatchInfo] = useState<{
@@ -99,8 +100,29 @@ export function App() {
   const defaultSearchPanelWidth = Math.min(358, Math.max(240, window.innerWidth * 0.28));
   const [maxSearchPanelWidth, setMaxSearchPanelWidth] = useState(measureMaxSearchPanelWidth);
   const currentSearchPanelWidth = searchPanelWidth ?? defaultSearchPanelWidth;
+  // Browser mode pins the width chosen when it was opened. A larger window
+  // therefore gives space to the editor instead of stretching the browser pane.
+  // If the window becomes narrower, clamp only the displayed width and retain
+  // the preferred width so it is restored when space is available again.
+  const renderedSearchPanelWidth = searchBrowserOpen && browserPanelWidth !== null
+    ? Math.min(browserPanelWidth, maxSearchPanelWidth)
+    : currentSearchPanelWidth;
   const browserAvailable = searchOpen && !fullScreenSearchOpen &&
     currentSearchPanelWidth >= maxSearchPanelWidth - 2;
+
+  const openSearchBrowser = () => {
+    if (!browserAvailable) return;
+    setBrowserPanelWidth(currentSearchPanelWidth);
+    setSearchBrowserOpen(true);
+  };
+
+  const closeSearchBrowser = () => {
+    if (browserPanelWidth !== null) {
+      setSearchPanelWidth(Math.min(browserPanelWidth, maxSearchPanelWidth));
+    }
+    setBrowserPanelWidth(null);
+    setSearchBrowserOpen(false);
+  };
 
   const onEditorReady = useCallback((instance: Editor | null) => {
     setEditorBinding({ noteId: note?.id ?? null, editor: instance });
@@ -224,8 +246,13 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (searchBrowserOpen && !browserAvailable) setSearchBrowserOpen(false);
-  }, [searchBrowserOpen, browserAvailable]);
+    // Leaving local search intentionally closes the browser. Resizing the
+    // window does not: the browser pane is width-pinned while it is active.
+    if (!searchOpen || fullScreenSearchOpen) {
+      setSearchBrowserOpen(false);
+      setBrowserPanelWidth(null);
+    }
+  }, [searchOpen, fullScreenSearchOpen]);
 
   useEffect(() => {
     setSearchMatchIndex(0);
@@ -341,7 +368,7 @@ export function App() {
   };
 
   const closeSearch = () => {
-    setSearchBrowserOpen(false);
+    closeSearchBrowser();
     setFullScreenSearchOpen(false);
     setSearchOpen(false);
     setSearchHighlightRequest(null);
@@ -351,7 +378,7 @@ export function App() {
   const runCommand = (command: SoftwareCommandId) => {
     setCommandOpen(false);
     if (command === "search") {
-      setSearchBrowserOpen(false);
+      closeSearchBrowser();
       setSearchQuery("");
       setSearchOpen(true);
       setFullScreenSearchOpen(false);
@@ -361,7 +388,7 @@ export function App() {
   };
 
   const openFullScreenSearch = (query: string) => {
-    setSearchBrowserOpen(false);
+    closeSearchBrowser();
     setSearchQuery(query);
     setSearchOpen(true);
     setCommandOpen(false);
@@ -375,9 +402,9 @@ export function App() {
         searchOpen ? "app--search-open" : "",
         searchPanelResizing ? "app--search-resizing" : "",
       ].filter(Boolean).join(" ")}
-      style={searchPanelWidth === null
+      style={searchPanelWidth === null && !searchBrowserOpen
         ? undefined
-        : ({ "--search-panel-w": searchPanelWidth + "px" } as CSSProperties)}
+        : ({ "--search-panel-w": renderedSearchPanelWidth + "px" } as CSSProperties)}
     >
       <SidebarToggle />
       {searchOpen && !fullScreenSearchOpen && (
@@ -387,9 +414,7 @@ export function App() {
           browserAvailable={browserAvailable}
           onQueryChange={setSearchQuery}
           onFilterChange={setSearchFilter}
-          onOpenBrowser={() => {
-            if (browserAvailable) setSearchBrowserOpen(true);
-          }}
+          onOpenBrowser={openSearchBrowser}
         />
       )}
       <TabStrip
@@ -397,7 +422,7 @@ export function App() {
         otherTabs={DESIGN_FIXTURE.otherTabs}
         searchOpen={searchOpen}
         onOpenSearch={() => {
-          setSearchBrowserOpen(false);
+          closeSearchBrowser();
           setSearchOpen(true);
           setFullScreenSearchOpen(false);
         }}
@@ -405,7 +430,7 @@ export function App() {
       <RightSidebarToggle />
 
       <div className="line line--v-left" />
-      {searchOpen && !fullScreenSearchOpen && (
+      {searchOpen && !fullScreenSearchOpen && !searchBrowserOpen && (
         <div
           className={[
             "line--v-search",
@@ -416,7 +441,7 @@ export function App() {
           aria-orientation="vertical"
           aria-valuemin={MIN_SEARCH_PANEL_WIDTH}
           aria-valuemax={maxSearchPanelWidth}
-          aria-valuenow={Math.round(currentSearchPanelWidth)}
+          aria-valuenow={Math.round(renderedSearchPanelWidth)}
           tabIndex={0}
           onPointerDown={onSearchPanelPointerDown}
           onPointerMove={onSearchPanelPointerMove}
@@ -432,7 +457,7 @@ export function App() {
       <LeftRail />
       {searchOpen && !fullScreenSearchOpen && (
         searchBrowserOpen
-          ? <SearchBrowser onClose={() => setSearchBrowserOpen(false)} />
+          ? <SearchBrowser onClose={closeSearchBrowser} />
           : <SearchPanel
               query={searchQuery}
               results={searchResults}
