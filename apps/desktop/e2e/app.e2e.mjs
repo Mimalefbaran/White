@@ -156,7 +156,7 @@ try {
     assert.equal(menuMetrics.borderColor, "rgb(48, 47, 42)");
     assert.equal(menuMetrics.radius, "6px");
     assert.notEqual(menuMetrics.shadow, "none");
-    assert.ok(menuMetrics.optionHeight >= 35);
+    assert.ok(menuMetrics.optionHeight >= 39);
     assert.equal(menuMetrics.optionCount, 2);
     await win.getByRole("option", { name: /فارسی/ }).click();
     await languageMenu.waitFor({ state: "hidden" });
