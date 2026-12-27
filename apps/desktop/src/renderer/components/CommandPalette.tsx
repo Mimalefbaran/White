@@ -258,7 +258,7 @@ interface CommandPaletteProps {
 
 /** Slash-triggered commands with a direct route into full-screen text search. */
 export function CommandPalette({ onClose, onRun, onSearch }: CommandPaletteProps) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState("/");
   const [activeIndex, setActiveIndex] = useState(0);
   const trimmedQuery = query.trim();
   const commandQuery = trimmedQuery.startsWith("/")
