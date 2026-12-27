@@ -1,9 +1,9 @@
-/* ---------- Frame: 5 columns x 3 rows (all values in CSS px) ---------- */
+/* ---------- Frame: 7 columns x 3 rows (all values in CSS px) ---------- */
 .app {
   display: grid;
   width: 100vw;
   height: 100vh;
-  grid-template-columns: var(--rail-left-w) 1px minmax(0, 1fr) 1px var(--rail-right-w);
+  grid-template-columns: var(--rail-left-w) 1px 0px 0px minmax(0, 1fr) 1px var(--rail-right-w);
   grid-template-rows: var(--topbar-h) 1px minmax(0, 1fr);
   background: var(--bg);
 }
@@ -18,7 +18,7 @@
 }
 
 .line--v-right {
-  grid-column: 4;
+  grid-column: 6;
   grid-row: 1 / -1;
 }
 
@@ -43,16 +43,21 @@
 }
 
 .topbar__sidebar--right {
-  grid-column: 5;
+  grid-column: 7;
   padding-right: 1px;
 }
 
 .topbar__strip {
-  grid-column: 3;
+  grid-column: 5;
   grid-row: 1;
   display: flex;
   min-width: 0;
   height: var(--topbar-h);
+}
+
+/* Never let tab contents paint over the fixed right rail when search expands. */
+.app--search-open .topbar__strip {
+  overflow-x: clip;
 }
 
 .topbar__search {
@@ -350,7 +355,7 @@
 }
 
 .rail--right {
-  grid-column: 5;
+  grid-column: 7;
   justify-content: space-between;
 }
 
@@ -362,7 +367,7 @@
 
 /* ---------- Main ---------- */
 .main {
-  grid-column: 3;
+  grid-column: 5;
   grid-row: 3;
   display: flex;
   flex-direction: column;
@@ -485,5 +490,172 @@
 
   .editing-toolbar__tools::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/* ---------- Local and full-screen note search ---------- */
+.app {
+  transition: grid-template-columns 280ms cubic-bezier(.22, 1, .36, 1);
+}
+.app--search-open {
+  grid-template-columns: var(--rail-left-w) 1px var(--search-panel-w) 1px minmax(0, 1fr) 1px var(--rail-right-w);
+}
+.line--v-search {
+  position: relative;
+  z-index: 20;
+  grid-column: 4;
+  grid-row: 1 / -1;
+  width: 12px;
+  margin-left: -6px;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+.line--v-search::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 6px;
+  width: 1px;
+  background: var(--line);
+  pointer-events: none;
+  transition: background 130ms ease, opacity 130ms ease;
+}
+.line--v-search:hover::after,
+.line--v-search:focus-visible::after,
+.line--v-search--resizing::after {
+  background: #8bc99d;
+}
+.line--v-search:focus-visible {
+  outline: 1px solid #8bc99d;
+  outline-offset: -1px;
+}
+.app--search-resizing {
+  transition: none !important;
+}
+.topbar__search-field {
+  position: relative;
+  z-index: 22;
+  grid-column: 3;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  height: var(--topbar-h);
+  padding: 0 15px;
+  color: var(--fg-muted);
+  overflow: visible;
+  background: #101010;
+  animation: search-field-in 240ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.topbar__search-input {
+  all: unset;
+  flex: 1;
+  min-width: 0;
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1;
+  text-align: start;
+  cursor: text;
+  user-select: text;
+}
+.topbar__search-input::placeholder {
+  color: var(--fg-muted);
+  opacity: 1;
+}
+.topbar__search-field > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.topbar__search-filter {
+  position: relative;
+  flex: none;
+}
+.topbar__search-filter-button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 6px;
+  color: #8d8d8d;
+  cursor: pointer;
+  transition: color 130ms ease, background 130ms ease;
+}
+.topbar__search-filter-button:hover,
+.topbar__search-filter-button--active {
+  background: #202020;
+  color: #ededed;
+}
+.topbar__search-filter-button:focus-visible,
+.topbar__search-filter-option:focus-visible {
+  outline: 1px solid #8bc99d;
+  outline-offset: 2px;
+}
+.topbar__search-browser-button {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 6px;
+  color: #a4d3ad;
+  cursor: pointer;
+  transition: background 130ms ease, color 130ms ease;
+}
+.topbar__search-browser-button:hover {
+  background: #202b23;
+  color: #d7f0dc;
+}
+.topbar__search-browser-button:focus-visible {
+  outline: 1px solid #8bc99d;
+  outline-offset: 2px;
+}
+.topbar__search-filter-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 7px);
+  right: -3px;
+  width: 172px;
+  padding: 5px;
+  border: 1px solid #383838;
+  border-radius: 8px;
+  background: #202020;
+  box-shadow: 0 12px 30px rgb(0 0 0 / 42%);
+}
+.topbar__search-filter-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 9px;
+  border-radius: 5px;
+  color: #c8c8c8;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+.topbar__search-filter-option:hover,
+.topbar__search-filter-option--active {
+  background: #2b2b2b;
+  color: #f1f1f1;
+}
+.topbar__search-filter-option--active span:last-child {
+  color: #9bd6a9;
+}
+@keyframes search-field-in {
+  from { opacity: 0; transform: translateX(-6px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app,
+  .topbar__search-field,
+  .line--v-search::after {
+    transition: none !important;
+    animation: none !important;
   }
 }

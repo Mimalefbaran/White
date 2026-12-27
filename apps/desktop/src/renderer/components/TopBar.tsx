@@ -10,6 +10,8 @@ import {
   Calendar,
   ChevronDown,
   File,
+  Filter,
+  Globe,
   GalleryVerticalEnd,
   LayoutDashboard,
   PanelLeft,
@@ -20,6 +22,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Glyph } from "./Glyph";
+import type { SearchFilter } from "./SearchPanel";
 
 interface TabItem {
   id: string;
@@ -61,6 +64,8 @@ interface TabProps extends TabItem {
 interface TabStripProps {
   noteLabel: string;
   otherTabs: readonly { kind: string; label: string }[];
+  searchOpen: boolean;
+  onOpenSearch: () => void;
 }
 
 const GROUP_PALETTES = [
@@ -135,6 +140,122 @@ function Tab({
   );
 }
 
+const SEARCH_FILTERS: readonly { id: SearchFilter; label: string }[] = [
+  { id: "all", label: "All results" },
+  { id: "pages", label: "Pages" },
+  { id: "canvases", label: "Canvases" },
+];
+
+interface SearchFieldProps {
+  query: string;
+  activeFilter: SearchFilter;
+  browserAvailable: boolean;
+  onQueryChange: (query: string) => void;
+  onFilterChange: (filter: SearchFilter) => void;
+  onOpenBrowser: () => void;
+}
+
+/** Search input and result-type filter shown in the top bar. */
+export function SearchField({
+  query,
+  activeFilter,
+  browserAvailable,
+  onQueryChange,
+  onFilterChange,
+  onOpenBrowser,
+}: SearchFieldProps) {
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!filterOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !filterRef.current?.contains(event.target)) {
+        setFilterOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => window.removeEventListener("pointerdown", onPointerDown);
+  }, [filterOpen]);
+
+  return (
+    <div
+      className="topbar__search-field"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && filterOpen) {
+          event.preventDefault();
+          event.stopPropagation();
+          setFilterOpen(false);
+        }
+      }}
+    >
+      <Glyph icon={Search} size={18} />
+      <input
+        className="topbar__search-input"
+        dir="auto"
+        type="text"
+        maxLength={200}
+        placeholder="Search"
+        aria-label="Search"
+        value={query}
+        onChange={(event) => onQueryChange(event.target.value)}
+        autoComplete="off"
+        spellCheck={false}
+        autoFocus
+      />
+      <div className="topbar__search-filter" ref={filterRef}>
+        <button
+          type="button"
+          className={filterOpen || activeFilter !== "all"
+            ? "topbar__search-filter-button topbar__search-filter-button--active"
+            : "topbar__search-filter-button"}
+          aria-label="Filter search results"
+          aria-haspopup="menu"
+          aria-expanded={filterOpen}
+          aria-pressed={activeFilter !== "all"}
+          title="Filter search results"
+          onClick={() => setFilterOpen((open) => !open)}
+        >
+          <Glyph icon={Filter} size={18} />
+        </button>
+        {filterOpen && (
+          <div className="topbar__search-filter-menu" role="menu" aria-label="Search filters">
+            {SEARCH_FILTERS.map((filter) => (
+              <button
+                key={filter.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={activeFilter === filter.id}
+                className={activeFilter === filter.id
+                  ? "topbar__search-filter-option topbar__search-filter-option--active"
+                  : "topbar__search-filter-option"}
+                onClick={() => {
+                  onFilterChange(filter.id);
+                  setFilterOpen(false);
+                }}
+              >
+                <span>{filter.label}</span>
+                {activeFilter === filter.id && <span aria-hidden="true">✓</span>}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {browserAvailable && (
+        <button
+          type="button"
+          className="topbar__search-browser-button"
+          aria-label="Browse web"
+          title="Browse the web in this panel"
+          onClick={onOpenBrowser}
+        >
+          <Glyph icon={Globe} size={18} />
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** Sidebar toggle (left rail column). */
 export function SidebarToggle() {
   return (
@@ -149,7 +270,7 @@ export function SidebarToggle() {
  * Group membership remains presentation state; note data and persistence are
  * deliberately kept in their existing application layers.
  */
-export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
+export function TabStrip({ noteLabel, otherTabs, searchOpen, onOpenSearch }: TabStripProps) {
   const [groups, setGroups] = useState<TabGroup[]>([]);
   const [tabs, setTabs] = useState<TabItem[]>([
     { id: "note", kind: "note", label: noteLabel, groupId: null },
@@ -592,9 +713,11 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
 
   return (
     <div className="topbar__strip">
-      <button type="button" className="icon-btn topbar__search" aria-label="Search">
-        <Glyph icon={Search} />
-      </button>
+      {!searchOpen && (
+        <button type="button" className="icon-btn topbar__search" aria-label="Search" onClick={onOpenSearch}>
+          <Glyph icon={Search} />
+        </button>
+      )}
 
       <div
         className={[

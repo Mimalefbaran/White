@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseSaveRequest } from "./request-validation";
+import { parseNoteId, parseSaveRequest, parseSearchQuery } from "./request-validation";
 
 const ID = "01900000-0000-7000-8000-000000000001";
 const doc = { type: "doc", content: [{ type: "paragraph" }] };
@@ -16,5 +16,17 @@ describe("IPC payload validation", () => {
     expect(() => parseSaveRequest({ id: ID, title: 1, doc })).toThrow(/title/);
     expect(() => parseSaveRequest({ id: ID, title: "T", doc: { type: "paragraph" } })).toThrow(/document/);
     expect(() => parseSaveRequest({ id: ID, title: "T", doc: { type: "doc", content: "x" } })).toThrow(/document/);
+  });
+
+  it("accepts bounded search strings and trims surrounding whitespace", () => {
+    expect(parseSearchQuery("  local search  ")).toBe("local search");
+    expect(parseSearchQuery("x".repeat(200))).toHaveLength(200);
+  });
+
+  it("rejects invalid search payloads and note ids", () => {
+    expect(() => parseSearchQuery(null)).toThrow(/search query/);
+    expect(() => parseSearchQuery("x".repeat(201))).toThrow(/search query/);
+    expect(() => parseNoteId("not-a-uuid")).toThrow(/note id/);
+    expect(parseNoteId(ID)).toBe(ID);
   });
 });

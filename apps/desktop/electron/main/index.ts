@@ -1,13 +1,16 @@
-import { app, BrowserWindow, ipcMain, session, shell } from "electron";
+import { app, BrowserWindow, ipcMain, session, shell, type Session } from "electron";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { AllowlistPolicy, SqliteStorage, createSystemIdPort, systemClock, type AllowRule } from "@kos/adapters-desktop";
 import { createCore, type Core } from "@kos/core";
 import { IPC } from "../../src/shared/ipc";
-import { fileAuditSink, installEgressGateway } from "./egress-gateway";
+import { fileAuditSink, installBrowserEgressGateway, installEgressGateway } from "./egress-gateway";
 import { registerNoteIpc } from "./note-ipc";
 import { registerSecurityIpc } from "./security-ipc";
 import { normalizeExternalUrl } from "./external-url";
+import { registerBrowserIpc } from "./browser-ipc";
+import { SearchBrowserView } from "./browser-view";
+import { normalizeBrowserUrl } from "./browser-url";
 
 const APP_NAME = "AI Knowledge OS";
 const WINDOW_BACKGROUND = "#030303";
@@ -35,6 +38,8 @@ const devServerUrl = process.env["ELECTRON_RENDERER_URL"];
 let mainWindow: BrowserWindow | undefined;
 let storage: SqliteStorage | undefined;
 let core: Core | undefined;
+let browserSession: Session | undefined;
+let browserView: SearchBrowserView | undefined;
 
 const workspaceDir = join(app.getPath("userData"), "workspace");
 
@@ -73,13 +78,16 @@ function installNetworkLockdown(): void {
 
   app.on("web-contents-created", (_event, contents) => {
     contents.setWindowOpenHandler(({ url }) => {
-      // Renderer-created windows remain blocked. Explicit, validated links are
-      // handed to the operating system's default application instead.
-      openAllowedExternalUrl(url);
+      if (browserView?.owns(contents)) browserView.openFromPage(url);
+      else openAllowedExternalUrl(url);
       return { action: "deny" };
     });
     contents.on("will-attach-webview", (e) => e.preventDefault());
     contents.on("will-navigate", (e, url) => {
+      if (browserView?.owns(contents)) {
+        if (!normalizeBrowserUrl(url)) e.preventDefault();
+        return;
+      }
       const own = devServerUrl ? url.startsWith(devServerUrl) : url.startsWith("file://");
       if (!own) e.preventDefault();
     });
@@ -105,6 +113,8 @@ function createWindow(): void {
     },
   });
   mainWindow = win;
+  if (!browserSession) throw new Error("Browser session is not ready");
+  browserView = new SearchBrowserView(win, browserSession);
   win.once("ready-to-show", () => win.show());
 
   // Save a pending edit before the window goes away.
@@ -125,6 +135,8 @@ function createWindow(): void {
     void flushed.then(() => win.close());
   });
   win.on("closed", () => {
+    browserView?.destroy();
+    browserView = undefined;
     mainWindow = undefined;
   });
 
@@ -141,6 +153,16 @@ app.on("second-instance", () => {
 
 void app.whenReady().then(() => {
   installNetworkLockdown();
+  browserSession = session.fromPartition("persist:kos-web-browser");
+  installBrowserEgressGateway(
+    browserSession,
+    fileAuditSink(join(app.getPath("userData"), "browser-egress-audit.log")),
+  );
+  registerBrowserIpc(
+    () => browserView,
+    () => mainWindow?.webContents,
+    () => Boolean(core),
+  );
   mkdirSync(workspaceDir, { recursive: true, mode: 0o700 });
   registerSecurityIpc({
     workspaceDir,

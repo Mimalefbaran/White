@@ -7,6 +7,7 @@
  * screen, e.g. -s "-screen 0 3000x2000x24", keeps the 1280x800 window intact).
  */
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,6 +23,22 @@ const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 if (!existsSync(join(appDir, "out", "main", "index.js"))) {
   throw new Error("Build the app first: pnpm build");
 }
+const browserFixtureServer = createServer((request, response) => {
+  const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+  const pageNumber = pathname === "/page-two" ? "Two" : "One";
+  response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+  response.end(`<!doctype html><html><head><title>KOS Browser Fixture ${pageNumber}</title></head><body><main><h1>KOS Browser Fixture ${pageNumber}</h1></main></body></html>`);
+});
+await new Promise((resolve, reject) => {
+  browserFixtureServer.once("error", reject);
+  browserFixtureServer.listen(0, "127.0.0.1", resolve);
+});
+const browserFixtureAddress = browserFixtureServer.address();
+if (!browserFixtureAddress || typeof browserFixtureAddress === "string") {
+  throw new Error("The browser fixture server did not start");
+}
+const browserFixtureUrl = `http://127.0.0.1:${browserFixtureAddress.port}`;
+
 const dataDir = mkdtempSync(join(tmpdir(), "kos-e2e-"));
 const sandboxArgs = process.env.CI === "true" || (typeof process.getuid === "function" && process.getuid() === 0)
   ? ["--no-sandbox"]
@@ -326,6 +343,613 @@ try {
     assert.equal(await win.locator(".note-body hr").count(), 1);
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
     assert.equal(await win.locator(".note-toc").count(), 0);
+  });
+
+  await step("top bar search includes a Lucide result filter menu", async () => {
+    await win.click(".topbar__search");
+    const searchIcon = win.locator(".topbar__search-field > svg");
+    const filterIcon = win.locator(".topbar__search-filter-button svg");
+    const [searchSize, filterSize] = await Promise.all([
+      searchIcon.evaluate((icon) => {
+        const rect = icon.getBoundingClientRect();
+        return [Math.round(rect.width), Math.round(rect.height)];
+      }),
+      filterIcon.evaluate((icon) => {
+        const rect = icon.getBoundingClientRect();
+        return [Math.round(rect.width), Math.round(rect.height)];
+      }),
+    ]);
+    assert.deepEqual(searchSize, [18, 18]);
+    assert.deepEqual(filterSize, [18, 18]);
+
+    const filterButton = win.getByRole("button", { name: "Filter search results" });
+    await filterButton.click();
+    const menu = win.getByRole("menu", { name: "Search filters" });
+    await menu.waitFor();
+    assert.equal(await menu.getByRole("menuitemradio").count(), 3);
+    await menu.getByRole("menuitemradio", { name: "Canvases" }).click();
+    assert.equal(await filterButton.getAttribute("aria-pressed"), "true");
+    assert.equal(await win.locator(".search-result").count(), 0);
+    assert.match(await win.textContent(".search-panel__empty"), /No canvases/);
+
+    await filterButton.click();
+    await win.getByRole("menu", { name: "Search filters" })
+      .getByRole("menuitemradio", { name: "All results" }).click();
+    assert.equal(await filterButton.getAttribute("aria-pressed"), "false");
+
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
+  await step("slash command palette switches to full-screen text search with Scan", async () => {
+    await win.locator(".note-body").click();
+    await win.locator(".note-body").press("/");
+    await win.waitForSelector(".command-palette");
+    assert.equal(await win.locator(".command-palette__item").count(), 25);
+    assert.equal(await win.locator(".command-palette__filter").count(), 1);
+    assert.equal(await win.inputValue(".command-palette__input"), "/");
+
+    // The slash that opened the palette is prefilled; typing the command name
+    // must filter commands instead of switching into full-text note search.
+    await win.keyboard.type("bold");
+    assert.equal(await win.locator(".command-palette__item").count(), 1);
+    assert.equal(await win.locator(".command-palette__item").getAttribute("data-command"), "bold");
+
+    await win.fill(".command-palette__input", "/h3");
+    assert.equal(await win.locator(".command-palette__item").count(), 1);
+    assert.equal(await win.locator(".command-palette__item").getAttribute("data-command"), "heading-3");
+
+    await win.fill(".command-palette__input", "/todo");
+    assert.equal(await win.locator(".command-palette__item").count(), 1);
+    assert.equal(await win.locator(".command-palette__item").getAttribute("data-command"), "checklist");
+
+    await win.fill(".command-palette__input", "/alignment");
+    assert.equal(await win.locator(".command-palette__item").count(), 4);
+
+    await win.fill(".command-palette__input", "printing typesetting");
+    assert.equal(await win.locator(".command-palette__item").count(), 0);
+    assert.equal(await win.locator(".command-palette__search-suggestion").count(), 1);
+    await win.locator(".command-palette__input").press("Enter");
+    await win.waitForSelector(".search-fullscreen");
+    assert.equal(await win.inputValue(".search-fullscreen__input"), "printing typesetting");
+    await win.locator(".search-fullscreen .search-result").first().waitFor();
+    assert.equal(await win.locator(".search-fullscreen .search-result").count(), 1);
+    await win.waitForFunction(() => {
+      const searches = JSON.parse(window.localStorage.getItem("kos.recent-searches.v1") || "[]");
+      return searches.includes("printing typesetting");
+    });
+    await win.fill(".search-fullscreen__input", "");
+    await win.locator('[data-recent-search="printing typesetting"]').waitFor();
+
+    // The global launcher exposes the same persisted recent searches.
+    await win.keyboard.press("ControlOrMeta+Shift+p");
+    await win.waitForSelector(".command-palette");
+    await win.locator('[data-palette-recent-search="printing typesetting"]').waitFor();
+    await win.click('[data-palette-recent-search="printing typesetting"]');
+    await win.waitForSelector(".search-fullscreen");
+    assert.equal(await win.inputValue(".search-fullscreen__input"), "printing typesetting");
+    await win.fill(".search-fullscreen__input", "");
+    await win.locator('[data-recent-search="printing typesetting"]').waitFor();
+
+    await win.click('[data-recent-search="printing typesetting"]');
+    assert.equal(await win.inputValue(".search-fullscreen__input"), "printing typesetting");
+    await win.locator(".search-fullscreen .search-result").first().waitFor();
+    // A repeated query is intentionally deduplicated; add a distinct query
+    // before asserting that the recent-search list contains multiple entries.
+    await win.fill(".search-fullscreen__input", "printing");
+    await win.waitForFunction(() => {
+      const searches = JSON.parse(window.localStorage.getItem("kos.recent-searches.v1") || "[]");
+      return searches.includes("printing");
+    });
+    await win.fill(".search-fullscreen__input", "");
+    await win.waitForFunction(() => JSON.parse(window.localStorage.getItem("kos.recent-searches.v1") || "[]").length > 1);
+    const recentCount = await win.locator(".search-panel__recent-item").count();
+    await win.locator('[aria-label="Remove recent search: printing typesetting"]').click();
+    assert.equal(await win.locator('[data-recent-search="printing typesetting"]').count(), 0);
+    assert.equal(await win.locator(".search-panel__recent-item").count(), recentCount - 1);
+    await win.locator(".search-panel__clear-recent").click();
+    assert.equal(await win.locator(".search-panel__recent-item").count(), 0);
+    await win.locator(".search-fullscreen__input").press("Escape");
+    await win.waitForSelector(".search-fullscreen", { state: "detached" });
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
+  await step("global search launcher exposes navigation, actions, filters and keyboard selection", async () => {
+    const noteBody = win.locator(".note-body");
+    await noteBody.click();
+    await noteBody.press("ControlOrMeta+Shift+p");
+    await win.waitForSelector(".command-palette");
+
+    const paletteInput = win.locator(".command-palette__input");
+    assert.equal(await win.inputValue(".command-palette__input"), "");
+    assert.equal(await win.locator(".command-palette__navigation-item").count(), 2);
+    assert.equal(await win.locator(".command-palette__item").count(), 8);
+
+    await paletteInput.fill("draft");
+    assert.equal(await win.locator(".command-palette__clear").count(), 1);
+    await win.locator(".command-palette__clear").click();
+    assert.equal(await win.inputValue(".command-palette__input"), "");
+
+    await win.locator(".command-palette__filter").click();
+    const filterMenu = win.getByRole("menu", { name: "Search filters" });
+    await filterMenu.waitFor();
+    await filterMenu.getByRole("menuitemradio", { name: "Canvases" }).click();
+    await win.locator(".command-palette__filter").click();
+    await win.getByRole("menu", { name: "Search filters" })
+      .getByRole("menuitemradio", { name: "All results" }).click();
+
+    await paletteInput.focus();
+    await paletteInput.press("ArrowDown");
+    await paletteInput.press("Enter");
+    await win.waitForSelector(".search-fullscreen");
+    assert.equal(await win.inputValue(".search-fullscreen__input"), "");
+    await win.locator(".search-fullscreen__input").press("Escape");
+    await win.waitForSelector(".search-fullscreen", { state: "detached" });
+    await win.waitForSelector(".command-palette", { state: "detached" });
+  });
+
+  await step("slash command palette runs available commands", async () => {
+    await win.locator(".note-body").click();
+    await win.locator(".note-body").press("/");
+    await win.waitForSelector(".command-palette");
+    await win.fill(".command-palette__input", "/search notes");
+    assert.equal(await win.locator(".command-palette__item").count(), 1);
+    await win.click('[data-command="search"]');
+    await win.waitForSelector(".search-panel");
+    assert.equal(await win.locator(".topbar__search-input").getAttribute("type"), "text");
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+
+    await win.locator(".note-body").click();
+    await win.locator(".note-body").press("ControlOrMeta+End");
+    await win.locator(".note-body").press("Enter");
+    await win.locator(".note-body").press("/");
+    await win.waitForSelector(".command-palette");
+    await win.keyboard.type("heading-2");
+    assert.equal(await win.locator(".command-palette__item").count(), 1);
+    await win.click('[data-command="heading-2"]');
+    await win.waitForFunction(() => document.querySelectorAll(".note-body h2").length > 0);
+
+    await win.locator(".note-body").click();
+    await win.locator(".note-body").press("ControlOrMeta+End");
+    await win.locator(".note-body").press("Enter");
+    await win.locator(".note-body").press("/");
+    await win.waitForSelector(".command-palette");
+    await win.keyboard.type("divider");
+    await win.click('[data-command="divider"]');
+    await win.waitForFunction(() => document.querySelectorAll(".note-body hr").length >= 2);
+  });
+
+  await step("search input has no native blue clear control", async () => {
+    await win.click(".topbar__search");
+    assert.equal(await win.locator('.topbar__search-input[type="search"]').count(), 0);
+    assert.equal(await win.locator('.topbar__search-input[type="text"]').count(), 1);
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
+  await step("search reads real note titles and body text and filters Pages / Canvases", async () => {
+    await win.click(".topbar__search");
+    assert.equal(await win.locator(".search-result").count(), 0);
+    assert.match(await win.textContent(".search-panel__empty"), /Type to search/);
+
+    await win.fill(".topbar__search-input", "printing typesetting");
+    await win.waitForFunction(() => {
+      const excerpt = document.querySelector(".search-result__section")?.textContent?.toLowerCase() ?? "";
+      return excerpt.includes("printing") && excerpt.includes("typesetting");
+    });
+    assert.equal(await win.locator(".search-result").count(), 1);
+    assert.equal(await win.locator(".search-result__title").first().textContent(), "Untitled");
+    assert.match(
+      (await win.locator(".search-result__count").first().textContent())?.trim() ?? "",
+      /^\d+ matches?$/,
+    );
+
+    await win.fill(".topbar__search-input", "not-in-this-note");
+    await win.waitForSelector(".search-panel__empty");
+    assert.match(await win.textContent(".search-panel__empty"), /No results/);
+
+    await win.fill(".topbar__search-input", "Lorem");
+    await win.locator(".search-result").first().waitFor();
+    await win.getByRole("button", { name: "Filter search results" }).click();
+    await win.getByRole("menu", { name: "Search filters" })
+      .getByRole("menuitemradio", { name: "Canvases" }).click();
+    assert.equal(await win.locator(".search-result").count(), 0);
+    assert.match(await win.textContent(".search-panel__empty"), /No canvases/);
+
+    await win.getByRole("button", { name: "Filter search results" }).click();
+    await win.getByRole("menu", { name: "Search filters" })
+      .getByRole("menuitemradio", { name: "Pages" }).click();
+    assert.equal(await win.locator(".search-result").count(), 1);
+    await win.locator(".search-result").first().click();
+    await win.waitForSelector(".search-panel");
+    await win.waitForSelector(".note-body .note-search-highlight");
+    assert.equal(await win.locator(".search-panel").count(), 1);
+    assert.equal(await win.locator(".search-result--active").count(), 1);
+    await win.locator(".line--v-search").focus();
+    await win.locator(".line--v-search").press("Home");
+    await win.waitForFunction(() =>
+      (document.querySelector(".search-panel")?.getBoundingClientRect().width ?? Infinity) <= 241,
+    );
+    const summary = win.locator(".search-result--active .search-result__section");
+    const summaryMatch = summary.locator(".search-result__match").first();
+    await summaryMatch.waitFor();
+    assert.equal(await summary.evaluate((element) => getComputedStyle(element).webkitLineClamp), "2");
+    const [summaryBox, summaryMatchBox] = await Promise.all([
+      summary.boundingBox(),
+      summaryMatch.boundingBox(),
+    ]);
+    assert.ok(summaryBox && summaryMatchBox);
+    assert.ok(
+      summaryMatchBox.y >= summaryBox.y &&
+      summaryMatchBox.y + summaryMatchBox.height <= summaryBox.y + summaryBox.height + 1,
+      "The highlighted match remains visible in the selected result at minimum panel width",
+    );
+    const bodyHighlights = win.locator(".note-body .note-search-highlight");
+    await win.waitForFunction(() =>
+      document.querySelectorAll(".note-body .note-search-highlight").length > 1,
+    );
+    const occurrenceCount = await bodyHighlights.count();
+    assert.ok(occurrenceCount > 1);
+    const matchPosition = win.locator(".search-panel__match-position");
+    await matchPosition.waitFor();
+    assert.equal((await matchPosition.textContent())?.trim(), `1 / ${occurrenceCount}`);
+
+    await win.getByRole("button", { name: "Next match" }).click();
+    await win.waitForFunction(() =>
+      document.querySelector(".search-panel__match-position")?.textContent?.trim().startsWith("2 /"),
+    );
+    assert.equal(await win.locator(".note-body .note-search-highlight--active").count(), 1);
+    await win.waitForTimeout(2600);
+    assert.equal(await bodyHighlights.count(), occurrenceCount, "Multiple search highlights persist while the query remains active");
+    assert.equal(await win.locator(".note-body .note-search-highlight--active").count(), 1);
+
+    await win.getByRole("button", { name: "Previous match" }).click();
+    await win.waitForFunction(() =>
+      document.querySelector(".search-panel__match-position")?.textContent?.trim().startsWith("1 /"),
+    );
+
+    await win.locator(".topbar__search-input").fill("");
+    await win.waitForSelector(".note-body .note-search-highlight", { state: "detached" });
+    assert.equal(await win.locator(".search-panel__match-navigation").count(), 0);
+
+    // One contiguous match remains a brief confirmation and clears itself.
+    await win.locator(".topbar__search-input").fill("St Bride Printing Library in London");
+    await win.locator(".search-result").first().waitFor();
+    await win.locator(".search-result").first().click();
+    await win.waitForSelector(".note-body .note-search-highlight");
+    assert.equal(await win.locator(".note-body .note-search-highlight").count(), 1);
+    assert.equal(await win.locator(".search-panel__match-navigation").count(), 0);
+    await win.waitForSelector(".note-body .note-search-highlight", {
+      state: "detached",
+      timeout: 5000,
+    });
+
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
+  await step("search panel border resizes the panel and top search field together", async () => {
+    const appFrame = win.locator(".app");
+    const closedTrackCount = await appFrame.evaluate((element) =>
+      getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length,
+    );
+    assert.equal(closedTrackCount, 7, "The closed layout keeps the search tracks available for interpolation");
+
+    await win.click(".topbar__search");
+    await win.waitForSelector(".search-panel");
+    const panel = win.locator(".search-panel");
+    const field = win.locator(".topbar__search-field");
+    const handle = win.locator(".line--v-search");
+
+    await win.waitForTimeout(70);
+    const openingWidth = await panel.evaluate((element) => element.getBoundingClientRect().width);
+    // Wait beyond the 280ms grid transition before measuring the final geometry.
+    await win.waitForTimeout(400);
+    const before = await panel.evaluate((element) => element.getBoundingClientRect().width);
+    const openTrackCount = await appFrame.evaluate((element) =>
+      getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length,
+    );
+    assert.equal(openTrackCount, 7, "Opening search changes track sizes without changing the grid structure");
+    assert.ok(openingWidth > 0 && openingWidth < before - 12,
+      "The search pane passes through an intermediate width instead of appearing at full size");
+    const fieldBefore = await field.evaluate((element) => element.getBoundingClientRect().width);
+    assert.ok(Math.abs(before - fieldBefore) < 1);
+
+    const dividerAlignment = await win.evaluate(() => {
+      const field = document.querySelector(".topbar__search-field");
+      const strip = document.querySelector(".topbar__strip");
+      const divider = document.querySelector(".line--v-search");
+      if (!field || !strip || !divider) return null;
+      const dividerBounds = divider.getBoundingClientRect();
+      const pseudo = getComputedStyle(divider, "::after");
+      const pseudoLeft = dividerBounds.left + Number.parseFloat(pseudo.left);
+      const pseudoWidth = Number.parseFloat(pseudo.width);
+      return {
+        left: pseudoLeft,
+        right: pseudoLeft + pseudoWidth,
+        fieldRight: field.getBoundingClientRect().right,
+        stripLeft: strip.getBoundingClientRect().left,
+        width: pseudoWidth,
+      };
+    });
+    assert.ok(dividerAlignment, "The search divider is present");
+    assert.equal(dividerAlignment.width, 1, "The search divider uses a one-pixel stroke");
+    assert.ok(Math.abs(dividerAlignment.left - dividerAlignment.fieldRight) < 0.25,
+      "The divider starts exactly after the search field");
+    assert.ok(Math.abs(dividerAlignment.right - dividerAlignment.stripLeft) < 0.25,
+      "The divider ends exactly where the tab strip begins");
+
+    const bounds = await handle.boundingBox();
+    assert.ok(bounds);
+    await win.mouse.move(bounds.x + bounds.width / 2, bounds.y + 120);
+    await win.mouse.down();
+    await win.mouse.move(bounds.x + bounds.width / 2 + 72, bounds.y + 120, { steps: 6 });
+    await win.mouse.up();
+
+    const after = await panel.evaluate((element) => element.getBoundingClientRect().width);
+    const fieldAfter = await field.evaluate((element) => element.getBoundingClientRect().width);
+    assert.ok(after > before + 50, "Dragging the divider right widens the search pane");
+    assert.ok(Math.abs(after - fieldAfter) < 1, "The top search field tracks the search pane width");
+
+    const wideHandleBounds = await handle.boundingBox();
+    const [rightBoundaryBounds, leftBoundaryBounds] = await Promise.all([
+      win.locator(".line--v-right").boundingBox(),
+      win.locator(".line--v-left").boundingBox(),
+    ]);
+    assert.ok(wideHandleBounds && rightBoundaryBounds && leftBoundaryBounds);
+    const isLtr = leftBoundaryBounds.x < rightBoundaryBounds.x;
+    const boundaryDragX = isLtr
+      ? rightBoundaryBounds.x
+      : rightBoundaryBounds.x + rightBoundaryBounds.width;
+    const wideDragX = wideHandleBounds.x + wideHandleBounds.width / 2;
+    const wideDragY = wideHandleBounds.y + 120;
+    await win.mouse.move(wideDragX, wideDragY);
+    await win.mouse.down();
+    await win.mouse.move(boundaryDragX, wideDragY, { steps: 14 });
+    await win.mouse.up();
+    await win.waitForFunction(() => {
+      const panel = document.querySelector(".search-panel")?.getBoundingClientRect();
+      const leftDivider = document.querySelector(".line--v-left")?.getBoundingClientRect();
+      const rightDivider = document.querySelector(".line--v-right")?.getBoundingClientRect();
+      if (!panel || !leftDivider || !rightDivider) return false;
+      return leftDivider.left < rightDivider.left
+        ? Math.abs(panel.right + 1 - rightDivider.left) < 1
+        : Math.abs(panel.left - 1 - rightDivider.right) < 1;
+    });
+    const maximumGeometry = await win.evaluate(() => {
+      const strip = document.querySelector(".topbar__strip");
+      const rightToggle = document.querySelector(".topbar__sidebar--right");
+      const leftDivider = document.querySelector(".line--v-left");
+      const rightDivider = document.querySelector(".line--v-right");
+      const panel = document.querySelector(".search-panel");
+      if (!strip || !rightToggle || !leftDivider || !rightDivider || !panel) return null;
+      const left = leftDivider.getBoundingClientRect();
+      const right = rightDivider.getBoundingClientRect();
+      const panelBounds = panel.getBoundingClientRect();
+      const stripBounds = strip.getBoundingClientRect();
+      const toggleBounds = rightToggle.getBoundingClientRect();
+      const isLtr = left.left < right.left;
+      return {
+        stripOverflowX: getComputedStyle(strip).overflowX,
+        stripStaysInside: isLtr
+          ? stripBounds.right <= right.left + 0.5
+          : stripBounds.left >= right.right - 0.5,
+        panelWidth: panelBounds.width,
+        panelReachesBoundary: isLtr
+          ? Math.abs(panelBounds.right + 1 - right.left) < 1
+          : Math.abs(panelBounds.left - 1 - right.right) < 1,
+        rightToggleStaysOutside: isLtr
+          ? toggleBounds.left >= right.right
+          : toggleBounds.right <= right.left,
+      };
+    });
+    assert.ok(maximumGeometry);
+    assert.equal(maximumGeometry.stripOverflowX, "clip",
+      "The tab strip clips at the main grid track instead of painting over the right rail");
+    assert.equal(maximumGeometry.stripStaysInside, true,
+      "Tab contents remain clipped at the right divider");
+    assert.equal(maximumGeometry.rightToggleStaysOutside, true,
+      "The right sidebar toggle remains in its own grid track");
+    assert.equal(maximumGeometry.panelReachesBoundary, true,
+      "The search panel expands exactly to the right-divider boundary");
+
+    await handle.focus();
+    await handle.press("ArrowLeft");
+    await win.waitForFunction((previousWidth) => {
+      const current = document.querySelector(".search-panel")?.getBoundingClientRect().width ?? previousWidth;
+      return current < previousWidth;
+    }, maximumGeometry.panelWidth);
+    await win.waitForFunction(() => {
+      const panelWidth = document.querySelector(".search-panel")?.getBoundingClientRect().width;
+      const fieldWidth = document.querySelector(".topbar__search-field")?.getBoundingClientRect().width;
+      return panelWidth !== undefined && fieldWidth !== undefined &&
+        Math.abs(panelWidth - fieldWidth) < 1;
+    });
+    // Keyboard resizing also uses the 280ms grid transition; measure only
+    // after both the panel and the top-bar field have reached their final track.
+    await win.waitForTimeout(400);
+    const keyboardAfter = await panel.evaluate((element) => element.getBoundingClientRect().width);
+    const keyboardFieldAfter = await field.evaluate((element) => element.getBoundingClientRect().width);
+    assert.ok(keyboardAfter < maximumGeometry.panelWidth, "ArrowLeft narrows the search pane from its maximum width");
+    assert.ok(Math.abs(keyboardAfter - keyboardFieldAfter) < 1);
+
+    await handle.focus();
+    await handle.press("Home");
+    await win.waitForFunction(() => {
+      const width = document.querySelector(".search-panel")?.getBoundingClientRect().width;
+      return width !== undefined && width <= 241;
+    });
+    assert.equal(await win.locator(".search-panel").count(), 1,
+      "The panel remains open and stops shrinking at its minimum width");
+    await handle.press("ArrowLeft");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+    assert.equal(await win.locator(".topbar__search-field").count(), 0,
+      "An additional ArrowLeft at minimum width closes search");
+
+    await win.click(".topbar__search");
+    await win.waitForSelector(".search-panel");
+    await win.waitForFunction(() =>
+      (document.querySelector(".search-panel")?.getBoundingClientRect().width ?? 0) >= 239,
+    );
+    const minBounds = await win.locator(".line--v-search").boundingBox();
+    assert.ok(minBounds);
+    const dragX = minBounds.x + minBounds.width / 2;
+    const dragY = minBounds.y + 120;
+    await win.mouse.move(dragX, dragY);
+    await win.mouse.down();
+    await win.mouse.move(dragX - 56, dragY, { steps: 5 });
+    await win.waitForFunction(() =>
+      (document.querySelector(".search-panel")?.getBoundingClientRect().width ?? Infinity) <= 241,
+    );
+    assert.equal(await win.locator(".search-panel").count(), 1,
+      "Dragging to the minimum width does not close the panel");
+    await win.mouse.move(dragX - 88, dragY, { steps: 4 });
+    await win.waitForSelector(".search-panel", { state: "detached" });
+    await win.mouse.up();
+    assert.equal(await win.locator(".topbar__search-field").count(), 0,
+      "Continuing the drag past the close threshold dismisses search");
+  });
+
+  await step("expanded search pane opens an isolated in-app web browser", async () => {
+    await win.click(".topbar__search");
+    await win.waitForSelector(".search-panel");
+    const handle = win.locator(".line--v-search");
+    await handle.focus();
+    await handle.press("End");
+    await win.waitForFunction(() => {
+      const panel = document.querySelector(".search-panel")?.getBoundingClientRect();
+      const rightDivider = document.querySelector(".line--v-right")?.getBoundingClientRect();
+      return panel && rightDivider && Math.abs(panel.right + 1 - rightDivider.left) < 1;
+    });
+
+    await win.getByRole("button", { name: "Browse web" }).click();
+    await win.waitForSelector(".search-browser");
+    const address = win.getByRole("textbox", { name: "Website address or search the web" });
+    await address.fill(browserFixtureUrl + "/page-one");
+    await address.press("Enter");
+    await win.waitForFunction(() =>
+      document.querySelector(".search-browser__page-title")?.textContent?.includes("KOS Browser Fixture One"),
+    );
+
+    await address.fill(browserFixtureUrl + "/page-two");
+    await address.press("Enter");
+    await win.waitForFunction(() =>
+      document.querySelector(".search-browser__page-title")?.textContent?.includes("KOS Browser Fixture Two"),
+    );
+    await win.getByRole("button", { name: "Go back" }).click();
+    await win.waitForFunction(() =>
+      document.querySelector(".search-browser__page-title")?.textContent?.includes("KOS Browser Fixture One"),
+    );
+    await win.getByRole("button", { name: "Go forward" }).click();
+    await win.waitForFunction(() =>
+      document.querySelector(".search-browser__page-title")?.textContent?.includes("KOS Browser Fixture Two"),
+    );
+
+    const originalViewport = await win.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+    const lockedBrowserWidth = await win.locator(".search-browser").evaluate((element) =>
+      element.getBoundingClientRect().width,
+    );
+    const expandedViewport = {
+      width: originalViewport.width + 180,
+      height: originalViewport.height,
+    };
+    await win.setViewportSize(expandedViewport);
+    await win.waitForFunction((width) => window.innerWidth === width, expandedViewport.width);
+    await win.waitForFunction(() => Boolean(document.querySelector(".search-browser")));
+    const expandedBrowserWidth = await win.locator(".search-browser").evaluate((element) =>
+      element.getBoundingClientRect().width,
+    );
+    assert.ok(
+      Math.abs(expandedBrowserWidth - lockedBrowserWidth) < 1.5,
+      "Expanding the application window keeps the browser pane at its activation width",
+    );
+    assert.ok(
+      (await win.locator(".search-browser__page-title").textContent())?.includes("KOS Browser Fixture Two"),
+      "Window resizing does not unload the active browser page",
+    );
+
+    await win.setViewportSize({
+      width: originalViewport.width - 120,
+      height: originalViewport.height,
+    });
+    await win.waitForFunction((width) => window.innerWidth === width, originalViewport.width - 120);
+    await win.waitForFunction((lockedWidth) => {
+      const pane = document.querySelector(".search-browser");
+      return pane instanceof HTMLElement && pane.getBoundingClientRect().width < lockedWidth - 80;
+    }, lockedBrowserWidth);
+    assert.equal(
+      await win.locator(".search-browser").count(),
+      1,
+      "The browser remains active when the window temporarily becomes narrower",
+    );
+
+    await win.setViewportSize(expandedViewport);
+    await win.waitForFunction((width) => window.innerWidth === width, expandedViewport.width);
+    await win.waitForFunction((lockedWidth) => {
+      const pane = document.querySelector(".search-browser");
+      return pane instanceof HTMLElement &&
+        Math.abs(pane.getBoundingClientRect().width - lockedWidth) < 1.5;
+    }, lockedBrowserWidth);
+
+    await app.evaluate(({ BrowserWindow }) => {
+      const nativeWindow = BrowserWindow.getAllWindows()[0];
+      if (!nativeWindow) throw new Error("The application window is unavailable");
+      nativeWindow.setFullScreen(true);
+    });
+    await win.waitForTimeout(180);
+    const enteredFullScreen = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]?.isFullScreen() ?? false,
+    );
+    assert.equal(enteredFullScreen, true, "The native application window enters full-screen mode");
+    assert.equal(
+      await win.locator(".search-browser").count(),
+      1,
+      "Entering full-screen mode keeps the browser view mounted",
+    );
+    const fullScreenBrowserMetrics = await win.evaluate(() => {
+      const pane = document.querySelector(".search-browser");
+      const leftDivider = document.querySelector(".line--v-left");
+      const rightDivider = document.querySelector(".line--v-right");
+      if (!pane || !leftDivider || !rightDivider) {
+        throw new Error("The browser pane or its layout dividers are missing");
+      }
+      const left = leftDivider.getBoundingClientRect();
+      const right = rightDivider.getBoundingClientRect();
+      const availableWidth = Math.max(240, Math.abs(
+        (right.left + right.right) / 2 - (left.left + left.right) / 2,
+      ) - 2);
+      return {
+        width: pane.getBoundingClientRect().width,
+        availableWidth,
+      };
+    });
+    assert.ok(
+      Math.abs(
+        fullScreenBrowserMetrics.width -
+        Math.min(lockedBrowserWidth, fullScreenBrowserMetrics.availableWidth),
+      ) < 1.5,
+      "Full-screen mode retains the browser and clamps its pinned width only when necessary",
+    );
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setFullScreen(false);
+    });
+    await win.setViewportSize(originalViewport);
+    await win.waitForFunction((width) => window.innerWidth === width, originalViewport.width);
+
+    await win.getByRole("button", { name: "Back to note search" }).click();
+    await win.waitForSelector(".search-browser", { state: "detached" });
+    await win.waitForSelector(".search-panel");
+    await handle.focus();
+    await handle.press("Home");
+    await win.waitForFunction(() =>
+      (document.querySelector(".search-panel")?.getBoundingClientRect().width ?? Infinity) <= 241,
+    );
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
   });
 
   await step("breadcrumb path only appears when it fits before toolbar controls", async () => {
@@ -829,7 +1453,7 @@ try {
       process: typeof process,
       require: typeof require,
     }));
-    assert.deepEqual(info.keys, ["flushDone", "onFlushRequest", "openNote", "saveNote", "security"]);
+    assert.deepEqual(info.keys, ["flushDone", "onFlushRequest", "openNote", "saveNote", "searchNotes", "security"]);
     assert.equal(info.process, "undefined");
     assert.equal(info.require, "undefined");
   });
@@ -1521,7 +2145,10 @@ try {
     assert.equal(await win.locator(".note-body h6").count(), 2);
     const body = await win.textContent(".note-body");
     assert.ok(body.includes("EDIT-1") && body.includes("EDIT-2"));
-    assert.equal(await win.locator(".note-body hr").count(), 1);
+    assert.ok(
+      await win.locator(".note-body hr").count() >= 1,
+      "The recovered note retains its horizontal divider",
+    );
     assert.equal(await win.locator(".note-body .note-comment").count(), 1);
     await win.locator(".note-body .note-comment").click();
     assert.equal(await win.locator(".note-comments__root-text").textContent(), "Final comment.");
@@ -1547,6 +2174,8 @@ try {
   });
 
   await step("table of contents follows a long mixed-level specimen and keeps the selected heading stable", async () => {
+    await win.keyboard.press("Escape");
+    await win.waitForSelector(".command-palette__backdrop", { state: "detached" });
     // The test measures in-flight smooth scrolling; do not inherit a headless runner preference that disables it.
     await win.emulateMedia({ reducedMotion: "no-preference" });
     const toc = win.locator(".note-toc");
@@ -1615,7 +2244,8 @@ try {
       await win.getByRole("menuitemradio", { name: `H${section.level}` }).click();
       await win.keyboard.type(section.title);
       await win.keyboard.press("Enter");
-      await win.keyboard.type(section.paragraph.repeat(2));
+      // Insert document text directly so date slashes do not trigger the slash-command shortcut.
+      await win.keyboard.insertText(section.paragraph.repeat(2));
     }
 
     const heading = win.locator(".note-body h6").first();
@@ -1927,6 +2557,194 @@ try {
   });
 
 
+  await step("search highlights normalized Persian text without closing the result panel", async () => {
+    const sourceWord = "ياد\u200cگ\u0650يري";
+    const noteBody = win.locator(".note-body");
+    await noteBody.click();
+    await noteBody.press("ControlOrMeta+End");
+    await win.keyboard.press("Enter");
+    await win.keyboard.insertText("متن نمونه برای " + sourceWord + " و تمرین روزانه");
+    await win.waitForTimeout(1000);
+
+    await win.click(".topbar__search");
+    await win.fill(".topbar__search-input", "یادگیری");
+    await win.waitForFunction(() => {
+      const input = document.querySelector(".topbar__search-input");
+      return input && getComputedStyle(input).direction === "rtl";
+    });
+    await win.locator(".search-result").first().waitFor();
+    await win.locator(".search-result").first().click();
+    await win.waitForSelector(".search-panel");
+    const highlighted = win.locator(".note-body .note-search-highlight");
+    await highlighted.first().waitFor();
+    assert.equal(await highlighted.first().textContent(), sourceWord);
+    assert.equal(await win.locator(".search-panel").count(), 1);
+
+    await win.waitForFunction(() => {
+      const history = JSON.parse(window.localStorage.getItem("kos.recent-searches.v1") || "[]");
+      return history.includes("یادگیری");
+    });
+    await win.fill(".topbar__search-input", "");
+    const recentSearch = win.locator('[data-recent-search="یادگیری"]');
+    await recentSearch.waitFor();
+    const recentDirection = await recentSearch.locator(".search-panel__recent-select").evaluate((button) => ({
+      direction: getComputedStyle(button).direction,
+      justifyContent: getComputedStyle(button).justifyContent,
+    }));
+    assert.equal(recentDirection.direction, "rtl");
+    assert.equal(recentDirection.justifyContent, "start");
+
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+
+    // The global launcher and full-screen input also follow the first strong
+    // character so Persian text grows from the right-hand side.
+    await win.keyboard.press("ControlOrMeta+Shift+p");
+    await win.waitForSelector(".command-palette");
+    await win.fill(".command-palette__input", "یادگیری");
+    await win.waitForFunction(() => {
+      const input = document.querySelector(".command-palette__input");
+      return input && getComputedStyle(input).direction === "rtl";
+    });
+    await win.locator(".command-palette__input").press("Enter");
+    await win.waitForSelector(".search-fullscreen");
+    await win.waitForFunction(() => {
+      const input = document.querySelector(".search-fullscreen__input");
+      return input && getComputedStyle(input).direction === "rtl";
+    });
+    await win.locator(".search-fullscreen__input").press("Escape");
+    await win.waitForSelector(".search-fullscreen", { state: "detached" });
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
+  await step("multi-word search highlights only exact phrase occurrences", async () => {
+    const phraseSample = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Vestibulum ante ipsum primis in faucibus orci luctus et ultrices posuere cubilia curae; Mauris viverra, sem at tincidunt consequat, neque augue malesuada justo, vitae posuere ligula lorem in erat. Suspendisse potenti. Aenean feugiat, justo sed tincidunt elementum, lectus massa tincidunt nulla, non pellentesque enim lacus vel magna. Donec euismod, nisl eget consectetur sagittis, nisl nunc consequat nisi, euismod aliquam nisl nunc eu lectus. Curabitur vitae libero sed arcu facilisis tristique. Nam tincidunt, magna at interdum consequat, justo neque pulvinar lorem, eget tincidunt sapien erat sed erat.";
+    const noteBody = win.locator(".note-body");
+    await noteBody.click();
+    await noteBody.press("ControlOrMeta+End");
+    await win.keyboard.press("Enter");
+    await win.keyboard.insertText(phraseSample);
+    await win.waitForTimeout(1000);
+
+    await win.click(".topbar__search");
+    await win.fill(".topbar__search-input", "tincidunt consequat");
+    await win.locator(".search-result").first().waitFor();
+    const resultMatch = win.locator(".search-result__section .search-result__match");
+    await resultMatch.first().waitFor();
+    assert.equal(await resultMatch.count(), 1);
+    assert.equal(await resultMatch.first().textContent(), "tincidunt consequat");
+    assert.match(
+      (await win.locator(".search-result__count").first().textContent())?.trim() ?? "",
+      /^\d+ matches?$/,
+    );
+
+    await win.locator(".search-result").first().click();
+    await win.waitForSelector(".note-body .note-search-highlight");
+    const editorMatches = win.locator(".note-body .note-search-highlight");
+    assert.equal(await editorMatches.count(), 3);
+    assert.deepEqual(
+      await editorMatches.allTextContents(),
+      ["tincidunt consequat", "tincidunt consequat", "tincidunt consequat"],
+    );
+    assert.equal(await win.locator(".search-panel").count(), 1);
+    assert.equal(await win.locator(".search-panel__match-navigation").count(), 1);
+    assert.equal((await win.locator(".search-panel__match-position").textContent())?.trim(), "1 / 3");
+
+    await win.getByRole("button", { name: "Next match" }).click();
+    await win.waitForFunction(() =>
+      document.querySelector(".search-panel__match-position")?.textContent?.trim() === "2 / 3",
+    );
+    await win.waitForTimeout(2600);
+    assert.equal(await editorMatches.count(), 3, "Phrase highlights persist until the query is cleared");
+
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
+  await step("search rejects oversized IPC input and recovers cleanly from the twelve-term limit", async () => {
+    const oversizedResult = await win.evaluate(async () => {
+      try {
+        await window.kos.searchNotes("x".repeat(201));
+        return "unexpected-success";
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+    });
+    assert.match(oversizedResult, /Invalid search query/, "The main-process boundary rejects oversized requests");
+
+    await win.click(".topbar__search");
+    const thirteenTerms = Array.from({ length: 13 }, (_, index) => "guard" + index).join(" ");
+    await win.fill(".topbar__search-input", thirteenTerms);
+    const alert = win.locator('.search-panel [role="alert"]');
+    await alert.waitFor();
+    assert.match(await alert.textContent(), /up to 12 words/i);
+    assert.equal(await win.locator(".search-panel .search-result").count(), 0);
+
+    await win.fill(".topbar__search-input", "Lorem");
+    await win.locator(".search-panel .search-result").first().waitFor();
+    assert.equal(await win.locator('.search-panel [role="alert"]').count(), 0,
+      "A valid query succeeds after a rejected query without reopening the app");
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
+  await step("search renders hostile note content as inert text and keeps punctuation queries safe", async () => {
+    const hostileText = 'SAFE_SEARCH_RENDERER_PROBE <img src=x onerror="window.__searchXss = true"> C++ C#';
+    const noteBody = win.locator(".note-body");
+    await noteBody.click();
+    await noteBody.press("ControlOrMeta+End");
+    await win.keyboard.press("Enter");
+    await win.keyboard.insertText(hostileText);
+    await win.waitForTimeout(1000);
+
+    await win.click(".topbar__search");
+    await win.fill(".topbar__search-input", "SAFE_SEARCH_RENDERER_PROBE");
+    const result = win.locator(".search-result").first();
+    await result.waitFor();
+    const excerpt = result.locator(".search-result__section");
+    const excerptText = await excerpt.textContent();
+    assert.ok(excerptText?.includes('<img src=x onerror="window.__searchXss = true">'),
+      "The hostile markup remains visible as plain note text in the excerpt");
+    assert.equal(await excerpt.locator("img").count(), 0, "Search excerpts never parse note text as HTML");
+    assert.equal(await win.evaluate(() => Boolean(window.__searchXss)), false,
+      "An event-handler payload in note content is never executed");
+
+    await win.fill(".topbar__search-input", "C++");
+    await win.locator(".search-result").first().waitFor();
+    assert.equal(await win.locator(".search-result").count(), 1,
+      "Programming-language punctuation remains searchable");
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
+  await step("keyboard search shortcuts and command-palette Enter open and dismiss full-screen search", async () => {
+    const noteBody = win.locator(".note-body");
+    await noteBody.click();
+    await noteBody.press("Control+k");
+    await win.waitForSelector(".search-panel");
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+
+    await noteBody.click();
+    await noteBody.press("/");
+    const paletteInput = win.locator(".command-palette__input");
+    await paletteInput.waitFor();
+    await paletteInput.fill("SAFE_SEARCH_RENDERER_PROBE");
+    await paletteInput.press("Enter");
+    await win.waitForSelector(".search-fullscreen");
+    assert.equal(await win.inputValue(".search-fullscreen__input"), "SAFE_SEARCH_RENDERER_PROBE");
+
+    const missingQuery = "no-search-result-" + Date.now();
+    await win.fill(".search-fullscreen__input", missingQuery);
+    const emptyState = win.locator(".search-panel__empty-state");
+    await emptyState.waitFor();
+    assert.ok((await emptyState.textContent())?.includes(missingQuery));
+
+    await win.locator(".search-fullscreen__input").press("Escape");
+    await win.waitForSelector(".search-fullscreen", { state: "detached" });
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
   await app.close();
   app = await launch();
   win = await app.firstWindow();
@@ -1982,5 +2800,6 @@ try {
   await app.close();
   console.log(`\n${steps.length} end-to-end checks passed`);
 } finally {
+  await new Promise((resolve) => browserFixtureServer.close(resolve));
   rmSync(dataDir, { recursive: true, force: true });
 }

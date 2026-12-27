@@ -7,6 +7,10 @@ import {
   mergeAttributes,
   type Editor,
 } from "@tiptap/core";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { liftListItem, wrapInList } from "@tiptap/pm/schema-list";
+import type { SoftwareCommandId } from "./CommandPalette";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { Document } from "@tiptap/extension-document";
 import { Paragraph } from "@tiptap/extension-paragraph";
 import { Text } from "@tiptap/extension-text";
@@ -17,6 +21,7 @@ import { TrailingNode, UndoRedo } from "@tiptap/extensions";
 import { createUuidV7Generator, type PMNode } from "@kos/domain";
 import { MathExpression } from "./MathExpression";
 import { MultiCursor } from "./MultiCursor";
+import { findSearchHighlightRanges, type SearchHighlightRange } from "../search-highlight";
 
 const newBlockId = createUuidV7Generator({
   nowMs: () => Date.now(),
@@ -690,6 +695,139 @@ const TaskList = TiptapNode.create({
   ],
 });
 
+interface SearchHighlightDecorationMeta {
+  ranges: readonly SearchHighlightRange[];
+  activeIndex: number;
+}
+
+const searchHighlightPluginKey = new PluginKey<DecorationSet>("noteSearchHighlight");
+
+const SearchHighlight = Extension.create({
+  name: "searchHighlight",
+  addProseMirrorPlugins() {
+    return [
+      new Plugin<DecorationSet>({
+        key: searchHighlightPluginKey,
+        state: {
+          init: () => DecorationSet.empty,
+          apply(transaction, current) {
+            const highlight = transaction.getMeta(searchHighlightPluginKey) as
+              | SearchHighlightDecorationMeta
+              | undefined;
+            if (highlight) {
+              return DecorationSet.create(
+                transaction.doc,
+                highlight.ranges.map(({ from, to }, index) =>
+                  Decoration.inline(from, to, {
+                    class: index === highlight.activeIndex
+                      ? "note-search-highlight note-search-highlight--active"
+                      : "note-search-highlight",
+                  }),
+                ),
+              );
+            }
+            return current.map(transaction.mapping, transaction.doc);
+          },
+        },
+        props: {
+          decorations(state) {
+            return searchHighlightPluginKey.getState(state) ?? DecorationSet.empty;
+          },
+        },
+      }),
+    ];
+  },
+});
+
+type PaletteListName = "bulletList" | "orderedList" | "taskList";
+
+function getActivePaletteList(editor: Editor): PaletteListName | null {
+  const { $from } = editor.state.selection;
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const name = $from.node(depth).type.name;
+    if (name === "bulletList" || name === "orderedList" || name === "taskList") {
+      return name;
+    }
+  }
+  return null;
+}
+
+function togglePaletteList(editor: Editor, listName: PaletteListName) {
+  const activeList = getActivePaletteList(editor);
+  const activeItemName = activeList === "taskList" ? "taskItem" : "listItem";
+  const activeItemType = editor.state.schema.nodes[activeItemName];
+
+  if (activeList === listName) {
+    if (!activeItemType) return;
+    editor.chain().focus()
+      .command(({ state, dispatch }) => liftListItem(activeItemType)(state, dispatch))
+      .run();
+    return;
+  }
+
+  if (activeList && activeList !== "taskList" && listName !== "taskList") {
+    editor.chain().focus().command(({ state, dispatch }) => {
+      const targetType = state.schema.nodes[listName];
+      if (!targetType) return false;
+      const { $from } = state.selection;
+      for (let depth = $from.depth; depth > 0; depth -= 1) {
+        const node = $from.node(depth);
+        if (node.type.name !== activeList) continue;
+        if (dispatch) dispatch(state.tr.setNodeMarkup($from.before(depth), targetType, node.attrs));
+        return true;
+      }
+      return false;
+    }).run();
+    return;
+  }
+
+  if (activeList && activeItemType) {
+    const lifted = editor.chain().focus()
+      .command(({ state, dispatch }) => liftListItem(activeItemType)(state, dispatch))
+      .run();
+    if (!lifted) return;
+  }
+
+  editor.chain().focus().command(({ state, dispatch }) => {
+    const targetType = state.schema.nodes[listName];
+    return targetType ? wrapInList(targetType)(state, dispatch) : false;
+  }).run();
+}
+
+function togglePaletteDropCap(editor: Editor) {
+  const { $from } = editor.state.selection;
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const paragraph = $from.node(depth);
+    if (paragraph.type.name !== "paragraph") continue;
+
+    const paragraphStart = $from.before(depth);
+    const ranges: Array<{ from: number; to: number; active: boolean }> = [];
+    paragraph.descendants((node, offset) => {
+      if (ranges.length > 0 || !node.isText || !node.text) return;
+      const firstText = /\\S/u.exec(node.text);
+      if (!firstText) return;
+      const character = Array.from(node.text.slice(firstText.index))[0];
+      if (!character) return;
+      const from = paragraphStart + 1 + offset + firstText.index;
+      ranges.push({
+        from,
+        to: from + character.length,
+        active: node.marks.some((mark) => mark.type.name === "dropCap"),
+      });
+    });
+
+    const range = ranges[0];
+    if (!range) return;
+    const markType = editor.state.schema.marks.dropCap;
+    if (!markType) return;
+    const transaction = editor.state.tr;
+    if (range.active) transaction.removeMark(range.from, range.to, markType);
+    else transaction.addMark(range.from, range.to, markType.create());
+    editor.view.dispatch(transaction.scrollIntoView());
+    return;
+  }
+}
+
 const TextAlignment = Extension.create({
   name: "textAlignment",
   addGlobalAttributes() {
@@ -715,16 +853,25 @@ interface NoteEditorProps {
   initialDoc: PMNode;
   onChange: (doc: PMNode) => void;
   onEditorReady: (editor: Editor | null) => void;
+  searchHighlight: { query: string; requestId: number; activeIndex: number } | null;
+  onSearchMatchCountChange: (query: string, count: number) => void;
 }
 
 /**
  * The note body and its persisted Tiptap schema. Every block keeps a stable
  * UUIDv7 id; inline formatting is stored as ordinary ProseMirror marks/nodes.
  */
-export function NoteEditor({ initialDoc, onChange, onEditorReady }: NoteEditorProps) {
+export function NoteEditor({
+  initialDoc,
+  onChange,
+  onEditorReady,
+  searchHighlight,
+  onSearchMatchCountChange,
+}: NoteEditorProps) {
   const editor = useEditor({
     extensions: [
       MultiCursor,
+      SearchHighlight,
       Document,
       Paragraph.configure({ HTMLAttributes: { dir: "auto" } }),
       Heading,
@@ -769,9 +916,167 @@ export function NoteEditor({ initialDoc, onChange, onEditorReady }: NoteEditorPr
     content: initialDoc,
     editorProps: {
       attributes: { class: "note-body", spellcheck: "false", "aria-label": "Note body" },
+      handleKeyDown: (view, event) => {
+        if (
+          event.key === "/" &&
+          view.state.selection.empty &&
+          view.state.selection.$from.parent.isTextblock &&
+          view.state.selection.$from.parent.textContent.trim().length === 0
+        ) {
+          window.dispatchEvent(new CustomEvent("kos:open-command-palette"));
+          return true;
+        }
+        return false;
+      },
     },
     onUpdate: ({ editor: ed }) => onChange(ed.getJSON() as PMNode),
   });
+
+  useEffect(() => {
+    if (!editor) return;
+    let singleMatchTimeout: number | undefined;
+
+    const clearHighlights = () => {
+      if (singleMatchTimeout !== undefined) {
+        window.clearTimeout(singleMatchTimeout);
+        singleMatchTimeout = undefined;
+      }
+      if (!editor.isDestroyed) {
+        editor.view.dispatch(editor.state.tr.setMeta(searchHighlightPluginKey, {
+          ranges: [],
+          activeIndex: 0,
+        } satisfies SearchHighlightDecorationMeta));
+      }
+    };
+
+    const updateHighlights = () => {
+      if (singleMatchTimeout !== undefined) {
+        window.clearTimeout(singleMatchTimeout);
+        singleMatchTimeout = undefined;
+      }
+      if (!searchHighlight?.query.trim()) {
+        clearHighlights();
+        return;
+      }
+
+      const ranges = findSearchHighlightRanges(editor.state.doc, searchHighlight.query);
+      onSearchMatchCountChange(searchHighlight.query, ranges.length);
+      const activeIndex = ranges.length > 0
+        ? Math.min(Math.max(searchHighlight.activeIndex, 0), ranges.length - 1)
+        : 0;
+
+      editor.view.dispatch(editor.state.tr.setMeta(searchHighlightPluginKey, {
+        ranges,
+        activeIndex,
+      } satisfies SearchHighlightDecorationMeta));
+
+      if (ranges.length === 0) return;
+      const activeRange = ranges[activeIndex]!;
+      const startNode = editor.view.domAtPos(activeRange.from).node;
+      const target = startNode.nodeType === Node.ELEMENT_NODE
+        ? startNode as Element
+        : startNode.parentElement;
+      const activeHighlight = target?.closest(".note-search-highlight") ?? target;
+      activeHighlight?.scrollIntoView({
+        block: "center",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      });
+
+      // A single match is a brief confirmation; multiple matches remain
+      // available for navigation until the query changes or the panel closes.
+      if (ranges.length === 1) {
+        singleMatchTimeout = window.setTimeout(clearHighlights, 2400);
+      }
+    };
+
+    updateHighlights();
+    editor.on("update", updateHighlights);
+    return () => {
+      editor.off("update", updateHighlights);
+      clearHighlights();
+    };
+  }, [
+    editor,
+    searchHighlight?.query,
+    searchHighlight?.requestId,
+    searchHighlight?.activeIndex,
+    onSearchMatchCountChange,
+  ]);
+
+  useEffect(() => {
+    if (!editor) return;
+    const runCommand = (event: Event) => {
+      const command = (event as CustomEvent<SoftwareCommandId>).detail;
+      const chain = editor.chain().focus();
+      switch (command) {
+        case "search":
+          return;
+        case "bold":
+          chain.toggleBold().run();
+          break;
+        case "italic":
+          chain.toggleMark("italic").run();
+          break;
+        case "underline":
+          chain.toggleMark("underline").run();
+          break;
+        case "strikethrough":
+          chain.toggleMark("strike").run();
+          break;
+        case "highlight":
+          chain.toggleMark("highlight", { color: "rgba(204, 169, 79, 0.38)" }).run();
+          break;
+        case "inline-code":
+          chain.toggleMark("code").run();
+          break;
+        case "heading-1":
+        case "heading-2":
+        case "heading-3":
+        case "heading-4":
+        case "heading-5":
+        case "heading-6": {
+          const level = Number(command.slice("heading-".length));
+          chain.setNode("heading", { level }).run();
+          break;
+        }
+        case "blockquote":
+          chain.toggleWrap("blockquote").run();
+          break;
+        case "bullet-list":
+          togglePaletteList(editor, "bulletList");
+          break;
+        case "numbered-list":
+          togglePaletteList(editor, "orderedList");
+          break;
+        case "checklist":
+          togglePaletteList(editor, "taskList");
+          break;
+        case "align-left":
+        case "align-center":
+        case "align-right":
+        case "align-justify": {
+          const textAlign = command.slice("align-".length);
+          const nodeName = editor.isActive("heading") ? "heading" : "paragraph";
+          chain.updateAttributes(nodeName, { textAlign }).run();
+          break;
+        }
+        case "drop-cap":
+          togglePaletteDropCap(editor);
+          break;
+        case "undo":
+          chain.undo().run();
+          break;
+        case "redo":
+          chain.redo().run();
+          break;
+        case "divider":
+          chain.setHorizontalRule().run();
+          break;
+      }
+    };
+    window.addEventListener("kos:editor-command", runCommand);
+    return () => window.removeEventListener("kos:editor-command", runCommand);
+  }, [editor]);
 
   useEffect(() => {
     onEditorReady(editor);

@@ -129,11 +129,28 @@
   line-height: 20px;
 }
 
-.note-toc__link[data-level="2"] { padding-inline-start: 26px; }
-.note-toc__link[data-level="3"] { padding-inline-start: 38px; }
-.note-toc__link[data-level="4"] { padding-inline-start: 50px; font-size: 13px; }
-.note-toc__link[data-level="5"] { padding-inline-start: 62px; font-size: 13px; }
-.note-toc__link[data-level="6"] { padding-inline-start: 74px; font-size: 13px; }
+.note-toc__link[data-level="2"] {
+  padding-inline-start: 26px;
+}
+
+.note-toc__link[data-level="3"] {
+  padding-inline-start: 38px;
+}
+
+.note-toc__link[data-level="4"] {
+  padding-inline-start: 50px;
+  font-size: 13px;
+}
+
+.note-toc__link[data-level="5"] {
+  padding-inline-start: 62px;
+  font-size: 13px;
+}
+
+.note-toc__link[data-level="6"] {
+  padding-inline-start: 74px;
+  font-size: 13px;
+}
 
 .note-toc__link[aria-current="location"] {
   color: var(--fg);
@@ -213,8 +230,15 @@
 }
 
 @keyframes note-toc-summary-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -315,22 +339,23 @@
   line-height: 16px;
 }
 
-.note-action > svg {
+.note-action>svg {
   width: 14px;
   height: 14px;
 }
 
-.chip > svg {
+.chip>svg {
   width: 12px;
   height: 12px;
 }
 
-.chip > span {
+.chip>span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
 .chip--strong {
   color: var(--fg);
 }
@@ -356,8 +381,8 @@
 }
 
 /* Keep the property controls legible and aligned with the larger chips. */
-.properties__toggle > svg,
-.new-property > svg {
+.properties__toggle>svg,
+.new-property>svg {
   width: 14px;
   height: 14px;
 }
@@ -393,7 +418,7 @@
   margin: 0;
 }
 
-.note-body p + p {
+.note-body p+p {
   margin-block-start: 0.85em;
 }
 
@@ -504,12 +529,29 @@
   text-align: start;
 }
 
-.note-body h1 { font-size: 34px; }
-.note-body h2 { font-size: 28px; }
-.note-body h3 { font-size: 23px; }
-.note-body h4 { font-size: 19px; }
-.note-body h5 { font-size: 17px; }
-.note-body h6 { font-size: 15px; }
+.note-body h1 {
+  font-size: 34px;
+}
+
+.note-body h2 {
+  font-size: 28px;
+}
+
+.note-body h3 {
+  font-size: 23px;
+}
+
+.note-body h4 {
+  font-size: 19px;
+}
+
+.note-body h5 {
+  font-size: 17px;
+}
+
+.note-body h6 {
+  font-size: 15px;
+}
 
 .note-body blockquote {
   margin: 1.2em 0;
@@ -798,7 +840,7 @@
     row-gap: 4px;
   }
 
-  .editing-toolbar__tools > .editing-toolbar__separator {
+  .editing-toolbar__tools>.editing-toolbar__separator {
     display: none;
   }
 
@@ -1388,7 +1430,7 @@
   .note-toc {
     display: block;
     grid-column: 1;
-    width: min(200px, 100%);
+    width: 100%;
     margin-inline-start: auto;
     justify-self: end;
   }
@@ -1400,9 +1442,7 @@
     /* Keep ch-based tracks aligned with the article's 16px reading font. */
     font-size: 16px;
     grid-template-columns:
-      minmax(140px, 1fr)
-      72ch
-      minmax(140px, 1fr);
+      minmax(140px, 1fr) 72ch minmax(140px, 1fr);
     column-gap: 32px;
     align-items: start;
   }
@@ -1425,6 +1465,7 @@
     justify-self: start;
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
   .note-toc__indicator {
     transition: none;
@@ -1899,6 +1940,7 @@
 /* If the article container cannot support three balanced lanes, keep the full
    reading width and move comments underneath instead of squeezing the text. */
 @container note-shell (max-width: 1039px) {
+
   /* Do not compress the article to make room for side panels. On narrower
      reading panes, keep the full text measure and move panels below it. */
   .note-toc {
@@ -1929,4 +1971,19 @@
     width: 100%;
     margin: 0;
   }
+}
+
+
+/* Search decorations remain visible while the query is active. */
+.note-body .note-search-highlight {
+  color: inherit;
+  background: rgba(244, 194, 75, 0.42);
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.note-body .note-search-highlight--active {
+  background: rgba(244, 194, 75, 0.78);
+  box-shadow: 0 0 0 1px rgba(255, 210, 105, 0.42);
 }
