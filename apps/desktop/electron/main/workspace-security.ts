@@ -39,6 +39,8 @@ const RECOVERY_KEY_BYTES = 24;
 const RECOVERY_HEX_LENGTH = RECOVERY_KEY_BYTES * 2;
 
 interface KeyEnvelope {
+  /** Missing only in legacy vaults; those are tried with the historical and current costs. */
+  scryptCost?: number;
   salt: string;
   iv: string;
   tag: string;
@@ -112,7 +114,7 @@ export function getWorkspaceSecurityStatus(
   if (isUnlocked) return { state: "unlocked", hasExistingWorkspace };
 
   const path = vaultPath(workspaceDir);
-  if (!existsSync(path)) {
+  if (!existsSync(path) && !existsSync(`${path}.bak`)) {
     // A plaintext legacy workspace has no vault yet; let setup encrypt it in place.
     return { state: "setup-required", hasExistingWorkspace };
   }
@@ -141,7 +143,7 @@ export function normalizeRecoveryKey(value: unknown): string {
   if (typeof value !== "string") throw new Error("Enter your Recovery Key.");
   const normalized = value
     .normalize("NFKC")
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, "")
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u2066-\u2069]/g, "")
     .replace(/[\u0660-\u0669]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
     .replace(/[\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) - 0x06F0))
     .replace(/[\s\-\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, "")
@@ -157,14 +159,14 @@ function formatRecoveryKey(): string {
   return hex.match(/.{1,4}/g)!.join("-");
 }
 
-function deriveWrappingKey(secret: string, salt: Buffer): Promise<Buffer> {
+function deriveWrappingKey(secret: string, salt: Buffer, cost = SCRYPT_COST): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     scryptCallback(
       secret,
       salt,
       WRAP_KEY_BYTES,
       {
-        N: SCRYPT_COST,
+        N: cost,
         r: SCRYPT_BLOCK_SIZE,
         p: SCRYPT_PARALLELIZATION,
         maxmem: SCRYPT_MAX_MEMORY,
@@ -186,6 +188,7 @@ async function wrapDatabaseKey(secret: string, databaseKey: Buffer, purpose: "pa
     cipher.setAAD(Buffer.from(`kos:database-key:v${VAULT_VERSION}:${purpose}`, "utf8"));
     const ciphertext = Buffer.concat([cipher.update(databaseKey), cipher.final()]);
     return {
+      scryptCost: SCRYPT_COST,
       salt: salt.toString("base64"),
       iv: iv.toString("base64"),
       tag: cipher.getAuthTag().toString("base64"),
@@ -213,26 +216,34 @@ async function unwrapDatabaseKey(
   const iv = decodeEnvelopePart(envelope.iv, 12);
   const tag = decodeEnvelopePart(envelope.tag, 16);
   const ciphertext = decodeEnvelopePart(envelope.ciphertext, DATABASE_KEY_BYTES);
-  const wrappingKey = await deriveWrappingKey(secret, salt);
-  try {
-    const decipher = createDecipheriv("aes-256-gcm", wrappingKey, iv);
-    decipher.setAAD(Buffer.from(`kos:database-key:v${VAULT_VERSION}:${purpose}`, "utf8"));
-    decipher.setAuthTag(tag);
-    const databaseKey = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
-    if (databaseKey.length !== DATABASE_KEY_BYTES) {
-      databaseKey.fill(0);
+  // Older vaults did not persist N. 000b9f1 used 2^15; the following
+  // revision used 2^17.  Try both only for metadata without an explicit cost.
+  const costs = envelope.scryptCost === undefined
+    ? [1 << 15, SCRYPT_COST]
+    : [envelope.scryptCost];
+  for (const cost of costs) {
+    if (!Number.isInteger(cost) || cost < (1 << 14) || cost > (1 << 18)) {
       throw new Error("Security metadata is invalid.");
     }
-    return databaseKey;
-  } catch {
-    throw new Error(
-      purpose === "password"
-        ? "The passphrase is incorrect. Use your Recovery Key if you have forgotten it."
-        : "The Recovery Key is incorrect.",
-    );
-  } finally {
-    wrappingKey.fill(0);
+    const wrappingKey = await deriveWrappingKey(secret, salt, cost);
+    try {
+      const decipher = createDecipheriv("aes-256-gcm", wrappingKey, iv);
+      decipher.setAAD(Buffer.from(`kos:database-key:v${VAULT_VERSION}:${purpose}`, "utf8"));
+      decipher.setAuthTag(tag);
+      const databaseKey = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+      if (databaseKey.length === DATABASE_KEY_BYTES) return databaseKey;
+      databaseKey.fill(0);
+    } catch {
+      // A failed authentication tag means this cost did not unwrap the key.
+    } finally {
+      wrappingKey.fill(0);
+    }
   }
+  throw new Error(
+    purpose === "password"
+      ? "The passphrase is incorrect. Use your Recovery Key if you have forgotten it."
+      : "The Recovery Key is incorrect.",
+  );
 }
 
 function isEnvelope(value: unknown): value is KeyEnvelope {
@@ -243,17 +254,8 @@ function isEnvelope(value: unknown): value is KeyEnvelope {
   );
 }
 
-function readVault(workspaceDir: string): WorkspaceVault {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(readFileSync(vaultPath(workspaceDir), "utf8")) as unknown;
-  } catch (primaryError) {
-    try {
-      parsed = JSON.parse(readFileSync(`${vaultPath(workspaceDir)}.bak`, "utf8")) as unknown;
-    } catch {
-      throw new Error("The security metadata file cannot be read.", { cause: primaryError });
-    }
-  }
+function parseVault(text: string): WorkspaceVault {
+  const parsed = JSON.parse(text) as unknown;
   if (typeof parsed !== "object" || parsed === null) {
     throw new Error("The security metadata file is invalid.");
   }
@@ -268,7 +270,26 @@ function readVault(workspaceDir: string): WorkspaceVault {
   ) {
     throw new Error("The security metadata file is invalid.");
   }
+  for (const envelope of [value["password"], value["recovery"]] as KeyEnvelope[]) {
+    if (envelope.scryptCost !== undefined &&
+        (!Number.isInteger(envelope.scryptCost) || envelope.scryptCost < (1 << 14) || envelope.scryptCost > (1 << 18))) {
+      throw new Error("The security metadata file is invalid.");
+    }
+  }
   return value as unknown as WorkspaceVault;
+}
+
+function readVault(workspaceDir: string): WorkspaceVault {
+  const target = vaultPath(workspaceDir);
+  let primaryError: unknown;
+  for (const candidate of [target, `${target}.bak`]) {
+    try {
+      return parseVault(readFileSync(candidate, "utf8"));
+    } catch (error) {
+      primaryError ??= error;
+    }
+  }
+  throw new Error("The security metadata file cannot be read.", { cause: primaryError });
 }
 
 function syncFile(path: string): void {
@@ -288,25 +309,26 @@ function writeVault(workspaceDir: string, vault: WorkspaceVault): void {
   createWorkspaceDirectories(workspaceDir);
   const target = vaultPath(workspaceDir);
   const backup = `${target}.bak`;
-  const temporary = `${target}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+  const serialized = JSON.stringify(vault, null, 2);
+  const suffix = `${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+  const primaryTemp = `${target}.${suffix}`;
+  const backupTemp = `${backup}.${suffix}`;
   try {
-    writeFileSync(temporary, JSON.stringify(vault, null, 2), {
-      encoding: "utf8",
-      flag: "wx",
-      mode: 0o600,
-    });
-    chmodSync(temporary, 0o600);
-    syncFile(temporary);
-    if (existsSync(target)) {
-      copyFileSync(target, backup);
-      chmodSync(backup, 0o600);
-      syncFile(backup);
+    for (const temporary of [primaryTemp, backupTemp]) {
+      writeFileSync(temporary, serialized, { encoding: "utf8", flag: "wx", mode: 0o600 });
+      chmodSync(temporary, 0o600);
+      syncFile(temporary);
     }
-    renameSync(temporary, target);
+    // Both names always contain the same newest valid vault. Never copy a
+    // possibly-corrupt primary over the last known-good backup.
+    renameSync(backupTemp, backup);
+    renameSync(primaryTemp, target);
+    chmodSync(backup, 0o600);
     chmodSync(target, 0o600);
     syncDirectory(workspaceDir);
   } finally {
-    rmSync(temporary, { force: true });
+    rmSync(primaryTemp, { force: true });
+    rmSync(backupTemp, { force: true });
   }
 }
 
@@ -467,7 +489,7 @@ export async function setupWorkspace(
   password: string,
 ): Promise<WorkspaceSetupResult> {
   validateMasterPassword(password);
-  if (existsSync(vaultPath(workspaceDir))) {
+  if (existsSync(vaultPath(workspaceDir)) || existsSync(`${vaultPath(workspaceDir)}.bak`)) {
     throw new Error("Workspace security is already configured. Unlock or recover it instead.");
   }
 
