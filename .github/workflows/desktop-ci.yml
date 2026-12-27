@@ -6,6 +6,7 @@ on:
       - main
       - feat/editing-toolbar
       - feat/note-table-of-contents
+      - feat/encrypted-workspace-recovery
   pull_request:
     branches:
       - main
