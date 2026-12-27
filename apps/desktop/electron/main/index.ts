@@ -6,6 +6,7 @@ import { createCore, type Core } from "@kos/core";
 import { IPC } from "../../src/shared/ipc";
 import { fileAuditSink, installEgressGateway } from "./egress-gateway";
 import { registerNoteIpc } from "./note-ipc";
+import { registerSecurityIpc } from "./security-ipc";
 import { normalizeExternalUrl } from "./external-url";
 
 const APP_NAME = "AI Knowledge OS";
@@ -35,11 +36,29 @@ let mainWindow: BrowserWindow | undefined;
 let storage: SqliteStorage | undefined;
 let core: Core | undefined;
 
-function openWorkspace(): Core {
-  const dir = join(app.getPath("userData"), "workspace");
-  mkdirSync(join(dir, "snapshots"), { recursive: true });
-  storage = SqliteStorage.open({ path: join(dir, "core.db"), snapshotDir: join(dir, "snapshots") });
-  return createCore({ storage, clock: systemClock, ids: createSystemIdPort(systemClock) });
+const workspaceDir = join(app.getPath("userData"), "workspace");
+
+function activateWorkspace(databaseKey: Buffer): void {
+  if (core) return;
+  mkdirSync(join(workspaceDir, "snapshots"), { recursive: true, mode: 0o700 });
+  const nextStorage = SqliteStorage.open({
+    path: join(workspaceDir, "core.db"),
+    snapshotDir: join(workspaceDir, "snapshots"),
+    encryptionKey: databaseKey,
+  });
+  try {
+    const nextCore = createCore({
+      storage: nextStorage,
+      clock: systemClock,
+      ids: createSystemIdPort(systemClock),
+    });
+    registerNoteIpc(nextCore, () => mainWindow?.webContents);
+    storage = nextStorage;
+    core = nextCore;
+  } catch (error) {
+    nextStorage.close();
+    throw error;
+  }
 }
 
 function installNetworkLockdown(): void {
@@ -94,6 +113,10 @@ function createWindow(): void {
     if (closing) return;
     event.preventDefault();
     closing = true;
+    if (!core) {
+      win.close();
+      return;
+    }
     const flushed = new Promise<void>((resolve) => {
       ipcMain.once(IPC.flushDone, () => resolve());
       setTimeout(resolve, FLUSH_TIMEOUT_MS);
@@ -118,8 +141,13 @@ app.on("second-instance", () => {
 
 void app.whenReady().then(() => {
   installNetworkLockdown();
-  core = openWorkspace();
-  registerNoteIpc(core, () => mainWindow?.webContents);
+  mkdirSync(workspaceDir, { recursive: true, mode: 0o700 });
+  registerSecurityIpc({
+    workspaceDir,
+    trustedContents: () => mainWindow?.webContents,
+    isWorkspaceUnlocked: () => Boolean(core),
+    onWorkspaceUnlocked: activateWorkspace,
+  });
   createWindow();
 
   app.on("activate", () => {

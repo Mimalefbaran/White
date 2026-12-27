@@ -32,6 +32,17 @@ network lockdown, autosave, flush on close and restart persistence.
 
 Data lives in the OS user-data folder under `workspace/core.db`
 (set `KOS_USER_DATA=<dir>` to use another folder, e.g. a throw-away one).
+
+On first launch, create a master passphrase and save the Recovery Key displayed by the
+app. The Recovery Key is shown once; store it in a trusted password manager or another
+safe place separate from this computer. At every later launch, unlock the workspace with
+the passphrase. If it is forgotten, choose **Forgot your passphrase? Use Recovery Key**,
+enter the Recovery Key, and set a new passphrase. The database key itself does not change.
+
+Security metadata is stored in `workspace/security.json`; it contains only authenticated,
+encrypted key envelopes, never the plaintext master passphrase, Recovery Key, or database
+key. The application opens the encrypted database only after successful unlock. Existing
+plaintext workspaces are encrypted in place during setup, retaining their notes and history.
 On a fresh install the app opens on the note shown in the design.
 
 ## What works
@@ -44,6 +55,7 @@ On a fresh install the app opens on the note shown in the design.
 | **Editing** | Rich-text formatting (headings, bold, italic, underline, strike, highlight, quotes, alignment, lists, circular checklists with selectable marker styles, links, inline code), undo/redo, inline LaTeX equations rendered as MathML, and anchored comments with edit/delete. The tab label and breadcrumb follow the title. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
 | **Persistence** | `core.db` (SQLite, WAL, `synchronous=FULL`): append-only `events`, `items`, `item_versions`, forward-only migrations with a pre-migration snapshot. |
+| **Workspace security** | On first run, a master passphrase protects a random 256-bit database key; SQLite pages and WAL are encrypted with the ChaCha20-Poly1305 (Sqleet) cipher. A separately wrapped Recovery Key can replace a forgotten passphrase without re-encrypting the database. |
 | **Privacy posture** | Renderer is sandboxed (`contextIsolation`, no Node, typed bridge only), strict CSP (`connect-src 'none'`), egress gateway with a default-deny policy and a local audit log, all permissions refused, downloads and renderer-created windows blocked. Renderer fetch/XHR traffic is denied; explicitly activated http, https, mailto and tel links are validated in Electron before being opened by the operating system. |
 
 ## How it follows the architecture
@@ -99,15 +111,19 @@ more-options and new-note buttons, and the three bottom-left rail buttons.
 The Calendar and Canvas tabs have no content designed, so switching to them
 does not change the note editor content.
 
-Also deliberately absent, because the architecture schedules them with features
-that need a design first:
+The following are deliberately deferred until their designs and data models are ready:
 
-* **Encryption at rest and the recovery key** — needs a first-run screen. `core.db` is
-  currently **not encrypted** (the SQLite engine that will encrypt it, SQLite3 Multiple
-  Ciphers, is already in place). Do not store sensitive content until this step is done.
 * Folders, properties, tags (their labels in the design are display-only values in
   `src/renderer/design.ts`), search/FTS, derived data, local models, import/export,
   sync, packaging/signing/updates.
+
+## Security
+
+Workspace encryption uses a random 256-bit database key. The master passphrase and the
+192-bit Recovery Key independently wrap that database key with AES-256-GCM; password
+wrapping keys are derived with scrypt. The Recovery Key is displayed during first-run
+setup and is not stored in plaintext. Keep it outside this device. If both the master
+passphrase and Recovery Key are lost, the encrypted database cannot be recovered.
 
 ## Decisions worth knowing
 
