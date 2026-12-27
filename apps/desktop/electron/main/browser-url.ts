@@ -28,7 +28,9 @@ export function resolveBrowserInput(value: unknown): string | null {
   if (explicitScheme && !hasHttpScheme && !looksLikeHost) return null;
 
   if (hasHttpScheme || looksLikeHost) {
-    return normalizeBrowserUrl(hasHttpScheme ? input : "https://" + input);
+    const isLocalHost = /^(?:localhost|127(?:\.\d{1,3}){3})(?::\d{1,5})?(?:[/?#].*)?$/iu.test(input);
+    const scheme = isLocalHost ? "http://" : "https://";
+    return normalizeBrowserUrl(hasHttpScheme ? input : scheme + input);
   }
 
   return "https://duckduckgo.com/?q=" + encodeURIComponent(input);

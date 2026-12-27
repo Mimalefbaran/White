@@ -32,6 +32,7 @@ describe("resolveBrowserInput", () => {
 
   it.each([
     ["localhost:3000/path", "http://localhost:3000/path"],
+    ["127.0.0.1:8080/docs", "http://127.0.0.1:8080/docs"],
     ["example.com:8080/docs", "https://example.com:8080/docs"],
   ])("recognizes a host with a port: %s", (input, expected) => {
     expect(resolveBrowserInput(input)).toBe(expected);
