@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowDown, ArrowUp, FileText } from "lucide-react";
+import { ArrowDown, ArrowUp, FileText, History } from "lucide-react";
 import type { SearchNoteDto } from "../../shared/ipc";
 import { Glyph } from "./Glyph";
 import { findTextHighlightRanges } from "../search-highlight";
@@ -22,6 +22,9 @@ interface SearchPanelProps {
   error: string | null;
   onFilterChange: (filter: SearchFilter) => void;
   onOpenResult: (id: string) => void;
+  recentSearches: readonly string[];
+  onSelectRecentSearch: (query: string) => void;
+  onClearRecentSearches: () => void;
   matchCount: number;
   activeMatchIndex: number;
   onNavigateMatch: (direction: -1 | 1) => void;
@@ -56,6 +59,9 @@ export function SearchPanel({
   error,
   onFilterChange,
   onOpenResult,
+  recentSearches,
+  onSelectRecentSearch,
+  onClearRecentSearches,
   matchCount,
   activeMatchIndex,
   onNavigateMatch,
@@ -64,6 +70,7 @@ export function SearchPanel({
   // The current domain stores notes only; notes appear under Pages. Canvas
   // records become searchable here when that domain feature is introduced.
   const visibleResults = activeFilter === "canvases" ? [] : results;
+  const showRecentSearches = !query.trim() && recentSearches.length > 0;
   const emptyLabel = activeFilter === "canvases"
     ? "No canvases yet"
     : query.trim()
@@ -93,8 +100,8 @@ export function SearchPanel({
       </div>
 
       <div className="search-panel__meta">
-        <span>{loading ? "Searching…" : visibleResults.length + (visibleResults.length === 1 ? " result" : " results")}</span>
-        <span className="search-panel__sort">{query.trim() ? "Best match first" : "Recently updated"}</span>
+        <span>{loading ? "Searching…" : showRecentSearches ? "Recent searches" : visibleResults.length + (visibleResults.length === 1 ? " result" : " results")}</span>
+        <span className="search-panel__sort">{query.trim() ? "Best match first" : showRecentSearches ? "Select one to search again" : "Recently updated"}</span>
       </div>
 
       {matchCount > 1 && (
@@ -126,6 +133,36 @@ export function SearchPanel({
       )}
 
       <div className="search-panel__results" role="list">
+        {showRecentSearches && (
+          <section className="search-panel__recent" aria-label="Recent searches">
+            <div className="search-panel__recent-heading">
+              <span>RECENT SEARCHES</span>
+              <button
+                type="button"
+                className="search-panel__clear-recent"
+                aria-label="Clear recent searches"
+                onClick={onClearRecentSearches}
+              >
+                Clear
+              </button>
+            </div>
+            <div className="search-panel__recent-list" role="list">
+              {recentSearches.map((recentSearch) => (
+                <button
+                  key={recentSearch}
+                  type="button"
+                  role="listitem"
+                  className="search-panel__recent-item"
+                  data-recent-search={recentSearch}
+                  onClick={() => onSelectRecentSearch(recentSearch)}
+                >
+                  <Glyph icon={History} size={14} stroke={1.7} />
+                  <span>{recentSearch}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
         {error && <p className="search-panel__empty" role="alert">{error}</p>}
         {!error && visibleResults.map((result) => {
           const selected = selectedResultId === result.id;
@@ -153,7 +190,7 @@ export function SearchPanel({
             </div>
           );
         })}
-        {!loading && !error && visibleResults.length === 0 && (
+        {!loading && !error && visibleResults.length === 0 && !showRecentSearches && (
           <p className="search-panel__empty">{emptyLabel}</p>
         )}
       </div>

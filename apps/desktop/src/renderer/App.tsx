@@ -14,6 +14,7 @@ import { SearchPanel, type SearchFilter } from "./components/SearchPanel";
 import { RightSidebarToggle, SearchField, SidebarToggle, TabStrip } from "./components/TopBar";
 import { DESIGN_FIXTURE, UNTITLED } from "./design";
 import { useNote } from "./useNote";
+import { addRecentSearch, parseRecentSearches, RECENT_SEARCHES_STORAGE_KEY } from "./search-history.js";
 
 const MIN_SEARCH_PANEL_WIDTH = 240;
 const MAX_SEARCH_PANEL_WIDTH = 560;
@@ -43,6 +44,13 @@ export function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [fullScreenSearchOpen, setFullScreenSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
+    try {
+      return parseRecentSearches(window.localStorage.getItem(RECENT_SEARCHES_STORAGE_KEY));
+    } catch {
+      return [];
+    }
+  });
   const [searchFilter, setSearchFilter] = useState<SearchFilter>("all");
   const [searchResults, setSearchResults] = useState<SearchNoteDto[]>([]);
   const [searchContentRevision, setSearchContentRevision] = useState(0);
@@ -61,6 +69,14 @@ export function App() {
   const searchHighlightRequestRef = useRef(0);
   const searchContentChangedRef = useRef(false);
   const searchPanelResizeRef = useRef<SearchPanelResizeState | null>(null);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(RECENT_SEARCHES_STORAGE_KEY, JSON.stringify(recentSearches));
+    } catch {
+      // Search history is a convenience; searching should still work when storage is unavailable.
+    }
+  }, [recentSearches]);
 
   const defaultSearchPanelWidth = Math.min(358, Math.max(240, window.innerWidth * 0.28));
   const maxSearchPanelWidth = Math.max(
@@ -183,6 +199,16 @@ export function App() {
       };
     });
   }, [searchQuery]);
+
+  useEffect(() => {
+    const normalizedQuery = searchQuery.trim().replace(/\s+/gu, " ");
+    if (!searchOpen || !normalizedQuery) return;
+
+    const historyTimer = window.setTimeout(() => {
+      setRecentSearches((current) => addRecentSearch(current, normalizedQuery));
+    }, 650);
+    return () => window.clearTimeout(historyTimer);
+  }, [searchOpen, searchQuery]);
 
   useEffect(() => {
     if (!searchOpen) return;
@@ -355,6 +381,9 @@ export function App() {
           loading={searchLoading}
           error={searchError}
           onFilterChange={setSearchFilter}
+          recentSearches={recentSearches}
+          onSelectRecentSearch={setSearchQuery}
+          onClearRecentSearches={() => setRecentSearches([])}
           onOpenResult={openSearchResult}
           matchCount={activeSearchMatchCount}
           activeMatchIndex={searchMatchIndex}
@@ -423,6 +452,9 @@ export function App() {
           error={searchError}
           onQueryChange={setSearchQuery}
           onFilterChange={setSearchFilter}
+          recentSearches={recentSearches}
+          onSelectRecentSearch={setSearchQuery}
+          onClearRecentSearches={() => setRecentSearches([])}
           onOpenResult={openSearchResult}
           matchCount={activeSearchMatchCount}
           activeMatchIndex={searchMatchIndex}

@@ -374,6 +374,18 @@ try {
     assert.equal(await win.inputValue(".search-fullscreen__input"), "printing typesetting");
     await win.locator(".search-fullscreen .search-result").first().waitFor();
     assert.equal(await win.locator(".search-fullscreen .search-result").count(), 1);
+    await win.waitForFunction(() => {
+      const searches = JSON.parse(window.localStorage.getItem("kos.recent-searches.v1") || "[]");
+      return searches.includes("printing typesetting");
+    });
+    await win.fill(".search-fullscreen__input", "");
+    await win.locator('[data-recent-search="printing typesetting"]').waitFor();
+    await win.click('[data-recent-search="printing typesetting"]');
+    assert.equal(await win.inputValue(".search-fullscreen__input"), "printing typesetting");
+    await win.locator(".search-fullscreen .search-result").first().waitFor();
+    await win.fill(".search-fullscreen__input", "");
+    await win.locator(".search-panel__clear-recent").click();
+    assert.equal(await win.locator(".search-panel__recent-item").count(), 0);
     await win.locator(".search-fullscreen__input").press("Escape");
     await win.waitForSelector(".search-fullscreen", { state: "detached" });
     await win.waitForSelector(".search-panel", { state: "detached" });
