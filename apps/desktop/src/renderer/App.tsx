@@ -385,7 +385,6 @@ export function App() {
           onSelectRecentSearch={setSearchQuery}
           onClearRecentSearches={() => setRecentSearches([])}
           onRemoveRecentSearch={(query) => setRecentSearches((current) => removeRecentSearch(current, query))}
-          onRemoveRecentSearch={(query) => setRecentSearches((current) => removeRecentSearch(current, query))}
           onOpenResult={openSearchResult}
           matchCount={activeSearchMatchCount}
           activeMatchIndex={searchMatchIndex}
@@ -457,6 +456,7 @@ export function App() {
           recentSearches={recentSearches}
           onSelectRecentSearch={setSearchQuery}
           onClearRecentSearches={() => setRecentSearches([])}
+          onRemoveRecentSearch={(query) => setRecentSearches((current) => removeRecentSearch(current, query))}
           onOpenResult={openSearchResult}
           matchCount={activeSearchMatchCount}
           activeMatchIndex={searchMatchIndex}
