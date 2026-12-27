@@ -2224,6 +2224,83 @@ try {
     await win.waitForSelector(".search-panel", { state: "detached" });
   });
 
+  await step("search rejects oversized IPC input and recovers cleanly from the twelve-term limit", async () => {
+    const oversizedResult = await win.evaluate(async () => {
+      try {
+        await window.kos.searchNotes("x".repeat(201));
+        return "unexpected-success";
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+    });
+    assert.match(oversizedResult, /Invalid search query/, "The main-process boundary rejects oversized requests");
+
+    await win.click(".topbar__search");
+    const thirteenTerms = Array.from({ length: 13 }, (_, index) => "guard" + index).join(" ");
+    await win.fill(".topbar__search-input", thirteenTerms);
+    const alert = win.locator('.search-panel [role="alert"]');
+    await alert.waitFor();
+    assert.match(await alert.textContent(), /up to 12 words/i);
+    assert.equal(await win.locator(".search-panel .search-result").count(), 0);
+
+    await win.fill(".topbar__search-input", "Lorem");
+    await win.locator(".search-panel .search-result").first().waitFor();
+    assert.equal(await win.locator('.search-panel [role="alert"]').count(), 0,
+      "A valid query succeeds after a rejected query without reopening the app");
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
+  await step("search renders hostile note content as inert text and keeps punctuation queries safe", async () => {
+    const hostileText = 'SAFE_SEARCH_RENDERER_PROBE <img src=x onerror="window.__searchXss = true"> C++ C#';
+    const noteBody = win.locator(".note-body");
+    await noteBody.click();
+    await noteBody.press("ControlOrMeta+End");
+    await win.keyboard.press("Enter");
+    await win.keyboard.insertText(hostileText);
+    await win.waitForTimeout(1000);
+
+    await win.click(".topbar__search");
+    await win.fill(".topbar__search-input", "SAFE_SEARCH_RENDERER_PROBE");
+    const result = win.locator(".search-result").first();
+    await result.waitFor();
+    const excerpt = result.locator(".search-result__section");
+    const excerptText = await excerpt.textContent();
+    assert.ok(excerptText?.includes('<img src=x onerror="window.__searchXss = true">'),
+      "The hostile markup remains visible as plain note text in the excerpt");
+    assert.equal(await excerpt.locator("img").count(), 0, "Search excerpts never parse note text as HTML");
+    assert.equal(await win.evaluate(() => Boolean(window.__searchXss)), false,
+      "An event-handler payload in note content is never executed");
+
+    await win.fill(".topbar__search-input", "C++");
+    await win.locator(".search-result").first().waitFor();
+    assert.equal(await win.locator(".search-result").count(), 1,
+      "Programming-language punctuation remains searchable");
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
+  await step("keyboard search shortcuts and command-palette Enter open and dismiss full-screen search", async () => {
+    const noteBody = win.locator(".note-body");
+    await noteBody.click();
+    await noteBody.press("Control+k");
+    await win.waitForSelector(".search-panel");
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+
+    await noteBody.click();
+    await noteBody.press("/");
+    const paletteInput = win.locator(".command-palette__input");
+    await paletteInput.waitFor();
+    await paletteInput.fill("SAFE_SEARCH_RENDERER_PROBE");
+    await paletteInput.press("Enter");
+    await win.waitForSelector(".search-fullscreen");
+    assert.equal(await win.inputValue(".search-fullscreen__input"), "SAFE_SEARCH_RENDERER_PROBE");
+    await win.locator(".search-fullscreen__input").press("Escape");
+    await win.waitForSelector(".search-fullscreen", { state: "detached" });
+    await win.waitForSelector(".search-panel", { state: "detached" });
+  });
+
   await app.close();
   app = await launch();
   win = await app.firstWindow();
