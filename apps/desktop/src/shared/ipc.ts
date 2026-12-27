@@ -13,6 +13,7 @@ export const IPC = {
   flushRequest: "kos:flush:request",
   /** renderer -> main: the pending edit has been saved. */
   flushDone: "kos:flush:done",
+  flushFailed: "kos:flush:failed",
 } as const;
 
 export interface NoteDto {
@@ -57,4 +58,5 @@ export interface KosBridge {
   /** Registers a handler for "save now"; returns an unsubscribe function. */
   onFlushRequest(handler: () => void): () => void;
   flushDone(): void;
+  flushFailed(message: string): void;
 }

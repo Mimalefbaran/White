@@ -328,6 +328,59 @@ try {
     assert.equal(await win.locator(".note-toc").count(), 0);
   });
 
+  await step("security settings manage passphrase, Recovery Key, automatic lock and manual lock", async () => {
+    await win.getByRole("button", { name: "Settings" }).click();
+    const settings = win.getByRole("dialog", { name: "Settings" });
+    await settings.waitFor({ state: "visible" });
+
+    const autoLock = settings.locator('[data-testid="settings-auto-lock"]');
+    await autoLock.selectOption("30");
+    assert.equal(await autoLock.inputValue(), "30");
+
+    await settings.locator('[data-testid="settings-current-password"]').fill(FIRST_MASTER_PASSWORD);
+    await settings.locator('[data-testid="settings-new-password"]').fill(RECOVERED_MASTER_PASSWORD);
+    await settings.locator('[data-testid="settings-confirm-password"]').fill(RECOVERED_MASTER_PASSWORD);
+    await settings.getByRole("button", { name: "Change passphrase" }).click();
+    await win.getByText("Master passphrase changed.").waitFor();
+
+    await settings.locator('[data-testid="settings-current-password"]').fill(RECOVERED_MASTER_PASSWORD);
+    await settings.getByRole("button", { name: "Generate new Recovery Key" }).click();
+    const rotatedRecovery = settings.locator('[data-testid="settings-recovery-key"]');
+    await rotatedRecovery.waitFor();
+    const nextRecoveryKey = (await rotatedRecovery.textContent() ?? "").trim();
+    assert.match(nextRecoveryKey, /^[0-9A-F]{4}(-[0-9A-F]{4}){11}$/);
+    assert.notEqual(nextRecoveryKey, recoveryKey);
+    recoveryKey = nextRecoveryKey;
+
+    await settings.getByLabel("I have saved this Recovery Key somewhere safe.").check();
+    await settings.getByRole("button", { name: "Done" }).click();
+
+    const vaultText = readFileSync(join(dataDir, "workspace", "security.json"), "utf8");
+    assert.ok(!vaultText.includes(FIRST_MASTER_PASSWORD));
+    assert.ok(!vaultText.includes(RECOVERED_MASTER_PASSWORD));
+    assert.ok(!vaultText.includes(recoveryKey));
+
+    await settings.getByRole("button", { name: "Lock workspace now" }).click();
+    await win.waitForSelector(".security-screen[data-stage='intro']", { timeout: 10_000 });
+    await win.waitForSelector('.security-screen[data-stage="revealed"]', { timeout: 5_000 });
+
+    const password = win.locator('[data-testid="security-password"]');
+    await password.fill(FIRST_MASTER_PASSWORD);
+    await win.getByRole("button", { name: "Unlock workspace" }).click();
+    await win.getByRole("alert").waitFor();
+    assert.match(await win.getByRole("alert").textContent() ?? "", /incorrect/i);
+
+    await password.fill(RECOVERED_MASTER_PASSWORD);
+    await win.getByRole("button", { name: "Unlock workspace" }).click();
+    await win.waitForSelector(".note-body", { timeout: 30_000 });
+
+    await win.getByRole("button", { name: "Settings" }).click();
+    const reopenedSettings = win.getByRole("dialog", { name: "Settings" });
+    await reopenedSettings.waitFor();
+    assert.equal(await reopenedSettings.locator('[data-testid="settings-auto-lock"]').inputValue(), "30");
+    await reopenedSettings.getByRole("button", { name: "Close settings" }).click();
+  });
+
   await step("breadcrumb path only appears when it fits before toolbar controls", async () => {
     const row = win.locator(".editor-toolbar-row");
     const breadcrumb = win.locator(".breadcrumb");

@@ -52,22 +52,23 @@ export function useNote(): NoteState {
     const data = latest.current;
     if (!dirty.current || !id || !data) return inFlight.current;
     dirty.current = false;
-    inFlight.current = inFlight.current.then(() =>
-      window.kos
-        .saveNote({ id, title: data.title, doc: data.doc })
-        .then(() => undefined)
-        .catch((err: unknown) => {
-          dirty.current = true; // keep the edit, retry on the next change or flush
-          console.error("Could not save the note", err);
-        }),
-    );
+    inFlight.current = inFlight.current
+      .catch(() => undefined)
+      .then(() => window.kos.saveNote({ id, title: data.title, doc: data.doc }))
+      .then(() => undefined)
+      .catch((err: unknown) => {
+        dirty.current = true; // keep the edit, retry on the next change or flush
+        throw err;
+      });
     return inFlight.current;
   }, []);
 
   const schedule = useCallback(() => {
     dirty.current = true;
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void flush(), AUTOSAVE_DELAY_MS);
+    timer.current = setTimeout(() => {
+      void flush().catch((err: unknown) => console.error("Could not autosave the note", err));
+    }, AUTOSAVE_DELAY_MS);
   }, [flush]);
 
   const setTitle = useCallback(
@@ -89,10 +90,18 @@ export function useNote(): NoteState {
 
   useEffect(() => {
     const off = window.kos.onFlushRequest(() => {
-      void flush().finally(() => window.kos.flushDone());
+      void flush()
+        .then(() => window.kos.flushDone())
+        .catch((err: unknown) => {
+          const message = err instanceof Error ? err.message : "The pending note could not be saved.";
+          window.kos.flushFailed(message);
+          console.error("Could not flush the note before locking or closing", err);
+        });
     });
     const onHide = () => {
-      if (document.visibilityState === "hidden") void flush();
+      if (document.visibilityState === "hidden") {
+        void flush().catch((err: unknown) => console.error("Could not save the note when hiding the window", err));
+      }
     };
     document.addEventListener("visibilitychange", onHide);
     return () => {

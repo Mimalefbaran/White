@@ -21,6 +21,7 @@ const bridge: KosBridge = {
     };
   },
   flushDone: () => ipcRenderer.send(IPC.flushDone),
+  flushFailed: (message) => ipcRenderer.send(IPC.flushFailed, message),
 };
 
 contextBridge.exposeInMainWorld("kos", bridge);

@@ -19,15 +19,15 @@ pnpm dev            # development (hot reload)
 pnpm build && pnpm start   # production build, run locally
 pnpm typecheck      # all packages
 pnpm test           # unit + contract + architecture-boundary tests
-pnpm build && pnpm test:e2e   # the real app end to end (11 checks)
+pnpm build && pnpm test:e2e   # the real app end-to-end suite
 ```
 
 The Electron binary is downloaded by Electron's package installer during `pnpm install`; the desktop postinstall script verifies the installed runtime.
 Renderer network requests are blocked. Explicitly activated external links are validated by Electron and handed to the operating system.
 
 Unit, contract and architecture-boundary tests cover the domain, adapters, core and desktop packages.
-There are also 11 end-to-end checks on the real app, including checklist state/style persistence,
-highlight palette replacement, comment anchoring and preservation, math editing, sandboxing,
+The end-to-end suite runs against the real app and covers editor persistence, security setup,
+passphrase and Recovery Key management, workspace locking, backup integrity, sandboxing,
 network lockdown, autosave, flush on close and restart persistence.
 
 Data lives in the OS user-data folder under `workspace/core.db`
@@ -55,7 +55,7 @@ On a fresh install the app opens on the note shown in the design.
 | **Editing** | Rich-text formatting (headings, bold, italic, underline, strike, highlight, quotes, alignment, lists, circular checklists with selectable marker styles, links, inline code), undo/redo, inline LaTeX equations rendered as MathML, and anchored comments with edit/delete. The tab label and breadcrumb follow the title. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
 | **Persistence** | `core.db` (SQLite, WAL, `synchronous=FULL`): append-only `events`, `items`, `item_versions`, forward-only migrations with a pre-migration snapshot. |
-| **Workspace security** | On first run, a master passphrase protects a random 256-bit database key; SQLite pages and WAL are encrypted with the ChaCha20-Poly1305 (Sqleet) cipher. A separately wrapped Recovery Key can replace a forgotten passphrase without re-encrypting the database. |
+| **Workspace security** | A master passphrase protects a random 256-bit database key; SQLite pages, WAL and snapshots are encrypted with ChaCha20-Poly1305 (Sqleet). Settings support passphrase changes, Recovery Key rotation, automatic/manual locking, and encrypted workspace backup/restore. |
 | **Privacy posture** | Renderer is sandboxed (`contextIsolation`, no Node, typed bridge only), strict CSP (`connect-src 'none'`), egress gateway with a default-deny policy and a local audit log, all permissions refused, downloads and renderer-created windows blocked. Renderer fetch/XHR traffic is denied; explicitly activated http, https, mailto and tel links are validated in Electron before being opened by the operating system. |
 
 ## How it follows the architecture
@@ -124,6 +124,17 @@ Workspace encryption uses a random 256-bit database key. The master passphrase a
 wrapping keys are derived with scrypt. The Recovery Key is displayed during first-run
 setup and is not stored in plaintext. Keep it outside this device. If both the master
 passphrase and Recovery Key are lost, the encrypted database cannot be recovered.
+
+The Settings panel lets you change the master passphrase or rotate the Recovery Key without
+re-encrypting database pages. Automatic locking defaults to five minutes of inactivity and
+can be disabled or changed to 1, 5, 10, 15, or 30 minutes; manual locking is also available.
+A lock flushes the current note, checkpoints SQLite, closes the database and clears the
+in-memory key buffer before returning to the unlock screen.
+
+Encrypted backups use the `.wbackup` format. They contain the already-encrypted database,
+encrypted key envelopes and encrypted snapshots, with a SHA-256 integrity entry for each
+file. Restore verifies the archive and its passphrase or Recovery Key before replacing the
+active workspace. The previous workspace is retained in a sibling `.pre-restore-*` folder.
 
 ## Decisions worth knowing
 
