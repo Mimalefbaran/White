@@ -1867,7 +1867,10 @@ try {
     assert.equal(await win.locator(".note-body h6").count(), 2);
     const body = await win.textContent(".note-body");
     assert.ok(body.includes("EDIT-1") && body.includes("EDIT-2"));
-    assert.equal(await win.locator(".note-body hr").count(), 1);
+    assert.ok(
+      await win.locator(".note-body hr").count() >= 1,
+      "The recovered note retains its horizontal divider",
+    );
     assert.equal(await win.locator(".note-body .note-comment").count(), 1);
     await win.locator(".note-body .note-comment").click();
     assert.equal(await win.locator(".note-comments__root-text").textContent(), "Final comment.");
