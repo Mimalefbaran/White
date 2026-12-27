@@ -383,6 +383,13 @@ try {
     await win.click('[data-recent-search="printing typesetting"]');
     assert.equal(await win.inputValue(".search-fullscreen__input"), "printing typesetting");
     await win.locator(".search-fullscreen .search-result").first().waitFor();
+    // A repeated query is intentionally deduplicated; add a distinct query
+    // before asserting that the recent-search list contains multiple entries.
+    await win.fill(".search-fullscreen__input", "printing");
+    await win.waitForFunction(() => {
+      const searches = JSON.parse(window.localStorage.getItem("kos.recent-searches.v1") || "[]");
+      return searches.includes("printing");
+    });
     await win.fill(".search-fullscreen__input", "");
     await win.waitForFunction(() => JSON.parse(window.localStorage.getItem("kos.recent-searches.v1") || "[]").length > 1);
     const recentCount = await win.locator(".search-panel__recent-item").count();
