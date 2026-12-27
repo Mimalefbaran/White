@@ -84,11 +84,16 @@ try {
       const visual = document.querySelector(".security-visual");
       if (!screen || !panel || !visual || screen.getAttribute("data-stage") !== "revealed") return false;
       const bounds = visual.getBoundingClientRect();
-      const divider = getComputedStyle(visual);
-      return bounds.left >= window.innerWidth * 0.40 &&
-        bounds.width <= window.innerWidth * 0.60 + 2 &&
-        divider.borderInlineStartWidth === "1px" &&
-        divider.borderInlineStartColor === "rgb(34, 33, 29)" &&
+      const visualStyle = getComputedStyle(visual);
+      const divider = getComputedStyle(visual, "::before");
+      const panelStyle = getComputedStyle(panel);
+      return Math.abs(bounds.left) < 1 &&
+        Math.abs(bounds.width - window.innerWidth) < 1 &&
+        visualStyle.clipPath.includes("42%") &&
+        Number.parseFloat(divider.left) >= window.innerWidth * 0.40 &&
+        divider.width === "1px" &&
+        divider.backgroundColor === "rgb(34, 33, 29)" &&
+        Number.parseFloat(panelStyle.opacity) > 0.99 &&
         !panel.inert;
     }, { timeout: 5_000 });
   });
@@ -139,10 +144,12 @@ try {
       return {
         panelOnRight: Boolean(panel && visual && panel.left > visual.left),
         passwordDirection: password ? getComputedStyle(password).direction : "",
+        visualClipPath: visual ? getComputedStyle(document.querySelector(".security-visual")).clipPath : "",
         language: document.querySelector(".security-screen")?.getAttribute("lang"),
       };
     });
     assert.equal(rtlMetrics.panelOnRight, true);
+    assert.ok(rtlMetrics.visualClipPath.includes("42%"), "Persian layout clips the opposite side and keeps the welcome visual on the left");
     assert.equal(rtlMetrics.passwordDirection, "ltr");
     assert.equal(rtlMetrics.language, "fa");
     await languageSelect.selectOption("en");
