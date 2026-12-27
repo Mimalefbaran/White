@@ -60,6 +60,7 @@ export function FullScreenSearch({
           <input
             type="text"
             className="search-fullscreen__input"
+            dir="auto"
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder="Search all notes…"

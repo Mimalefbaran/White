@@ -422,6 +422,7 @@ export function CommandPalette({
           <Glyph icon={Search} size={18} />
           <input
             className="command-palette__input"
+            dir="auto"
             type="text"
             maxLength={200}
             autoFocus

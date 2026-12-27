@@ -148,7 +148,7 @@ export function SearchPanel({
             <div className="search-panel__recent-list" role="list">
               {recentSearches.map((recentSearch) => (
                 <div key={recentSearch} className="search-panel__recent-item" data-recent-search={recentSearch} dir="auto">
-                  <button type="button" className="search-panel__recent-select" onClick={() => onSelectRecentSearch(recentSearch)} aria-label={`Search again: ${recentSearch}`}>
+                  <button type="button" className="search-panel__recent-select" dir="auto" onClick={() => onSelectRecentSearch(recentSearch)} aria-label={`Search again: ${recentSearch}`}>
                     <Glyph icon={History} size={14} stroke={1.7} />
                     <span>{recentSearch}</span>
                   </button>

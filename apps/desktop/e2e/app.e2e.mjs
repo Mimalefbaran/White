@@ -2290,6 +2290,10 @@ try {
 
     await win.click(".topbar__search");
     await win.fill(".topbar__search-input", "یادگیری");
+    await win.waitForFunction(() => {
+      const input = document.querySelector(".topbar__search-input");
+      return input && getComputedStyle(input).direction === "rtl";
+    });
     await win.locator(".search-result").first().waitFor();
     await win.locator(".search-result").first().click();
     await win.waitForSelector(".search-panel");
@@ -2298,7 +2302,40 @@ try {
     assert.equal(await highlighted.first().textContent(), sourceWord);
     assert.equal(await win.locator(".search-panel").count(), 1);
 
+    await win.waitForFunction(() => {
+      const history = JSON.parse(window.localStorage.getItem("kos.recent-searches.v1") || "[]");
+      return history.includes("یادگیری");
+    });
+    await win.fill(".topbar__search-input", "");
+    const recentSearch = win.locator('[data-recent-search="یادگیری"]');
+    await recentSearch.waitFor();
+    const recentDirection = await recentSearch.locator(".search-panel__recent-select").evaluate((button) => ({
+      direction: getComputedStyle(button).direction,
+      justifyContent: getComputedStyle(button).justifyContent,
+    }));
+    assert.equal(recentDirection.direction, "rtl");
+    assert.equal(recentDirection.justifyContent, "start");
+
     await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
+
+    // The global launcher and full-screen input also follow the first strong
+    // character so Persian text grows from the right-hand side.
+    await win.keyboard.press("ControlOrMeta+Shift+p");
+    await win.waitForSelector(".command-palette");
+    await win.fill(".command-palette__input", "یادگیری");
+    await win.waitForFunction(() => {
+      const input = document.querySelector(".command-palette__input");
+      return input && getComputedStyle(input).direction === "rtl";
+    });
+    await win.locator(".command-palette__input").press("Enter");
+    await win.waitForSelector(".search-fullscreen");
+    await win.waitForFunction(() => {
+      const input = document.querySelector(".search-fullscreen__input");
+      return input && getComputedStyle(input).direction === "rtl";
+    });
+    await win.locator(".search-fullscreen__input").press("Escape");
+    await win.waitForSelector(".search-fullscreen", { state: "detached" });
     await win.waitForSelector(".search-panel", { state: "detached" });
   });
 

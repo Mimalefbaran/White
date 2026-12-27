@@ -150,6 +150,7 @@ export function SearchField({ query, onQueryChange }: SearchFieldProps) {
       <Glyph icon={Search} size={18} />
       <input
         className="topbar__search-input"
+        dir="auto"
         type="text"
         maxLength={200}
         placeholder="Search"

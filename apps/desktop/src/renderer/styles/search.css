@@ -260,6 +260,8 @@
 .search-panel__recent-select {
   display: flex;
   align-items: center;
+  justify-content: start;
+  direction: inherit;
   flex: 1;
   gap: 10px;
   min-width: 0;

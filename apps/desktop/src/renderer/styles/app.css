@@ -551,6 +551,7 @@
   font-family: var(--font);
   font-size: 13px;
   line-height: 1;
+  text-align: start;
   cursor: text;
   user-select: text;
 }

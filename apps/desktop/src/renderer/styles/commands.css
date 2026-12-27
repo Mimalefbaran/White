@@ -47,6 +47,7 @@
   color: #f4f4f4;
   font-size: 14px;
   line-height: 1.4;
+  text-align: start;
   cursor: text;
   user-select: text;
 }
