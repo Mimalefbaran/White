@@ -347,8 +347,11 @@ try {
     await win.waitForSelector(".command-palette");
     assert.equal(await win.locator(".command-palette__item").count(), 25);
     assert.equal(await win.locator('.command-palette__mode[aria-label="Command mode"]').count(), 1);
+    assert.equal(await win.inputValue(".command-palette__input"), "/");
 
-    await win.fill(".command-palette__input", "/bold");
+    // The slash that opened the palette is prefilled; typing the command name
+    // must filter commands instead of switching into full-text note search.
+    await win.keyboard.type("bold");
     assert.equal(await win.locator(".command-palette__item").count(), 1);
     assert.equal(await win.locator(".command-palette__item").getAttribute("data-command"), "bold");
 
@@ -380,7 +383,7 @@ try {
     await win.locator(".note-body").click();
     await win.locator(".note-body").press("/");
     await win.waitForSelector(".command-palette");
-    await win.fill(".command-palette__input", "search notes");
+    await win.fill(".command-palette__input", "/search notes");
     assert.equal(await win.locator(".command-palette__item").count(), 1);
     await win.click('[data-command="search"]');
     await win.waitForSelector(".search-panel");
@@ -393,7 +396,7 @@ try {
     await win.locator(".note-body").press("Enter");
     await win.locator(".note-body").press("/");
     await win.waitForSelector(".command-palette");
-    await win.fill(".command-palette__input", "/heading-2");
+    await win.keyboard.type("heading-2");
     assert.equal(await win.locator(".command-palette__item").count(), 1);
     await win.click('[data-command="heading-2"]');
     await win.waitForFunction(() => document.querySelectorAll(".note-body h2").length > 0);
@@ -403,7 +406,7 @@ try {
     await win.locator(".note-body").press("Enter");
     await win.locator(".note-body").press("/");
     await win.waitForSelector(".command-palette");
-    await win.fill(".command-palette__input", "/divider");
+    await win.keyboard.type("divider");
     await win.click('[data-command="divider"]');
     await win.waitForFunction(() => document.querySelectorAll(".note-body hr").length >= 2);
   });
