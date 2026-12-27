@@ -130,8 +130,37 @@ try {
       document.querySelector("#security-title")?.textContent === "A private space, protected.",
     );
     const languageSelect = win.locator('[data-testid="security-language"]');
-    assert.equal(await languageSelect.inputValue(), "en");
-    await languageSelect.selectOption("fa");
+    assert.equal(await languageSelect.getAttribute("data-language"), "en");
+    await languageSelect.click();
+    const languageMenu = win.getByRole("listbox", { name: "Language" });
+    await languageMenu.waitFor({ state: "visible" });
+    const menuMetrics = await win.evaluate(() => {
+      const menu = document.querySelector(".security-language__menu");
+      const option = document.querySelector('[data-testid="security-language-option-en"]');
+      if (!menu || !option) throw new Error("The language menu is incomplete");
+      const menuStyle = getComputedStyle(menu);
+      const optionStyle = getComputedStyle(option);
+      return {
+        background: menuStyle.backgroundColor,
+        border: menuStyle.borderTopWidth,
+        borderColor: menuStyle.borderTopColor,
+        radius: menuStyle.borderTopLeftRadius,
+        shadow: menuStyle.boxShadow,
+        optionHeight: option.getBoundingClientRect().height,
+        optionBackground: optionStyle.backgroundColor,
+        optionCount: menu.querySelectorAll('[role="option"]').length,
+      };
+    });
+    assert.equal(menuMetrics.background, "rgb(17, 17, 15)");
+    assert.equal(menuMetrics.border, "1px");
+    assert.equal(menuMetrics.borderColor, "rgb(48, 47, 42)");
+    assert.equal(menuMetrics.radius, "6px");
+    assert.notEqual(menuMetrics.shadow, "none");
+    assert.ok(menuMetrics.optionHeight >= 35);
+    assert.equal(menuMetrics.optionCount, 2);
+    await win.getByRole("option", { name: /فارسی/ }).click();
+    await languageMenu.waitFor({ state: "hidden" });
+    assert.equal(await languageSelect.getAttribute("data-language"), "fa");
     await win.waitForFunction(() => {
       const screen = document.querySelector(".security-screen");
       return screen?.getAttribute("dir") === "rtl" &&
@@ -152,10 +181,18 @@ try {
     assert.ok(rtlMetrics.visualClipPath.includes("42%"), "Persian layout clips the opposite side and keeps the welcome visual on the left");
     assert.equal(rtlMetrics.passwordDirection, "ltr");
     assert.equal(rtlMetrics.language, "fa");
-    await languageSelect.selectOption("en");
+
+    await languageSelect.focus();
+    await languageSelect.press("ArrowDown");
+    assert.equal(await languageSelect.getAttribute("aria-expanded"), "true");
+    assert.equal(await languageSelect.getAttribute("aria-activedescendant"), "security-language-option-fa");
+    await languageSelect.press("ArrowUp");
+    assert.equal(await languageSelect.getAttribute("aria-activedescendant"), "security-language-option-en");
+    await languageSelect.press("Enter");
     await win.waitForFunction(() =>
       document.querySelector(".security-screen")?.getAttribute("dir") === "ltr",
     );
+    assert.equal(await languageSelect.getAttribute("data-language"), "en");
   });
 
   await step("security gate adapts without horizontal overflow across desktop, tablet and mobile widths", async () => {
@@ -1894,15 +1931,19 @@ try {
   app = await launch();
   win = await app.firstWindow();
   await win.waitForSelector(".security-screen", { timeout: 30_000 });
-  await win.getByRole("combobox", { name: "Language" }).selectOption("fa");
+  const persistedLanguage = win.getByRole("combobox", { name: "Language" });
+  await persistedLanguage.click();
+  await win.getByRole("option", { name: /فارسی/ }).click();
   await win.waitForFunction(() => document.querySelector(".security-screen")?.getAttribute("dir") === "rtl");
   await app.close();
   app = await launch();
   win = await app.firstWindow();
   await win.waitForSelector(".security-screen", { timeout: 30_000 });
   await win.waitForFunction(() => document.querySelector(".security-screen")?.getAttribute("lang") === "fa");
-  assert.equal(await win.getByRole("combobox", { name: "زبان" }).inputValue(), "fa");
-  await win.locator('[data-testid="security-language"]').selectOption("en");
+  assert.equal(await win.getByRole("combobox", { name: "زبان" }).getAttribute("data-language"), "fa");
+  const persistedPicker = win.locator('[data-testid="security-language"]');
+  await persistedPicker.click();
+  await win.getByRole("option", { name: "English" }).click();
   await win.locator('[data-testid="security-password"]').fill(RECOVERED_MASTER_PASSWORD);
   await win.getByRole("button", { name: "Unlock workspace" }).click();
   await win.waitForSelector(".note-body", { timeout: 30_000 });

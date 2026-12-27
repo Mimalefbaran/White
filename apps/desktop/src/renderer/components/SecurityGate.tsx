@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { SecurityStatus } from "../../shared/ipc";
 
@@ -14,6 +14,7 @@ type SecurityLanguage = "en" | "fa";
 const COPY = {
   en: {
     language: "Language",
+    languageMenuTitle: "DISPLAY LANGUAGE",
     loadingTitle: "Preparing your workspace",
     loadingDescription: "Checking the local security state…",
     setupTitle: "A private space, protected.",
@@ -81,6 +82,7 @@ const COPY = {
   },
   fa: {
     language: "زبان",
+    languageMenuTitle: "زبان رابط",
     loadingTitle: "در حال آماده‌سازی فضای کاری شما",
     loadingDescription: "در حال بررسی وضعیت امنیتی محلی…",
     setupTitle: "فضایی خصوصی، با حفاظت کامل.",
@@ -262,11 +264,52 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
   const [language, setLanguage] = useState<SecurityLanguage>(() =>
     window.localStorage.getItem("kos-language") === "fa" ? "fa" : "en"
   );
+  const [languageMenuOpen, setLanguageMenuOpen] = useState(false);
+  const [languageMenuIndex, setLanguageMenuIndex] = useState<0 | 1>(language === "en" ? 0 : 1);
+  const languageMenuRef = useRef<HTMLDivElement>(null);
   const isRTL = language === "fa";
   const t = COPY[language];
   const changeLanguage = (nextLanguage: SecurityLanguage) => {
     window.localStorage.setItem("kos-language", nextLanguage);
     setLanguage(nextLanguage);
+    setLanguageMenuOpen(false);
+  };
+  const openLanguageMenu = (index: 0 | 1 = language === "en" ? 0 : 1) => {
+    setLanguageMenuIndex(index);
+    setLanguageMenuOpen(true);
+  };
+  const chooseLanguage = (nextLanguage: SecurityLanguage) => {
+    changeLanguage(nextLanguage);
+  };
+  const handleLanguageKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === "Escape" && languageMenuOpen) {
+      event.preventDefault();
+      setLanguageMenuOpen(false);
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const direction = event.key === "ArrowDown" ? 1 : -1;
+      if (!languageMenuOpen) {
+        openLanguageMenu(language === "en" ? 0 : 1);
+      } else {
+        setLanguageMenuIndex((current) => ((current + direction + 2) % 2) as 0 | 1);
+      }
+      return;
+    }
+    if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      openLanguageMenu(event.key === "Home" ? 0 : 1);
+      return;
+    }
+    if ((event.key === "Enter" || event.key === " ") && languageMenuOpen) {
+      event.preventDefault();
+      chooseLanguage(languageMenuIndex === 0 ? "en" : "fa");
+      return;
+    }
+    if (event.key === "Tab" && languageMenuOpen) {
+      setLanguageMenuOpen(false);
+    }
   };
   const [mode, setMode] = useState<GateMode>("loading");
   const [status, setStatus] = useState<SecurityStatus | null>(null);
@@ -280,6 +323,17 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
   const [showFreshWorkspaceConfirm, setShowFreshWorkspaceConfirm] = useState(false);
   const [visualStage, setVisualStage] = useState<"intro" | "revealed">("intro");
   const visualRevealed = visualStage === "revealed";
+
+  useEffect(() => {
+    if (!languageMenuOpen) return;
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (!languageMenuRef.current?.contains(event.target as Node)) {
+        setLanguageMenuOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", closeOnOutsidePointer);
+    return () => window.removeEventListener("pointerdown", closeOnOutsidePointer);
+  }, [languageMenuOpen]);
 
   // Give the welcome composition its own quiet moment before the form is
   // uncovered. Narrow layouts and reduced-motion preferences skip the travel.
@@ -464,19 +518,66 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
             <span className="security-mark" aria-hidden="true" />
             <span className="security-brand__name">WHITE</span>
           </div>
-          <div className="security-language">
-            <label className="security-language__label" htmlFor="security-language-select">{t.language}</label>
-            <select
+          <div className="security-language" ref={languageMenuRef}>
+            <span className="security-language__label" id="security-language-label">{t.language}</span>
+            <button
+              className="security-language__trigger"
               id="security-language-select"
+              type="button"
+              role="combobox"
+              aria-labelledby="security-language-label"
+              aria-haspopup="listbox"
+              aria-expanded={languageMenuOpen}
+              aria-controls="security-language-listbox"
+              aria-activedescendant={languageMenuOpen
+                ? `security-language-option-${languageMenuIndex === 0 ? "en" : "fa"}`
+                : undefined}
               data-testid="security-language"
-              aria-label={t.language}
-              value={language}
-              onChange={(event) => changeLanguage(event.target.value as SecurityLanguage)}
+              data-language={language}
+              onClick={() => languageMenuOpen ? setLanguageMenuOpen(false) : openLanguageMenu()}
+              onKeyDown={handleLanguageKeyDown}
             >
-              <option value="en">EN</option>
-              <option value="fa">FA</option>
-            </select>
-            <span className="security-language__chevron" aria-hidden="true" />
+              <span className="security-language__trigger-code">{language.toUpperCase()}</span>
+              <span className="security-language__chevron" aria-hidden="true" />
+            </button>
+            {languageMenuOpen && (
+              <div
+                className="security-language__menu"
+                id="security-language-listbox"
+                role="listbox"
+                aria-labelledby="security-language-label"
+                dir={isRTL ? "rtl" : "ltr"}
+                data-testid="security-language-menu"
+              >
+                <div className="security-language__menu-heading">{t.languageMenuTitle}</div>
+                <div
+                  className={`security-language__option${languageMenuIndex === 0 ? " is-active" : ""}`}
+                  id="security-language-option-en"
+                  role="option"
+                  aria-selected={language === "en"}
+                  data-testid="security-language-option-en"
+                  onMouseEnter={() => setLanguageMenuIndex(0)}
+                  onClick={() => chooseLanguage("en")}
+                >
+                  <span className="security-language__option-code">EN</span>
+                  <span className="security-language__option-name">English</span>
+                  {language === "en" && <span className="security-language__option-check" aria-hidden="true">✓</span>}
+                </div>
+                <div
+                  className={`security-language__option${languageMenuIndex === 1 ? " is-active" : ""}`}
+                  id="security-language-option-fa"
+                  role="option"
+                  aria-selected={language === "fa"}
+                  data-testid="security-language-option-fa"
+                  onMouseEnter={() => setLanguageMenuIndex(1)}
+                  onClick={() => chooseLanguage("fa")}
+                >
+                  <span className="security-language__option-code">FA</span>
+                  <span className="security-language__option-name">فارسی</span>
+                  {language === "fa" && <span className="security-language__option-check" aria-hidden="true">✓</span>}
+                </div>
+              </div>
+            )}
           </div>
         </header>
 
