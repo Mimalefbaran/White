@@ -882,7 +882,7 @@ try {
       process: typeof process,
       require: typeof require,
     }));
-    assert.deepEqual(info.keys, ["flushDone", "onFlushRequest", "openNote", "saveNote", "security"]);
+    assert.deepEqual(info.keys, ["flushDone", "flushFailed", "onFlushRequest", "openNote", "saveNote", "security"]);
     assert.equal(info.process, "undefined");
     assert.equal(info.require, "undefined");
   });
