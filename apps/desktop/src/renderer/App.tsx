@@ -11,6 +11,7 @@ import { TableOfContents } from "./components/TableOfContents";
 import { NoteHeader } from "./components/NoteHeader";
 import { LeftRail, RightRail } from "./components/Rails";
 import { SearchPanel, type SearchFilter } from "./components/SearchPanel";
+import { SearchBrowser } from "./components/SearchBrowser";
 import { RightSidebarToggle, SearchField, SidebarToggle, TabStrip } from "./components/TopBar";
 import { DESIGN_FIXTURE, UNTITLED } from "./design";
 import { useNote } from "./useNote";
@@ -57,6 +58,7 @@ export function App() {
     visible: boolean;
   }>({ noteId: null, visible: false });
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchBrowserOpen, setSearchBrowserOpen] = useState(false);
   const [fullScreenSearchOpen, setFullScreenSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [recentSearches, setRecentSearches] = useState<string[]>(() => {
@@ -95,8 +97,10 @@ export function App() {
   }, [recentSearches]);
 
   const defaultSearchPanelWidth = Math.min(358, Math.max(240, window.innerWidth * 0.28));
-  const maxSearchPanelWidth = measureMaxSearchPanelWidth();
+  const [maxSearchPanelWidth, setMaxSearchPanelWidth] = useState(measureMaxSearchPanelWidth);
   const currentSearchPanelWidth = searchPanelWidth ?? defaultSearchPanelWidth;
+  const browserAvailable = searchOpen && !fullScreenSearchOpen &&
+    currentSearchPanelWidth >= maxSearchPanelWidth - 2;
 
   const onEditorReady = useCallback((instance: Editor | null) => {
     setEditorBinding({ noteId: note?.id ?? null, editor: instance });
@@ -209,15 +213,19 @@ export function App() {
   }, [commandOpen]);
 
   useEffect(() => {
-    const clampPanel = () => {
+    const updatePanelBounds = () => {
       const maxWidth = measureMaxSearchPanelWidth();
-      setSearchPanelWidth((width) => width === null
-        ? null
-        : Math.min(width, maxWidth));
+      setMaxSearchPanelWidth(maxWidth);
+      setSearchPanelWidth((width) => width === null ? null : Math.min(width, maxWidth));
     };
-    window.addEventListener("resize", clampPanel);
-    return () => window.removeEventListener("resize", clampPanel);
+    updatePanelBounds();
+    window.addEventListener("resize", updatePanelBounds);
+    return () => window.removeEventListener("resize", updatePanelBounds);
   }, []);
+
+  useEffect(() => {
+    if (searchBrowserOpen && !browserAvailable) setSearchBrowserOpen(false);
+  }, [searchBrowserOpen, browserAvailable]);
 
   useEffect(() => {
     setSearchMatchIndex(0);
@@ -333,6 +341,7 @@ export function App() {
   };
 
   const closeSearch = () => {
+    setSearchBrowserOpen(false);
     setFullScreenSearchOpen(false);
     setSearchOpen(false);
     setSearchHighlightRequest(null);
@@ -342,6 +351,7 @@ export function App() {
   const runCommand = (command: SoftwareCommandId) => {
     setCommandOpen(false);
     if (command === "search") {
+      setSearchBrowserOpen(false);
       setSearchQuery("");
       setSearchOpen(true);
       setFullScreenSearchOpen(false);
@@ -351,6 +361,7 @@ export function App() {
   };
 
   const openFullScreenSearch = (query: string) => {
+    setSearchBrowserOpen(false);
     setSearchQuery(query);
     setSearchOpen(true);
     setCommandOpen(false);
@@ -373,8 +384,12 @@ export function App() {
         <SearchField
           query={searchQuery}
           activeFilter={searchFilter}
+          browserAvailable={browserAvailable}
           onQueryChange={setSearchQuery}
           onFilterChange={setSearchFilter}
+          onOpenBrowser={() => {
+            if (browserAvailable) setSearchBrowserOpen(true);
+          }}
         />
       )}
       <TabStrip
@@ -382,6 +397,7 @@ export function App() {
         otherTabs={DESIGN_FIXTURE.otherTabs}
         searchOpen={searchOpen}
         onOpenSearch={() => {
+          setSearchBrowserOpen(false);
           setSearchOpen(true);
           setFullScreenSearchOpen(false);
         }}
@@ -415,23 +431,25 @@ export function App() {
 
       <LeftRail />
       {searchOpen && !fullScreenSearchOpen && (
-        <SearchPanel
-          query={searchQuery}
-          results={searchResults}
-          activeFilter={searchFilter}
-          selectedResultId={note.id}
-          loading={searchLoading}
-          error={searchError}
-          onFilterChange={setSearchFilter}
-          recentSearches={recentSearches}
-          onSelectRecentSearch={setSearchQuery}
-          onClearRecentSearches={() => setRecentSearches([])}
-          onRemoveRecentSearch={(query) => setRecentSearches((current) => removeRecentSearch(current, query))}
-          onOpenResult={openSearchResult}
-          matchCount={activeSearchMatchCount}
-          activeMatchIndex={searchMatchIndex}
-          onNavigateMatch={navigateSearchMatch}
-        />
+        searchBrowserOpen
+          ? <SearchBrowser onClose={() => setSearchBrowserOpen(false)} />
+          : <SearchPanel
+              query={searchQuery}
+              results={searchResults}
+              activeFilter={searchFilter}
+              selectedResultId={note.id}
+              loading={searchLoading}
+              error={searchError}
+              onFilterChange={setSearchFilter}
+              recentSearches={recentSearches}
+              onSelectRecentSearch={setSearchQuery}
+              onClearRecentSearches={() => setRecentSearches([])}
+              onRemoveRecentSearch={(query) => setRecentSearches((current) => removeRecentSearch(current, query))}
+              onOpenResult={openSearchResult}
+              matchCount={activeSearchMatchCount}
+              activeMatchIndex={searchMatchIndex}
+              onNavigateMatch={navigateSearchMatch}
+            />
       )}
       <main className="main">
         <div className="editor-toolbar-row">

@@ -7,6 +7,7 @@
  * screen, e.g. -s "-screen 0 3000x2000x24", keeps the 1280x800 window intact).
  */
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,6 +23,22 @@ const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 if (!existsSync(join(appDir, "out", "main", "index.js"))) {
   throw new Error("Build the app first: pnpm build");
 }
+const browserFixtureServer = createServer((request, response) => {
+  const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+  const pageNumber = pathname === "/page-two" ? "Two" : "One";
+  response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+  response.end(`<!doctype html><html><head><title>KOS Browser Fixture ${pageNumber}</title></head><body><main><h1>KOS Browser Fixture ${pageNumber}</h1></main></body></html>`);
+});
+await new Promise((resolve, reject) => {
+  browserFixtureServer.once("error", reject);
+  browserFixtureServer.listen(0, "127.0.0.1", resolve);
+});
+const browserFixtureAddress = browserFixtureServer.address();
+if (!browserFixtureAddress || typeof browserFixtureAddress === "string") {
+  throw new Error("The browser fixture server did not start");
+}
+const browserFixtureUrl = `http://127.0.0.1:${browserFixtureAddress.port}`;
+
 const dataDir = mkdtempSync(join(tmpdir(), "kos-e2e-"));
 const sandboxArgs = process.env.CI === "true" || (typeof process.getuid === "function" && process.getuid() === 0)
   ? ["--no-sandbox"]
@@ -792,6 +809,53 @@ try {
     await win.mouse.up();
     assert.equal(await win.locator(".topbar__search-field").count(), 0,
       "Continuing the drag past the close threshold dismisses search");
+  });
+
+  await step("expanded search pane opens an isolated in-app web browser", async () => {
+    await win.click(".topbar__search");
+    await win.waitForSelector(".search-panel");
+    const handle = win.locator(".line--v-search");
+    await handle.focus();
+    await handle.press("End");
+    await win.waitForFunction(() => {
+      const panel = document.querySelector(".search-panel")?.getBoundingClientRect();
+      const rightDivider = document.querySelector(".line--v-right")?.getBoundingClientRect();
+      return panel && rightDivider && Math.abs(panel.right + 1 - rightDivider.left) < 1;
+    });
+
+    await win.getByRole("button", { name: "Browse web" }).click();
+    await win.waitForSelector(".search-browser");
+    const address = win.getByRole("textbox", { name: "Website address or search the web" });
+    await address.fill(browserFixtureUrl + "/page-one");
+    await address.press("Enter");
+    await win.waitForFunction(() =>
+      document.querySelector(".search-browser__page-title")?.textContent?.includes("KOS Browser Fixture One"),
+    );
+
+    await address.fill(browserFixtureUrl + "/page-two");
+    await address.press("Enter");
+    await win.waitForFunction(() =>
+      document.querySelector(".search-browser__page-title")?.textContent?.includes("KOS Browser Fixture Two"),
+    );
+    await win.getByRole("button", { name: "Go back" }).click();
+    await win.waitForFunction(() =>
+      document.querySelector(".search-browser__page-title")?.textContent?.includes("KOS Browser Fixture One"),
+    );
+    await win.getByRole("button", { name: "Go forward" }).click();
+    await win.waitForFunction(() =>
+      document.querySelector(".search-browser__page-title")?.textContent?.includes("KOS Browser Fixture Two"),
+    );
+
+    await win.getByRole("button", { name: "Back to note search" }).click();
+    await win.waitForSelector(".search-browser", { state: "detached" });
+    await win.waitForSelector(".search-panel");
+    await handle.focus();
+    await handle.press("Home");
+    await win.waitForFunction(() =>
+      (document.querySelector(".search-panel")?.getBoundingClientRect().width ?? Infinity) <= 241,
+    );
+    await win.locator(".topbar__search-input").press("Escape");
+    await win.waitForSelector(".search-panel", { state: "detached" });
   });
 
   await step("breadcrumb path only appears when it fits before toolbar controls", async () => {
@@ -2642,5 +2706,6 @@ try {
   await app.close();
   console.log(`\n${steps.length} end-to-end checks passed`);
 } finally {
+  await new Promise((resolve) => browserFixtureServer.close(resolve));
   rmSync(dataDir, { recursive: true, force: true });
 }

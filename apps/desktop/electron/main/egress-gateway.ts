@@ -15,6 +15,7 @@ import type { PolicyPort } from "@kos/ports";
  *    downloads are blocked.
  */
 const LOCAL_PROTOCOLS = new Set(["file:", "data:", "blob:", "devtools:"]);
+const BROWSER_LOCAL_PROTOCOLS = new Set(["data:", "blob:"]);
 
 export interface AuditEntry {
   at: string;
@@ -62,6 +63,43 @@ export function installEgressGateway(ses: Session, policy: PolicyPort, audit: Au
       reason: decision.reason,
     });
     callback({ cancel: !decision.allow });
+  });
+
+  ses.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
+  ses.setPermissionCheckHandler(() => false);
+  ses.on("will-download", (event) => event.preventDefault());
+}
+
+
+/**
+ * The optional web browser uses a separate session. It may request HTTP(S)
+ * resources, while non-web protocols, permissions and downloads remain blocked.
+ * The main app renderer keeps using the default-deny gateway above.
+ */
+export function installBrowserEgressGateway(ses: Session, audit: AuditSink): void {
+  ses.webRequest.onBeforeRequest((details, callback) => {
+    let url: URL;
+    try {
+      url = new URL(details.url);
+    } catch {
+      callback({ cancel: true });
+      return;
+    }
+
+    if (BROWSER_LOCAL_PROTOCOLS.has(url.protocol)) {
+      callback({});
+      return;
+    }
+
+    const allowed = ["http:", "https:", "ws:", "wss:"].includes(url.protocol);
+    audit.record({
+      at: new Date().toISOString(),
+      scheme: url.protocol.replace(":", ""),
+      host: url.host,
+      allowed,
+      reason: allowed ? "browser-web" : "browser-protocol-denied",
+    });
+    callback({ cancel: !allowed });
   });
 
   ses.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));

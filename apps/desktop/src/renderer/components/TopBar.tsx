@@ -11,6 +11,7 @@ import {
   ChevronDown,
   File,
   Filter,
+  Globe,
   GalleryVerticalEnd,
   LayoutDashboard,
   PanelLeft,
@@ -148,16 +149,20 @@ const SEARCH_FILTERS: readonly { id: SearchFilter; label: string }[] = [
 interface SearchFieldProps {
   query: string;
   activeFilter: SearchFilter;
+  browserAvailable: boolean;
   onQueryChange: (query: string) => void;
   onFilterChange: (filter: SearchFilter) => void;
+  onOpenBrowser: () => void;
 }
 
 /** Search input and result-type filter shown in the top bar. */
 export function SearchField({
   query,
   activeFilter,
+  browserAvailable,
   onQueryChange,
   onFilterChange,
+  onOpenBrowser,
 }: SearchFieldProps) {
   const [filterOpen, setFilterOpen] = useState(false);
   const filterRef = useRef<HTMLDivElement>(null);
@@ -236,6 +241,17 @@ export function SearchField({
           </div>
         )}
       </div>
+      {browserAvailable && (
+        <button
+          type="button"
+          className="topbar__search-browser-button"
+          aria-label="Browse web"
+          title="Browse the web in this panel"
+          onClick={onOpenBrowser}
+        >
+          <Glyph icon={Globe} size={18} />
+        </button>
+      )}
     </div>
   );
 }

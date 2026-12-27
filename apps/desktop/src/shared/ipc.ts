@@ -5,6 +5,15 @@ export const IPC = {
   openNote: "kos:note:open",
   saveNote: "kos:note:save",
   searchNotes: "kos:note:search",
+  browserNavigate: "kos:browser:navigate",
+  browserBack: "kos:browser:back",
+  browserForward: "kos:browser:forward",
+  browserReload: "kos:browser:reload",
+  browserStop: "kos:browser:stop",
+  browserSetBounds: "kos:browser:set-bounds",
+  browserHide: "kos:browser:hide",
+  browserGetState: "kos:browser:get-state",
+  browserState: "kos:browser:state",
   securityStatus: "kos:security:status",
   securitySetup: "kos:security:setup",
   securityUnlock: "kos:security:unlock",
@@ -28,6 +37,22 @@ export interface SearchNoteDto {
   excerpt: string;
   matchCount: number;
   updatedHlc: string;
+}
+
+export interface BrowserBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface BrowserState {
+  url: string;
+  title: string;
+  loading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  error: string | null;
 }
 
 export interface SaveNoteRequest {
@@ -57,6 +82,17 @@ export interface KosBridge {
   openNote(id?: string): Promise<NoteDto>;
   saveNote(request: SaveNoteRequest): Promise<SaveNoteResponse>;
   searchNotes(query: string): Promise<SearchNoteDto[]>;
+  browser: {
+    navigate(input: string): Promise<void>;
+    back(): void;
+    forward(): void;
+    reload(): void;
+    stop(): void;
+    setBounds(bounds: BrowserBounds): void;
+    hide(): void;
+    getState(): Promise<BrowserState>;
+    onStateChange(handler: (state: BrowserState) => void): () => void;
+  };
   security: {
     getStatus(): Promise<SecurityStatus>;
     setup(masterPassword: string): Promise<SecuritySetupResponse>;

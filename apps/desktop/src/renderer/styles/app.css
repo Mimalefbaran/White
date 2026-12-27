@@ -595,6 +595,25 @@
   outline: 1px solid #8bc99d;
   outline-offset: 2px;
 }
+.topbar__search-browser-button {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 6px;
+  color: #a4d3ad;
+  cursor: pointer;
+  transition: background 130ms ease, color 130ms ease;
+}
+.topbar__search-browser-button:hover {
+  background: #202b23;
+  color: #d7f0dc;
+}
+.topbar__search-browser-button:focus-visible {
+  outline: 1px solid #8bc99d;
+  outline-offset: 2px;
+}
 .topbar__search-filter-menu {
   position: absolute;
   z-index: 40;
