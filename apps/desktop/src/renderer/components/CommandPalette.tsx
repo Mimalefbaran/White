@@ -393,8 +393,10 @@ export function CommandPalette({ onClose, onRun, onSearch }: CommandPaletteProps
               <kbd>↵</kbd>
             </button>
           )}
-          {isSearchIntent && filteredCommands.length === 0 && (
-            <p className="command-palette__empty">No matching commands</p>
+          {filteredCommands.length === 0 && (
+            <p className="command-palette__empty">
+              {isSearchIntent ? "No matching commands. Press Enter to search notes." : "No matching commands"}
+            </p>
           )}
         </div>
         <footer className="command-palette__footer">
