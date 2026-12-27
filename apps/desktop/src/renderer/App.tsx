@@ -17,13 +17,27 @@ import { useNote } from "./useNote";
 import { addRecentSearch, parseRecentSearches, RECENT_SEARCHES_STORAGE_KEY, removeRecentSearch } from "./search-history.js";
 
 const MIN_SEARCH_PANEL_WIDTH = 240;
-const MAX_SEARCH_PANEL_WIDTH = 560;
 const SEARCH_PANEL_CLOSE_DRAG_DISTANCE = 72;
 
 interface SearchPanelResizeState {
   pointerId: number;
   startX: number;
   startWidth: number;
+}
+
+function measureMaxSearchPanelWidth(): number {
+  const leftDivider = document.querySelector<HTMLElement>(".line--v-left");
+  const rightDivider = document.querySelector<HTMLElement>(".line--v-right");
+  if (!leftDivider || !rightDivider) {
+    // The rails and three one-pixel grid dividers bound the usable search track.
+    return Math.max(MIN_SEARCH_PANEL_WIDTH, window.innerWidth - 46 - 46 - 3);
+  }
+
+  const leftCenter = (leftDivider.getBoundingClientRect().left + leftDivider.getBoundingClientRect().right) / 2;
+  const rightCenter = (rightDivider.getBoundingClientRect().left + rightDivider.getBoundingClientRect().right) / 2;
+  // The distance between divider centers includes half of each border and
+  // the one-pixel search divider; keep those tracks outside the search panel.
+  return Math.max(MIN_SEARCH_PANEL_WIDTH, Math.abs(rightCenter - leftCenter) - 2);
 }
 
 interface SearchHighlightRequest {
@@ -81,10 +95,7 @@ export function App() {
   }, [recentSearches]);
 
   const defaultSearchPanelWidth = Math.min(358, Math.max(240, window.innerWidth * 0.28));
-  const maxSearchPanelWidth = Math.max(
-    MIN_SEARCH_PANEL_WIDTH,
-    Math.min(MAX_SEARCH_PANEL_WIDTH, window.innerWidth - 600),
-  );
+  const maxSearchPanelWidth = measureMaxSearchPanelWidth();
   const currentSearchPanelWidth = searchPanelWidth ?? defaultSearchPanelWidth;
 
   const onEditorReady = useCallback((instance: Editor | null) => {
@@ -199,9 +210,10 @@ export function App() {
 
   useEffect(() => {
     const clampPanel = () => {
+      const maxWidth = measureMaxSearchPanelWidth();
       setSearchPanelWidth((width) => width === null
         ? null
-        : Math.min(width, Math.max(MIN_SEARCH_PANEL_WIDTH, window.innerWidth - 600)));
+        : Math.min(width, maxWidth));
     };
     window.addEventListener("resize", clampPanel);
     return () => window.removeEventListener("resize", clampPanel);

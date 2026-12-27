@@ -55,6 +55,11 @@
   height: var(--topbar-h);
 }
 
+/* Never let tab contents paint over the fixed right rail when search expands. */
+.app--search-open .topbar__strip {
+  overflow-x: clip;
+}
+
 .topbar__search {
   flex: none;
   width: 46px;

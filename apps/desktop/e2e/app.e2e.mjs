@@ -675,12 +675,74 @@ try {
     assert.ok(after > before + 50, "Dragging the divider right widens the search pane");
     assert.ok(Math.abs(after - fieldAfter) < 1, "The top search field tracks the search pane width");
 
+    const wideHandleBounds = await handle.boundingBox();
+    const [rightBoundaryBounds, leftBoundaryBounds] = await Promise.all([
+      win.locator(".line--v-right").boundingBox(),
+      win.locator(".line--v-left").boundingBox(),
+    ]);
+    assert.ok(wideHandleBounds && rightBoundaryBounds && leftBoundaryBounds);
+    const isLtr = leftBoundaryBounds.x < rightBoundaryBounds.x;
+    const boundaryDragX = isLtr
+      ? rightBoundaryBounds.x
+      : rightBoundaryBounds.x + rightBoundaryBounds.width;
+    const wideDragX = wideHandleBounds.x + wideHandleBounds.width / 2;
+    const wideDragY = wideHandleBounds.y + 120;
+    await win.mouse.move(wideDragX, wideDragY);
+    await win.mouse.down();
+    await win.mouse.move(boundaryDragX, wideDragY, { steps: 14 });
+    await win.mouse.up();
+    await win.waitForFunction(() => {
+      const panel = document.querySelector(".search-panel")?.getBoundingClientRect();
+      const leftDivider = document.querySelector(".line--v-left")?.getBoundingClientRect();
+      const rightDivider = document.querySelector(".line--v-right")?.getBoundingClientRect();
+      if (!panel || !leftDivider || !rightDivider) return false;
+      return leftDivider.left < rightDivider.left
+        ? Math.abs(panel.right + 1 - rightDivider.left) < 1
+        : Math.abs(panel.left - 1 - rightDivider.right) < 1;
+    });
+    const maximumGeometry = await win.evaluate(() => {
+      const strip = document.querySelector(".topbar__strip");
+      const rightToggle = document.querySelector(".topbar__sidebar--right");
+      const leftDivider = document.querySelector(".line--v-left");
+      const rightDivider = document.querySelector(".line--v-right");
+      const panel = document.querySelector(".search-panel");
+      if (!strip || !rightToggle || !leftDivider || !rightDivider || !panel) return null;
+      const left = leftDivider.getBoundingClientRect();
+      const right = rightDivider.getBoundingClientRect();
+      const panelBounds = panel.getBoundingClientRect();
+      const stripBounds = strip.getBoundingClientRect();
+      const toggleBounds = rightToggle.getBoundingClientRect();
+      const isLtr = left.left < right.left;
+      return {
+        stripOverflowX: getComputedStyle(strip).overflowX,
+        stripStaysInside: isLtr
+          ? stripBounds.right <= right.left + 0.5
+          : stripBounds.left >= right.right - 0.5,
+        panelWidth: panelBounds.width,
+        panelReachesBoundary: isLtr
+          ? Math.abs(panelBounds.right + 1 - right.left) < 1
+          : Math.abs(panelBounds.left - 1 - right.right) < 1,
+        rightToggleStaysOutside: isLtr
+          ? toggleBounds.left >= right.right
+          : toggleBounds.right <= right.left,
+      };
+    });
+    assert.ok(maximumGeometry);
+    assert.equal(maximumGeometry.stripOverflowX, "clip",
+      "The tab strip clips at the main grid track instead of painting over the right rail");
+    assert.equal(maximumGeometry.stripStaysInside, true,
+      "Tab contents remain clipped at the right divider");
+    assert.equal(maximumGeometry.rightToggleStaysOutside, true,
+      "The right sidebar toggle remains in its own grid track");
+    assert.equal(maximumGeometry.panelReachesBoundary, true,
+      "The search panel expands exactly to the right-divider boundary");
+
     await handle.focus();
     await handle.press("ArrowLeft");
     await win.waitForFunction((previousWidth) => {
       const current = document.querySelector(".search-panel")?.getBoundingClientRect().width ?? previousWidth;
       return current < previousWidth;
-    }, after);
+    }, maximumGeometry.panelWidth);
     await win.waitForFunction(() => {
       const panelWidth = document.querySelector(".search-panel")?.getBoundingClientRect().width;
       const fieldWidth = document.querySelector(".topbar__search-field")?.getBoundingClientRect().width;
@@ -692,7 +754,7 @@ try {
     await win.waitForTimeout(400);
     const keyboardAfter = await panel.evaluate((element) => element.getBoundingClientRect().width);
     const keyboardFieldAfter = await field.evaluate((element) => element.getBoundingClientRect().width);
-    assert.ok(keyboardAfter < after, "ArrowLeft narrows the search pane");
+    assert.ok(keyboardAfter < maximumGeometry.panelWidth, "ArrowLeft narrows the search pane from its maximum width");
     assert.ok(Math.abs(keyboardAfter - keyboardFieldAfter) < 1);
 
     await handle.focus();
