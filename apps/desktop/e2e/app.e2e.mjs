@@ -4836,8 +4836,9 @@ try {
     await secondRtlTaskItem.waitFor({ state: "visible" });
     await win.keyboard.type("مورد دوم");
     await win.waitForFunction(() => {
-      const items = document.querySelectorAll('.note-body ul[data-type="taskList"] > li');
-      return items.length >= 2 && items[1]?.textContent?.includes("مورد دوم");
+      const lists = document.querySelectorAll('.note-body ul[data-type="taskList"]');
+      const items = lists[lists.length - 1]?.querySelectorAll(":scope > li");
+      return Boolean(items && items.length >= 2 && items[1]?.textContent?.includes("مورد دوم"));
     });
     assert.equal(await rtlTaskList.locator("li").count(), 2, "Enter creates another RTL task item");
     assert.equal(
