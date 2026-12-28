@@ -663,7 +663,6 @@ export function App() {
           images={images.filter((image) => image.locked)}
           sourceSize={expandedImageSourceSize ?? { width: expandedImage.width, height: expandedImage.height }}
           viewerLabel="Expanded locked image"
-          showFilmstrip={false}
           onClose={() => {
             setExpandedImageId(null);
             setExpandedImageSourceSize(null);

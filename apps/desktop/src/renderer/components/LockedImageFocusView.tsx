@@ -11,7 +11,6 @@ interface LockedImageFocusViewProps {
   onClose: () => void;
   onPrevious: () => void;
   onNext: () => void;
-  onSelectImage?: (imageId: string) => void;
 }
 
 const RTL_CHAR = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/u;
@@ -32,10 +31,8 @@ export function LockedImageFocusView({
   onClose,
   onPrevious,
   onNext,
-  onSelectImage,
 }: LockedImageFocusViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const activeThumbnailRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const [viewport, setViewport] = useState(() => ({
     width: window.innerWidth,
@@ -86,14 +83,6 @@ export function LockedImageFocusView({
     window.addEventListener("resize", updateViewport);
     return () => window.removeEventListener("resize", updateViewport);
   }, []);
-
-  useEffect(() => {
-    activeThumbnailRef.current?.scrollIntoView({
-      block: "nearest",
-      inline: "center",
-      behavior: "smooth",
-    });
-  }, [image.id]);
 
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -260,38 +249,6 @@ export function LockedImageFocusView({
         </div>
       )}
 
-      <div
-        className="locked-image-focus__filmstrip"
-        data-scrollbar="custom"
-        role="toolbar"
-        aria-label="Article images"
-        dir="ltr"
-      >
-        {images.map((item, index) => (
-          <button
-            key={item.id}
-            ref={item.id === image.id ? activeThumbnailRef : undefined}
-            type="button"
-            className="locked-image-focus__thumbnail"
-            aria-label={`Image ${index + 1} of ${images.length}: ${item.alt || "Article image"}${unavailableImageIds.has(item.id) ? ", unavailable" : ""}`}
-            aria-current={item.id === image.id ? "true" : undefined}
-            onClick={() => onSelectImage?.(item.id)}
-          >
-            <img
-              src={item.src}
-              alt=""
-              draggable={false}
-              aria-hidden={unavailableImageIds.has(item.id)}
-              style={{ visibility: unavailableImageIds.has(item.id) ? "hidden" : "visible" }}
-              onError={() => markImageUnavailable(item.id)}
-              onLoad={() => markImageAvailable(item.id)}
-            />
-            {unavailableImageIds.has(item.id) && (
-              <span className="locked-image-focus__thumbnail-unavailable" aria-hidden="true">×</span>
-            )}
-          </button>
-        ))}
-      </div>
     </div>,
     document.body,
   );
