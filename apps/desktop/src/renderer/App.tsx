@@ -485,7 +485,15 @@ export function App() {
         className={"main" + mainBannerClass}
         style={{ ...mainBannerStyle, "--page-image-space": `${PAGE_IMAGE_SPACE}px` } as CSSProperties}
       >
-        <EditorContextMenu editor={editor} />
+        <EditorContextMenu
+          editor={editor}
+          hasCopiedImage={hasCopiedImage}
+          onPasteImage={() => pasteImage()}
+          canUndoImageMove={canUndoImageMove}
+          onUndoImageMove={undoPageImageMove}
+          canRestoreImage={removedImage !== null}
+          onRestoreImage={restoreRemovedImage}
+        />
         <div className="editor-toolbar-row">
           <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
           <EditingToolbar
