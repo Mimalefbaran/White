@@ -1,4 +1,4 @@
-/* Same surface as the page image menu. */
+/* Compact, keyboard-accessible context menu for note editing. */
 .editor-context-menu {
   position: fixed;
   z-index: 3200;
@@ -6,9 +6,11 @@
   flex-direction: column;
   gap: 3px;
   box-sizing: border-box;
-  width: 272px;
-  max-height: calc(100vh - 16px);
+  width: 292px;
+  max-height: min(680px, calc(100vh - 16px));
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 7px;
   border: 1px solid #303030;
   border-radius: 9px;
@@ -39,8 +41,27 @@
 .editor-context-menu kbd { color: var(--fg-muted); font: inherit; font-size: 11px; }
 .editor-context-menu button:hover:not(:disabled),
 .editor-context-menu button:focus-visible { background: rgb(255 255 255 / 8%); outline: none; }
-.editor-context-menu button[aria-checked="true"] { background: rgb(255 255 255 / 15%); }
+.editor-context-menu button[aria-checked="true"],
+.editor-context-menu button.is-active { background: rgb(255 255 255 / 15%); }
 .editor-context-menu button:disabled { opacity: 0.38; cursor: default; }
-.editor-context-menu [role="separator"] { height: 1px; margin: 4px 2px; background: var(--line); }
+.editor-context-menu [role="separator"] { height: 1px; min-height: 1px; margin: 4px 2px; background: var(--line); }
 .editor-context-menu [role="group"] { display: flex; flex-wrap: wrap; gap: 0; }
 .editor-context-menu [role="group"] button { justify-content: center; width: 32px; padding: 0; }
+
+.editor-context-menu__alignment {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px !important;
+}
+
+.editor-context-menu .editor-context-menu__alignment button {
+  width: auto;
+  min-width: 0;
+  padding: 0 5px;
+  gap: 5px;
+}
+
+.editor-context-menu__alignment button span {
+  flex: initial;
+  font-size: 11px;
+}
