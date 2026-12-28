@@ -196,7 +196,7 @@ export function EditorContextMenu({ editor }: { editor: Editor | null }) {
     action: () => unknown,
     disabled = false,
   ) => (
-    <button type="button" role="menuitem" disabled={disabled} onClick={run(action)}>
+    <button type="button" role="menuitem" aria-label={label} disabled={disabled} onClick={run(action)}>
       <span className="editor-context-menu__item-main">
         <Icon aria-hidden />
         <span>{label}</span>
