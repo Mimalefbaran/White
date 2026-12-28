@@ -526,6 +526,63 @@
   border-top: 1px solid var(--fg);
 }
 
+
+.note-body table {
+  width: 100%;
+  max-width: 100%;
+  margin: 1.5em 0;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 8px;
+  table-layout: fixed;
+  overflow: hidden;
+}
+
+.note-body th,
+.note-body td {
+  min-width: 72px;
+  padding: 9px 12px;
+  border-inline-end: 1px solid rgb(255 255 255 / 14%);
+  border-block-end: 1px solid rgb(255 255 255 / 14%);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.note-body th {
+  background: rgb(255 255 255 / 6%);
+  font-weight: 650;
+}
+
+.note-body tr:last-child > th,
+.note-body tr:last-child > td {
+  border-block-end: 0;
+}
+
+.note-body tr > th:last-child,
+.note-body tr > td:last-child {
+  border-inline-end: 0;
+}
+
+.note-body th p,
+.note-body td p {
+  margin: 0;
+}
+
+.note-body th p + p,
+.note-body td p + p {
+  margin-block-start: 0.5em;
+}
+
+.note-body .selectedCell::after {
+  position: absolute;
+  inset: 0;
+  background: rgb(125 170 255 / 18%);
+  content: "";
+  pointer-events: none;
+}
+
 .note-body strong {
   font-weight: 700;
 }

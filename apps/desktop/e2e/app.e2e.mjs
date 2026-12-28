@@ -815,6 +815,51 @@ try {
     await win.waitForFunction((count) => document.querySelectorAll(".note-body hr").length === count + 1, initialRules);
   });
 
+
+  await step("tables can be inserted, edited, navigated and managed from their context menu", async () => {
+    const body = win.locator(".note-body");
+    const initialTables = await body.locator("table").count();
+    const initialRules = await body.locator("hr").count();
+
+    await win.getByRole("button", { name: "Insert table", exact: true }).click();
+    await win.waitForFunction((count) => document.querySelectorAll(".note-body table").length === count + 1, initialTables);
+
+    const table = body.locator("table").last();
+    assert.equal(await table.locator("tr").count(), 3, "a new table starts with three rows");
+    assert.equal(await table.locator("th").count(), 3, "the first row is a header");
+    assert.equal(await table.locator("td").count(), 6, "the remaining cells are editable body cells");
+
+    await table.locator("th").first().click();
+    await win.keyboard.type("Task");
+    await win.keyboard.press("Tab");
+    await win.keyboard.type("Owner");
+    assert.equal((await table.locator("th").nth(0).innerText()).trim(), "Task");
+    assert.equal((await table.locator("th").nth(1).innerText()).trim(), "Owner");
+
+    const menu = win.getByRole("menu", { name: "Text actions" });
+    await table.locator("th").first().click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    for (const name of ["Insert row above", "Insert row below", "Insert column before", "Insert column after", "Toggle header row", "Delete row", "Delete column", "Delete table"]) {
+      assert.equal(await menu.getByRole("menuitem", { name, exact: true }).count(), 1, name + " is available inside a table");
+    }
+    await menu.getByRole("menuitem", { name: "Insert row below", exact: true }).click();
+    await menu.waitFor({ state: "detached" });
+    assert.equal(await table.locator("tr").count(), 4, "a row can be inserted below the active cell");
+
+    await table.locator("th").first().click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Insert column after", exact: true }).click();
+    await menu.waitFor({ state: "detached" });
+    assert.equal(await table.locator("tr").first().locator("th, td").count(), 4, "a column can be inserted after the active cell");
+
+    await table.locator("th").first().click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Delete table", exact: true }).click();
+    await menu.waitFor({ state: "detached" });
+    await win.waitForFunction((count) => document.querySelectorAll(".note-body table").length === count, initialTables);
+    assert.equal(await body.locator("hr").count(), initialRules, "table operations do not change existing dividers");
+  });
+
   await step("tab groups can be created, styled, resized, reordered and ungrouped", async () => {
     const noteTab = win.locator('[data-tab-id="note"]');
     const calendarTab = win.locator('[data-tab-id="calendar"]');
@@ -4113,7 +4158,8 @@ try {
     assert.equal(await win.locator(".note-body h6").count(), 2);
     const text = await win.textContent(".note-body");
     assert.ok(text.includes("EDIT-1") && text.includes("EDIT-2"));
-    assert.equal(await win.locator(".note-body hr").count(), 1);
+    // The initial note contains one divider; the right-click menu test adds one more.
+    assert.equal(await win.locator(".note-body hr").count(), 2);
     assert.equal(await win.locator(".note-body .note-comment").count(), 1);
     await win.locator(".note-body .note-comment").click();
     assert.equal(await win.locator(".note-comments__root-text").textContent(), "Final comment.");

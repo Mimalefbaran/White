@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { Editor } from "@tiptap/core";
+import type { Editor, JSONContent } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { NodeSelection, type Transaction } from "@tiptap/pm/state";
 import {
@@ -33,6 +33,7 @@ import {
   Sigma,
   Strikethrough,
   TextInitial,
+  Table2,
   Underline as UnderlineIcon,
   Undo2,
   X,
@@ -101,6 +102,19 @@ interface MathTarget {
   from: number;
   to: number;
   isExistingNode: boolean;
+}
+
+function createTableContent(rows = 3, columns = 3): JSONContent {
+  return {
+    type: "table",
+    content: Array.from({ length: rows }, (_, rowIndex) => ({
+      type: "tableRow",
+      content: Array.from({ length: columns }, () => ({
+        type: rowIndex === 0 ? "tableHeader" : "tableCell",
+        content: [{ type: "paragraph" }],
+      })),
+    })),
+  };
 }
 
 const EMPTY_TOOLBAR_STATE = {
@@ -1358,6 +1372,15 @@ export function EditingToolbar({
         <span className="editing-toolbar__separator" aria-hidden="true" />
 
         <div className="editing-toolbar__group" role="group" aria-label="Insert">
+          <ToolButton
+            label="Insert table"
+            icon={<Table2 size={19} />}
+            disabled={!editorReady}
+            onClick={() => {
+              if (!editor || !getReadyEditorView(editor)) return;
+              editor.chain().focus().insertContent(createTableContent()).run();
+            }}
+          />
           <ToolButton
             label="Link"
             icon={<Link size={18} />}

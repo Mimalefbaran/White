@@ -1,9 +1,10 @@
 import type { Editor } from "@tiptap/core";
 import {
-  ClipboardPaste, ClipboardType, Copy, ExternalLink, Link2, Minus, Scissors, TextSelect,
+  ClipboardPaste, ClipboardType, Copy, ExternalLink, Link2, Minus, Scissors, TextSelect, Table2, Rows3, Columns3, Trash2,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
+import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore, deleteColumn, deleteRow, deleteTable, isInTable, toggleHeader } from "@tiptap/pm/tables";
 import "../styles/editor-context-menu.css";
 
 const MOD = /Mac/.test(navigator.platform) ? "⌘" : "Ctrl+";
@@ -58,6 +59,7 @@ export function EditorContextMenu({ editor }: { editor: Editor | null }) {
     x: number;
     y: number;
     linkHref: string | null;
+    inTable: boolean;
   } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -87,13 +89,14 @@ export function EditorContextMenu({ editor }: { editor: Editor | null }) {
 
       const clickedLink = target.closest<HTMLAnchorElement>("a.note-link[href], a[href]");
       const linkHref = safeLinkHref(clickedLink?.href);
+      const inTable = Boolean(target.closest("table"));
       const { from, to, empty } = editor.state.selection;
       const hit = editor.view.posAtCoords({ left: event.clientX, top: event.clientY });
       // Preserve an existing selection when the user right-clicks inside it.
       if (hit && (empty || hit.pos < from || hit.pos > to)) {
         editor.commands.setTextSelection(hit.pos);
       }
-      setAnchor({ x: event.clientX, y: event.clientY, linkHref });
+      setAnchor({ x: event.clientX, y: event.clientY, linkHref, inTable });
     };
 
     const openAtCaret = (event: globalThis.KeyboardEvent) => {
@@ -109,7 +112,7 @@ export function EditorContextMenu({ editor }: { editor: Editor | null }) {
       event.preventDefault();
       const caret = editor.view.coordsAtPos(editor.state.selection.from);
       const href = safeLinkHref(editor.getAttributes("link").href as string | null | undefined);
-      setAnchor({ x: caret.left, y: caret.bottom, linkHref: href });
+      setAnchor({ x: caret.left, y: caret.bottom, linkHref: href, inTable: isInTable(editor.state) });
     };
 
     document.addEventListener("contextmenu", open);
@@ -229,6 +232,20 @@ export function EditorContextMenu({ editor }: { editor: Editor | null }) {
       <div className="editor-context-menu__separator" role="separator" />
       {command("Insert horizontal divider", Minus, "", () =>
         editor.chain().focus().insertContent({ type: "horizontalRule" }).run())}
+      {anchor.inTable ? (
+        <>
+          <div className="editor-context-menu__separator" role="separator" />
+          <div className="editor-context-menu__heading">TABLE</div>
+          {command("Insert row above", Rows3, "", () => addRowBefore(editor.state, editor.view.dispatch))}
+          {command("Insert row below", Rows3, "", () => addRowAfter(editor.state, editor.view.dispatch))}
+          {command("Insert column before", Columns3, "", () => addColumnBefore(editor.state, editor.view.dispatch))}
+          {command("Insert column after", Columns3, "", () => addColumnAfter(editor.state, editor.view.dispatch))}
+          {command("Toggle header row", Table2, "", () => toggleHeader("row")(editor.state, editor.view.dispatch))}
+          {command("Delete row", Trash2, "", () => deleteRow(editor.state, editor.view.dispatch))}
+          {command("Delete column", Trash2, "", () => deleteColumn(editor.state, editor.view.dispatch))}
+          {command("Delete table", Trash2, "", () => deleteTable(editor.state, editor.view.dispatch))}
+        </>
+      ) : null}
       {anchor.linkHref ? (
         <>
           <div className="editor-context-menu__separator" role="separator" />

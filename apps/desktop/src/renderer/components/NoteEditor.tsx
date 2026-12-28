@@ -22,6 +22,7 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { calculatePageImageTextWraps, type PageImageTextWrap } from "./page-image-text-flow";
 import { getRenderedPageImageX } from "./page-image-bounds";
 import { splitListItem } from "@tiptap/pm/schema-list";
+import { goToNextCell, tableEditing } from "@tiptap/pm/tables";
 import { getNoteDirection } from "../note-direction";
 
 const newBlockId = createUuidV7Generator({
@@ -363,6 +364,107 @@ const OrderedList = TiptapNode.create({
     mergeAttributes(HTMLAttributes, { "data-type": "orderedList" }),
     0,
   ],
+});
+
+const TableRoles = Extension.create({
+  name: "tableRoles",
+  extendNodeSchema(extension) {
+    const roles: Record<string, string> = {
+      table: "table",
+      tableRow: "row",
+      tableCell: "cell",
+      tableHeader: "header",
+    };
+    const tableRole = roles[extension.name];
+    return tableRole ? { tableRole } : {};
+  },
+});
+
+const TableRow = TiptapNode.create({
+  name: "tableRow",
+  content: "(tableCell | tableHeader)+",
+  parseHTML: () => [{ tag: "tr" }],
+  renderHTML: ({ HTMLAttributes }) => ["tr", mergeAttributes(HTMLAttributes), 0],
+});
+
+function createTableCellExtension(
+  name: "tableCell" | "tableHeader",
+  tag: "td" | "th",
+  tableRole: "cell" | "header",
+) {
+  return TiptapNode.create({
+    name,
+    content: "block+",
+    isolating: true,
+    addAttributes() {
+      return {
+        colspan: {
+          default: 1,
+          parseHTML: (element) => Number(element.getAttribute("colspan")) || 1,
+          renderHTML: (attributes) => attributes.colspan > 1
+            ? { colspan: attributes.colspan }
+            : {},
+        },
+        rowspan: {
+          default: 1,
+          parseHTML: (element) => Number(element.getAttribute("rowspan")) || 1,
+          renderHTML: (attributes) => attributes.rowspan > 1
+            ? { rowspan: attributes.rowspan }
+            : {},
+        },
+        colwidth: {
+          default: null,
+          parseHTML: (element) => {
+            const raw = element.getAttribute("data-colwidth");
+            if (!raw) return null;
+            const widths = raw.split(",").map((value) => Number(value));
+            return widths.length > 0 && widths.every((width) => Number.isFinite(width) && width > 0)
+              ? widths
+              : null;
+          },
+          renderHTML: (attributes) => Array.isArray(attributes.colwidth) && attributes.colwidth.length > 0
+            ? { "data-colwidth": attributes.colwidth.join(",") }
+            : {},
+        },
+      };
+    },
+    parseHTML: () => [{ tag }],
+    renderHTML: ({ HTMLAttributes }) => [tag, mergeAttributes(HTMLAttributes), 0],
+  });
+}
+
+const TableCell = createTableCellExtension("tableCell", "td", "cell");
+const TableHeader = createTableCellExtension("tableHeader", "th", "header");
+
+const Table = TiptapNode.create({
+  name: "table",
+  group: "block",
+  content: "tableRow+",
+  isolating: true,
+  parseHTML: () => [{
+    tag: "table",
+    contentElement: (element) => element.querySelector("tbody") ?? element,
+  }],
+  renderHTML: ({ HTMLAttributes }) => [
+    "table",
+    mergeAttributes(HTMLAttributes, { class: "note-table" }),
+    ["tbody", 0],
+  ],
+  addProseMirrorPlugins() {
+    return [tableEditing()];
+  },
+  addKeyboardShortcuts() {
+    return {
+      Tab: () => {
+        const { state, view } = this.editor;
+        return goToNextCell(1)(state, view.dispatch);
+      },
+      "Shift-Tab": () => {
+        const { state, view } = this.editor;
+        return goToNextCell(-1)(state, view.dispatch);
+      },
+    };
+  },
 });
 
 const TASK_CHECK_STYLES = ["circle", "square", "check"] as const;
@@ -861,6 +963,11 @@ export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersi
       Blockquote,
       BulletList,
       OrderedList,
+      TableRoles,
+      Table,
+      TableRow,
+      TableCell,
+      TableHeader,
       ListItem,
       TaskList,
       TaskItem,
@@ -891,6 +998,7 @@ export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersi
           "taskList",
           "taskItem",
           "horizontalRule",
+          "table",
         ],
         attributeName: "id",
         generateID: () => newBlockId(),
