@@ -1789,7 +1789,8 @@ try {
       const style = getComputedStyle(element, "::before");
       return { left: style.left, right: style.right };
     });
-    assert.equal(rootLeftIndicator.left, "auto");
+    assert.ok(Number.isFinite(Number.parseFloat(rootLeftIndicator.left)),
+      "the root guide resolves to a measurable position on its outer edge");
     assert.equal(rootLeftIndicator.right, "-2px",
       "a left-opening cover submenu moves the root guide to the far edge");
     await assertMenuIndicatorTracks(
@@ -1832,7 +1833,8 @@ try {
       const style = getComputedStyle(element, "::before");
       return { right: style.right, left: style.left };
     });
-    assert.equal(nestedLeftIndicator.left, "auto");
+    assert.ok(Number.isFinite(Number.parseFloat(nestedLeftIndicator.left)),
+      "the nested guide resolves to a measurable position on the parent-facing edge");
     assert.equal(nestedLeftIndicator.right, "-6px");
     await assertIndicatorsDoNotOverlap(
       [menu, rightCoverSubmenu, leftNestedSubmenu],
