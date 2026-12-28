@@ -2003,7 +2003,7 @@ try {
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await activateMenuItem(menu, "Restore as movable image");
+    await activateMenuItem(menu, "Unpin Image");
     assert.equal(await image.getAttribute("aria-roledescription"), "movable image");
     assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 8);
 
