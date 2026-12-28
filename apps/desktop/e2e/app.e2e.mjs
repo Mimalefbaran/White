@@ -1382,7 +1382,7 @@ try {
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    assert.equal(await menu.getByRole("menuitem").count(), 8);
+    assert.equal(await menu.getByRole("menuitem").count(), 7);
     assert.equal(await menu.getByRole("menuitem", { name: "Reset crop" }).count(), 0);
     assert.equal(await menu.getByRole("menuitem", { name: "Duplicate image" }).count(), 0);
     assert.equal(await menu.getByRole("menuitem", { name: "Paste image" }).isDisabled(), true);
@@ -1443,38 +1443,9 @@ try {
     assert.equal(await cancelledCaptionInput.count(), 0);
     assert.equal(await caption.textContent(), "A revised image caption.");
 
-    // The full-screen viewer is available for ordinary images as well as banners.
-    // Its filmstrip includes every image in the current article and supports
-    // direct selection plus previous/next navigation.
     await dropOnePixelImage(win, 780, 420);
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 2);
     const secondImage = win.locator(".page-image").nth(1);
-    await secondImage.click({ button: "right" });
-    await menu.waitFor({ state: "visible" });
-    await menu.getByRole("menuitem", { name: "View image" }).click();
-    const gallery = win.getByRole("dialog", { name: "Article image viewer" });
-    await gallery.waitFor({ state: "visible" });
-    const filmstrip = gallery.getByRole("toolbar", { name: "Article images" });
-    const thumbnails = filmstrip.getByRole("button");
-    const filmstripScrollbar = await filmstrip.evaluate((element) => ({
-      width: getComputedStyle(element, "::-webkit-scrollbar").width,
-      height: getComputedStyle(element, "::-webkit-scrollbar").height,
-      size: getComputedStyle(document.documentElement).getPropertyValue("--scrollbar-size").trim(),
-    }));
-    assert.equal(filmstripScrollbar.width, filmstripScrollbar.size,
-      "the horizontal filmstrip scrollbar uses the same custom width token");
-    assert.equal(filmstripScrollbar.height, filmstripScrollbar.size,
-      "the horizontal filmstrip scrollbar uses the same custom thickness as vertical scrollbars");
-    assert.equal(await thumbnails.count(), 2);
-    assert.equal(await thumbnails.nth(1).getAttribute("aria-current"), "true");
-    await thumbnails.nth(0).click();
-    assert.equal(await thumbnails.nth(0).getAttribute("aria-current"), "true");
-    await gallery.getByRole("button", { name: "Next image" }).click();
-    assert.equal(await thumbnails.nth(1).getAttribute("aria-current"), "true");
-    await win.keyboard.press("ArrowLeft");
-    assert.equal(await thumbnails.nth(0).getAttribute("aria-current"), "true");
-    await win.keyboard.press("Escape");
-    await gallery.waitFor({ state: "detached" });
     await secondImage.focus();
     await secondImage.press("Delete");
     await win.waitForFunction(() => document.querySelectorAll(".page-image").length === 1);
@@ -1488,32 +1459,24 @@ try {
     assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 0);
     await image.focus();
     await image.press("Enter");
-    const expandedImage = win.getByRole("dialog", { name: "Article image viewer" });
+    const expandedImage = win.getByRole("dialog", { name: "Expanded locked image" });
     await expandedImage.waitFor({ state: "visible" });
     assert.equal(await expandedImage.locator(".locked-image-focus__landscape-layout").count(), 1);
     assert.equal(await expandedImage.locator(".locked-image-focus__landscape-copy").textContent(), "A revised image caption.");
     assert.equal(await expandedImage.getByText("Lorem Ipsum", { exact: false }).count(), 0,
       "landscape reading view must not repeat the full note body");
     await win.keyboard.press("Tab");
-    const expandedClose = expandedImage.getByRole("button", { name: "Close image viewer" });
+    const expandedClose = expandedImage.getByRole("button", { name: "Close expanded image" });
     assert.equal(
       await expandedClose.evaluate((element) => element === document.activeElement),
       true,
-      "Tab enters the modal at its close control",
-    );
-    const expandedThumbnails = expandedImage.getByRole("toolbar", { name: "Article images" }).getByRole("button");
-    assert.equal(await expandedThumbnails.count(), 1);
-    await win.keyboard.press("Shift+Tab");
-    assert.equal(
-      await expandedThumbnails.nth(0).evaluate((element) => element === document.activeElement),
-      true,
-      "Shift+Tab wraps to the final filmstrip thumbnail",
+      "Tab enters the modal's only enabled focus target",
     );
     await win.keyboard.press("Tab");
     assert.equal(
       await expandedClose.evaluate((element) => element === document.activeElement),
       true,
-      "Tab wraps from the final thumbnail back to the close control",
+      "Tab remains inside the modal",
     );
     await win.keyboard.press("Escape");
     await expandedImage.waitFor({ state: "detached" });
@@ -1530,7 +1493,7 @@ try {
     await win.mouse.up();
     // A locked-image pointer gesture can still produce its normal click event,
     // which opens the focus dialog. Dismiss that view before the next context action.
-    const dragFocus = win.getByRole("dialog", { name: "Article image viewer" });
+    const dragFocus = win.getByRole("dialog", { name: "Expanded locked image" });
     if (await dragFocus.isVisible()) {
       await win.keyboard.press("Escape");
       await dragFocus.waitFor({ state: "detached" });
@@ -1594,7 +1557,7 @@ try {
     await menu.waitFor({ state: "visible" });
     await activateMenuItem(menu, "Lock image");
     await image.click();
-    const resizedFrameView = win.getByRole("dialog", { name: "Article image viewer" });
+    const resizedFrameView = win.getByRole("dialog", { name: "Expanded locked image" });
     await resizedFrameView.waitFor({ state: "visible" });
     assert.equal(await resizedFrameView.getAttribute("data-layout"), "landscape",
       "a square source must stay landscape even when its editable frame is portrait");
@@ -2020,11 +1983,6 @@ try {
     await win.keyboard.press("ArrowDown");
     assert.match(
       await menu.locator('[role="menuitem"]:focus').textContent(),
-      /View image/,
-    );
-    await win.keyboard.press("ArrowDown");
-    assert.match(
-      await menu.locator('[role="menuitem"]:focus').textContent(),
       /Edit image/,
     );
     await win.keyboard.press("Escape");
@@ -2193,7 +2151,7 @@ try {
     await menu.waitFor({ state: "visible" });
     await menu.getByRole("menuitem", { name: "Lock image" }).click();
     await wideImage.click();
-    const viewer = win.getByRole("dialog", { name: "Article image viewer" });
+    const viewer = win.getByRole("dialog", { name: "Expanded locked image" });
     await viewer.waitFor({ state: "visible" });
     assert.equal(await viewer.getAttribute("data-layout"), "landscape",
       "layout must follow the source aspect ratio rather than the frame");
@@ -2235,7 +2193,7 @@ try {
     await menu.waitFor({ state: "visible" });
     await menu.getByRole("menuitem", { name: "Lock image" }).click();
     await portraitImage.click();
-    const viewer = win.getByRole("dialog", { name: "Article image viewer" });
+    const viewer = win.getByRole("dialog", { name: "Expanded locked image" });
     await viewer.waitFor({ state: "visible" });
     assert.equal(await viewer.getAttribute("data-layout"), "portrait");
     assert.equal(await viewer.locator(".locked-image-focus__column--ltr").textContent(), "",

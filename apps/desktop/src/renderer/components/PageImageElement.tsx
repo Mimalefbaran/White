@@ -689,9 +689,11 @@ export function PageImageElement({
     }
 
     if (target === rootRef.current && (event.key === "Enter" || event.key === " ")) {
-      event.preventDefault();
-      event.stopPropagation();
-      openImageViewer();
+      if (image.locked) {
+        event.preventDefault();
+        event.stopPropagation();
+        openImageViewer();
+      }
       return;
     }
 
@@ -918,8 +920,8 @@ export function PageImageElement({
   const imageInstructions = image.locked
     ? "Press Enter or Space to open the article image viewer. Press Shift+F10 for image actions."
     : image.banner
-      ? "Use the resize control with arrow keys. Press Enter or Space to view images. Press Shift+F10 for image actions."
-      : "Use arrow keys to move this image. Tab to a resize handle and use arrow keys to resize. Press Enter or Space to view images. Press Shift+F10 for image actions.";
+      ? "Use the resize control with arrow keys. Press Shift+F10 for image actions."
+      : "Use arrow keys to move this image. Tab to a resize handle and use arrow keys to resize. Press Shift+F10 for image actions.";
   const describedBy = [
     instructionsId,
     !captionEditorOpen && image.caption?.trim() ? "page-image-caption-" + image.id : null,
@@ -1003,8 +1005,8 @@ export function PageImageElement({
       aria-keyshortcuts={image.locked
         ? "Enter Space Shift+F10"
         : image.banner
-          ? "Enter Space Delete Backspace Shift+F10"
-          : "Enter Space ArrowLeft ArrowRight ArrowUp ArrowDown Delete Backspace Control+D Meta+D Control+C Meta+C Control+V Meta+V Shift+F10"}
+          ? "Delete Backspace Shift+F10"
+          : "ArrowLeft ArrowRight ArrowUp ArrowDown Delete Backspace Control+D Meta+D Control+C Meta+C Control+V Meta+V Shift+F10"}
       aria-roledescription={image.locked
         ? image.banner ? "locked banner image" : "locked image"
         : image.banner ? "fixed banner image" : "movable image"}
@@ -1532,19 +1534,6 @@ export function PageImageElement({
 
           <div className="page-image-context-menu__separator" role="separator" />
           <div className="page-image-context-menu__heading" aria-hidden="true">IMAGE</div>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              closeContextMenu();
-              openImageViewer();
-            }}
-          >
-            <span className="page-image-context-menu__item-main">
-              <Glyph icon={ImageIcon} size={18} />
-              <span>View image</span>
-            </span>
-          </button>
           <button
             type="button"
             role="menuitem"
