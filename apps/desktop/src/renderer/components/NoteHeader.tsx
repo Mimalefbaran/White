@@ -117,7 +117,8 @@ export function NoteHeader({
 
   const headerStyle = {
     width: layout.width > 0 ? layout.width : "100%",
-    marginInlineStart: layout.left,
+    // layout.left is a physical x offset from the container's left edge.
+    marginLeft: layout.left,
     // Padding expands the header in normal flow without moving its parent.
     // A changing top margin could collapse into .note-content and make the
     // observer alternate between the original and displaced positions.
