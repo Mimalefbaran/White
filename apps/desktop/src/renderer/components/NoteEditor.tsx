@@ -366,10 +366,23 @@ const OrderedList = TiptapNode.create({
   ],
 });
 
+const TableRoles = Extension.create({
+  name: "tableRoles",
+  extendNodeSchema(extension) {
+    const roles: Record<string, string> = {
+      table: "table",
+      tableRow: "row",
+      tableCell: "cell",
+      tableHeader: "header",
+    };
+    const tableRole = roles[extension.name];
+    return tableRole ? { tableRole } : {};
+  },
+});
+
 const TableRow = TiptapNode.create({
   name: "tableRow",
   content: "(tableCell | tableHeader)+",
-  tableRole: "row",
   parseHTML: () => [{ tag: "tr" }],
   renderHTML: ({ HTMLAttributes }) => ["tr", mergeAttributes(HTMLAttributes), 0],
 });
@@ -383,7 +396,6 @@ function createTableCellExtension(
     name,
     content: "block+",
     isolating: true,
-    tableRole,
     addAttributes() {
       return {
         colspan: {
@@ -429,7 +441,6 @@ const Table = TiptapNode.create({
   group: "block",
   content: "tableRow+",
   isolating: true,
-  tableRole: "table",
   parseHTML: () => [{
     tag: "table",
     contentElement: (element) => element.querySelector("tbody") ?? element,
@@ -952,6 +963,7 @@ export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersi
       Blockquote,
       BulletList,
       OrderedList,
+      TableRoles,
       Table,
       TableRow,
       TableCell,
