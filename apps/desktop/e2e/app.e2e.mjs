@@ -1598,12 +1598,13 @@ try {
       const metrics = await panel.evaluate((element) => ({
         clientTop: element.clientTop,
         clientLeft: element.clientLeft,
-        pseudo: getComputedStyle(element, "::before"),
+        pseudoTop: getComputedStyle(element, "::before").top,
+        pseudoLeft: getComputedStyle(element, "::before").left,
         className: element.className,
       }));
       assert.ok(itemBox && panelBox, label + " should have measurable bounds");
       const below = metrics.className.includes("--below");
-      const actual = Number.parseFloat(below ? metrics.pseudo.left : metrics.pseudo.top);
+      const actual = Number.parseFloat(below ? metrics.pseudoLeft : metrics.pseudoTop);
       const expected = below
         ? itemBox.x + itemBox.width / 2 - panelBox.x - metrics.clientLeft - 14
         : itemBox.y + itemBox.height / 2 - panelBox.y - metrics.clientTop - 14;
