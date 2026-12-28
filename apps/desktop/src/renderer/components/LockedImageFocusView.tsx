@@ -8,6 +8,7 @@ interface LockedImageFocusViewProps {
   image: NotePageImage;
   images: readonly NotePageImage[];
   sourceSize: { width: number; height: number };
+  viewerLabel: string;
   onClose: () => void;
   onPrevious: () => void;
   onNext: () => void;
@@ -28,6 +29,7 @@ export function LockedImageFocusView({
   image,
   images,
   sourceSize,
+  viewerLabel,
   onClose,
   onPrevious,
   onNext,
@@ -190,7 +192,7 @@ export function LockedImageFocusView({
       data-layout={isPortrait ? "portrait" : "landscape"}
       role="dialog"
       aria-modal="true"
-      aria-label="Article image viewer"
+      aria-label={viewerLabel}
       tabIndex={-1}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();

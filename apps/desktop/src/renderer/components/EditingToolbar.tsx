@@ -80,6 +80,8 @@ interface EditingToolbarProps {
   editor: Editor | null;
   canRestoreImage?: boolean;
   onRestoreImage?: () => void;
+  canUndoImageMove?: boolean;
+  onUndoImageMove?: () => void;
   onCommentsVisibilityChange: (visible: boolean) => void;
 }
 
@@ -1111,8 +1113,12 @@ export function EditingToolbar({
             label="Undo"
             shortcut="Ctrl/Cmd + Z"
             icon={<Undo2 size={19} />}
-            disabled={!editor || (!state.canUndo && !(canRestoreImage && onRestoreImage))}
+            disabled={(!editor && !(canRestoreImage && onRestoreImage) && !(canUndoImageMove && onUndoImageMove)) || (!state.canUndo && !(canRestoreImage && onRestoreImage) && !(canUndoImageMove && onUndoImageMove))}
             onClick={() => {
+              if (canUndoImageMove && onUndoImageMove) {
+                onUndoImageMove();
+                return;
+              }
               if (canRestoreImage && onRestoreImage) {
                 onRestoreImage();
                 return;

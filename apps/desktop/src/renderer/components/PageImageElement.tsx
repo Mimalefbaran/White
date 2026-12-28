@@ -547,7 +547,7 @@ export function PageImageElement({
       const submenuOffsetTop = submenuRect.top - menuRect.top;
       minTop = Math.max(minTop, 8 - submenuOffsetTop);
       maxTop = Math.min(maxTop, viewportHeight - 8 - submenuOffsetTop - submenuHeight);
-      if (maxTop < minTop && placement !== "below") {
+      if (maxTop < minTop) {
         setCoverSubmenuPlacement("below");
         return;
       }
