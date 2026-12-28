@@ -11,7 +11,7 @@ interface LockedImageFocusViewProps {
   onClose: () => void;
   onPrevious: () => void;
   onNext: () => void;
-  onSelectImage: (imageId: string) => void;
+  onSelectImage?: (imageId: string) => void;
 }
 
 const RTL_CHAR = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/u;
@@ -275,7 +275,7 @@ export function LockedImageFocusView({
             className="locked-image-focus__thumbnail"
             aria-label={`Image ${index + 1} of ${images.length}: ${item.alt || "Article image"}${unavailableImageIds.has(item.id) ? ", unavailable" : ""}`}
             aria-current={item.id === image.id ? "true" : undefined}
-            onClick={() => onSelectImage(item.id)}
+            onClick={() => onSelectImage?.(item.id)}
           >
             <img
               src={item.src}
