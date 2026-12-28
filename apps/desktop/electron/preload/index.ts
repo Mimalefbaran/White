@@ -5,6 +5,14 @@ import { IPC, type KosBridge } from "../../src/shared/ipc";
 const bridge: KosBridge = {
   openNote: () => ipcRenderer.invoke(IPC.openNote),
   saveNote: (request) => ipcRenderer.invoke(IPC.saveNote, request),
+  security: {
+    getStatus: () => ipcRenderer.invoke(IPC.securityStatus),
+    setup: (masterPassword) => ipcRenderer.invoke(IPC.securitySetup, masterPassword),
+    unlock: (masterPassword) => ipcRenderer.invoke(IPC.securityUnlock, masterPassword),
+    recover: (recoveryKey, newMasterPassword) =>
+      ipcRenderer.invoke(IPC.securityRecover, recoveryKey, newMasterPassword),
+    startFreshWorkspace: () => ipcRenderer.invoke(IPC.securityFreshWorkspace),
+  },
   onFlushRequest(handler) {
     const listener = () => handler();
     ipcRenderer.on(IPC.flushRequest, listener);
