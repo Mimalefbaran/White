@@ -411,9 +411,31 @@ const TaskItem = TiptapNode.create({
       Enter: () => {
         const view = this.editor.view;
         const itemType = view.state.schema.nodes.taskItem;
-        return itemType
-          ? splitListItem(itemType)(view.state, view.dispatch)
-          : false;
+        if (!itemType) return false;
+
+        // ProseMirror's splitListItem copies the source item's attributes.
+        // For checklists, the new task must always start unchecked even when
+        // the item being split was already completed.
+        return splitListItem(itemType)(view.state, (transaction) => {
+          const $from = transaction.selection.$from;
+          let taskDepth = $from.depth;
+          while (taskDepth > 0 && $from.node(taskDepth).type !== itemType) {
+            taskDepth -= 1;
+          }
+
+          if (taskDepth > 0) {
+            const taskPosition = $from.before(taskDepth);
+            const splitItem = transaction.doc.nodeAt(taskPosition);
+            if (splitItem?.type === itemType) {
+              transaction.setNodeMarkup(taskPosition, itemType, {
+                ...splitItem.attrs,
+                checked: false,
+              });
+            }
+          }
+
+          view.dispatch(transaction);
+        });
       },
     };
   },
