@@ -85,6 +85,9 @@ function updateMenuIndicatorPosition(menu: HTMLElement, target: EventTarget | nu
   );
 }
 
+/** Matches the submenu panel's CSS min-width. */
+const SUBMENU_MIN_WIDTH = 224;
+
 function getImageBounds(element: HTMLElement, image: NotePageImage): PageImageBounds {
   const page = element.closest<HTMLElement>(".page");
   const main = element.closest<HTMLElement>(".main");
@@ -148,6 +151,8 @@ export function PageImageElement({
   const [contextMenu, setContextMenu] = useState<{ left: number; top: number } | null>(null);
   const [coverSubmenuOpen, setCoverSubmenuOpen] = useState(false);
   const [coverSubmenuPlacement, setCoverSubmenuPlacement] = useState<"right" | "left" | "below">("right");
+  // Known as soon as the menu opens, so its guide does not jump sides later.
+  const [menuOpensLeft, setMenuOpensLeft] = useState(false);
   const [verticalSubmenuOpen, setVerticalSubmenuOpen] = useState(false);
   const [verticalSubmenuPlacement, setVerticalSubmenuPlacement] = useState<"right" | "left" | "below">("right");
   const [captionEditorOpen, setCaptionEditorOpen] = useState(false);
@@ -534,12 +539,18 @@ export function PageImageElement({
     let minLeft = 8;
     let maxLeft = Math.max(8, viewportWidth - menuRect.width - 8);
     if (coverSubmenuOpen && placement === "right") {
-      maxLeft = Math.max(8, maxLeft - submenuWidth + 12);
+      maxLeft = Math.max(8, maxLeft - submenuWidth + 4);
     } else if (coverSubmenuOpen && placement === "left") {
       minLeft = Math.max(8, submenuWidth - 4);
     }
 
     const left = clamp(contextMenu.left, minLeft, maxLeft);
+    const submenuReach = SUBMENU_MIN_WIDTH - 4;
+    setMenuOpensLeft(
+      viewportWidth > 640 &&
+      viewportWidth - left - menuRect.width - 8 < submenuReach &&
+      left - 8 >= submenuReach,
+    );
     let minTop = 8;
     let maxTop = Math.max(8, viewportHeight - menuRect.height - 8);
 
@@ -573,6 +584,8 @@ export function PageImageElement({
 
     if (verticalSubmenuPlacement === "below") placement = "below";
     else if (viewportWidth <= 640) placement = "below";
+    // Keep the cascade going the way its parent opened; turn back only if it must.
+    else if (coverSubmenuPlacement === "left" && availableLeft >= submenuWidth) placement = "left";
     else if (availableRight >= submenuWidth) placement = "right";
     else if (availableLeft >= submenuWidth) placement = "left";
     else placement = "below";
@@ -1230,7 +1243,7 @@ export function PageImageElement({
         <div
           ref={contextMenuRef}
           id={"page-image-menu-" + image.id}
-          className={"page-image-context-menu" + (coverSubmenuOpen ? " page-image-context-menu--submenu-open" : "") + (coverSubmenuOpen && coverSubmenuPlacement === "left" ? " page-image-context-menu--submenu-left" : "") + (verticalSubmenuOpen ? " page-image-context-menu--nested-open" : "")}
+          className={"page-image-context-menu" + (coverSubmenuOpen ? " page-image-context-menu--submenu-open" : "") + ((coverSubmenuOpen ? coverSubmenuPlacement === "left" : menuOpensLeft) ? " page-image-context-menu--submenu-left" : "") + (verticalSubmenuOpen ? " page-image-context-menu--nested-open" : "")}
           role="menu"
           aria-label="Image actions"
           style={{ left: contextMenu.left, top: contextMenu.top }}

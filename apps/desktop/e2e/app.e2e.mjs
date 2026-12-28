@@ -1688,9 +1688,9 @@ try {
       const rightOverlap = triggerBox.x + triggerBox.width - submenuBox.x;
       const leftOverlap = submenuBox.x + submenuBox.width - triggerBox.x;
       assert.ok(
-        (rightOverlap >= 8 && rightOverlap <= 20) ||
-        (leftOverlap >= 8 && leftOverlap <= 20),
-        "a side-opening cover submenu should overlap its parent by about 12px",
+        (rightOverlap >= 3 && rightOverlap <= 8) ||
+        (leftOverlap >= 3 && leftOverlap <= 8),
+        "a side-opening cover submenu should overlap its parent by about 4px",
       );
     }
 
@@ -1716,8 +1716,8 @@ try {
       const nestedRightOverlap = verticalTriggerBox.x + verticalTriggerBox.width - verticalSubmenuBox.x;
       const nestedLeftOverlap = verticalSubmenuBox.x + verticalSubmenuBox.width - verticalTriggerBox.x;
       assert.ok(
-        (nestedRightOverlap >= 8 && nestedRightOverlap <= 20) ||
-        (nestedLeftOverlap >= 8 && nestedLeftOverlap <= 20),
+        (nestedRightOverlap >= 3 && nestedRightOverlap <= 8) ||
+        (nestedLeftOverlap >= 3 && nestedLeftOverlap <= 8),
         "the vertical side submenu should overlap its parent from either side",
       );
     }
@@ -1807,8 +1807,8 @@ try {
     await menu.waitFor({ state: "detached" });
 
     // A right-opening cover panel can place its nested panel on the left.
-    // The nested guide is offset slightly into the overlap to keep the glow
-    // distinct from the cover panel's own active-item guide.
+    // The left-opening nested panel covers its parent's guide, so only its own
+    // mirrored guide shows on that shared edge.
     await openContextMenuAt(menuViewportWidth - 530);
     const nestedLeftCoverTrigger = menu.getByRole("menuitem", { name: "Set as cover" });
     await nestedLeftCoverTrigger.hover();
@@ -1835,9 +1835,9 @@ try {
     });
     assert.ok(Number.isFinite(Number.parseFloat(nestedLeftIndicator.left)),
       "the nested guide resolves to a measurable position on the parent-facing edge");
-    assert.equal(nestedLeftIndicator.right, "-6px");
+    assert.equal(nestedLeftIndicator.right, "-2px");
     await assertIndicatorsDoNotOverlap(
-      [menu, rightCoverSubmenu, leftNestedSubmenu],
+      [menu, leftNestedSubmenu],
       "nested left-opening menu hierarchy",
     );
     await leftNestedSubmenu.getByRole("menuitem", { name: "Left" }).press("Escape");
