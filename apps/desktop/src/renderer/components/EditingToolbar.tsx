@@ -78,6 +78,10 @@ function HeadingToolbarIcon({ level }: { level: HeadingLevel | null }) {
 
 interface EditingToolbarProps {
   editor: Editor | null;
+  canRestoreImage?: boolean;
+  onRestoreImage?: () => void;
+  canUndoImageMove?: boolean;
+  onUndoImageMove?: () => void;
   onCommentsVisibilityChange: (visible: boolean) => void;
 }
 
@@ -388,6 +392,10 @@ function clearFormatting(editor: Editor) {
 
 export function EditingToolbar({
   editor,
+  canRestoreImage = false,
+  onRestoreImage,
+  canUndoImageMove = false,
+  onUndoImageMove,
   onCommentsVisibilityChange,
 }: EditingToolbarProps) {
   const [commentOpen, setCommentOpen] = useState(false);
@@ -1105,8 +1113,16 @@ export function EditingToolbar({
             label="Undo"
             shortcut="Ctrl/Cmd + Z"
             icon={<Undo2 size={19} />}
-            disabled={!editor || !state.canUndo}
+            disabled={(!editor && !(canRestoreImage && onRestoreImage) && !(canUndoImageMove && onUndoImageMove)) || (!state.canUndo && !(canRestoreImage && onRestoreImage) && !(canUndoImageMove && onUndoImageMove))}
             onClick={() => {
+              if (canUndoImageMove && onUndoImageMove) {
+                onUndoImageMove();
+                return;
+              }
+              if (canRestoreImage && onRestoreImage) {
+                onRestoreImage();
+                return;
+              }
               if (!editor || !getReadyEditorView(editor)) return;
               editor.chain().focus().undo().run();
             }}

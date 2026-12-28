@@ -1,4 +1,4 @@
-import type { PMNode } from "@kos/domain";
+import type { NoteBanner, NotePageImage, PMNode } from "@kos/domain";
 
 /** IPC contract between the renderer (UI) and the core process. */
 export const IPC = {
@@ -19,12 +19,17 @@ export interface NoteDto {
   id: string;
   title: string;
   doc: PMNode;
+  images?: NotePageImage[];
+  /** Legacy cover field returned only while old notes are being migrated. */
+  banner?: NoteBanner;
 }
 
 export interface SaveNoteRequest {
   id: string;
   title: string;
   doc: PMNode;
+  images?: NotePageImage[];
+  banner?: NoteBanner;
 }
 
 export interface SaveNoteResponse {

@@ -1,0 +1,219 @@
+diff --git a/apps/desktop/e2e/app.e2e.mjs b/apps/desktop/e2e/app.e2e.mjs
+index 415bcb3..2873dec 100644
+--- a/apps/desktop/e2e/app.e2e.mjs
++++ b/apps/desktop/e2e/app.e2e.mjs
+@@ -1688,9 +1688,9 @@ try {
+       const rightOverlap = triggerBox.x + triggerBox.width - submenuBox.x;
+       const leftOverlap = submenuBox.x + submenuBox.width - triggerBox.x;
+       assert.ok(
+-        (rightOverlap >= 8 && rightOverlap <= 20) ||
+-        (leftOverlap >= 8 && leftOverlap <= 20),
+-        "a side-opening cover submenu should overlap its parent by about 12px",
++        (rightOverlap >= 3 && rightOverlap <= 8) ||
++        (leftOverlap >= 3 && leftOverlap <= 8),
++        "a side-opening cover submenu should overlap its parent by about 4px",
+       );
+     }
+ 
+@@ -1716,8 +1716,8 @@ try {
+       const nestedRightOverlap = verticalTriggerBox.x + verticalTriggerBox.width - verticalSubmenuBox.x;
+       const nestedLeftOverlap = verticalSubmenuBox.x + verticalSubmenuBox.width - verticalTriggerBox.x;
+       assert.ok(
+-        (nestedRightOverlap >= 8 && nestedRightOverlap <= 20) ||
+-        (nestedLeftOverlap >= 8 && nestedLeftOverlap <= 20),
++        (nestedRightOverlap >= 3 && nestedRightOverlap <= 8) ||
++        (nestedLeftOverlap >= 3 && nestedLeftOverlap <= 8),
+         "the vertical side submenu should overlap its parent from either side",
+       );
+     }
+@@ -1807,8 +1807,8 @@ try {
+     await menu.waitFor({ state: "detached" });
+ 
+     // A right-opening cover panel can place its nested panel on the left.
+-    // The nested guide is offset slightly into the overlap to keep the glow
+-    // distinct from the cover panel's own active-item guide.
++    // The left-opening nested panel covers its parent's guide, so only its own
++    // mirrored guide shows on that shared edge.
+     await openContextMenuAt(menuViewportWidth - 530);
+     const nestedLeftCoverTrigger = menu.getByRole("menuitem", { name: "Set as cover" });
+     await nestedLeftCoverTrigger.hover();
+@@ -1835,9 +1835,9 @@ try {
+     });
+     assert.ok(Number.isFinite(Number.parseFloat(nestedLeftIndicator.left)),
+       "the nested guide resolves to a measurable position on the parent-facing edge");
+-    assert.equal(nestedLeftIndicator.right, "-6px");
++    assert.equal(nestedLeftIndicator.right, "-2px");
+     await assertIndicatorsDoNotOverlap(
+-      [menu, rightCoverSubmenu, leftNestedSubmenu],
++      [menu, leftNestedSubmenu],
+       "nested left-opening menu hierarchy",
+     );
+     await leftNestedSubmenu.getByRole("menuitem", { name: "Left" }).press("Escape");
+diff --git a/apps/desktop/src/renderer/components/PageImageElement.tsx b/apps/desktop/src/renderer/components/PageImageElement.tsx
+index 3659115..583358b 100644
+--- a/apps/desktop/src/renderer/components/PageImageElement.tsx
++++ b/apps/desktop/src/renderer/components/PageImageElement.tsx
+@@ -85,6 +85,9 @@ function updateMenuIndicatorPosition(menu: HTMLElement, target: EventTarget | nu
+   );
+ }
+ 
++/** Matches the submenu panel's CSS min-width. */
++const SUBMENU_MIN_WIDTH = 224;
++
+ function getImageBounds(element: HTMLElement, image: NotePageImage): PageImageBounds {
+   const page = element.closest<HTMLElement>(".page");
+   const main = element.closest<HTMLElement>(".main");
+@@ -148,6 +151,8 @@ export function PageImageElement({
+   const [contextMenu, setContextMenu] = useState<{ left: number; top: number } | null>(null);
+   const [coverSubmenuOpen, setCoverSubmenuOpen] = useState(false);
+   const [coverSubmenuPlacement, setCoverSubmenuPlacement] = useState<"right" | "left" | "below">("right");
++  // Known as soon as the menu opens, so its guide does not jump sides later.
++  const [menuOpensLeft, setMenuOpensLeft] = useState(false);
+   const [verticalSubmenuOpen, setVerticalSubmenuOpen] = useState(false);
+   const [verticalSubmenuPlacement, setVerticalSubmenuPlacement] = useState<"right" | "left" | "below">("right");
+   const [captionEditorOpen, setCaptionEditorOpen] = useState(false);
+@@ -534,12 +539,18 @@ export function PageImageElement({
+     let minLeft = 8;
+     let maxLeft = Math.max(8, viewportWidth - menuRect.width - 8);
+     if (coverSubmenuOpen && placement === "right") {
+-      maxLeft = Math.max(8, maxLeft - submenuWidth + 12);
++      maxLeft = Math.max(8, maxLeft - submenuWidth + 4);
+     } else if (coverSubmenuOpen && placement === "left") {
+       minLeft = Math.max(8, submenuWidth - 4);
+     }
+ 
+     const left = clamp(contextMenu.left, minLeft, maxLeft);
++    const submenuReach = SUBMENU_MIN_WIDTH - 4;
++    setMenuOpensLeft(
++      viewportWidth > 640 &&
++      viewportWidth - left - menuRect.width - 8 < submenuReach &&
++      left - 8 >= submenuReach,
++    );
+     let minTop = 8;
+     let maxTop = Math.max(8, viewportHeight - menuRect.height - 8);
+ 
+@@ -573,6 +584,8 @@ export function PageImageElement({
+ 
+     if (verticalSubmenuPlacement === "below") placement = "below";
+     else if (viewportWidth <= 640) placement = "below";
++    // Keep the cascade going the way its parent opened; turn back only if it must.
++    else if (coverSubmenuPlacement === "left" && availableLeft >= submenuWidth) placement = "left";
+     else if (availableRight >= submenuWidth) placement = "right";
+     else if (availableLeft >= submenuWidth) placement = "left";
+     else placement = "below";
+@@ -1230,7 +1243,7 @@ export function PageImageElement({
+         <div
+           ref={contextMenuRef}
+           id={"page-image-menu-" + image.id}
+-          className={"page-image-context-menu" + (coverSubmenuOpen ? " page-image-context-menu--submenu-open" : "") + (coverSubmenuOpen && coverSubmenuPlacement === "left" ? " page-image-context-menu--submenu-left" : "") + (verticalSubmenuOpen ? " page-image-context-menu--nested-open" : "")}
++          className={"page-image-context-menu" + (coverSubmenuOpen ? " page-image-context-menu--submenu-open" : "") + ((coverSubmenuOpen ? coverSubmenuPlacement === "left" : menuOpensLeft) ? " page-image-context-menu--submenu-left" : "") + (verticalSubmenuOpen ? " page-image-context-menu--nested-open" : "")}
+           role="menu"
+           aria-label="Image actions"
+           style={{ left: contextMenu.left, top: contextMenu.top }}
+diff --git a/apps/desktop/src/renderer/styles/note.css b/apps/desktop/src/renderer/styles/note.css
+index 8578f59..a2c7f65 100644
+--- a/apps/desktop/src/renderer/styles/note.css
++++ b/apps/desktop/src/renderer/styles/note.css
+@@ -2599,7 +2599,10 @@
+   color: var(--fg);
+ }
+ 
+-.page-image-context-menu::before {
++/* One guide line for every menu level. It sits on the panel's left edge and is
++   mirrored to the right edge when the cascade opens to the left. */
++.page-image-context-menu::before,
++.page-image-context-menu__submenu-panel::before {
+   position: absolute;
+   top: var(--menu-indicator-y, 54px);
+   left: -2px;
+@@ -2611,7 +2614,14 @@
+   box-shadow: 0 0 8px rgb(255 255 255 / 22%);
+   content: "";
+   pointer-events: none;
+-  transition: top 140ms cubic-bezier(0.2, 0.75, 0.25, 1);
++  transition: top 140ms cubic-bezier(0.2, 0.75, 0.25, 1), left 140ms cubic-bezier(0.2, 0.75, 0.25, 1);
++}
++
++.page-image-context-menu--submenu-left::before,
++.page-image-context-menu__submenu-panel--left::before,
++.page-image-context-menu__nested-panel--left::before {
++  right: -2px;
++  left: auto;
+ }
+ 
+ .page-image-context-menu--submenu-open,
+@@ -2678,6 +2688,8 @@
+ }
+ 
+ .page-image-context-menu__submenu-panel {
++  --menu-indicator-x: 22px;
++  --menu-indicator-y: 22px;
+   position: absolute;
+   top: -6px;
+   left: calc(100% - 4px);
+@@ -2689,35 +2701,14 @@
+   min-width: 224px;
+   max-width: min(260px, calc(100vw - 16px));
+   max-height: min(320px, calc(100vh - 16px));
+-  overflow-x: hidden;
+-  overflow-y: auto;
+-  overscroll-behavior: contain;
++  /* Never clip: clipping halved the guide line until a child panel opened. */
++  overflow: visible;
+   padding: 7px;
+   border: 1px solid #303030;
+   border-radius: 9px;
+   background: #101010;
+   box-shadow: 0 12px 34px rgb(0 0 0 / 58%), 0 2px 7px rgb(0 0 0 / 35%);
+   color: var(--fg);
+-  scrollbar-width: thin;
+-  scrollbar-color: #555 transparent;
+-}
+-
+-.page-image-context-menu__submenu-panel::before {
+-  position: absolute;
+-  top: var(--menu-indicator-y, 22px);
+-  left: 0;
+-  z-index: 6;
+-  width: 4px;
+-  height: 28px;
+-  border-radius: 4px;
+-  background: #fff;
+-  box-shadow: 0 0 8px rgb(255 255 255 / 22%);
+-  content: "";
+-  pointer-events: none;
+-  transform: translateX(-50%);
+-  transition:
+-    top 140ms cubic-bezier(0.2, 0.75, 0.25, 1),
+-    left 140ms cubic-bezier(0.2, 0.75, 0.25, 1);
+ }
+ 
+ .page-image-context-menu__submenu-panel--left {
+@@ -2725,13 +2716,6 @@
+   left: auto;
+ }
+ 
+-.page-image-context-menu__submenu-panel--left::before {
+-  top: var(--menu-indicator-y, 22px);
+-  right: 0;
+-  left: auto;
+-  transform: translateX(50%);
+-}
+-
+ .page-image-context-menu__submenu-panel--below {
+   top: calc(100% - 5px);
+   right: 0;
+@@ -2769,13 +2753,6 @@
+   left: auto;
+ }
+ 
+-.page-image-context-menu__nested-panel--left::before {
+-  top: var(--menu-indicator-y, 22px);
+-  right: 0;
+-  left: auto;
+-  transform: translateX(50%);
+-}
+-
+ .page-image-context-menu__nested-panel--below {
+   top: calc(100% - 5px);
+   right: 0;
