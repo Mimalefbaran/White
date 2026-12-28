@@ -165,6 +165,8 @@
   margin-inline-end: 0;
   direction: ltr;
   text-align: left;
+  width: 100%;
+  padding-left: 14px;
 }
 
 .note-layout[dir="rtl"] .note-toc {
@@ -174,6 +176,8 @@
   margin-inline-end: auto;
   direction: rtl;
   text-align: right;
+  width: 100%;
+  padding-right: 14px;
 }
 
 /* In LTR the track and active marker sit on the physical left edge. */
@@ -2384,8 +2388,13 @@
   cursor: ns-resize;
 }
 
-.page-image__handle--top { top: 0; }
-.page-image__handle--bottom { bottom: 0; }
+.page-image__handle--top {
+  top: 0;
+}
+
+.page-image__handle--bottom {
+  bottom: 0;
+}
 
 .page-image__handle--top::before,
 .page-image__handle--bottom::before {
@@ -2394,8 +2403,13 @@
   height: 2px;
 }
 
-.page-image__handle--top::before { top: 8px; }
-.page-image__handle--bottom::before { bottom: 8px; }
+.page-image__handle--top::before {
+  top: 8px;
+}
+
+.page-image__handle--bottom::before {
+  bottom: 8px;
+}
 
 .page-image__handle--left,
 .page-image__handle--right {
@@ -2405,8 +2419,13 @@
   cursor: ew-resize;
 }
 
-.page-image__handle--left { left: 0; }
-.page-image__handle--right { right: 0; }
+.page-image__handle--left {
+  left: 0;
+}
+
+.page-image__handle--right {
+  right: 0;
+}
 
 .page-image__handle--left::before,
 .page-image__handle--right::before {
@@ -2415,8 +2434,13 @@
   width: 2px;
 }
 
-.page-image__handle--left::before { left: 8px; }
-.page-image__handle--right::before { right: 8px; }
+.page-image__handle--left::before {
+  left: 8px;
+}
+
+.page-image__handle--right::before {
+  right: 8px;
+}
 
 /* Corner grips: 24px L-shapes, 8px inside the frame (32px hit area). */
 .page-image__corner {
@@ -2430,10 +2454,29 @@
   border: 0 solid #fff;
 }
 
-.page-image__corner--top-left { top: 0; left: 0; cursor: nwse-resize; }
-.page-image__corner--top-right { top: 0; right: 0; cursor: nesw-resize; }
-.page-image__corner--bottom-right { right: 0; bottom: 0; cursor: nwse-resize; }
-.page-image__corner--bottom-left { bottom: 0; left: 0; cursor: nesw-resize; }
+.page-image__corner--top-left {
+  top: 0;
+  left: 0;
+  cursor: nwse-resize;
+}
+
+.page-image__corner--top-right {
+  top: 0;
+  right: 0;
+  cursor: nesw-resize;
+}
+
+.page-image__corner--bottom-right {
+  right: 0;
+  bottom: 0;
+  cursor: nwse-resize;
+}
+
+.page-image__corner--bottom-left {
+  bottom: 0;
+  left: 0;
+  cursor: nesw-resize;
+}
 
 .page-image__corner--top-left::before {
   right: 0;
@@ -2818,6 +2861,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .page-image-context-menu::before,
   .page-image-context-menu__submenu-panel::before {
     transition: none;
@@ -3651,6 +3695,7 @@
     margin: 0;
   }
 }
+
 /* ---------- Page image spacing (--page-image-space is set from TypeScript) ---------- */
 /* A vertical banner never comes closer to the reading column than the standard space. */
 .main--banner-vertical .note--banner-vertical .note-content {
