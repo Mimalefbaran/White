@@ -1293,6 +1293,7 @@
 }
 
 .security-visual {
+  --security-visual-reveal-origin: clamp(32px, 3.8vw, 58px);
   position: absolute;
   z-index: 5;
   inset: 0;
@@ -1310,7 +1311,7 @@
   z-index: 2;
   top: 8%;
   bottom: 14%;
-  inset-inline-start: clamp(32px, 3.8vw, 58px);
+  inset-inline-start: var(--security-visual-reveal-origin);
   width: 1px;
   background: #22211D;
   opacity: 1;
@@ -1337,11 +1338,16 @@
 }
 
 .security-screen--intro .security-visual {
-  clip-path: inset(0 0 0 0);
+  /* Keep the reveal edge aligned with the moving ::before rule. */
+  clip-path: inset(0 0 0 var(--security-visual-reveal-origin));
+}
+
+.security-screen[dir="rtl"].security-screen--intro .security-visual {
+  clip-path: inset(0 var(--security-visual-reveal-origin) 0 0);
 }
 
 .security-screen--intro .security-visual::before {
-  inset-inline-start: clamp(32px, 3.8vw, 58px);
+  inset-inline-start: var(--security-visual-reveal-origin);
 }
 
 .security-screen--intro .security-visual__copy,
