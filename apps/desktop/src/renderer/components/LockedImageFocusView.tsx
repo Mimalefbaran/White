@@ -201,7 +201,7 @@ export function LockedImageFocusView({
       <button
         type="button"
         className="locked-image-focus__close"
-        aria-label="Close image viewer"
+        aria-label="Close expanded image"
         onClick={onClose}
       >
         ×
