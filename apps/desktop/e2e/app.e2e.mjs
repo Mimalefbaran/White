@@ -3754,19 +3754,31 @@ try {
       "Opening the comment composer must not reduce the note font size",
     );
 
-    // The composer auto-focuses its textarea. Re-focus the annotated text,
-    // place the caret at the start of its text block, and insert before the
-    // saved comment range. This avoids relying on browser-specific restoration
-    // of a DOM selection after focus has moved into the composer.
-    await boldText.click({ position: { x: 1, y: 7 } });
-    await win.keyboard.press("Home");
+    // The composer auto-focuses its textarea. Restore editor focus and place
+    // a collapsed caret at the beginning of the exact annotated text node.
+    // This makes the insertion point deterministic across layout engines.
+    await win.locator(".note-body").evaluate((body) => {
+      body.focus();
+      const strong = body.querySelector("strong");
+      const walker = document.createTreeWalker(strong ?? body, NodeFilter.SHOW_TEXT);
+      const textNode = walker.nextNode();
+      if (!(textNode instanceof Text)) throw new Error("The annotated text node is missing");
+      const range = document.createRange();
+      range.setStart(textNode, 0);
+      range.collapse(true);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
     assert.equal(
       await win.evaluate(() => window.getSelection()?.toString() ?? ""),
       "",
       "The editor caret is collapsed before inserting text",
     );
+    assert.equal(await boldText.textContent(), "Lorem Ipsum",
+      "The original annotated text is intact before insertion");
     await win.keyboard.type("X");
-    assert.match(await win.locator(".note-body strong").textContent(), /^XLorem/);
+    assert.equal(await boldText.textContent(), "XLorem Ipsum");
 
     await win.locator("#new-comment-text").fill("Check this phrase.");
     await win.getByRole("button", { name: "Add comment" }).click();
