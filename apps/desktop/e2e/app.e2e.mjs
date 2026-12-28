@@ -819,6 +819,7 @@ try {
   await step("tables can be inserted, edited, navigated and managed from their context menu", async () => {
     const body = win.locator(".note-body");
     const initialTables = await body.locator("table").count();
+    const initialRules = await body.locator("hr").count();
 
     await win.getByRole("button", { name: "Insert table", exact: true }).click();
     await win.waitForFunction((count) => document.querySelectorAll(".note-body table").length === count + 1, initialTables);
@@ -856,6 +857,7 @@ try {
     await menu.getByRole("menuitem", { name: "Delete table", exact: true }).click();
     await menu.waitFor({ state: "detached" });
     await win.waitForFunction((count) => document.querySelectorAll(".note-body table").length === count, initialTables);
+    assert.equal(await body.locator("hr").count(), initialRules, "table operations do not change existing dividers");
   });
 
   await step("tab groups can be created, styled, resized, reordered and ungrouped", async () => {
@@ -4156,7 +4158,8 @@ try {
     assert.equal(await win.locator(".note-body h6").count(), 2);
     const text = await win.textContent(".note-body");
     assert.ok(text.includes("EDIT-1") && text.includes("EDIT-2"));
-    assert.equal(await win.locator(".note-body hr").count(), 1);
+    // The initial note contains one divider; the right-click menu test adds one more.
+    assert.equal(await win.locator(".note-body hr").count(), 2);
     assert.equal(await win.locator(".note-body .note-comment").count(), 1);
     await win.locator(".note-body .note-comment").click();
     assert.equal(await win.locator(".note-comments__root-text").textContent(), "Final comment.");
