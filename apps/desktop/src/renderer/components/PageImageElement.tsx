@@ -1230,7 +1230,7 @@ export function PageImageElement({
         <div
           ref={contextMenuRef}
           id={"page-image-menu-" + image.id}
-          className={"page-image-context-menu" + (coverSubmenuOpen ? " page-image-context-menu--submenu-open" : "") + (verticalSubmenuOpen ? " page-image-context-menu--nested-open" : "")}
+          className={"page-image-context-menu" + (coverSubmenuOpen ? " page-image-context-menu--submenu-open" : "") + (coverSubmenuOpen && coverSubmenuPlacement === "left" ? " page-image-context-menu--submenu-left" : "") + (verticalSubmenuOpen ? " page-image-context-menu--nested-open" : "")}
           role="menu"
           aria-label="Image actions"
           style={{ left: contextMenu.left, top: contextMenu.top }}

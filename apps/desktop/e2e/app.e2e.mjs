@@ -1613,6 +1613,45 @@ try {
         label + " guide line should align with its hovered menu item (actual " + actual + ", expected " + expected + ")",
       );
     };
+    const readIndicatorBounds = async (panel) => panel.evaluate((element) => {
+      const style = getComputedStyle(element, "::before");
+      const rect = element.getBoundingClientRect();
+      const width = Number.parseFloat(style.width);
+      const left = style.left === "auto"
+        ? rect.right - element.clientLeft - Number.parseFloat(style.right) - width
+        : rect.left + element.clientLeft + Number.parseFloat(style.left);
+      const translateX = style.transform === "none"
+        ? 0
+        : new DOMMatrixReadOnly(style.transform).m41;
+      return {
+        left: left + translateX - 8,
+        right: left + translateX + width + 8,
+      };
+    });
+    const assertIndicatorsDoNotOverlap = async (panels, label) => {
+      const bounds = (await Promise.all(panels.map(readIndicatorBounds)))
+        .sort((a, b) => a.left - b.left);
+      for (let index = 1; index < bounds.length; index += 1) {
+        assert.ok(
+          bounds[index - 1].right < bounds[index].left,
+          label + " guide lines and their glow must remain visually separate: " +
+            JSON.stringify(bounds),
+        );
+      }
+    };
+    const openContextMenuAt = async (clientX) => {
+      await image.evaluate((element, x) => {
+        element.dispatchEvent(new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          view: window,
+          clientX: x,
+          clientY: 240,
+        }));
+      }, clientX);
+      await menu.waitFor({ state: "visible" });
+    };
+
     await assertMenuIndicatorTracks(menu, coverTrigger, "the main image menu");
     await activateMenuItem(menu, "Set as cover");
 
@@ -1731,6 +1770,77 @@ try {
       "Home focuses the current first command after the caption state changes",
     );
     await win.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+
+    // A submenu opening on the left must move the root indicator to the
+    // opposite edge so it cannot collide with the submenu's seam indicator.
+    const menuViewportWidth = await win.evaluate(() => window.innerWidth);
+    await openContextMenuAt(menuViewportWidth - 12);
+    const leftCoverTrigger = menu.getByRole("menuitem", { name: "Set as cover" });
+    await assertMenuIndicatorTracks(menu, leftCoverTrigger, "the root menu before a left-opening submenu");
+    await activateMenuItem(menu, "Set as cover");
+    const leftCoverSubmenu = menu.getByRole("menu", { name: "Cover orientation" });
+    await leftCoverSubmenu.waitFor({ state: "visible" });
+    assert.match(await leftCoverSubmenu.getAttribute("class"), /submenu-panel--left/);
+    await win.waitForFunction(() =>
+      document.querySelector(".page-image-context-menu")?.classList.contains("page-image-context-menu--submenu-left"),
+    );
+    const rootLeftIndicator = await menu.evaluate((element) => {
+      const style = getComputedStyle(element, "::before");
+      return { left: style.left, right: style.right };
+    });
+    assert.equal(rootLeftIndicator.left, "auto");
+    assert.equal(rootLeftIndicator.right, "-2px",
+      "a left-opening cover submenu moves the root guide to the far edge");
+    await assertMenuIndicatorTracks(
+      leftCoverSubmenu,
+      leftCoverSubmenu.getByRole("menuitem", { name: "Horizontal" }),
+      "the left-opening cover submenu",
+    );
+    await assertIndicatorsDoNotOverlap(
+      [menu, leftCoverSubmenu],
+      "root and left-opening cover menu",
+    );
+    await leftCoverSubmenu.getByRole("menuitem", { name: "Horizontal" }).press("Escape");
+    await menu.getByRole("menuitem", { name: "Set as cover" }).press("Escape");
+    await menu.waitFor({ state: "detached" });
+
+    // A right-opening cover panel can place its nested panel on the left.
+    // The nested guide is offset slightly into the overlap to keep the glow
+    // distinct from the cover panel's own active-item guide.
+    await openContextMenuAt(menuViewportWidth - 530);
+    const nestedLeftCoverTrigger = menu.getByRole("menuitem", { name: "Set as cover" });
+    await nestedLeftCoverTrigger.hover();
+    await assertMenuIndicatorTracks(menu, nestedLeftCoverTrigger, "the root menu before a right-opening submenu");
+    await activateMenuItem(menu, "Set as cover");
+    const rightCoverSubmenu = menu.getByRole("menu", { name: "Cover orientation" });
+    await rightCoverSubmenu.waitFor({ state: "visible" });
+    assert.match(await rightCoverSubmenu.getAttribute("class"), /submenu-panel--right/);
+    const nestedLeftTrigger = rightCoverSubmenu.getByRole("menuitem", { name: "Vertical" });
+    await nestedLeftTrigger.hover();
+    await assertMenuIndicatorTracks(rightCoverSubmenu, nestedLeftTrigger, "the cover menu above a left-opening nested submenu");
+    await activateMenuItem(rightCoverSubmenu, "Vertical");
+    const leftNestedSubmenu = menu.getByRole("menu", { name: "Vertical banner side" });
+    await leftNestedSubmenu.waitFor({ state: "visible" });
+    assert.match(await leftNestedSubmenu.getAttribute("class"), /nested-panel--left/);
+    await assertMenuIndicatorTracks(
+      leftNestedSubmenu,
+      leftNestedSubmenu.getByRole("menuitem", { name: "Left" }),
+      "the left-opening nested submenu",
+    );
+    const nestedLeftIndicator = await leftNestedSubmenu.evaluate((element) => {
+      const style = getComputedStyle(element, "::before");
+      return { right: style.right, left: style.left };
+    });
+    assert.equal(nestedLeftIndicator.left, "auto");
+    assert.equal(nestedLeftIndicator.right, "-6px");
+    await assertIndicatorsDoNotOverlap(
+      [menu, rightCoverSubmenu, leftNestedSubmenu],
+      "nested left-opening menu hierarchy",
+    );
+    await leftNestedSubmenu.getByRole("menuitem", { name: "Left" }).press("Escape");
+    await rightCoverSubmenu.getByRole("menuitem", { name: "Horizontal" }).press("Escape");
+    await menu.getByRole("menuitem", { name: "Set as cover" }).press("Escape");
     await menu.waitFor({ state: "detached" });
 
     // Duplication is intentionally absent from the context menu but remains
