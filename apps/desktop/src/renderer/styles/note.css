@@ -2400,7 +2400,7 @@
 .page-image__handle--bottom::before {
   right: 0;
   left: 0;
-  height: 2px;
+  height: 3px;
 }
 
 .page-image__handle--top::before {
@@ -2431,7 +2431,7 @@
 .page-image__handle--right::before {
   top: 0;
   bottom: 0;
-  width: 2px;
+  width: 3px;
 }
 
 .page-image__handle--left::before {
@@ -2481,29 +2481,37 @@
 .page-image__corner--top-left::before {
   right: 0;
   bottom: 0;
-  border-width: 2px 0 0 2px;
+  border-width: 3px 0 0 3px;
   border-top-left-radius: 3px;
+  border-top-right-radius: 3px;
+  border-bottom-left-radius: 3px;
 }
 
 .page-image__corner--top-right::before {
   bottom: 0;
   left: 0;
-  border-width: 2px 2px 0 0;
+  border-width: 3px 3px 0 0;
+  border-bottom-right-radius: 3px;
   border-top-right-radius: 3px;
+  border-top-left-radius: 3px;
 }
 
 .page-image__corner--bottom-right::before {
   top: 0;
   left: 0;
-  border-width: 0 2px 2px 0;
+  border-width: 0 3px 3px 0;
   border-bottom-right-radius: 3px;
+  border-bottom-left-radius: 3px;
+  border-top-right-radius: 3px;
 }
 
 .page-image__corner--bottom-left::before {
   top: 0;
   right: 0;
-  border-width: 0 0 2px 2px;
+  border-width: 0 0 3px 3px;
+  border-top-left-radius: 3px;
   border-bottom-left-radius: 3px;
+  border-bottom-right-radius: 3px;
 }
 
 .page-image__handle:hover::before,
