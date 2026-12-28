@@ -764,6 +764,53 @@ try {
     await win.waitForFunction((width) => window.innerWidth === width, originalViewport.width);
   });
 
+  await step("the main editor context menu exposes extended editing actions", async () => {
+    const body = win.locator(".note-body");
+    const paragraph = body.locator("p").first();
+    const menu = win.getByRole("menu", { name: "Editor menu" });
+
+    await paragraph.click();
+    const initialAlignment = await body.evaluate(() => {
+      const selection = window.getSelection();
+      const node = selection?.anchorNode;
+      const element = node instanceof Element ? node : node?.parentElement;
+      const block = element?.closest("p, h1, h2, h3, h4, h5, h6");
+      if (!(block instanceof HTMLElement)) throw new Error("No active text block was found");
+      return getComputedStyle(block).textAlign;
+    });
+
+    await paragraph.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    assert.equal(await menu.getByRole("menuitem", { name: "Undo" }).isVisible(), true);
+    assert.equal(await menu.getByRole("menuitem", { name: "Redo" }).isVisible(), true);
+    assert.equal(await menu.getByRole("menuitem", { name: "Add or edit link" }).isVisible(), true);
+    assert.equal(await menu.getByRole("menuitem", { name: "Insert horizontal divider" }).isVisible(), true);
+    assert.equal(await menu.getByRole("menuitemcheckbox", { name: "Heading 6" }).isVisible(), true);
+    assert.equal(await menu.getByRole("menuitemradio", { name: "Justify" }).isVisible(), true);
+    assert.equal(await menu.getByRole("menuitem", { name: "Paste image" }).isDisabled(), true);
+
+    const targetAlignment = initialAlignment === "center" ? "left" : "center";
+    await menu.getByRole("menuitemradio", { name: targetAlignment === "center" ? "Center" : "Left" }).click();
+    await win.waitForFunction((target) => {
+      const selection = window.getSelection();
+      const node = selection?.anchorNode;
+      const element = node instanceof Element ? node : node?.parentElement;
+      const block = element?.closest("p, h1, h2, h3, h4, h5, h6");
+      return block instanceof HTMLElement && getComputedStyle(block).textAlign === target;
+    }, targetAlignment);
+
+    await paragraph.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Undo" }).click();
+    await win.waitForFunction((target) => {
+      const selection = window.getSelection();
+      const node = selection?.anchorNode;
+      const element = node instanceof Element ? node : node?.parentElement;
+      const block = element?.closest("p, h1, h2, h3, h4, h5, h6");
+      return block instanceof HTMLElement && getComputedStyle(block).textAlign === target;
+    }, initialAlignment);
+  });
+
   await step("tab groups can be created, styled, resized, reordered and ungrouped", async () => {
     const noteTab = win.locator('[data-tab-id="note"]');
     const calendarTab = win.locator('[data-tab-id="calendar"]');
