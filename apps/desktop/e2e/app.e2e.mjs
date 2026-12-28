@@ -1589,6 +1589,30 @@ try {
     await menu.waitFor({ state: "visible" });
     const coverTrigger = menu.getByRole("menuitem", { name: "Set as cover" });
     assert.equal(await coverTrigger.isVisible(), true);
+
+    const assertMenuIndicatorTracks = async (panel, item, label) => {
+      await item.hover();
+      await win.waitForTimeout(180);
+      const itemBox = await item.boundingBox();
+      const panelBox = await panel.boundingBox();
+      const metrics = await panel.evaluate((element) => ({
+        clientTop: element.clientTop,
+        clientLeft: element.clientLeft,
+        pseudo: getComputedStyle(element, "::before"),
+        className: element.className,
+      }));
+      assert.ok(itemBox && panelBox, label + " should have measurable bounds");
+      const below = metrics.className.includes("--below");
+      const actual = Number.parseFloat(below ? metrics.pseudo.left : metrics.pseudo.top);
+      const expected = below
+        ? itemBox.x + itemBox.width / 2 - panelBox.x - metrics.clientLeft - 14
+        : itemBox.y + itemBox.height / 2 - panelBox.y - metrics.clientTop - 14;
+      assert.ok(
+        Number.isFinite(actual) && Math.abs(actual - expected) < 1.5,
+        label + " guide line should align with its hovered menu item (actual " + actual + ", expected " + expected + ")",
+      );
+    };
+    await assertMenuIndicatorTracks(menu, coverTrigger, "the main image menu");
     await activateMenuItem(menu, "Set as cover");
 
     const coverSubmenu = menu.getByRole("menu", { name: "Cover orientation" });
@@ -1597,6 +1621,11 @@ try {
     assert.equal(await coverSubmenu.getByRole("menuitem", { name: "Horizontal" }).isVisible(), true);
     const verticalTrigger = coverSubmenu.getByRole("menuitem", { name: "Vertical" });
     assert.equal(await verticalTrigger.isVisible(), true);
+    await assertMenuIndicatorTracks(
+      coverSubmenu,
+      coverSubmenu.getByRole("menuitem", { name: "Horizontal" }),
+      "the cover submenu",
+    );
 
     assert.equal(
       await coverTrigger.locator(".page-image-context-menu__item-main > svg").getAttribute("width"),
@@ -1631,6 +1660,11 @@ try {
     assert.equal(await verticalSubmenu.getByRole("menuitem").count(), 2);
     assert.equal(await verticalSubmenu.getByRole("menuitem", { name: "Left" }).isVisible(), true);
     assert.equal(await verticalSubmenu.getByRole("menuitem", { name: "Right" }).isVisible(), true);
+    await assertMenuIndicatorTracks(
+      verticalSubmenu,
+      verticalSubmenu.getByRole("menuitem", { name: "Left" }),
+      "the nested vertical submenu",
+    );
     const verticalTriggerBox = await verticalTrigger.boundingBox();
     const verticalSubmenuBox = await verticalSubmenu.boundingBox();
     const nestedPlacement = await verticalSubmenu.getAttribute("class");

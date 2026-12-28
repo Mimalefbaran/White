@@ -63,6 +63,28 @@ const MAX_SIZE = 8192;
 const MAX_CROP_ZOOM = 3;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
+function updateMenuIndicatorPosition(menu: HTMLElement, target: EventTarget | null) {
+  const targetElement = target instanceof Element ? target : null;
+  const item = targetElement?.closest<HTMLElement>('[role="menuitem"]:not(:disabled)');
+  if (!item || item.closest('[role="menu"]') !== menu) return;
+
+  const horizontal = menu.classList.contains("page-image-context-menu__submenu-panel--below") ||
+    menu.classList.contains("page-image-context-menu__nested-panel--below");
+  const menuRect = menu.getBoundingClientRect();
+  const itemRect = item.getBoundingClientRect();
+  const indicatorSize = 28;
+  const center = horizontal
+    ? itemRect.left + itemRect.width / 2 - menuRect.left - menu.clientLeft
+    : itemRect.top + itemRect.height / 2 - menuRect.top - menu.clientTop;
+  const extent = horizontal ? menu.clientWidth : menu.clientHeight;
+  const position = clamp(center - indicatorSize / 2, 4, Math.max(4, extent - indicatorSize - 4));
+
+  menu.style.setProperty(
+    horizontal ? "--menu-indicator-x" : "--menu-indicator-y",
+    position.toFixed(2) + "px",
+  );
+}
+
 function getImageBounds(element: HTMLElement, image: NotePageImage): PageImageBounds {
   const page = element.closest<HTMLElement>(".page");
   const main = element.closest<HTMLElement>(".main");
@@ -1213,6 +1235,8 @@ export function PageImageElement({
           aria-label="Image actions"
           style={{ left: contextMenu.left, top: contextMenu.top }}
           onContextMenu={(event) => event.preventDefault()}
+          onPointerMove={(event) => updateMenuIndicatorPosition(event.currentTarget, event.target)}
+          onFocusCapture={(event) => updateMenuIndicatorPosition(event.currentTarget, event.target)}
           onKeyDown={(event) => {
             const rootMenu = contextMenuRef.current;
             if (!rootMenu) return;
@@ -1639,6 +1663,8 @@ export function PageImageElement({
                 ].filter(Boolean).join(" ")}
                 role="menu"
                 aria-label="Cover orientation"
+                onPointerMove={(event) => updateMenuIndicatorPosition(event.currentTarget, event.target)}
+                onFocusCapture={(event) => updateMenuIndicatorPosition(event.currentTarget, event.target)}
               >
                 {image.banner?.layout !== "horizontal" && (
                   <button
@@ -1690,6 +1716,8 @@ export function PageImageElement({
                       ].join(" ")}
                       role="menu"
                       aria-label="Vertical banner side"
+                      onPointerMove={(event) => updateMenuIndicatorPosition(event.currentTarget, event.target)}
+                      onFocusCapture={(event) => updateMenuIndicatorPosition(event.currentTarget, event.target)}
                     >
                       {!(image.banner?.layout === "vertical" && image.banner.side === "left") && (
                         <button
