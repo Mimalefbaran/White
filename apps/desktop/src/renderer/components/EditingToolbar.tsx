@@ -175,7 +175,7 @@ function activeListName(editor: Editor): ListName | null {
   return null;
 }
 
-function toggleList(editor: Editor, listName: ListName) {
+export function toggleList(editor: Editor, listName: ListName) {
   const view = getReadyEditorView(editor);
   if (!view) return;
 

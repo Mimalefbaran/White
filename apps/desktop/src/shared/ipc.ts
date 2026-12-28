@@ -4,6 +4,7 @@ import type { NoteBanner, NotePageImage, PMNode } from "@kos/domain";
 export const IPC = {
   openNote: "kos:note:open",
   saveNote: "kos:note:save",
+  paste: "kos:edit:paste",
   securityStatus: "kos:security:status",
   securitySetup: "kos:security:setup",
   securityUnlock: "kos:security:unlock",
@@ -50,6 +51,8 @@ export interface SecuritySetupResponse {
 
 /** What the preload script exposes as window.kos. */
 export interface KosBridge {
+  /** Pastes into the focused field. The renderer is never granted clipboard access. */
+  paste(plainText: boolean): Promise<void>;
   openNote(): Promise<NoteDto>;
   saveNote(request: SaveNoteRequest): Promise<SaveNoteResponse>;
   security: {

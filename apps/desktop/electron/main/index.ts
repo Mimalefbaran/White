@@ -142,6 +142,13 @@ app.on("second-instance", () => {
 void app.whenReady().then(() => {
   installNetworkLockdown();
   mkdirSync(workspaceDir, { recursive: true, mode: 0o700 });
+  ipcMain.handle(IPC.paste, (event, plainText: unknown) => {
+    const contents = mainWindow?.webContents;
+    if (!contents || event.sender !== contents || event.senderFrame !== contents.mainFrame) return;
+    if (!contents.isFocused()) return;
+    if (plainText === true) contents.pasteAndMatchStyle();
+    else contents.paste();
+  });
   registerSecurityIpc({
     workspaceDir,
     trustedContents: () => mainWindow?.webContents,

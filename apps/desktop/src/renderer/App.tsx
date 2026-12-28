@@ -25,6 +25,7 @@ import { LeftRail, RightRail } from "./components/Rails";
 import { RightSidebarToggle, SidebarToggle, TabStrip } from "./components/TopBar";
 import { DESIGN_FIXTURE, UNTITLED } from "./design";
 import { useNote } from "./useNote";
+import { EditorContextMenu } from "./components/EditorContextMenu";
 import { PAGE_IMAGE_SPACE } from "./components/page-image-spacing";
 
 const PAGE_IMAGE_DEFAULT_WIDTH = 480;
@@ -484,6 +485,7 @@ export function App() {
         className={"main" + mainBannerClass}
         style={{ ...mainBannerStyle, "--page-image-space": `${PAGE_IMAGE_SPACE}px` } as CSSProperties}
       >
+        <EditorContextMenu editor={editor} />
         <div className="editor-toolbar-row">
           <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
           <EditingToolbar

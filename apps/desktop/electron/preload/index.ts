@@ -3,6 +3,7 @@ import { IPC, type KosBridge } from "../../src/shared/ipc";
 
 /** The only surface the renderer gets: a small, typed, promise-based API. */
 const bridge: KosBridge = {
+  paste: (plainText) => ipcRenderer.invoke(IPC.paste, plainText),
   openNote: () => ipcRenderer.invoke(IPC.openNote),
   saveNote: (request) => ipcRenderer.invoke(IPC.saveNote, request),
   security: {
