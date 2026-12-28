@@ -3046,6 +3046,9 @@ try {
 
   app = await launch();
   win = await app.firstWindow();
+  await win.waitForSelector(".security-screen", { timeout: 30_000 });
+  await win.locator('[data-testid="security-password"]').fill(FIRST_MASTER_PASSWORD);
+  await win.getByRole("button", { name: "Unlock workspace" }).click();
   await win.waitForSelector(".note-body", { timeout: 30_000 });
 
   await step("position, dimensions and crop survive an application restart", async () => {
