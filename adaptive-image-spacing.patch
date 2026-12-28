@@ -1,0 +1,600 @@
+diff --git a/apps/desktop/src/renderer/App.tsx b/apps/desktop/src/renderer/App.tsx
+index 85893a4..d118d62 100644
+--- a/apps/desktop/src/renderer/App.tsx
++++ b/apps/desktop/src/renderer/App.tsx
+@@ -25,6 +25,7 @@ import { LeftRail, RightRail } from "./components/Rails";
+ import { RightSidebarToggle, SidebarToggle, TabStrip } from "./components/TopBar";
+ import { DESIGN_FIXTURE, UNTITLED } from "./design";
+ import { useNote } from "./useNote";
++import { useNoteColumn } from "./components/useNoteColumn";
+ 
+ const PAGE_IMAGE_DEFAULT_WIDTH = 480;
+ 
+@@ -99,6 +100,12 @@ export function App() {
+     ? { "--note-banner-vertical-width": bannerImage.width + "px" } as CSSProperties
+     : undefined;
+ 
++  const noteColumn = useNoteColumn(pageRef, pageContentImages, {
++    enabled: !bannerLayout && !(commentSidebar.noteId === note?.id && commentSidebar.visible),
++    frozen: draggingPageImageId !== null,
++  });
++  const columnVersion = noteColumn ? `${noteColumn.left}:${noteColumn.width}` : "auto";
++
+   if (!note) return null;
+ 
+   const label = title.trim() === "" ? UNTITLED : title;
+@@ -586,7 +593,15 @@ export function App() {
+             </p>
+           )}
+ 
+-          <article className={"note" + noteBannerClass}>
++          <article
++            className={"note" + noteBannerClass}
++            style={noteColumn ? {
++              width: noteColumn.width,
++              marginInline: 0,
++              marginLeft: noteColumn.left,
++              paddingInline: 0,
++            } : undefined}
++          >
+             <div
+               className={commentsVisible ? "note-layout has-comments" : "note-layout"}
+               dir={noteDirection}
+@@ -595,6 +610,7 @@ export function App() {
+               <div className="note-content">
+               <NoteHeader
+                 title={title}
++                layoutVersion={columnVersion}
+                 images={pageContentImages}
+                 pageRef={pageRef}
+                 onTitleChange={handleTitleChange}
+@@ -607,7 +623,7 @@ export function App() {
+                 direction={noteDirection}
+                 images={pageContentImages}
+                 pageRef={pageRef}
+-                layoutVersion={title}
++                layoutVersion={`${title}|${columnVersion}`}
+                 onChange={handleDocChange}
+                 onEditorReady={onEditorReady}
+               />
+diff --git a/apps/desktop/src/renderer/components/NoteEditor.tsx b/apps/desktop/src/renderer/components/NoteEditor.tsx
+index a473af3..b758b85 100644
+--- a/apps/desktop/src/renderer/components/NoteEditor.tsx
++++ b/apps/desktop/src/renderer/components/NoteEditor.tsx
+@@ -21,6 +21,7 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
+ import { Decoration, DecorationSet } from "@tiptap/pm/view";
+ import { calculatePageImageTextWraps, type PageImageTextWrap } from "./page-image-text-flow";
+ import { getRenderedPageImageX } from "./page-image-bounds";
++import { minimumReadableLane, resolveImageGap } from "./page-image-spacing";
+ import { splitListItem } from "@tiptap/pm/schema-list";
+ import { getNoteDirection } from "../note-direction";
+ 
+@@ -938,10 +939,13 @@ export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersi
+         );
+         return renderedX === image.x ? image : { ...image, x: renderedX };
+       });
++      const fontSize = Number.parseFloat(getComputedStyle(textRoot).fontSize) || 16;
+       const next = calculatePageImageTextWraps(
+         flowImages,
+         pageRect,
+         textRoot.getBoundingClientRect(),
++        (imageWidth, textWidth, overlap) => resolveImageGap(imageWidth, textWidth, overlap, fontSize),
++        minimumReadableLane(fontSize),
+       );
+ 
+       if (!sameWraps(wrapsRef.current, next)) {
+diff --git a/apps/desktop/src/renderer/components/NoteHeader.tsx b/apps/desktop/src/renderer/components/NoteHeader.tsx
+index dd3796a..82c72c2 100644
+--- a/apps/desktop/src/renderer/components/NoteHeader.tsx
++++ b/apps/desktop/src/renderer/components/NoteHeader.tsx
+@@ -2,9 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type
+ import type { NotePageImage } from "@kos/domain";
+ import { ChevronDown, FolderClosed, Plus, Smile, Tag } from "lucide-react";
+ import { calculateHeaderFlowLayout, type HeaderFlowLayout } from "./header-image-flow";
++import { minimumReadableLane, resolveImageGap } from "./page-image-spacing";
+ import { Glyph } from "./Glyph";
+ 
+ interface NoteHeaderProps {
++  /** Changes when the reading column moves without changing size. */
++  layoutVersion: string;
+   title: string;
+   images: NotePageImage[];
+   pageRef: RefObject<HTMLDivElement | null>;
+@@ -31,6 +34,7 @@ export function NoteHeader({
+   onTitleChange,
+   folderNoteLabel,
+   tagLabel,
++  layoutVersion,
+ }: NoteHeaderProps) {
+   const headerRef = useRef<HTMLElement>(null);
+   const imagesRef = useRef(images);
+@@ -71,6 +75,8 @@ export function NoteHeader({
+           width: containerRect.width,
+           height: naturalHeaderHeight,
+         },
++        resolveImageGap,
++        minimumReadableLane(),
+       );
+ 
+       setLayout((current) =>
+@@ -111,7 +117,7 @@ export function NoteHeader({
+ 
+   useLayoutEffect(() => {
+     measureRef.current();
+-  }, [images]);
++  }, [images, layoutVersion]);
+ 
+   const headerStyle = {
+     width: layout.width > 0 ? layout.width : "100%",
+diff --git a/apps/desktop/src/renderer/components/header-image-flow.ts b/apps/desktop/src/renderer/components/header-image-flow.ts
+index 60d6d05..18dccf0 100644
+--- a/apps/desktop/src/renderer/components/header-image-flow.ts
++++ b/apps/desktop/src/renderer/components/header-image-flow.ts
+@@ -1,4 +1,9 @@
+ import type { NotePageImage } from "@kos/domain";
++import {
++  estimatePageImageCaptionHeight,
++  PAGE_IMAGE_CAPTION_GAP,
++  type PageImageSpacing,
++} from "./page-image-text-flow";
+ 
+ export interface HeaderFlowPoint {
+   left: number;
+@@ -34,7 +39,9 @@ export function calculateHeaderFlowLayout(
+   images: readonly NotePageImage[],
+   page: HeaderFlowPoint,
+   container: HeaderFlowRect,
+-  gap = DEFAULT_GAP,
++  spacing: PageImageSpacing = DEFAULT_GAP,
++  /** Pass the body's readable lane so title and text always agree. */
++  minLane?: number,
+ ): HeaderFlowLayout {
+   if (container.width <= 0 || container.height <= 0) {
+     return { left: 0, width: Math.max(0, container.width), topOffset: 0, titleFontSize: MAX_TITLE_SIZE };
+@@ -45,14 +52,22 @@ export function calculateHeaderFlowLayout(
+   const blocked = images
+     .map((image) => {
+       const top = page.top + image.y;
+-      const bottom = top + image.height;
+-      const left = Math.max(container.left, page.left + image.x - gap);
+-      const right = Math.min(containerRight, page.left + image.x + image.width + gap);
++      const captionHeight = estimatePageImageCaptionHeight(image);
++      const imageLeft = page.left + image.x;
++      const overlap = Math.min(containerRight, imageLeft + image.width) -
++        Math.max(container.left, imageLeft);
++      const { inline, block } = typeof spacing === "number"
++        ? { inline: spacing, block: spacing }
++        : spacing(image.width, container.width, overlap);
++      const bottom = top + image.height +
++        (captionHeight > 0 ? PAGE_IMAGE_CAPTION_GAP + captionHeight : 0);
++      const left = Math.max(container.left, imageLeft - inline);
++      const right = Math.min(containerRight, imageLeft + image.width + inline);
+ 
+       if (right <= left || bottom <= container.top || top >= containerBottom) return null;
+-      return { left, right, bottom };
++      return { left, right, bottom, clearance: bottom + block };
+     })
+-    .filter((item): item is { left: number; right: number; bottom: number } => item !== null);
++    .filter((item): item is { left: number; right: number; bottom: number; clearance: number } => item !== null);
+ 
+   if (blocked.length === 0) {
+     return {
+@@ -71,11 +86,11 @@ export function calculateHeaderFlowLayout(
+     (item) => item.left <= containerCenter && item.right >= containerCenter,
+   );
+   if (crossesContainerCenter) {
+-    const lowestImageBottom = Math.max(...blocked.map((item) => item.bottom));
++    const lowestClearance = Math.max(...blocked.map((item) => item.clearance));
+     return {
+       left: 0,
+       width: container.width,
+-      topOffset: Math.max(0, lowestImageBottom + gap - container.top),
++      topOffset: Math.max(0, lowestClearance - container.top),
+       titleFontSize: MAX_TITLE_SIZE,
+     };
+   }
+@@ -109,7 +124,7 @@ export function calculateHeaderFlowLayout(
+   // Keep the heading in a substantial lane beside an image. If the
+   // available lane is narrower than half of the article content width,
+   // move the heading below the image instead of compressing its layout.
+-  const minimumLaneWidth = Math.max(
++  const minimumLaneWidth = minLane ?? Math.max(
+     MIN_HEADER_LANE,
+     container.width * MIN_HEADER_LANE_RATIO,
+   );
+@@ -123,11 +138,11 @@ export function calculateHeaderFlowLayout(
+     };
+   }
+ 
+-  const lowestImageBottom = Math.max(...blocked.map((item) => item.bottom));
++  const lowestClearance = Math.max(...blocked.map((item) => item.clearance));
+   return {
+     left: 0,
+     width: container.width,
+-    topOffset: Math.max(0, lowestImageBottom + gap - container.top),
++    topOffset: Math.max(0, lowestClearance - container.top),
+     titleFontSize: MAX_TITLE_SIZE,
+   };
+ }
+diff --git a/apps/desktop/src/renderer/components/page-image-spacing.test.ts b/apps/desktop/src/renderer/components/page-image-spacing.test.ts
+new file mode 100644
+index 0000000..e0af1bb
+--- /dev/null
++++ b/apps/desktop/src/renderer/components/page-image-spacing.test.ts
+@@ -0,0 +1,68 @@
++import { describe, expect, it } from "vitest";
++import type { NotePageImage } from "@kos/domain";
++import { resolveImageGap, resolveNoteColumn } from "./page-image-spacing";
++import { calculatePageImageTextWraps } from "./page-image-text-flow";
++
++const image = (overrides: Partial<NotePageImage> = {}): NotePageImage => ({
++  id: "a", src: "data:image/webp;base64,AAAA", alt: "", x: 44, y: 52, width: 456, height: 610, ...overrides,
++});
++const page = { left: 0, top: 0, width: 1122, height: 900 };
++
++describe("resolveImageGap", () => {
++  it("grows with the image and shrinks when the lane is tight", () => {
++    expect(resolveImageGap(64, 720, 64).inline).toBeLessThan(resolveImageGap(400, 720, 200).inline);
++    expect(resolveImageGap(400, 720, 345).inline).toBe(15);
++    expect(resolveImageGap(400, 720, 600).inline).toBe(12);
++  });
++});
++
++describe("resolveNoteColumn", () => {
++  it("places the column beside a tall left image, as in the reference design", () => {
++    const column = resolveNoteColumn([image()], 1122, 720)!;
++    expect(column.left - 500).toBeGreaterThanOrEqual(80);
++    expect(column.left + column.width).toBeLessThanOrEqual(1122 - 80);
++    expect(column.width).toBeGreaterThanOrEqual(360);
++  });
++
++  it("mirrors the column for a right-side image", () => {
++    const left = resolveNoteColumn([image()], 1122, 720)!;
++    const right = resolveNoteColumn([image({ x: 1122 - 500 })], 1122, 720)!;
++    expect(right.left).toBe(1122 - left.left - left.width);
++  });
++
++  it.each([
++    ["a small figure", { width: 180, height: 140 }],
++    ["an image lower in the article", { y: 500 }],
++    ["a centred hero", { x: 333 }],
++    ["a large square", { width: 480, height: 480 }],
++  ])("leaves %s to text flow", (_name, overrides) => {
++    expect(resolveNoteColumn([image(overrides)], 1122, 720)).toBeNull();
++  });
++});
++
++describe("resolveNoteColumn with a collage", () => {
++  it("leaves staggered images that cross the lane edge to text flow", () => {
++    const second = image({ id: "b", x: 250, y: 650, width: 480, height: 480 });
++    expect(resolveNoteColumn([image(), second], 1122, 720)).toBeNull();
++  });
++});
++
++describe("resolveNoteColumn on a narrow page", () => {
++  it("leaves a lane too narrow to read to text flow", () => {
++    expect(resolveNoteColumn([image({ x: 0 })], 800, 720)).toBeNull();
++  });
++});
++
++describe("text flow clearance", () => {
++  const text = { left: 300, top: 0, width: 640, height: 500 };
++
++  it("keeps a gap for an image that only touches the column", () => {
++    const [wrap] = calculatePageImageTextWraps([image({ x: 98, width: 200 })], page, text, 22);
++    expect(wrap?.width).toBe(20);
++  });
++
++  it("counts the empty strip before an inset image when checking the lane", () => {
++    const wraps = calculatePageImageTextWraps([image({ x: 380, width: 200 })], page, text, 22);
++    expect(wraps).toHaveLength(2);
++  });
++});
+diff --git a/apps/desktop/src/renderer/components/page-image-spacing.ts b/apps/desktop/src/renderer/components/page-image-spacing.ts
+new file mode 100644
+index 0000000..e7b5d58
+--- /dev/null
++++ b/apps/desktop/src/renderer/components/page-image-spacing.ts
+@@ -0,0 +1,109 @@
++import type { NotePageImage } from "@kos/domain";
++
++/** All spacing is expressed in ems so it follows the reading font size. */
++const BASE_FONT_SIZE = 16;
++/** About 45 Latin characters: below this a lane beside an image is unreadable. */
++const MIN_LANE_EM = 22.5;
++/** About 65-70 characters: the preferred measure next to a large image. */
++const IDEAL_MEASURE_EM = 34;
++/** A tall image starting this close to the page top can own a side of the page. */
++const ANCHOR_MAX_TOP = 200;
++const ANCHOR_MIN_HEIGHT = 360;
++const ANCHOR_MIN_WIDTH = 160;
++/** Only portraits own a side; squares and landscapes stay inline figures. */
++const ANCHOR_MIN_PORTRAIT_RATIO = 1.2;
++
++export interface ImageGap {
++  /** Horizontal breathing room between an image and a line of text. */
++  inline: number;
++  /** Vertical room; smaller because line boxes already add their own leading. */
++  block: number;
++}
++
++export interface NoteColumn {
++  /** Left edge of the reading column in .page coordinates. */
++  left: number;
++  width: number;
++}
++
++const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
++
++export function minimumReadableLane(fontSize = BASE_FONT_SIZE): number {
++  return Math.round(fontSize * MIN_LANE_EM);
++}
++
++/**
++ * Gap for text flowing around an image: icons and stickers stay close (1em),
++ * dominant images get up to 2em. When space is scarce the gap shrinks (never
++ * below .75em) before the text is forced under the image.
++ */
++export function resolveImageGap(
++  imageWidth: number,
++  textWidth: number,
++  overlapWidth: number,
++  fontSize = BASE_FONT_SIZE,
++): ImageGap {
++  const share = textWidth > 0 ? clamp(imageWidth / textWidth, 0, 1) : 0;
++  const preferred = fontSize * (1 + share);
++  const floor = fontSize * 0.75;
++  const spare = textWidth - Math.max(0, overlapWidth) - minimumReadableLane(fontSize);
++  return {
++    inline: Math.round(clamp(spare, floor, preferred)),
++    block: Math.round(fontSize * 0.5),
++  };
++}
++
++/**
++ * When a tall portrait occupies one side (or both sides) of the top of a page,
++ * move the whole reading column into the free lane instead of wrapping around
++ * it. Title, properties and body then share one edge, and the line length stays
++ * the same after the image ends. Returns null when text flow should handle it.
++ */
++export function resolveNoteColumn(
++  images: readonly NotePageImage[],
++  pageWidth: number,
++  viewportHeight: number,
++  fontSize = BASE_FONT_SIZE,
++): NoteColumn | null {
++  const minHeight = Math.min(ANCHOR_MIN_HEIGHT, viewportHeight * 0.5);
++  let laneLeft = 0;
++  let laneRight = pageWidth;
++  let anchored = false;
++  const others: NotePageImage[] = [];
++
++  for (const image of images) {
++    if (image.banner) continue;
++    if (
++      image.y > ANCHOR_MAX_TOP ||
++      image.height < minHeight || image.width < ANCHOR_MIN_WIDTH ||
++      image.height < image.width * ANCHOR_MIN_PORTRAIT_RATIO
++    ) {
++      others.push(image);
++      continue;
++    }
++
++    const right = image.x + image.width;
++    const center = image.x + image.width / 2;
++    if (center < pageWidth / 2 && right <= pageWidth * 0.6) laneLeft = Math.max(laneLeft, right);
++    else if (center > pageWidth / 2 && image.x >= pageWidth * 0.4) laneRight = Math.min(laneRight, image.x);
++    else return null; // A central or very wide hero is an editorial break.
++    anchored = true;
++  }
++  if (!anchored) return null;
++  // Another image straddling a lane edge is part of a hand-made composition;
++  // moving the column would break it, so keep wrapping around every image.
++  const straddles = (edge: number) =>
++    others.some((image) => image.x < edge && image.x + image.width > edge);
++  if (straddles(laneLeft) || straddles(laneRight)) return null;
++
++  const lane = laneRight - laneLeft;
++  const minGutter = fontSize * 2;
++  const gutter = clamp(lane * 0.14, minGutter, fontSize * 8);
++  const width = Math.round(Math.max(
++    minimumReadableLane(fontSize),
++    Math.min(fontSize * IDEAL_MEASURE_EM, lane - gutter * 2),
++  ));
++  if (width + minGutter * 2 > lane) return null;
++
++  return { left: Math.round(laneLeft + (lane - width) / 2), width };
++}
+diff --git a/apps/desktop/src/renderer/components/page-image-text-flow.ts b/apps/desktop/src/renderer/components/page-image-text-flow.ts
+index d978776..e2e6522 100644
+--- a/apps/desktop/src/renderer/components/page-image-text-flow.ts
++++ b/apps/desktop/src/renderer/components/page-image-text-flow.ts
+@@ -1,4 +1,5 @@
+ import type { NotePageImage } from "@kos/domain";
++import { minimumReadableLane, type ImageGap } from "./page-image-spacing";
+ 
+ export interface PageFlowRect {
+   left: number;
+@@ -38,7 +39,10 @@ export const PAGE_IMAGE_CAPTION_GAP = 8;
+ const PAGE_IMAGE_CAPTION_LINE_HEIGHT = 19;
+ const PAGE_IMAGE_CAPTION_AVERAGE_CHARACTER_WIDTH = 7;
+ 
+-const MIN_TEXT_WRAP_LANE_WIDTH = 360;
++/** A fixed gap, or one resolved per image from its size and the space left. */
++export type PageImageSpacing =
++  | number
++  | ((imageWidth: number, textWidth: number, overlapWidth: number) => ImageGap);
+ 
+ /** Estimates the caption's wrapped height using the same width and line height as its renderer. */
+ export function estimatePageImageCaptionHeight(
+@@ -196,9 +200,10 @@ export function calculatePageImageTextWraps(
+   images: readonly NotePageImage[],
+   page: PageFlowRect,
+   text: PageFlowRect,
+-  gap = DEFAULT_TEXT_GAP,
++  spacing: PageImageSpacing = DEFAULT_TEXT_GAP,
++  minLane = minimumReadableLane(),
+ ): PageImageTextWrap[] {
+-  if (text.width <= 0 || gap < 0) return [];
++  if (text.width <= 0 || (typeof spacing === "number" && spacing < 0)) return [];
+ 
+   const textRight = text.left + text.width;
+   const textCenter = text.left + text.width / 2;
+@@ -221,11 +226,19 @@ export function calculatePageImageTextWraps(
+     const overlapRight = Math.min(textRight, imageRight);
+     const overlapWidth = overlapRight - overlapLeft;
+ 
+-    // Ignore frames that are outside the reading column or finish above it.
+-    if (overlapWidth <= 0 || imageBottom <= text.top) continue;
++    const { inline: gap, block } = typeof spacing === "number"
++      ? { inline: spacing, block: spacing }
++      : spacing(image.width, text.width, overlapWidth);
+ 
+-    const top = Math.max(0, imageTop - text.top - gap);
+-    const bottom = Math.max(0, imageBottom - text.top + gap);
++    // Ignore frames whose clearance never reaches the column. An image that
++    // merely touches the column edge still needs its gap.
++    if (
++      imageRight + gap <= text.left || imageLeft - gap >= textRight ||
++      imageBottom + block <= text.top
++    ) continue;
++
++    const top = Math.max(0, imageTop - text.top - block);
++    const bottom = Math.max(0, imageBottom - text.top + block);
+     if (bottom <= top) continue;
+     height = Math.max(height, bottom);
+ 
+@@ -287,18 +300,20 @@ export function calculatePageImageTextWraps(
+     const bottom = sideBoundaries[index + 1] as number;
+     if (bottom <= top) continue;
+ 
++    // A float blocks everything from its column edge to the image's far side,
++    // including any empty strip before the image.
+     const leftWidth = leftImages.reduce((maximum, image) =>
+       image.top < bottom && image.bottom > top
+-        ? Math.max(maximum, image.right - image.left)
++        ? Math.max(maximum, image.right)
+         : maximum,
+     0);
+     const rightWidth = rightImages.reduce((maximum, image) =>
+       image.top < bottom && image.bottom > top
+-        ? Math.max(maximum, image.right - image.left)
++        ? Math.max(maximum, image.boxWidth)
+         : maximum,
+     0);
+ 
+-    if (text.width - leftWidth - rightWidth < MIN_TEXT_WRAP_LANE_WIDTH) {
++    if (text.width - leftWidth - rightWidth < minLane) {
+       breakIntervals.push({ top, bottom, left: 0, right: text.width });
+     }
+   }
+diff --git a/apps/desktop/src/renderer/components/useNoteColumn.ts b/apps/desktop/src/renderer/components/useNoteColumn.ts
+new file mode 100644
+index 0000000..b5c8b20
+--- /dev/null
++++ b/apps/desktop/src/renderer/components/useNoteColumn.ts
+@@ -0,0 +1,69 @@
++import { useLayoutEffect, useState, type RefObject } from "react";
++import type { NotePageImage } from "@kos/domain";
++import { getRenderedPageImageX } from "./page-image-bounds";
++import { resolveNoteColumn, type NoteColumn } from "./page-image-spacing";
++
++/** Matches the note-shell container query that reveals the table of contents. */
++const OUTLINE_MIN_WIDTH = 1040;
++
++/**
++ * Measures the page and resolves the reading column. While an image is being
++ * dragged the previous column is kept, so the text does not jump under the pointer.
++ */
++export function useNoteColumn(
++  pageRef: RefObject<HTMLDivElement | null>,
++  images: readonly NotePageImage[],
++  { enabled, frozen }: { enabled: boolean; frozen: boolean },
++): NoteColumn | null {
++  const [column, setColumn] = useState<NoteColumn | null>(null);
++
++  useLayoutEffect(() => {
++    const page = pageRef.current;
++    const main = page?.closest<HTMLElement>(".main");
++    if (!page || !main) return;
++    const layout = page.querySelector(".note-layout");
++
++    const measure = () => {
++      if (frozen) return;
++      const pageRect = page.getBoundingClientRect();
++      const bounds = {
++        pageLeft: pageRect.left,
++        pageWidth: page.clientWidth,
++        pageHeight: page.clientHeight,
++        mainLeft: main.getBoundingClientRect().left,
++        mainClientLeft: main.clientLeft,
++        mainClientWidth: main.clientWidth,
++      };
++      // Never trade the outline away: it needs the full-width layout.
++      const outlineNeedsRoom = main.clientWidth >= OUTLINE_MIN_WIDTH &&
++        layout?.querySelector(":scope > .note-toc") != null;
++      const next = enabled && !outlineNeedsRoom
++        ? resolveNoteColumn(
++            images.map((image) => ({
++              ...image,
++              x: getRenderedPageImageX(image.x, image.width, image.height, bounds),
++            })),
++            page.clientWidth,
++            main.clientHeight,
++          )
++        : null;
++      setColumn((current) =>
++        current?.left === next?.left && current?.width === next?.width ? current : next,
++      );
++    };
++
++    measure();
++    if (typeof ResizeObserver === "undefined") return;
++    const observer = new ResizeObserver(measure);
++    observer.observe(main);
++    observer.observe(page);
++    const outline = new MutationObserver(measure);
++    if (layout) outline.observe(layout, { childList: true });
++    return () => {
++      observer.disconnect();
++      outline.disconnect();
++    };
++  });
++
++  return column;
++}
+diff --git a/apps/desktop/src/renderer/styles/note.css b/apps/desktop/src/renderer/styles/note.css
+index c1899f7..14186e8 100644
+--- a/apps/desktop/src/renderer/styles/note.css
++++ b/apps/desktop/src/renderer/styles/note.css
+@@ -3744,4 +3744,28 @@
+     width: 100%;
+     margin: 0;
+   }
+-}
+\ No newline at end of file
++}
++/* ---------- Adaptive image-to-text spacing ---------- */
++/* Beside a vertical banner the gutter grows with the free pane (20-128px per
++   side) and the measure stops at a comfortable 34em instead of filling it.
++   Layouts with side panels keep their own grid tracks. */
++.main--banner-vertical .note--banner-vertical .note-layout:not(.has-comments):not(:has(.note-toc)) > .note-content {
++  width: min(34em, calc(100% - 2 * clamp(20px, 14cqi, 128px)));
++}
++
++/* On narrow panes every pixel of measure matters more than the gutter. */
++@container note-shell (max-width: 520px) {
++  .main--banner-vertical .note--banner-vertical .note-layout:not(.has-comments):not(:has(.note-toc)) > .note-content {
++    width: calc(100% - 32px);
++  }
++}
++
++/* Below a horizontal banner, leave air in proportion to the reading pane. */
++.note--banner-horizontal .note-layout {
++  padding-top: clamp(0px, 3cqi - 12px, 24px);
++}
++
++/* Avoid stranded words in the shorter lines beside images. */
++.note-body p {
++  text-wrap: pretty;
++}

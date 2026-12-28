@@ -1,4 +1,9 @@
 import type { NotePageImage } from "@kos/domain";
+import {
+  estimatePageImageCaptionHeight,
+  PAGE_IMAGE_CAPTION_GAP,
+} from "./page-image-text-flow";
+import { MIN_READABLE_LANE, PAGE_IMAGE_GAP, type ImageGap } from "./page-image-spacing";
 
 export interface HeaderFlowPoint {
   left: number;
@@ -19,9 +24,6 @@ export interface HeaderFlowLayout {
   titleFontSize: number;
 }
 
-const DEFAULT_GAP = 18;
-const MIN_HEADER_LANE = 220;
-const MIN_HEADER_LANE_RATIO = 0.5;
 const MAX_TITLE_SIZE = 48;
 
 /**
@@ -34,8 +36,11 @@ export function calculateHeaderFlowLayout(
   images: readonly NotePageImage[],
   page: HeaderFlowPoint,
   container: HeaderFlowRect,
-  gap = DEFAULT_GAP,
+  spacing: number | ImageGap = PAGE_IMAGE_GAP,
+  /** Space the header already has above its first visible element. */
+  leading = 0,
 ): HeaderFlowLayout {
+  const inline = typeof spacing === "number" ? spacing : spacing.inline;
   if (container.width <= 0 || container.height <= 0) {
     return { left: 0, width: Math.max(0, container.width), topOffset: 0, titleFontSize: MAX_TITLE_SIZE };
   }
@@ -45,14 +50,17 @@ export function calculateHeaderFlowLayout(
   const blocked = images
     .map((image) => {
       const top = page.top + image.y;
-      const bottom = top + image.height;
-      const left = Math.max(container.left, page.left + image.x - gap);
-      const right = Math.min(containerRight, page.left + image.x + image.width + gap);
+      const captionHeight = estimatePageImageCaptionHeight(image);
+      const imageLeft = page.left + image.x;
+      const bottom = top + image.height +
+        (captionHeight > 0 ? PAGE_IMAGE_CAPTION_GAP + captionHeight : 0);
+      const left = Math.max(container.left, imageLeft - inline);
+      const right = Math.min(containerRight, imageLeft + image.width + inline);
 
       if (right <= left || bottom <= container.top || top >= containerBottom) return null;
-      return { left, right, bottom };
+      return { left, right, bottom, clearance: bottom + inline };
     })
-    .filter((item): item is { left: number; right: number; bottom: number } => item !== null);
+    .filter((item): item is { left: number; right: number; bottom: number; clearance: number } => item !== null);
 
   if (blocked.length === 0) {
     return {
@@ -71,11 +79,11 @@ export function calculateHeaderFlowLayout(
     (item) => item.left <= containerCenter && item.right >= containerCenter,
   );
   if (crossesContainerCenter) {
-    const lowestImageBottom = Math.max(...blocked.map((item) => item.bottom));
+    const lowestClearance = Math.max(...blocked.map((item) => item.clearance));
     return {
       left: 0,
       width: container.width,
-      topOffset: Math.max(0, lowestImageBottom + gap - container.top),
+      topOffset: Math.max(0, lowestClearance - container.top - leading),
       titleFontSize: MAX_TITLE_SIZE,
     };
   }
@@ -106,15 +114,8 @@ export function calculateHeaderFlowLayout(
     .map((interval) => ({ ...interval, width: interval.right - interval.left }))
     .sort((a, b) => b.width - a.width)[0];
 
-  // Keep the heading in a substantial lane beside an image. If the
-  // available lane is narrower than half of the article content width,
-  // move the heading below the image instead of compressing its layout.
-  const minimumLaneWidth = Math.max(
-    MIN_HEADER_LANE,
-    container.width * MIN_HEADER_LANE_RATIO,
-  );
-
-  if (best && best.width >= minimumLaneWidth) {
+  // The header uses the same readable lane as the body, so both move together.
+  if (best && best.width >= MIN_READABLE_LANE) {
     return {
       left: best.left - container.left,
       width: best.width,
@@ -123,11 +124,11 @@ export function calculateHeaderFlowLayout(
     };
   }
 
-  const lowestImageBottom = Math.max(...blocked.map((item) => item.bottom));
+  const lowestClearance = Math.max(...blocked.map((item) => item.clearance));
   return {
     left: 0,
     width: container.width,
-    topOffset: Math.max(0, lowestImageBottom + gap - container.top),
+    topOffset: Math.max(0, lowestClearance - container.top - leading),
     titleFontSize: MAX_TITLE_SIZE,
   };
 }

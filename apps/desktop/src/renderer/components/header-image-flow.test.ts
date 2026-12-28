@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { NotePageImage } from "@kos/domain";
-import { calculateHeaderFlowLayout, type HeaderFlowRect } from "./header-image-flow";
+import { calculateHeaderFlowLayout as calculate, type HeaderFlowRect } from "./header-image-flow";
+
+/** These geometry cases pin their own gap, independent of the product spacing. */
+const calculateHeaderFlowLayout = (
+  images: Parameters<typeof calculate>[0], page: Parameters<typeof calculate>[1], container: Parameters<typeof calculate>[2],
+) => calculate(images, page, container, 18);
 
 const page = { left: 100, top: 50 };
 const header: HeaderFlowRect = { left: 300, top: 200, width: 760, height: 190 };

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { NotePageImage } from "@kos/domain";
-import { calculatePageImageTextWraps, type PageFlowRect } from "./page-image-text-flow";
+import { calculatePageImageTextWraps as calculate, type PageFlowRect } from "./page-image-text-flow";
+
+/** These geometry cases pin their own gap, independent of the product spacing. */
+const calculatePageImageTextWraps = (
+  images: Parameters<typeof calculate>[0], page: Parameters<typeof calculate>[1], text: Parameters<typeof calculate>[2],
+) => calculate(images, page, text, 22);
 
 const page: PageFlowRect = { left: 100, top: 50, width: 1000, height: 900 };
 const text: PageFlowRect = { left: 300, top: 250, width: 640, height: 120 };

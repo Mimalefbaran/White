@@ -1,4 +1,5 @@
 import type { NotePageImage } from "@kos/domain";
+import { MIN_READABLE_LANE, PAGE_IMAGE_GAP, type ImageGap } from "./page-image-spacing";
 
 export interface PageFlowRect {
   left: number;
@@ -33,12 +34,10 @@ interface SideImageRect extends ExclusionRect {
   rightInset: number;
 }
 
-const DEFAULT_TEXT_GAP = 22;
 export const PAGE_IMAGE_CAPTION_GAP = 8;
 const PAGE_IMAGE_CAPTION_LINE_HEIGHT = 19;
 const PAGE_IMAGE_CAPTION_AVERAGE_CHARACTER_WIDTH = 7;
 
-const MIN_TEXT_WRAP_LANE_WIDTH = 360;
 
 /** Estimates the caption's wrapped height using the same width and line height as its renderer. */
 export function estimatePageImageCaptionHeight(
@@ -196,8 +195,11 @@ export function calculatePageImageTextWraps(
   images: readonly NotePageImage[],
   page: PageFlowRect,
   text: PageFlowRect,
-  gap = DEFAULT_TEXT_GAP,
+  spacing: number | ImageGap = PAGE_IMAGE_GAP,
 ): PageImageTextWrap[] {
+  const { inline: gap, block } = typeof spacing === "number"
+    ? { inline: spacing, block: spacing }
+    : spacing;
   if (text.width <= 0 || gap < 0) return [];
 
   const textRight = text.left + text.width;
@@ -221,11 +223,15 @@ export function calculatePageImageTextWraps(
     const overlapRight = Math.min(textRight, imageRight);
     const overlapWidth = overlapRight - overlapLeft;
 
-    // Ignore frames that are outside the reading column or finish above it.
-    if (overlapWidth <= 0 || imageBottom <= text.top) continue;
+    // Ignore frames whose clearance never reaches the column. An image that
+    // merely touches the column edge still needs its gap.
+    if (
+      imageRight + gap <= text.left || imageLeft - gap >= textRight ||
+      imageBottom + block <= text.top
+    ) continue;
 
-    const top = Math.max(0, imageTop - text.top - gap);
-    const bottom = Math.max(0, imageBottom - text.top + gap);
+    const top = Math.max(0, imageTop - text.top - block);
+    const bottom = Math.max(0, imageBottom - text.top + block);
     if (bottom <= top) continue;
     height = Math.max(height, bottom);
 
@@ -287,18 +293,20 @@ export function calculatePageImageTextWraps(
     const bottom = sideBoundaries[index + 1] as number;
     if (bottom <= top) continue;
 
+    // A float blocks everything from its column edge to the image's far side,
+    // including any empty strip before the image.
     const leftWidth = leftImages.reduce((maximum, image) =>
       image.top < bottom && image.bottom > top
-        ? Math.max(maximum, image.right - image.left)
+        ? Math.max(maximum, image.right)
         : maximum,
     0);
     const rightWidth = rightImages.reduce((maximum, image) =>
       image.top < bottom && image.bottom > top
-        ? Math.max(maximum, image.right - image.left)
+        ? Math.max(maximum, image.boxWidth)
         : maximum,
     0);
 
-    if (text.width - leftWidth - rightWidth < MIN_TEXT_WRAP_LANE_WIDTH) {
+    if (text.width - leftWidth - rightWidth < MIN_READABLE_LANE) {
       breakIntervals.push({ top, bottom, left: 0, right: text.width });
     }
   }

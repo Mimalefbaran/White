@@ -71,6 +71,8 @@ export function NoteHeader({
           width: containerRect.width,
           height: naturalHeaderHeight,
         },
+        undefined,
+        Number.parseFloat(getComputedStyle(currentHeader.firstElementChild!).marginTop) || 0,
       );
 
       setLayout((current) =>

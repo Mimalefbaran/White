@@ -25,6 +25,7 @@ import { LeftRail, RightRail } from "./components/Rails";
 import { RightSidebarToggle, SidebarToggle, TabStrip } from "./components/TopBar";
 import { DESIGN_FIXTURE, UNTITLED } from "./design";
 import { useNote } from "./useNote";
+import { PAGE_IMAGE_SPACE } from "./components/page-image-spacing";
 
 const PAGE_IMAGE_DEFAULT_WIDTH = 480;
 
@@ -486,7 +487,10 @@ export function App() {
       <div className="line line--h" />
 
       <LeftRail />
-      <main className={"main" + mainBannerClass} style={mainBannerStyle}>
+      <main
+        className={"main" + mainBannerClass}
+        style={{ ...mainBannerStyle, "--page-image-space": `${PAGE_IMAGE_SPACE}px` } as CSSProperties}
+      >
         <div className="editor-toolbar-row">
           <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
           <EditingToolbar
