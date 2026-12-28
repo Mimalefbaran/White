@@ -776,7 +776,7 @@ try {
     await paragraph.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
     for (const name of ["Cut", "Copy", "Paste", "Paste as plain text", "Select all", "Insert horizontal divider"]) {
-      assert.equal(await menu.getByRole("menuitem", { name }).count(), 1, name + " is available");
+      assert.equal(await menu.getByRole("menuitem", { name, exact: true }).count(), 1, name + " is available");
     }
 
     // Commands already available in EditingToolbar must not be duplicated here.
