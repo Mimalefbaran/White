@@ -2611,16 +2611,7 @@
   box-shadow: 0 0 8px rgb(255 255 255 / 22%);
   content: "";
   pointer-events: none;
-  /* The horizontal edge changes with submenu placement; only animate the
-     active row position so the guide never sweeps across the menu surface. */
   transition: top 140ms cubic-bezier(0.2, 0.75, 0.25, 1);
-}
-
-/* When the submenu opens to the left, move the root guide to the outer edge.
-   This keeps it out of the 12px overlap where the submenu's guide sits. */
-.page-image-context-menu--submenu-left::before {
-  right: -2px;
-  left: auto;
 }
 
 .page-image-context-menu--submenu-open,
@@ -2689,7 +2680,7 @@
 .page-image-context-menu__submenu-panel {
   position: absolute;
   top: -6px;
-  left: calc(100% - 12px);
+  left: calc(100% - 4px);
   z-index: 4;
   display: flex;
   flex-direction: column;
@@ -2730,7 +2721,7 @@
 }
 
 .page-image-context-menu__submenu-panel--left {
-  right: calc(100% - 12px);
+  right: calc(100% - 4px);
   left: auto;
 }
 
@@ -2765,7 +2756,7 @@
 
 .page-image-context-menu__nested-panel {
   top: -6px;
-  left: calc(100% - 12px);
+  left: calc(100% - 4px);
   z-index: 6;
   min-width: 216px;
   max-width: min(240px, calc(100vw - 16px));
@@ -2774,14 +2765,13 @@
 }
 
 .page-image-context-menu__nested-panel--left {
-  right: calc(100% - 12px);
+  right: calc(100% - 4px);
   left: auto;
 }
 
 .page-image-context-menu__nested-panel--left::before {
   top: var(--menu-indicator-y, 22px);
-  /* Keep the nested guide visibly separate from its parent's guide glow. */
-  right: -6px;
+  right: 0;
   left: auto;
   transform: translateX(50%);
 }
