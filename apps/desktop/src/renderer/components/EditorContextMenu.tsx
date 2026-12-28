@@ -2,7 +2,7 @@ import type { Editor } from "@tiptap/core";
 import {
   ClipboardPaste, ClipboardType, Copy, ExternalLink, Link2, Minus, Scissors, TextSelect,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import "../styles/editor-context-menu.css";
 
@@ -184,7 +184,7 @@ export function EditorContextMenu({ editor }: { editor: Editor | null }) {
     updateIndicator(target);
   };
 
-  const onFocusCapture = (event: React.FocusEvent<HTMLDivElement>) => {
+  const onFocusCapture = (event: ReactFocusEvent<HTMLDivElement>) => {
     const target = event.target instanceof HTMLButtonElement ? event.target : null;
     updateIndicator(target);
   };
