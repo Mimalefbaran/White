@@ -4008,6 +4008,9 @@ try {
 
     app = await launch();
     win = await app.firstWindow();
+    await win.waitForSelector(".security-screen", { timeout: 30_000 });
+    await win.locator('[data-testid="security-password"]').fill(RECOVERED_MASTER_PASSWORD);
+    await win.getByRole("button", { name: "Unlock workspace" }).click();
     await win.waitForSelector(".note-body", { timeout: 30_000 });
 
     const restoredBanner = win.locator(".page-image");
@@ -4033,6 +4036,9 @@ try {
 
   app = await launch();
   win = await app.firstWindow();
+  await win.waitForSelector(".security-screen", { timeout: 30_000 });
+  await win.locator('[data-testid="security-password"]').fill(RECOVERED_MASTER_PASSWORD);
+  await win.getByRole("button", { name: "Unlock workspace" }).click();
   await win.waitForSelector(".note-body", { timeout: 30_000 });
 
   await step("a removed page image stays removed after restart", async () => {
