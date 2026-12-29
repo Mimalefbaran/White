@@ -549,10 +549,12 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
   ) => {
     event.preventDefault();
     const bounds = tabsRef.current?.getBoundingClientRect();
+    const menuWidth = 220;
     const left = bounds
-      ? Math.max(0, Math.min(event.clientX - bounds.left, bounds.width - 220))
-      : 0;
-    setContextMenu({ tabId, left, top: 46 });
+      ? Math.max(bounds.left, Math.min(event.clientX, bounds.right - menuWidth))
+      : event.clientX;
+    const top = bounds ? bounds.top + 46 : event.clientY;
+    setContextMenu({ tabId, left, top });
   };
 
   const handleDragStart = (
