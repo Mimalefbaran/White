@@ -456,6 +456,80 @@ try {
   });
 
 
+  await step("security settings are a regular tab with minimal 1px separators", async () => {
+    await win.getByRole("button", { name: "Settings" }).click();
+    const settingsTab = win.locator('.tab[data-tab-id="settings"]');
+    await settingsTab.waitFor({ state: "visible" });
+    await win.waitForFunction(() =>
+      document.querySelector('.tab[data-tab-id="settings"]')?.getAttribute("aria-selected") === "true",
+    );
+    const settings = win.locator(".security-settings");
+    await settings.waitFor({ state: "visible" });
+    assert.equal(await settings.getAttribute("role"), null, "Settings is a page, not a modal dialog");
+    const separators = await settings.locator(".security-settings__section").evaluateAll((sections) =>
+      sections.map((section) => Number.parseFloat(getComputedStyle(section).borderBottomWidth)),
+    );
+    assert.ok(separators.length >= 3);
+    assert.ok(
+      separators.every((width) => Number.isFinite(width) && Math.abs(width - 1) < 0.5),
+      "Settings features are separated by 1px rules: " + JSON.stringify(separators),
+    );
+
+    const autoLock = settings.locator('[data-testid="settings-auto-lock"]');
+    await autoLock.selectOption("30");
+    await win.waitForFunction(() =>
+      document.querySelector('[data-testid="settings-auto-lock"]')?.value === "30",
+    );
+
+    await settings.locator('[data-testid="settings-current-password"]').fill(FIRST_MASTER_PASSWORD);
+    await settings.locator('[data-testid="settings-new-password"]').fill(RECOVERED_MASTER_PASSWORD);
+    await settings.locator('[data-testid="settings-confirm-password"]').fill(RECOVERED_MASTER_PASSWORD);
+    await settings.getByRole("button", { name: "Change passphrase" }).click();
+    await win.getByText("Master passphrase changed.").waitFor();
+
+    await settings.locator('[data-testid="settings-current-password"]').fill(RECOVERED_MASTER_PASSWORD);
+    await settings.getByRole("button", { name: "Generate new Recovery Key" }).click();
+    const rotatedRecovery = settings.locator('[data-testid="settings-recovery-key"]');
+    await rotatedRecovery.waitFor();
+    const nextRecoveryKey = (await rotatedRecovery.textContent() ?? "").trim();
+    assert.match(nextRecoveryKey, /^[0-9A-F]{4}(-[0-9A-F]{4}){11}$/);
+    assert.notEqual(nextRecoveryKey, recoveryKey);
+    recoveryKey = nextRecoveryKey;
+    await settings.getByLabel("I have saved this Recovery Key somewhere safe.").check();
+    await settings.getByRole("button", { name: "Done" }).click();
+
+    const vaultText = readFileSync(join(dataDir, "workspace", "security.json"), "utf8");
+    assert.ok(!vaultText.includes(FIRST_MASTER_PASSWORD));
+    assert.ok(!vaultText.includes(RECOVERED_MASTER_PASSWORD));
+    assert.ok(!vaultText.includes(recoveryKey));
+
+    await settings.getByRole("button", { name: "Lock workspace now" }).click();
+    await win.waitForSelector('.security-screen[data-stage="intro"]', { timeout: 10_000 });
+    await win.waitForSelector('.security-screen[data-stage="revealed"]', { timeout: 5_000 });
+
+    const password = win.locator('[data-testid="security-password"]');
+    await password.fill(FIRST_MASTER_PASSWORD);
+    await win.getByRole("button", { name: "Unlock workspace" }).click();
+    await win.getByRole("alert").waitFor();
+    assert.match(await win.getByRole("alert").textContent() ?? "", /incorrect/i);
+
+    await password.fill(RECOVERED_MASTER_PASSWORD);
+    await win.getByRole("button", { name: "Unlock workspace" }).click();
+    await win.waitForSelector(".note-body", { timeout: 30_000 });
+
+    await win.getByRole("button", { name: "Settings" }).click();
+    const reopenedSettingsTab = win.locator('.tab[data-tab-id="settings"]');
+    await reopenedSettingsTab.waitFor({ state: "visible" });
+    const reopenedSettings = win.locator(".security-settings");
+    await reopenedSettings.waitFor({ state: "visible" });
+    await win.waitForFunction(() =>
+      document.querySelector('[data-testid="settings-auto-lock"]')?.value === "30",
+    );
+    await reopenedSettingsTab.locator(".tab__close").click();
+    await win.waitForSelector(".note-body", { state: "visible" });
+    assert.equal(await win.locator('.tab[data-tab-id="settings"]').count(), 0);
+  });
+
   await step("breadcrumb path only appears when it fits before toolbar controls", async () => {
     const row = win.locator(".editor-toolbar-row");
     const breadcrumb = win.locator(".breadcrumb");

@@ -7,6 +7,7 @@ import { Breadcrumb } from "./components/Breadcrumb";
 import { EditingToolbar } from "./components/EditingToolbar";
 import { NoteEditor } from "./components/NoteEditor";
 import { NewTabPage } from "./components/NewTabPage";
+import { SecuritySettings } from "./components/SecuritySettings";
 import { TableOfContents } from "./components/TableOfContents";
 import { NoteHeader } from "./components/NoteHeader";
 import { PageImageElement } from "./components/PageImageElement";
@@ -51,6 +52,58 @@ export function App() {
   });
   const [editorBinding, setEditorBinding] = useState<{ noteId: string | null; editor: Editor | null }>({ noteId: null, editor: null });
   const [commentSidebar, setCommentSidebar] = useState<{ noteId: string | null; visible: boolean }>({ noteId: null, visible: false });
+  const [autoLockMinutes, setAutoLockMinutes] = useState(5);
+
+  useEffect(() => {
+    let cancelled = false;
+    window.kos.security.getPreferences().then((preferences) => {
+      if (!cancelled) setAutoLockMinutes(preferences.autoLockMinutes);
+    }).catch((error: unknown) => {
+      console.error("[security] Could not load workspace preferences:", error);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (autoLockMinutes <= 0) return;
+    let timer: number | undefined;
+    let lastPointerMove = 0;
+    const scheduleLock = () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        void window.kos.security.lock().catch((error: unknown) => {
+          console.error("[security] Automatic lock failed:", error);
+        });
+      }, autoLockMinutes * 60_000);
+    };
+    const onPointerMove = () => {
+      const now = Date.now();
+      if (now - lastPointerMove < 900) return;
+      lastPointerMove = now;
+      scheduleLock();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") scheduleLock();
+    };
+
+    window.addEventListener("pointerdown", scheduleLock);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("keydown", scheduleLock);
+    window.addEventListener("wheel", scheduleLock, { passive: true });
+    window.addEventListener("touchstart", scheduleLock, { passive: true });
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    scheduleLock();
+
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      window.removeEventListener("pointerdown", scheduleLock);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("keydown", scheduleLock);
+      window.removeEventListener("wheel", scheduleLock);
+      window.removeEventListener("touchstart", scheduleLock);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [autoLockMinutes]);
   const onEditorReady = useCallback((instance: Editor | null) => {
     setEditorBinding({ noteId: note?.id ?? null, editor: instance });
   }, [note?.id]);
@@ -116,15 +169,22 @@ export function App() {
   if (!note) return null;
 
   const label = title.trim() === "" ? UNTITLED : title;
-  const isNewTabActive = tabState.activeTab !== "note";
+  const isSettingsActive = tabState.activeTab === "settings";
+  const isNewTabActive = tabState.activeTab !== "note" && !isSettingsActive;
   const showNoteTab = tabState.openTabs.includes("note");
-  const newTabs = tabState.openTabs
-    .filter((id) => id !== "note")
-    .map((id, index) => ({
-      id,
-      label: index === 0 ? "New tab" : "New tab " + (index + 1),
-    }));
-  const otherTabs = tabState.openTabs.length === 1 && showNoteTab ? DESIGN_FIXTURE.otherTabs : [];
+  const settingsLabel = window.localStorage.getItem("kos-language") === "fa" ? "تنظیمات" : "Settings";
+  const nonNoteTabs = tabState.openTabs.filter((id) => id !== "note");
+  const newTabIds = nonNoteTabs.filter((id) => id !== "settings");
+  const newTabs = nonNoteTabs.map((id) => id === "settings"
+    ? { id, kind: "settings", label: settingsLabel }
+    : {
+        id,
+        kind: "new-tab",
+        label: newTabIds.indexOf(id) === 0 ? "New tab" : "New tab " + (newTabIds.indexOf(id) + 1),
+      });
+  const otherTabs = tabState.openTabs.every((id) => id === "note" || id === "settings") && showNoteTab
+    ? DESIGN_FIXTURE.otherTabs
+    : [];
 
   const selectTab = (tabId: string) => {
     setTabState((current) =>
@@ -141,6 +201,16 @@ export function App() {
         nextNewTabId: current.nextNewTabId + 1,
       };
     });
+  };
+
+  const openSettingsTab = () => {
+    setTabState((current) => ({
+      ...current,
+      openTabs: current.openTabs.includes("settings")
+        ? current.openTabs
+        : [...current.openTabs, "settings"],
+      activeTab: "settings",
+    }));
   };
 
   const closeTab = (tabId: string) => {
@@ -545,12 +615,17 @@ export function App() {
       <RightSidebarToggle />
 
 
-      <LeftRail />
+      <LeftRail onSettings={openSettingsTab} />
       <main
         className={"main" + mainBannerClass}
         style={{ ...mainBannerStyle, "--page-image-space": `${PAGE_IMAGE_SPACE}px` } as CSSProperties}
       >
-        {isNewTabActive ? (
+        {isSettingsActive ? (
+          <SecuritySettings
+            autoLockMinutes={autoLockMinutes}
+            onAutoLockChange={setAutoLockMinutes}
+          />
+        ) : isNewTabActive ? (
           <NewTabPage />
         ) : (
           <>
