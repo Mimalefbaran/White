@@ -445,6 +445,10 @@ try {
   await step("New Tab pages, multiple tab selection, overflow and last-tab fallback work", async () => {
     const newTabButton = win.locator(".tabs__new");
     await newTabButton.click();
+    // The page switches on the active-tab state before TabStrip's effect
+    // synchronizes its local tab list. Wait for the new tab itself so this
+    // assertion cannot read the previous fixture tabs during that gap.
+    await win.waitForSelector('.tab[data-tab-id="new-tab-1"]');
     await win.waitForSelector(".new-tab-page");
     assert.deepEqual(
       await win.$$eval(".tab .tab__label", (els) => els.map((el) => el.textContent)),
