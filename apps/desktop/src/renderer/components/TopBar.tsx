@@ -6,7 +6,6 @@ import type {
 } from "react";
 import {
   Calendar,
-  ChevronDown,
   ChevronRight,
   File,
   FilePlus2,
@@ -453,6 +452,7 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
     );
     setTabs(nextTabs);
     setGroups((current) => current.filter((group) => group.id !== groupId));
+    setContextMenu(null);
   };
 
   const cycleGroupColor = (groupId: string) => {
