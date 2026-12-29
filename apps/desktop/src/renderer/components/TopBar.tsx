@@ -257,6 +257,7 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
   } | null>(null);
   const [nextGroupNumber, setNextGroupNumber] = useState(1);
   const tabsRef = useRef<HTMLDivElement>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!draggedTabId) return undefined;
@@ -400,6 +401,22 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  useEffect(() => {
+    if (!contextMenu) return undefined;
+
+    const onPointerDownOutside = (event: PointerEvent) => {
+      const menu = contextMenuRef.current;
+      const target = event.target;
+      if (menu && target instanceof Node && menu.contains(target)) return;
+      setContextMenu(null);
+    };
+
+    document.addEventListener("pointerdown", onPointerDownOutside, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDownOutside, true);
+    };
+  }, [contextMenu]);
 
   const applyTabMembership = (nextTabs: TabItem[], expandGroupId?: string) => {
     setTabs(nextTabs);
@@ -843,6 +860,7 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
 
         {contextMenu && contextTab && (
           <div
+            ref={contextMenuRef}
             className="tabs__context-menu"
             role="menu"
             style={{ left: contextMenu.left, top: contextMenu.top }}
