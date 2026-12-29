@@ -163,13 +163,6 @@ export function App() {
     });
   };
 
-  const openRecentFile = () => {
-    setTabState((current) => ({
-      ...current,
-      openTabs: ["note"],
-      activeTab: "note",
-    }));
-  };
   const editor = editorBinding.noteId === note.id ? editorBinding.editor : null;
   const commentsVisible = commentSidebar.noteId === note.id && commentSidebar.visible;
   const expandedImage = expandedImageId
@@ -558,7 +551,7 @@ export function App() {
         style={{ ...mainBannerStyle, "--page-image-space": `${PAGE_IMAGE_SPACE}px` } as CSSProperties}
       >
         {isNewTabActive ? (
-          <NewTabPage recentFileTitle={label} onOpenRecentFile={openRecentFile} />
+          <NewTabPage />
         ) : (
           <>
 
