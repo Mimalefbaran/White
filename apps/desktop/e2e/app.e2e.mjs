@@ -4232,7 +4232,9 @@ try {
       };
     });
     assert.equal(hoverRing.outlineStyle, "solid");
-    assertCssPixelNear(hoverRing.outlineWidth, 2, "The hover focus ring keeps its 2px outline");
+    // Electron/Chromium can expose the authored 2px outline as 1.6 CSS px
+    // under the Windows display/page scale used by the desktop test runner.
+    assertCssPixelNear(hoverRing.outlineWidth, 2, "The hover focus ring keeps its 2px outline", 0.5);
     assert.equal(hoverRing.outlineColor, "rgb(255, 255, 255)");
     assert.equal(hoverRing.outlineOffset, "1px");
 
@@ -4250,7 +4252,7 @@ try {
     });
     assert.equal(persistentRing.selected, true);
     assert.equal(persistentRing.outlineStyle, "solid");
-    assertCssPixelNear(persistentRing.outlineWidth, 2, "The persistent focus ring keeps its 2px outline");
+    assertCssPixelNear(persistentRing.outlineWidth, 2, "The persistent focus ring keeps its 2px outline", 0.5);
     assert.equal(persistentRing.outlineColor, "rgb(255, 255, 255)");
     assert.equal(persistentRing.outlineOffset, "1px");
 
