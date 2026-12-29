@@ -199,8 +199,12 @@
 /* The + button gets a hover/focus affordance and a compact tooltip. */
 .tabs__new {
   position: relative;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  margin: auto;
   color: var(--fg-muted);
-  border-radius: 6px;
+  border-radius: 8px;
   transition: color 120ms ease, background-color 120ms ease;
 }
 
