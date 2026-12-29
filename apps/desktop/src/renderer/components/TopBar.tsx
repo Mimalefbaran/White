@@ -43,6 +43,7 @@ interface TabProps extends TabItem {
   onClose?: () => void;
   dragged: boolean;
   dropPosition: DropPosition | null;
+  groupName?: string;
   contextMenuOpen: boolean;
   onContextMenu: (event: ReactMouseEvent<HTMLDivElement>, tabId: string) => void;
   onDragStart: (event: ReactDragEvent<HTMLDivElement>, tabId: string) => void;
@@ -86,6 +87,7 @@ function Tab({
   groupId,
   dragged,
   dropPosition,
+  groupName,
   contextMenuOpen,
   onContextMenu,
   onDragStart,
@@ -109,6 +111,7 @@ function Tab({
     <div
       className={className}
       data-tab-id={id}
+      data-group-name={groupId ? groupName : undefined}
       role="tab"
       aria-selected={active}
       tabIndex={onSelect ? 0 : -1}
@@ -679,6 +682,7 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
                       contextMenuOpen={contextMenu?.tabId === tab.id}
                       dragged={draggedTabId === tab.id}
                       dropPosition={dropTarget?.id === tab.id ? dropTarget.position : null}
+                      groupName={group.name}
                       onContextMenu={handleContextMenu}
                       onDragStart={handleDragStart}
                       onDragOverTab={handleDragOverTab}
