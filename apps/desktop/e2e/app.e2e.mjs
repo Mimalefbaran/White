@@ -1029,6 +1029,12 @@ try {
     assert.notEqual(island.background, "rgba(0, 0, 0, 0)");
     assert.equal(island.labelOpacity, "0", "the hovered tab label is replaced by the group-name control");
     assert.equal(island.activeIndicatorHeight, "2px", "hovering an inactive member must not expand the active tab");
+    const closeControlState = await canvasTab.locator(".tab__close").evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { opacity: style.opacity, pointerEvents: style.pointerEvents };
+    });
+    assert.equal(closeControlState.opacity, "0", "the tab close control is covered by the expanded capsule");
+    assert.equal(closeControlState.pointerEvents, "none", "the hidden close control cannot intercept capsule interactions");
     assert.equal(island.borderWidth, "1px");
     assert.equal(island.radius, 10, "the expanded capsule uses a consistent 10px corner radius");
     assert.equal(island.borderColor, island.activeBackground, "the capsule border matches the top-bar background");
@@ -1044,6 +1050,29 @@ try {
       return note?.getAttribute("data-group-name") === "Research" &&
         canvas?.getAttribute("data-group-name") === "Research";
     });
+
+    // Right-clicking the open capsule must show the group context menu outside
+    // the horizontally scrolling tab viewport.
+    await canvasTab.locator(".tab__group-name").click({ button: "right" });
+    const capsuleContextMenu = win.locator(".tabs__context-menu");
+    await capsuleContextMenu.waitFor({ state: "visible" });
+    assert.equal(await capsuleContextMenu.getByRole("menuitem", { name: "Change group color" }).count(), 1);
+    assert.equal(await capsuleContextMenu.getByRole("menuitem", { name: "Collapse group" }).count(), 1);
+    assert.equal(await capsuleContextMenu.getByRole("menuitem", { name: "Ungroup tabs" }).count(), 1);
+    const menuPositioning = await capsuleContextMenu.evaluate((menu) => {
+      const style = getComputedStyle(menu);
+      return {
+        position: style.position,
+        left: menu.getBoundingClientRect().left,
+        right: menu.getBoundingClientRect().right,
+        tabsRight: menu.parentElement.getBoundingClientRect().right,
+      };
+    });
+    assert.equal(menuPositioning.position, "fixed", "the group menu escapes the tab scroller");
+    assert.ok(menuPositioning.left >= 0);
+    assert.ok(menuPositioning.right <= menuPositioning.tabsRight);
+    await win.keyboard.press("Escape");
+    await capsuleContextMenu.waitFor({ state: "detached" });
 
     // Escape cancels a subsequent rename without changing the saved group name.
     await canvasTab.locator(".tab__group-name").click();
