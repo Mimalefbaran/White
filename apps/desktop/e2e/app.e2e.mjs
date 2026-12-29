@@ -1187,11 +1187,21 @@ try {
     });
 
     // Escape cancels a subsequent rename without changing the saved group name.
+    // The menu action opened the capsule on the note tab, so explicitly hover
+    // the canvas member and wait for its delayed rename control to become active.
+    await canvasTab.hover({ position: { x: 100, y: 5 } });
+    await win.waitForFunction(() => {
+      const canvas = document.querySelector('[data-tab-id="canvas"].tab--group-indicator-hovered');
+      const name = canvas?.querySelector(".tab__group-name");
+      return name instanceof HTMLElement &&
+        name.getAttribute("aria-hidden") === "false" &&
+        getComputedStyle(name).opacity === "1";
+    });
     await canvasTab.locator(".tab__group-name").click();
     await groupNameInput.fill("Discard this name");
     await groupNameInput.press("Escape");
     await win.waitForFunction(() =>
-      document.querySelector('[data-tab-id="canvas"]')?.getAttribute("data-group-name") === "Research",
+      document.querySelector('[data-tab-id="canvas"]')?.getAttribute("data-group-name") === "Menu rename",
     );
 
     // Moving away from the hovered tab collapses its capsule.
