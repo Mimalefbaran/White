@@ -84,6 +84,24 @@ function getDropPosition(event: ReactDragEvent<HTMLDivElement>): DropPosition {
   return "group";
 }
 
+function updateTabMenuIndicatorPosition(menu: HTMLElement, target: EventTarget | null) {
+  const targetElement = target instanceof Element ? target : null;
+  const item = targetElement?.closest<HTMLElement>('[role="menuitem"]:not(:disabled)');
+  if (!item || item.closest('[role="menu"]') !== menu) return;
+
+  const menuRect = menu.getBoundingClientRect();
+  const itemRect = item.getBoundingClientRect();
+  const indicatorSize = 28;
+  const center =
+    itemRect.top + itemRect.height / 2 - menuRect.top - menu.clientTop;
+  const position = Math.min(
+    Math.max(center - indicatorSize / 2, 4),
+    Math.max(4, menu.clientHeight - indicatorSize - 4),
+  );
+
+  menu.style.setProperty("--menu-indicator-y", position.toFixed(2) + "px");
+}
+
 function Tab({
   id,
   kind,
@@ -828,6 +846,12 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
             className="tabs__context-menu"
             role="menu"
             style={{ left: contextMenu.left, top: contextMenu.top }}
+            onPointerMove={(event) =>
+              updateTabMenuIndicatorPosition(event.currentTarget, event.target)
+            }
+            onFocusCapture={(event) =>
+              updateTabMenuIndicatorPosition(event.currentTarget, event.target)
+            }
           >
             {contextTab.groupId && (() => {
               const group = groups.find((item) => item.id === contextTab.groupId);
