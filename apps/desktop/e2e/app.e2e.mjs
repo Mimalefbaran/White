@@ -4857,7 +4857,9 @@ try {
     assert.equal(rtlMetrics.bulletItemDirection, "rtl");
     assert.equal(rtlMetrics.quoteDirection, "rtl");
     assert.equal(rtlMetrics.quoteTextAlign, "right");
-    assertCssPixelNear(rtlMetrics.quoteBorderRight, 2, "The RTL blockquote keeps its 2px right border");
+    // Chromium reports authored CSS dimensions through the active Windows
+    // display scale (2px may resolve to 1.6 CSS px in this environment).
+    assertCssPixelNear(rtlMetrics.quoteBorderRight, 2, "The RTL blockquote keeps its 2px right border", 0.5);
     assert.equal(rtlMetrics.quoteBorderLeft, "0px");
 
     const sticky = await toc.evaluate((element) => ({
