@@ -1080,7 +1080,7 @@
   border-radius: 9px;
   background: var(--surface);
   color: var(--fg);
-  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.7);
+  box-shadow: var(--shadow-dialog);
 }
 
 .math-dialog__header {
@@ -1318,7 +1318,7 @@
 }
 
 .note-comments__card.is-resolved .note-comments__thread-dot {
-  background: #777;
+  background: var(--fg-subtle);
 }
 
 .note-comments__card.is-resolved::before {
@@ -1762,7 +1762,7 @@
 }
 
 .editing-toolbar__heading-menu button:focus-visible {
-  outline: 1px solid #888;
+  outline: 1px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -2004,7 +2004,7 @@
   z-index: 1;
   border-color: transparent;
   background-clip: border-box;
-  outline: 2px solid #fff;
+  outline: 2px solid var(--selection-outline);
   outline-offset: 1px;
 }
 
@@ -2984,7 +2984,7 @@
 }
 
 .locked-image-focus__arrow:disabled {
-  color: #383838;
+  color: var(--fg-subtle);
   cursor: default;
 }
 
