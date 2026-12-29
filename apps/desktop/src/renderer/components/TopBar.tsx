@@ -62,6 +62,8 @@ interface TabProps extends TabItem {
 interface TabStripProps {
   noteLabel: string;
   otherTabs: readonly { kind: string; label: string }[];
+  tabListOpen: boolean;
+  onToggleTabList: () => void;
 }
 
 const GROUP_PALETTES = [
@@ -150,7 +152,7 @@ export function SidebarToggle() {
  * Group membership remains presentation state; note data and persistence are
  * deliberately kept in their existing application layers.
  */
-export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
+export function TabStrip({ noteLabel, otherTabs, tabListOpen, onToggleTabList }: TabStripProps) {
   const [groups, setGroups] = useState<TabGroup[]>([]);
   const [tabs, setTabs] = useState<TabItem[]>([
     { id: "note", kind: "note", label: noteLabel, groupId: null },
@@ -851,7 +853,14 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
       <button type="button" className="icon-btn tabs__new" aria-label="New tab">
         <Glyph icon={Plus} />
       </button>
-      <button type="button" className="icon-btn topbar__tablist" aria-label="Tab list">
+      <button
+        type="button"
+        className="icon-btn topbar__tablist"
+        aria-label="Tab list"
+        title="Tab list"
+        aria-pressed={tabListOpen}
+        onClick={onToggleTabList}
+      >
         <Glyph icon={GalleryVerticalEnd} />
       </button>
     </div>

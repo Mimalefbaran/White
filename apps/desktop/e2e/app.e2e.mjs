@@ -3352,6 +3352,25 @@ try {
     assert.ok(Number.parseFloat(restored.imageHeight) >= Number.parseFloat(restored.height));
   });
 
+  await step("Tab List opens the overview and note preview returns to the editor", async () => {
+    await win.locator(".topbar__tablist").click();
+    await win.waitForSelector(".tabs-list");
+    assert.equal(await win.locator(".topbar__tablist").getAttribute("aria-pressed"), "true");
+    assert.deepEqual(
+      await win.$eval(".tabs-list__section-title", (els) => els.map((el) => el.textContent)),
+      ["Untitled", "Calendar", "Canvas"],
+    );
+    assert.equal(await win.locator(".tabs-list__preview").count(), 1);
+    await win.locator('.tabs-list__section[data-tab-section="calendar"] .tabs-list__toggle').click();
+    assert.equal(
+      await win.locator('.tabs-list__section[data-tab-section="calendar"] .tabs-list__toggle').getAttribute("aria-expanded"),
+      "true",
+    );
+    await win.locator(".tabs-list__preview").click();
+    await win.waitForSelector(".note-body");
+    assert.equal(await win.locator(".topbar__tablist").getAttribute("aria-pressed"), "false");
+  });
+
   await step("window content is 1280x800", async () => {
     assert.deepEqual(await win.evaluate(() => [innerWidth, innerHeight]), [1280, 800]);
   });

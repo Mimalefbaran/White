@@ -6,6 +6,7 @@ import { createUuidV7Generator, MAX_NOTE_PAGE_IMAGES } from "@kos/domain";
 import { Breadcrumb } from "./components/Breadcrumb";
 import { EditingToolbar } from "./components/EditingToolbar";
 import { NoteEditor } from "./components/NoteEditor";
+import { TabsListPage } from "./components/TabsListPage";
 import { TableOfContents } from "./components/TableOfContents";
 import { NoteHeader } from "./components/NoteHeader";
 import { PageImageElement } from "./components/PageImageElement";
@@ -37,6 +38,7 @@ const newPageImageId = createUuidV7Generator({
 
 export function App() {
   const { note, title, images, direction: noteDirection, saveError, retrySave, setTitle, setDoc, setImages } = useNote();
+  const [tabListOpen, setTabListOpen] = useState(false);
   const [editorBinding, setEditorBinding] = useState<{ noteId: string | null; editor: Editor | null }>({ noteId: null, editor: null });
   const [commentSidebar, setCommentSidebar] = useState<{ noteId: string | null; visible: boolean }>({ noteId: null, visible: false });
   const onEditorReady = useCallback((instance: Editor | null) => {
@@ -473,7 +475,12 @@ export function App() {
   return (
     <div className="app">
       <SidebarToggle />
-      <TabStrip noteLabel={label} otherTabs={DESIGN_FIXTURE.otherTabs} />
+      <TabStrip
+        noteLabel={label}
+        otherTabs={DESIGN_FIXTURE.otherTabs}
+        tabListOpen={tabListOpen}
+        onToggleTabList={() => setTabListOpen((open) => !open)}
+      />
       <RightSidebarToggle />
 
 
@@ -482,6 +489,16 @@ export function App() {
         className={"main" + mainBannerClass}
         style={{ ...mainBannerStyle, "--page-image-space": `${PAGE_IMAGE_SPACE}px` } as CSSProperties}
       >
+        {tabListOpen ? (
+          <TabsListPage
+            noteTitle={label}
+            noteDoc={note.doc}
+            pageImageCount={images.length}
+            onSelectNote={() => setTabListOpen(false)}
+          />
+        ) : (
+          <>
+
         <EditorContextMenu editor={editor} />
         <div className="editor-toolbar-row">
           <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
@@ -619,6 +636,9 @@ export function App() {
             </div>
           </article>
         </div>
+
+          </>
+        )}
       </main>
       {draggingPageImageId && snapOverlayBounds && createPortal(
         <div
