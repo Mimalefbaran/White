@@ -146,7 +146,7 @@
 }
 
 /* The active member's indicator becomes the group-name capsule. */
-.tab-group:hover .tab--active.tab--grouped::before {
+.tab-group--indicator-hovered .tab--active.tab--grouped::before {
   inset: 4px 5px;
   height: calc(100% - 8px);
   border-radius: 10px;
@@ -163,8 +163,8 @@
   z-index: 1;
 }
 
-.tab-group:hover .tab--active.tab--grouped .tab__label,
-.tab-group:hover .tab--active.tab--grouped > svg {
+.tab-group--indicator-hovered .tab--active.tab--grouped .tab__label,
+.tab-group--indicator-hovered .tab--active.tab--grouped > svg {
   opacity: 0;
   transition: opacity 140ms ease;
 }
@@ -449,5 +449,14 @@
 
   .editing-toolbar__tools::-webkit-scrollbar {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab--active::before,
+  .tab--grouped::before,
+  .tab__label,
+  .tab > svg {
+    transition-duration: 0.01ms;
   }
 }
