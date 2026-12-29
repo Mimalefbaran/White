@@ -8,6 +8,7 @@ on:
       - feat/note-table-of-contents
       - feat/encrypted-workspace-recovery
       - feat/note-banners-horizontal-vertical # Keep the active note feature branch verified.
+      - feat/canvas # Keep the canvas feature branch verified.
   pull_request:
     branches:
       - main
