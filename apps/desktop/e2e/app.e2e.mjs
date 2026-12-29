@@ -984,6 +984,7 @@ try {
     // Hovering a grouped member's top indicator expands the active member's
     // indicator into a pill and reveals the group name.
     await canvasTab.hover({ position: { x: 100, y: 1 } });
+    assert.ok((await group.getAttribute("class"))?.includes("tab-group--indicator-hovered"));
     await win.waitForFunction(() => {
       const active = document.querySelector('[data-tab-id="note"].tab--active');
       if (!active) return false;
@@ -1008,6 +1009,10 @@ try {
     assert.ok(island.height > 2);
     assert.notEqual(island.background, "rgba(0, 0, 0, 0)");
     assert.equal(island.labelOpacity, "0", "the group name replaces the active tab label while expanded");
+
+    // Moving away from the 2px group indicator must collapse the capsule again.
+    await canvasTab.hover({ position: { x: 100, y: 24 } });
+    assert.ok(!(await group.getAttribute("class"))?.includes("tab-group--indicator-hovered"));
 
     // Group-wide actions are available from a member tab's context menu.
     await noteTab.click({ button: "right" });
