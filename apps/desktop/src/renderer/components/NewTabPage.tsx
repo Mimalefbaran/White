@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { ChevronDown, FileText } from "lucide-react";
+import { ArrowUpRight, ChevronDown, FileText } from "lucide-react";
 import { Glyph } from "./Glyph";
 
 interface RecentSectionProps {
@@ -71,10 +71,23 @@ export function NewTabPage({
           <button
             type="button"
             className="new-tab__recent-file"
+            dir="auto"
+            aria-label={`Open recent file: ${recentFileTitle}`}
+            title={recentFileTitle}
             onClick={onOpenRecentFile}
           >
-            <Glyph icon={FileText} size={14} stroke={1.7} />
-            <span>{recentFileTitle}</span>
+            <span className="new-tab__recent-file-icon" aria-hidden="true">
+              <Glyph icon={FileText} size={17} stroke={1.7} />
+            </span>
+            <span className="new-tab__recent-file-copy">
+              <span className="new-tab__recent-file-title" dir="auto">
+                {recentFileTitle}
+              </span>
+              <span className="new-tab__recent-file-hint">Open recent file</span>
+            </span>
+            <span className="new-tab__recent-file-action" aria-hidden="true">
+              <Glyph icon={ArrowUpRight} size={15} stroke={1.8} />
+            </span>
           </button>
         </RecentSection>
         <RecentSection
