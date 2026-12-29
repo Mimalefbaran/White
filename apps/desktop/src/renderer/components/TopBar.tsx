@@ -31,8 +31,6 @@ interface TabGroup {
   id: string;
   name: string;
   color: string;
-  accent: string;
-  collapseColor: string;
   collapsed: boolean;
   keepEmpty?: boolean;
 }
@@ -45,7 +43,6 @@ interface TabProps extends TabItem {
   onClose?: () => void;
   dragged: boolean;
   dropPosition: DropPosition | null;
-  groupAccent?: string;
   contextMenuOpen: boolean;
   onContextMenu: (event: ReactMouseEvent<HTMLDivElement>, tabId: string) => void;
   onDragStart: (event: ReactDragEvent<HTMLDivElement>, tabId: string) => void;
@@ -69,13 +66,7 @@ interface TabStripProps {
   onNewTab: () => void;
 }
 
-const GROUP_PALETTES = [
-  { color: "#6d6ff4", accent: "#73df98", collapseColor: "#f18d72" },
-  { color: "#b86b4e", accent: "#f0b37e", collapseColor: "#8e4d3a" },
-  { color: "#287e78", accent: "#70d6bc", collapseColor: "#1d625e" },
-  { color: "#5876c9", accent: "#a7bdff", collapseColor: "#405da9" },
-  { color: "#9463b7", accent: "#d7a4ed", collapseColor: "#71458f" },
-] as const;
+const GROUP_COLORS = ["#6d6ff4", "#b86b4e", "#287e78", "#5876c9", "#9463b7"] as const;
 
 function getDropPosition(event: ReactDragEvent<HTMLDivElement>): DropPosition {
   const rect = event.currentTarget.getBoundingClientRect();
@@ -95,7 +86,6 @@ function Tab({
   groupId,
   dragged,
   dropPosition,
-  groupAccent,
   contextMenuOpen,
   onContextMenu,
   onDragStart,
@@ -130,7 +120,6 @@ function Tab({
         }
       }}
       draggable={!contextMenuOpen}
-      style={groupAccent ? ({ "--group-accent": groupAccent } as CSSProperties) : undefined}
       onContextMenu={(event) => onContextMenu(event, id)}
       onDragStart={(event) => onDragStart(event, id)}
       onDragOver={(event) => onDragOverTab(event, id)}
@@ -391,12 +380,12 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
 
     const groupId = `group-new-${nextGroupNumber}`;
     const palette =
-      GROUP_PALETTES[nextGroupNumber % GROUP_PALETTES.length] ??
-      GROUP_PALETTES[0]!;
+      GROUP_COLORS[nextGroupNumber % GROUP_COLORS.length] ??
+      GROUP_COLORS[0]!;
     const newGroup: TabGroup = {
       id: groupId,
       name: "Group " + nextGroupNumber,
-      ...palette,
+      color: palette,
       collapsed: false,
     };
     const nextTabs = tabs.map((tab) =>
@@ -459,9 +448,9 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
     setGroups((current) =>
       current.map((group) => {
         if (group.id !== groupId) return group;
-        const currentIndex = GROUP_PALETTES.findIndex((palette) => palette.color === group.color);
-        const nextPalette = GROUP_PALETTES[(currentIndex + 1) % GROUP_PALETTES.length] ?? GROUP_PALETTES[0]!;
-        return { ...group, ...nextPalette };
+        const currentIndex = GROUP_COLORS.findIndex((color) => color === group.color);
+        const nextPalette = GROUP_COLORS[(currentIndex + 1) % GROUP_COLORS.length] ?? GROUP_COLORS[0]!;
+        return { ...group, color: nextPalette };
       }),
     );
     setContextMenu(null);
@@ -469,11 +458,11 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
 
   const createGroupFromTab = (tabId: string) => {
     const groupId = `group-new-${nextGroupNumber}`;
-    const palette = GROUP_PALETTES[nextGroupNumber % GROUP_PALETTES.length] ?? GROUP_PALETTES[0]!;
+    const palette = GROUP_COLORS[nextGroupNumber % GROUP_COLORS.length] ?? GROUP_COLORS[0]!;
     const newGroup: TabGroup = {
       id: groupId,
       name: "Group " + nextGroupNumber,
-      ...palette,
+      color: palette,
       collapsed: false,
     };
     const nextTabs = tabs.map((tab) =>
@@ -640,8 +629,6 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
               style={
                 {
                   "--group-color": group.color,
-                  "--group-accent": group.accent,
-                  "--group-collapse-color": group.collapseColor,
                 } as CSSProperties
               }
               onDragOver={(event) => {
@@ -690,7 +677,6 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
                       onSelect={tab.kind === "note" || tab.kind === "new-tab" ? () => onSelectTab(tab.id) : undefined}
                       onClose={tab.kind === "note" || tab.kind === "new-tab" ? () => onCloseTab(tab.id) : undefined}
                       contextMenuOpen={contextMenu?.tabId === tab.id}
-                      groupAccent={group.accent}
                       dragged={draggedTabId === tab.id}
                       dropPosition={dropTarget?.id === tab.id ? dropTarget.position : null}
                       onContextMenu={handleContextMenu}
