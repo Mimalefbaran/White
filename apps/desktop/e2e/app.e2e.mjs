@@ -891,7 +891,7 @@ try {
 
   await step("top bar cells touch and their icon buttons center SVGs consistently", async () => {
     const layout = await win.locator(".topbar__strip").evaluate((strip) => {
-      const selectors = [".topbar__search", ".tabs", ".tabs__new", ".topbar__tablist"];
+      const selectors = [".topbar__search", ".tabs", ".topbar__tablist"];
       const items = selectors.map((selector) => strip.querySelector(selector));
       if (items.some((item) => !item)) {
         throw new Error("The top bar strip must contain search, tabs, new-tab and tab-list cells");
@@ -905,7 +905,7 @@ try {
       if (!newButton || !newSlot) throw new Error("The new-tab button slot is missing");
       const newButtonBounds = newButton.getBoundingClientRect();
       const newSlotBounds = newSlot.getBoundingClientRect();
-      const iconInsets = [".topbar__search", ".tabs__new", ".topbar__tablist"].map((selector) => {
+      const iconInsets = [".topbar__search", ".tabs__new-slot", ".topbar__tablist"].map((selector) => {
         const cell = strip.querySelector(selector);
         const icon = cell?.querySelector("svg");
         if (!cell || !icon) throw new Error(`Missing SVG in ${selector}`);
@@ -922,17 +922,19 @@ try {
         newButtonSize: [newButtonBounds.width, newButtonBounds.height],
         newSlotWidth: newSlotBounds.width,
         newSlotHeight: newSlotBounds.height,
+        newSlotIsInsideTabs: newSlot.parentElement === strip.querySelector(".tabs"),
         topbarHeight: strip.getBoundingClientRect().height,
       };
     });
 
-    assert.deepEqual(layout.cellGaps, [0, 0, 0], "top bar cells stay flush without external gaps");
+    assert.deepEqual(layout.cellGaps, [0, 0], "the three direct top-bar flex cells stay flush without external gaps");
     assert.deepEqual(
       layout.newButtonSize.map(Math.round),
       [32, 32],
       "the new-tab button stays 32x32px",
     );
     assert.equal(Math.round(layout.newSlotWidth), 46, "the new-tab slot remains 46px wide");
+    assert.equal(layout.newSlotIsInsideTabs, true, "the 46px new-tab slot remains inside the scrollable tab cell");
     assert.ok(
       Math.abs(layout.newSlotHeight - layout.topbarHeight) < 0.1,
       "the new-tab slot retains the full top-bar height",
