@@ -658,7 +658,7 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
                 const bounds = target.getBoundingClientRect();
                 const withinIndicator =
                   event.clientY >= bounds.top &&
-                  event.clientY <= bounds.top + 2 &&
+                  event.clientY <= bounds.top + 6 &&
                   event.clientX >= bounds.left + 12 &&
                   event.clientX <= bounds.right - 12;
                 setHoveredGroupIndicatorId(withinIndicator ? group.id : null);
