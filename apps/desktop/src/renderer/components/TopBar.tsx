@@ -172,6 +172,7 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
     left: number;
     top: number;
   } | null>(null);
+  const [hoveredGroupIndicatorId, setHoveredGroupIndicatorId] = useState<string | null>(null);
   const [draggedTabId, setDraggedTabId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{
     id: string;
@@ -625,6 +626,7 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
                 "tab-group",
                 group.collapsed ? "tab-group--collapsed" : "",
                 dropTarget?.id === group.id ? "tab-group--drop-target" : "",
+                hoveredGroupIndicatorId === group.id ? "tab-group--indicator-hovered" : "",
               ].filter(Boolean).join(" ")}
               key={group.id}
               data-group-id={group.id}
@@ -645,6 +647,23 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
                 setDropTarget({ id: group.id, position: "group" });
               }}
               onDrop={(event) => handleDropOnGroup(event, group.id)}
+              onMouseMove={(event) => {
+                const target = event.target instanceof Element
+                  ? event.target.closest<HTMLElement>(".tab--grouped")
+                  : null;
+                if (!target) {
+                  setHoveredGroupIndicatorId(null);
+                  return;
+                }
+                const bounds = target.getBoundingClientRect();
+                const withinIndicator =
+                  event.clientY >= bounds.top &&
+                  event.clientY <= bounds.top + 2 &&
+                  event.clientX >= bounds.left + 12 &&
+                  event.clientX <= bounds.right - 12;
+                setHoveredGroupIndicatorId(withinIndicator ? group.id : null);
+              }}
+              onMouseLeave={() => setHoveredGroupIndicatorId(null)}
               onDragLeave={(event) => {
                 if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
                   setDropTarget((current) =>
