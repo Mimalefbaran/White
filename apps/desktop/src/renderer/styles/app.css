@@ -19,7 +19,8 @@
 .topbar__sidebar--left,
 .topbar__sidebar--right,
 .topbar__search,
-.tab {
+.tab,
+.tab-group {
   background-image: linear-gradient(var(--sep), var(--sep));
   background-repeat: no-repeat;
   background-position: right center;
@@ -165,7 +166,7 @@
   max-width: 420px;
   align-self: center;
   height: 28px;
-  margin: 0 4px;
+  margin: 0 14px;
   padding: 0 8px 0 12px;
   border-radius: 8px;
   color: color-mix(in srgb, var(--group-color) 45%, white);
