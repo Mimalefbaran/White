@@ -217,6 +217,12 @@
   transition: opacity 140ms ease;
 }
 
+.tab--group-indicator-hovered .tab__close {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
 .tab__label,
 .tab > svg {
   transition: opacity 140ms ease;
@@ -309,7 +315,8 @@
 
 /* Context menus are opened from a tab, so groups need no visible title control. */
 .tabs__context-menu {
-  position: absolute;
+  /* Escape the tabs' horizontal scroll viewport so group menus never get clipped. */
+  position: fixed;
   z-index: 30;
   display: flex;
   flex-direction: column;
