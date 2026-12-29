@@ -139,10 +139,15 @@
   font-size: 11px;
   font-weight: 550;
   line-height: 1;
-  opacity: 0;
+  opacity: 1;
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Keep the active member's compact indicator visually distinct before hover. */
+.tab--grouped.tab--active::before {
+  background: color-mix(in srgb, var(--group-color) 78%, white);
 }
 
 /* The active member's indicator becomes the group-name capsule. */
