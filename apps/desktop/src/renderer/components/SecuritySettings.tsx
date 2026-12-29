@@ -141,7 +141,7 @@ export function SecuritySettings({
   const [restoreCredentialType, setRestoreCredentialType] = useState<BackupCredentialType>("password");
   const [restoreCredential, setRestoreCredential] = useState("");
   const [busy, setBusy] = useState(false);
-  const [busyAction, setBusyAction] = useState<"password" | "recovery" | "backup" | "restore" | "lock" | null>(null);
+  const [busyAction, setBusyAction] = useState<"password" | "recovery" | "backup" | "restore" | "lock" | "preferences" | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -200,7 +200,7 @@ export function SecuritySettings({
   };
 
   const handlePreferencesChange = async (value: number) => {
-    await run("password", async () => {
+    await run("preferences", async () => {
       const next = await window.kos.security.updatePreferences({ autoLockMinutes: value });
       setPreferences(next);
       onAutoLockChange(next.autoLockMinutes);
