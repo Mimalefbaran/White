@@ -973,6 +973,8 @@ try {
         iconInsets,
         newButtonSize: [newButtonBounds.width, newButtonBounds.height],
         newSlotWidth: newSlotBounds.width,
+        newSlotHeight: newSlotBounds.height,
+        topbarHeight: strip.getBoundingClientRect().height,
       };
     });
 
@@ -983,6 +985,10 @@ try {
       "the new-tab button stays 32x32px",
     );
     assert.equal(Math.round(layout.newSlotWidth), 46, "the new-tab slot remains 46px wide");
+    assert.ok(
+      Math.abs(layout.newSlotHeight - layout.topbarHeight) < 0.1,
+      "the new-tab slot retains the full top-bar height",
+    );
     for (const [index, inset] of layout.iconInsets.entries()) {
       assert.ok(
         Math.abs(inset.left - inset.right) < 0.1,
