@@ -452,8 +452,8 @@ try {
     assert.equal(await newTabButton.evaluate((element) => element.parentElement?.classList.contains("tabs__new-slot")), true);
     assert.equal(await newTabButton.evaluate((element) => element.parentElement?.parentElement?.classList.contains("tabs")), true);
     assert.deepEqual(
-      await win.$$eval(".tab .tab__label", (els) => els.map((el) => el.textContent)),
-      ["Untitled", "New tab", "New tab 2", "New tab 3", "New tab 4", "New tab 5", "New tab 6"],
+      await win.$eval(".tab .tab__label", (els) => els.map((el) => el.textContent)),
+      ["Untitled", "New tab", "New tab 2", "New tab 3", "New tab 4", "New tab 5", "New tab 6", "New tab 7"],
     );
 
     await win.locator('.tab[data-tab-id="new-tab-2"]').click();
@@ -462,7 +462,10 @@ try {
       await win.locator('.tab[data-tab-id="new-tab-' + id + '"] .tab__close').click();
     }
     await win.locator('.tab[data-tab-id="new-tab-2"] .tab__close').click();
-    assert.equal(await win.locator('.tab[data-tab-id="note"]').getAttribute("aria-selected"), "true");
+    assert.equal(
+      await win.locator('.tab[data-tab-id="new-tab-1"]').getAttribute("aria-selected"),
+      "true",
+    );
 
     await win.locator('.tab[data-tab-id="note"] .tab__close').click();
     assert.equal(
