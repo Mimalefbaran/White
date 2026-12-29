@@ -5068,6 +5068,64 @@ try {
     );
   });
 
+
+  await step("pasting the specimen Markdown renders its measurement grid as an editable table", async () => {
+    const body = win.locator(".note-body");
+    const initialTables = await body.locator("table").count();
+    const markdown = `## 3. Data and Measurements
+
+| Parameter   | Sample value | Description                 |
+| ----------- | ------------ | --------------------------- |
+| Lorem Index | 128.45       | Integer and decimal display |
+| Progress    | 75%          | Percentage representation   |
+| Quantity    | 1,024        | Thousands separator         |
+| Price       | €249.99      | Currency formatting         |
+| Date        | 24/12/2026   | Date representation         |
+| Time        | 14:35:08     | Time representation         |
+| Status      | Active       | Text-based status           |
+
+## 4. Extended Paragraph
+
+Quisque rutrum.`;
+
+    await body.click();
+    await win.keyboard.press("ControlOrMeta+End");
+    await body.evaluate((element, source) => {
+      const transfer = new DataTransfer();
+      transfer.setData("text/plain", source);
+      element.dispatchEvent(new ClipboardEvent("paste", {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: transfer,
+      }));
+    }, markdown);
+
+    await win.waitForFunction(
+      (count) => document.querySelectorAll(".note-body table").length === count + 1,
+      initialTables,
+    );
+
+    const table = body.locator("table").last();
+    assert.equal(await table.locator("tr").count(), 8, "all seven measurement rows are rendered");
+    assert.equal(await table.locator("th").count(), 3, "the table header has three columns");
+    assert.equal(await table.locator("td").count(), 21, "all measurement values occupy their own cells");
+    assert.deepEqual(
+      await table.locator("tr").first().locator("th").allTextContents(),
+      ["Parameter", "Sample value", "Description"],
+    );
+    assert.deepEqual(
+      await table.locator("tr").nth(4).locator("td").allTextContents(),
+      ["Price", "€249.99", "Currency formatting"],
+    );
+    assert.deepEqual(
+      await table.locator("tr").nth(6).locator("td").allTextContents(),
+      ["Time", "14:35:08", "Time representation"],
+    );
+    assert.equal(await body.getByRole("heading", { name: "3. Data and Measurements", exact: true }).last().textContent(), "3. Data and Measurements");
+    assert.equal(await body.getByRole("heading", { name: "4. Extended Paragraph", exact: true }).last().textContent(), "4. Extended Paragraph");
+    assert.equal(await body.getByText("Quisque rutrum.", { exact: true }).count(), 1);
+  });
+
   await app.close();
   app = await launch();
   win = await app.firstWindow();

@@ -23,6 +23,8 @@ import { calculatePageImageTextWraps, type PageImageTextWrap } from "./page-imag
 import { getRenderedPageImageX } from "./page-image-bounds";
 import { splitListItem } from "@tiptap/pm/schema-list";
 import { goToNextCell, tableEditing } from "@tiptap/pm/tables";
+import { Fragment, Slice } from "@tiptap/pm/model";
+import { parseMarkdownDocumentWithTables } from "./markdown-table-paste";
 import { getNoteDirection } from "../note-direction";
 
 const newBlockId = createUuidV7Generator({
@@ -1010,6 +1012,23 @@ export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersi
     extensions,
     content: initialDoc,
     editorProps: {
+      handlePaste: (view, event) => {
+        const markdown = event.clipboardData?.getData("text/plain") ?? "";
+        const content = parseMarkdownDocumentWithTables(markdown);
+        if (!content?.length) return false;
+
+        try {
+          const nodes = content.map((block) => view.state.schema.nodeFromJSON(block));
+          const pastedSlice = new Slice(Fragment.fromArray(nodes), 0, 0);
+          event.preventDefault();
+          view.dispatch(view.state.tr.replaceSelection(pastedSlice).scrollIntoView());
+          return true;
+        } catch {
+          // Invalid or unsupported pasted content falls back to ProseMirror's
+          // normal clipboard parser rather than interrupting the paste.
+          return false;
+        }
+      },
       attributes: {
         class: "note-body",
         dir: direction,
