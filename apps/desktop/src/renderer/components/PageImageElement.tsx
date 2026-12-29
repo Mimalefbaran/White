@@ -1090,10 +1090,9 @@ export function PageImageElement({
             onNaturalSizeChange?.(sourceSize);
           }
         }}
-        style={{
-          ...imageStyle,
-          visibility: failedImageSource === image.src ? "hidden" : "visible",
-        }}
+        style={failedImageSource === image.src
+          ? { ...imageStyle, visibility: "hidden" }
+          : imageStyle}
       />
       {failedImageSource === image.src && (
         <div
