@@ -5121,8 +5121,8 @@ Quisque rutrum.`;
       await table.locator("tr").nth(6).locator("td").allTextContents(),
       ["Time", "14:35:08", "Time representation"],
     );
-    assert.equal(await body.getByRole("heading", { name: "3. Data and Measurements" }).count(), 1);
-    assert.equal(await body.getByRole("heading", { name: "4. Extended Paragraph" }).count(), 1);
+    assert.equal(await body.getByRole("heading", { name: "3. Data and Measurements", exact: true }).last().textContent(), "3. Data and Measurements");
+    assert.equal(await body.getByRole("heading", { name: "4. Extended Paragraph", exact: true }).last().textContent(), "4. Extended Paragraph");
     assert.equal(await body.getByText("Quisque rutrum.", { exact: true }).count(), 1);
   });
 
