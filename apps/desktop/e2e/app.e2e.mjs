@@ -456,64 +456,6 @@ try {
   });
 
 
-  await step("New Tab pages, multiple tab selection, overflow and last-tab fallback work", async () => {
-    const newTabButton = win.locator(".tabs__new");
-    await newTabButton.click();
-    // The page switches on the active-tab state before TabStrip's effect
-    // synchronizes its local tab list. Wait for the new tab itself so this
-    // assertion cannot read the previous fixture tabs during that gap.
-    await win.waitForSelector('.tab[data-tab-id="new-tab-1"]');
-    await win.waitForSelector(".new-tab-page");
-    assert.deepEqual(
-      await win.$$eval(".tab .tab__label", (els) => els.map((el) => el.textContent)),
-      ["Untitled", "New tab"],
-    );
-    const filesSection = win.locator('.new-tab__section[data-section="files"]');
-    await filesSection.locator(".new-tab__toggle").click();
-    assert.equal(
-      await filesSection.locator(".new-tab__toggle").getAttribute("aria-expanded"),
-      "true",
-    );
-    assert.equal(await filesSection.locator(".new-tab__recent-file").count(), 0);
-    assert.equal(await filesSection.locator(".new-tab__empty").textContent(), "No recent files yet.");
-
-    for (let index = 0; index < 6; index += 1) await newTabButton.click();
-    await win.waitForSelector('.tab[data-tab-id="new-tab-7"]');
-    await win.waitForFunction(() => (document.querySelector(".tabs")?.scrollLeft ?? 0) > 0);
-    assert.equal(await newTabButton.isVisible(), true);
-    assert.equal(await newTabButton.evaluate((element) => element.parentElement?.classList.contains("tabs__new-slot")), true);
-    assert.equal(await newTabButton.evaluate((element) => element.parentElement?.parentElement?.classList.contains("tabs")), true);
-    assert.deepEqual(
-      await win.$$eval(".tab .tab__label", (els) => els.map((el) => el.textContent)),
-      ["Untitled", "New tab", "New tab 2", "New tab 3", "New tab 4", "New tab 5", "New tab 6", "New tab 7"],
-    );
-
-    await win.locator('.tab[data-tab-id="new-tab-2"]').click();
-    assert.equal(await win.locator('.tab[data-tab-id="new-tab-2"]').getAttribute("aria-selected"), "true");
-    for (let id = 3; id <= 7; id += 1) {
-      await win.locator('.tab[data-tab-id="new-tab-' + id + '"] .tab__close').click();
-    }
-    await win.locator('.tab[data-tab-id="new-tab-2"] .tab__close').click();
-    assert.equal(
-      await win.locator('.tab[data-tab-id="new-tab-1"]').getAttribute("aria-selected"),
-      "true",
-    );
-
-    await win.locator('.tab[data-tab-id="note"] .tab__close').click();
-    assert.equal(
-      await win.locator('.tab[data-tab-id="new-tab-1"]').getAttribute("aria-selected"),
-      "true",
-    );
-    await win.locator('.tab[data-tab-id="new-tab-1"] .tab__close').click();
-    await win.waitForSelector('.tab[data-tab-id="new-tab-8"]');
-    await win.waitForSelector(".new-tab-page");
-    const fallbackFiles = win.locator('.new-tab__section[data-section="files"]');
-    await fallbackFiles.locator(".new-tab__toggle").click();
-    assert.equal(await fallbackFiles.locator(".new-tab__empty").textContent(), "No recent files yet.");
-    assert.equal(await fallbackFiles.locator(".new-tab__recent-file").count(), 0);
-  });
-
-
   await step("breadcrumb path only appears when it fits before toolbar controls", async () => {
     const row = win.locator(".editor-toolbar-row");
     const breadcrumb = win.locator(".breadcrumb");
@@ -5531,6 +5473,67 @@ Quisque rutrum.`;
     await win.getByRole("button", { name: "Unlock workspace" }).click();
     await win.waitForSelector(".note-body", { timeout: 30_000 });
   });
+  // This flow intentionally closes the original note tab and leaves a generated
+  // fallback tab active, so keep it after all checks that need the note editor.
+  await step("New Tab pages, multiple tab selection, overflow and last-tab fallback work", async () => {
+    const noteLabel = (await win.locator(".tab--active .tab__label").textContent())?.trim();
+    assert.ok(noteLabel, "The note tab is active before the New Tab flow");
+    const newTabButton = win.locator(".tabs__new");
+    await newTabButton.click();
+    // The page switches on the active-tab state before TabStrip's effect
+    // synchronizes its local tab list. Wait for the new tab itself so this
+    // assertion cannot read the previous fixture tabs during that gap.
+    await win.waitForSelector('.tab[data-tab-id="new-tab-1"]');
+    await win.waitForSelector(".new-tab-page");
+    assert.deepEqual(
+      await win.$$eval(".tab .tab__label", (els) => els.map((el) => el.textContent)),
+      [noteLabel, "New tab"],
+    );
+    const filesSection = win.locator('.new-tab__section[data-section="files"]');
+    await filesSection.locator(".new-tab__toggle").click();
+    assert.equal(
+      await filesSection.locator(".new-tab__toggle").getAttribute("aria-expanded"),
+      "true",
+    );
+    assert.equal(await filesSection.locator(".new-tab__recent-file").count(), 0);
+    assert.equal(await filesSection.locator(".new-tab__empty").textContent(), "No recent files yet.");
+
+    for (let index = 0; index < 6; index += 1) await newTabButton.click();
+    await win.waitForSelector('.tab[data-tab-id="new-tab-7"]');
+    await win.waitForFunction(() => (document.querySelector(".tabs")?.scrollLeft ?? 0) > 0);
+    assert.equal(await newTabButton.isVisible(), true);
+    assert.equal(await newTabButton.evaluate((element) => element.parentElement?.classList.contains("tabs__new-slot")), true);
+    assert.equal(await newTabButton.evaluate((element) => element.parentElement?.parentElement?.classList.contains("tabs")), true);
+    assert.deepEqual(
+      await win.$$eval(".tab .tab__label", (els) => els.map((el) => el.textContent)),
+      [noteLabel, "New tab", "New tab 2", "New tab 3", "New tab 4", "New tab 5", "New tab 6", "New tab 7"],
+    );
+
+    await win.locator('.tab[data-tab-id="new-tab-2"]').click();
+    assert.equal(await win.locator('.tab[data-tab-id="new-tab-2"]').getAttribute("aria-selected"), "true");
+    for (let id = 3; id <= 7; id += 1) {
+      await win.locator('.tab[data-tab-id="new-tab-' + id + '"] .tab__close').click();
+    }
+    await win.locator('.tab[data-tab-id="new-tab-2"] .tab__close').click();
+    assert.equal(
+      await win.locator('.tab[data-tab-id="new-tab-1"]').getAttribute("aria-selected"),
+      "true",
+    );
+
+    await win.locator('.tab[data-tab-id="note"] .tab__close').click();
+    assert.equal(
+      await win.locator('.tab[data-tab-id="new-tab-1"]').getAttribute("aria-selected"),
+      "true",
+    );
+    await win.locator('.tab[data-tab-id="new-tab-1"] .tab__close').click();
+    await win.waitForSelector('.tab[data-tab-id="new-tab-8"]');
+    await win.waitForSelector(".new-tab-page");
+    const fallbackFiles = win.locator('.new-tab__section[data-section="files"]');
+    await fallbackFiles.locator(".new-tab__toggle").click();
+    assert.equal(await fallbackFiles.locator(".new-tab__empty").textContent(), "No recent files yet.");
+    assert.equal(await fallbackFiles.locator(".new-tab__recent-file").count(), 0);
+  });
+
   await closeApp();
   console.log(`\\n${steps.length} end-to-end checks passed`);
 } catch (error) {
