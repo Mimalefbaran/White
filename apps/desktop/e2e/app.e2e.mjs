@@ -436,13 +436,14 @@ try {
       await win.$$eval(".tab .tab__label", (els) => els.map((el) => el.textContent)),
       ["Untitled", "New tab"],
     );
-    await win.locator('.new-tab__section[data-section="files"] .new-tab__toggle').click();
+    const filesSection = win.locator('.new-tab__section[data-section="files"]');
+    await filesSection.locator(".new-tab__toggle").click();
     assert.equal(
-      await win.locator('.new-tab__section[data-section="files"] .new-tab__toggle').getAttribute("aria-expanded"),
+      await filesSection.locator(".new-tab__toggle").getAttribute("aria-expanded"),
       "true",
     );
-    await win.locator(".new-tab__recent-file").click();
-    await win.waitForSelector(".note-body");
+    assert.equal(await filesSection.locator(".new-tab__recent-file").count(), 0);
+    assert.equal(await filesSection.locator(".new-tab__empty").textContent(), "No recent files yet.");
 
     for (let index = 0; index < 6; index += 1) await newTabButton.click();
     await win.waitForSelector('.tab[data-tab-id="new-tab-7"]');
@@ -464,11 +465,17 @@ try {
     assert.equal(await win.locator('.tab[data-tab-id="note"]').getAttribute("aria-selected"), "true");
 
     await win.locator('.tab[data-tab-id="note"] .tab__close').click();
+    assert.equal(
+      await win.locator('.tab[data-tab-id="new-tab-1"]').getAttribute("aria-selected"),
+      "true",
+    );
+    await win.locator('.tab[data-tab-id="new-tab-1"] .tab__close').click();
     await win.waitForSelector('.tab[data-tab-id="new-tab-8"]');
     await win.waitForSelector(".new-tab-page");
-    await win.locator('.new-tab__section[data-section="files"] .new-tab__toggle').click();
-    await win.locator(".new-tab__recent-file").click();
-    await win.waitForSelector(".note-body");
+    const fallbackFiles = win.locator('.new-tab__section[data-section="files"]');
+    await fallbackFiles.locator(".new-tab__toggle").click();
+    assert.equal(await fallbackFiles.locator(".new-tab__empty").textContent(), "No recent files yet.");
+    assert.equal(await fallbackFiles.locator(".new-tab__recent-file").count(), 0);
   });
 
 
