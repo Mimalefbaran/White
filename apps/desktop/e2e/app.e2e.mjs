@@ -2853,11 +2853,15 @@ try {
     });
     // Start the second frame far enough below the first to leave a real text
     // corridor between their exclusion intervals.
+    const imageCountBeforeSecondDrop = await win.locator(".page-image").count();
     await dropOnePixelImage(win, secondDropX, 1120);
-    await win.waitForFunction(() => {
-      const count = document.querySelectorAll(".note-body__image-exclusion").length;
-      return count >= 1 && count <= 2;
-    });
+    // Synchronize on the actual import/render operation. The number of
+    // resulting text-flow floats is a behavior under test and is asserted
+    // below; using it as a wait condition would turn both zero and >2 floats
+    // into an unhelpful 30-second timeout.
+    await win.waitForFunction((count) =>
+      document.querySelectorAll(".page-image").length === count + 1,
+    imageCountBeforeSecondDrop);
 
     const layout = await win.evaluate(() => {
       const images = Array.from(document.querySelectorAll(".page-image"));
