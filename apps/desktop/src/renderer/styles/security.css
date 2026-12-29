@@ -60,7 +60,7 @@
   min-width: 52px;
   height: 29px;
   padding: 0 9px;
-  border: 1px solid #292925;
+  border: 1px solid var(--input-border);
   border-radius: 4px;
   outline: none;
   color: var(--fg-muted);
@@ -85,7 +85,7 @@
 }
 
 .security-language__trigger:focus-visible {
-  outline: 1px solid #a29d8c;
+  outline: 1px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
@@ -99,8 +99,8 @@
   height: 6px;
   flex: none;
   margin-top: -3px;
-  border-right: 1.5px solid #85857e;
-  border-bottom: 1.5px solid #85857e;
+  border-right: 1.5px solid var(--line-strong);
+  border-bottom: 1.5px solid var(--line-strong);
   transform: rotate(45deg);
   transition: transform 150ms ease, border-color 150ms ease;
   pointer-events: none;
@@ -119,7 +119,7 @@
   inset-inline-end: 0;
   width: 178px;
   padding: 6px;
-  border: 1px solid #302f2a;
+  border: 1px solid var(--menu-border);
   border-radius: 6px;
   color: var(--fg);
   background: var(--menu-bg);
@@ -182,7 +182,7 @@
   place-items: center;
   width: 25px;
   height: 20px;
-  border: 1px solid #302f29;
+  border: 1px solid var(--menu-border);
   border-radius: 3px;
   color: var(--fg-subtle);
   background: var(--surface-muted);
@@ -236,7 +236,7 @@
 .security-screen[dir="rtl"] .security-notice {
   padding-right: 11px;
   padding-left: 0;
-  border-right: 1px solid #626262;
+  border-right: 1px solid var(--line-strong);
   border-left: 0;
 }
 
@@ -362,7 +362,7 @@
   gap: 9px;
   margin: 0 0 19px;
   padding: 2px 0 2px 11px;
-  border-left: 1px solid #626262;
+  border-left: 1px solid var(--line-strong);
   color: var(--fg-muted);
 }
 
@@ -372,7 +372,7 @@
   width: 15px;
   height: 15px;
   flex: none;
-  border: 1px solid #666;
+  border: 1px solid var(--line-strong);
   border-radius: 50%;
   color: var(--fg);
   font-size: 9px;
@@ -414,7 +414,7 @@
   width: 100%;
   min-width: 0;
   padding: 10px 12px;
-  border: 1px solid #454545;
+  border: 1px solid var(--input-border);
   border-radius: 4px;
   outline: none;
   color: var(--fg);
@@ -463,9 +463,9 @@
   min-height: 43px;
   margin-top: 13px;
   padding: 0 15px;
-  border: 1px solid #3549ff;
+  border: 1px solid var(--accent-border);
   border-radius: 4px;
-  color: #fff;
+  color: var(--accent-text);
   background: var(--accent);
   font-size: 10px;
   font-weight: 650;
@@ -512,7 +512,7 @@
 
 .security-link:hover,
 .security-link:hover span {
-  color: #fff;
+  color: var(--accent-text);
   text-decoration: underline;
 }
 
@@ -526,7 +526,7 @@
 
 .security-recovery-key {
   padding: 14px 12px;
-  border: 1px solid #484848;
+  border: 1px solid var(--input-border);
   border-radius: 4px;
   color: var(--warning);
   background: var(--input-bg);
@@ -563,7 +563,7 @@
 .security-error {
   margin: 14px 0 0;
   padding: 9px 0 9px 11px;
-  border-left: 1px solid #a25454;
+  border-left: 1px solid var(--danger-border);
   color: var(--danger);
   font-size: 10px;
   line-height: 1.6;
@@ -785,7 +785,7 @@
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgba(0, 0, 0, 0.76);
+  background: var(--overlay);
   -webkit-backdrop-filter: blur(7px);
   backdrop-filter: blur(7px);
   animation: security-confirm-fade-in 140ms ease-out;
@@ -794,12 +794,11 @@
 .security-confirm-dialog {
   width: min(100%, 430px);
   padding: 25px 26px 22px;
-  border: 1px solid #393939;
+  border: 1px solid var(--menu-border);
   border-radius: 7px;
   color: var(--fg);
   background:
-    linear-gradient(145deg, rgba(255, 255, 255, 0.035), transparent 42%),
-    #111;
+    var(--menu-bg);
   box-shadow: var(--shadow-dialog);
   animation: security-confirm-rise 160ms ease-out;
 }
@@ -862,7 +861,7 @@
 }
 
 .security-confirm-dialog__cancel {
-  border: 1px solid #414141;
+  border: 1px solid var(--line-strong);
   color: var(--fg-muted);
   background: var(--surface-muted);
 }
@@ -874,8 +873,8 @@
 }
 
 .security-confirm-dialog__continue {
-  border: 1px solid #3549ff;
-  color: #fff;
+  border: 1px solid var(--accent-border);
+  color: var(--accent-text);
   background: var(--accent);
 }
 
@@ -885,7 +884,7 @@
 }
 
 .security-confirm-dialog__actions button:focus-visible {
-  outline: 1px solid #aeb7ff;
+  outline: 1px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
@@ -984,7 +983,7 @@
 }
 
 .security-password-toggle:focus-visible {
-  outline: 1px solid #858585;
+  outline: 1px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
@@ -1004,7 +1003,7 @@
   width: 15px;
   height: 15px;
   flex: none;
-  border: 1px solid #766344;
+  border: 1px solid var(--warning-border);
   border-radius: 3px;
   color: var(--warning);
   font-size: 10px;
@@ -1442,7 +1441,7 @@
     min-height: clamp(380px, 52svh, 460px);
     clip-path: none;
     border: 0;
-    border-top: 1px solid #22211D;
+    border-top: 1px solid var(--line);
     padding-inline-start: clamp(24px, 6vw, 64px);
     transition: none;
     will-change: auto;

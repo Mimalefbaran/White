@@ -468,29 +468,45 @@ try {
     assert.equal(await settings.getAttribute("role"), null, "Settings is a page, not a modal dialog");
     const theme = settings.locator('[data-testid="settings-theme"]');
     assert.equal(await theme.inputValue(), "dark");
+    const measureThemeContrast = () => win.evaluate(() => {
+      const hexChannels = (value) => {
+        const hex = value.trim().replace(/^#/, "");
+        const expanded = hex.length === 3 ? hex.split("").map((part) => part + part).join("") : hex;
+        return [0, 2, 4].map((index) => Number.parseInt(expanded.slice(index, index + 2), 16) / 255);
+      };
+      const luminance = (value) => {
+        const rgb = hexChannels(value).map((channel) =>
+          channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
+        );
+        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+      };
+      const ratio = (foreground, background) => {
+        const first = luminance(foreground);
+        const second = luminance(background);
+        return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+      };
+      const style = getComputedStyle(document.documentElement);
+      const read = (token) => style.getPropertyValue(token).trim();
+      const surfaces = ["--bg", "--surface", "--surface-raised", "--surface-muted", "--surface-hover", "--input-bg"];
+      return {
+        primary: Math.min(...surfaces.map((token) => ratio(read("--fg"), read(token)))),
+        muted: Math.min(...surfaces.map((token) => ratio(read("--fg-muted"), read(token)))),
+        action: ratio(read("--accent-text"), read("--accent")),
+      };
+    });
+    const darkContrast = await measureThemeContrast();
+    assert.ok(darkContrast.primary >= 7, "dark primary text must meet WCAG AAA: " + JSON.stringify(darkContrast));
+    assert.ok(darkContrast.muted >= 4.5, "dark muted text must meet WCAG AA: " + JSON.stringify(darkContrast));
+    assert.ok(darkContrast.action >= 4.5, "dark primary action must meet WCAG AA: " + JSON.stringify(darkContrast));
+
     await theme.selectOption("light");
     await win.waitForFunction(() => document.documentElement.dataset.theme === "light");
     assert.equal(await win.evaluate(() => localStorage.getItem("kos-theme")), "light");
-    const lightContrast = await win.evaluate(() => {
-      const channels = (value) => {
-        const match = value.match(/[\\d.]+/g);
-        return match.slice(0, 3).map(Number);
-      };
-      const luminance = (value) => {
-        const rgb = channels(value).map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
-        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
-      };
-      const style = getComputedStyle(document.documentElement);
-      const bg = luminance(style.getPropertyValue("--bg"));
-      const fg = luminance(style.getPropertyValue("--fg"));
-      const muted = luminance(style.getPropertyValue("--fg-muted"));
-      return {
-        fg: (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05),
-        muted: (Math.max(bg, muted) + 0.05) / (Math.min(bg, muted) + 0.05),
-      };
-    });
-    assert.ok(lightContrast.fg >= 7, "light theme primary text must meet WCAG AAA: " + JSON.stringify(lightContrast));
-    assert.ok(lightContrast.muted >= 4.5, "light theme muted text must meet WCAG AA: " + JSON.stringify(lightContrast));
+    const lightContrast = await measureThemeContrast();
+    assert.ok(lightContrast.primary >= 7, "light primary text must meet WCAG AAA: " + JSON.stringify(lightContrast));
+    assert.ok(lightContrast.muted >= 4.5, "light muted text must meet WCAG AA: " + JSON.stringify(lightContrast));
+    assert.ok(lightContrast.action >= 4.5, "light primary action must meet WCAG AA: " + JSON.stringify(lightContrast));
+
     await theme.selectOption("dark");
     await win.waitForFunction(() => document.documentElement.dataset.theme === "dark");
     assert.equal(await win.evaluate(() => localStorage.getItem("kos-theme")), "dark");

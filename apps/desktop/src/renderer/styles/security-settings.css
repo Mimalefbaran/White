@@ -188,7 +188,7 @@
 .security-settings__secondary:hover:not(:disabled),
 .security-settings__lock:hover:not(:disabled) {
   border-color: var(--focus-ring);
-  color: #fff;
+  color: var(--fg);
   background: var(--surface-hover);
 }
 

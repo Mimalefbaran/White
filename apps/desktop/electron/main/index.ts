@@ -11,7 +11,7 @@ import { registerSecurityIpc } from "./security-ipc";
 import { normalizeExternalUrl } from "./external-url";
 
 const APP_NAME = "AI Knowledge OS";
-const WINDOW_BACKGROUND = "#030303";
+const WINDOW_BACKGROUND = "#080c11";
 const FLUSH_TIMEOUT_MS = 5000;
 
 function openAllowedExternalUrl(rawUrl: string): void {

@@ -217,14 +217,14 @@
 }
 
 .note-toc__link:focus-visible {
-  outline: 1px solid #777;
+  outline: 1px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
 .note-toc__summary {
   margin-top: 18px;
   padding: 12px;
-  border: 1px solid #303030;
+  border: 1px solid var(--menu-border);
   border-radius: 5px;
   background: var(--surface);
   color: var(--fg);
@@ -531,7 +531,7 @@
   width: 100%;
   max-width: 100%;
   margin: 1.5em 0;
-  border: 1px solid rgb(255 255 255 / 18%);
+  border: 1px solid var(--line-soft);
   border-collapse: separate;
   border-spacing: 0;
   border-radius: 8px;
@@ -543,8 +543,8 @@
 .note-body td {
   min-width: 72px;
   padding: 9px 12px;
-  border-inline-end: 1px solid rgb(255 255 255 / 14%);
-  border-block-end: 1px solid rgb(255 255 255 / 14%);
+  border-inline-end: 1px solid var(--line-soft);
+  border-block-end: 1px solid var(--line-soft);
   text-align: start;
   vertical-align: top;
   overflow-wrap: anywhere;
@@ -664,7 +664,7 @@
 
 .editing-toolbar__button:focus-visible,
 .editing-toolbar__highlight-dropdown:focus-visible {
-  outline: 2px solid #888;
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -711,7 +711,7 @@
   margin: 1.2em 0;
   padding-block: 0.25em;
   padding-inline-start: 16px;
-  border-inline-start: 2px solid #6d6d6d;
+  border-inline-start: 2px solid var(--line-strong);
   color: var(--fg-muted);
 }
 
@@ -795,7 +795,7 @@
   height: 18px;
   min-width: 18px;
   padding: 0;
-  border: 2px solid #858585;
+  border: 2px solid var(--line-strong);
   border-radius: 50%;
   color: var(--fg);
   background: transparent;
@@ -830,7 +830,7 @@
 
 .note-body .task-list__checkbox[data-check-style="check"] {
   border-color: transparent;
-  color: #858585;
+  color: var(--fg-muted);
   background: transparent;
 }
 
@@ -856,7 +856,7 @@
 }
 
 .note-body .task-list__checkbox:focus-visible {
-  outline: 2px solid rgba(25, 189, 114, 0.55);
+  outline: 2px solid var(--success-ring);
   outline-offset: 2px;
 }
 
@@ -869,7 +869,7 @@
   flex-direction: column;
   min-width: 150px;
   padding: 5px;
-  border: 1px solid #303030;
+  border: 1px solid var(--menu-border);
   border-radius: 7px;
   background: var(--surface);
   color: var(--fg);
@@ -911,7 +911,7 @@
   justify-content: center;
   width: 16px;
   height: 16px;
-  border: 2px solid #858585;
+  border: 2px solid var(--line-strong);
   border-radius: 50%;
 }
 
@@ -921,7 +921,7 @@
   width: 7px;
   height: 4px;
   margin-top: -2px;
-  border: solid #19bd72;
+  border: solid var(--success);
   border-width: 0 0 2px 2px;
   transform: rotate(-45deg);
 }
@@ -951,7 +951,7 @@
 
 .note-body .note-inline-code {
   padding: 1px 4px;
-  border: 1px solid #292929;
+  border: 1px solid var(--line);
   border-radius: 3px;
   color: var(--fg);
   background: var(--surface);
@@ -978,15 +978,15 @@
 .note-body .note-comment {
   /* Comment annotations decorate text without changing its typography. */
   font-size: inherit;
-  border-bottom: 1px solid #d2c15c;
-  background: rgba(210, 193, 92, 0.055);
+  border-bottom: 1px solid var(--comment-accent);
+  background: var(--comment-accent-soft);
   cursor: pointer;
   text-decoration: none;
   text-underline-offset: 3px;
 }
 
 .note-body .note-comment:hover {
-  background: rgba(212, 184, 108, 0.14);
+  background: var(--comment-accent-soft);
 }
 
 .note-body .note-comment[data-comment-resolved="true"] {
@@ -996,7 +996,7 @@
 }
 
 .note-body .note-link {
-  color: #9ab8e8;
+  color: var(--note-link);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -1004,8 +1004,8 @@
 .note-body .math-inline {
   padding: 1px 4px;
   border-radius: 3px;
-  color: #d7d0f2;
-  background: #1b1922;
+  color: var(--math-inline-fg);
+  background: var(--math-inline-bg);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 
@@ -1076,7 +1076,7 @@
   max-height: min(86vh, 720px);
   overflow-y: auto;
   padding: 18px;
-  border: 1px solid #343434;
+  border: 1px solid var(--menu-border);
   border-radius: 9px;
   background: var(--surface);
   color: var(--fg);
@@ -1111,7 +1111,7 @@
   width: 100%;
   height: 38px;
   padding: 0 10px;
-  border: 1px solid #3b3b3b;
+  border: 1px solid var(--input-border);
   border-radius: 5px;
   outline: none;
   background: var(--surface-hover);
@@ -1133,7 +1133,7 @@
   margin-top: 5px;
   padding: 14px;
   overflow: auto;
-  border: 1px solid #292929;
+  border: 1px solid var(--line);
   border-radius: 5px;
   background: var(--surface);
 }
@@ -1162,7 +1162,7 @@
 
 .math-dialog__help {
   margin: 0;
-  color: #858585;
+  color: var(--fg-muted);
   font-size: 10px;
   line-height: 1.5;
 }
@@ -1177,7 +1177,7 @@
 .math-dialog__actions button {
   min-height: 32px;
   padding: 0 12px;
-  border: 1px solid #393939;
+  border: 1px solid var(--menu-border);
   border-radius: 5px;
   color: var(--fg-muted);
   font-size: 11px;
@@ -1205,7 +1205,7 @@
 }
 
 .note-body .note-math.ProseMirror-selectednode {
-  outline: 1px solid #777;
+  outline: 1px solid var(--focus-ring);
   background: var(--surface-hover);
 }
 
@@ -1252,7 +1252,7 @@
   bottom: 22px;
   left: 11.5px;
   width: 1px;
-  background: #c8b85b;
+  background: var(--comment-accent);
   opacity: 0.9;
 }
 
@@ -1273,7 +1273,7 @@
 }
 
 .note-comments__thread-author {
-  color: #858585;
+  color: var(--fg-muted);
   font-size: 10px;
   font-weight: 400;
   white-space: nowrap;
@@ -1286,7 +1286,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #d8d45c;
+  background: var(--comment-accent);
   box-shadow: 0 0 0 2px var(--bg);
 }
 
@@ -1297,7 +1297,7 @@
 .note-comments__resolve,
 .note-comments__thread-action {
   padding: 2px 0;
-  color: #d8d45c;
+  color: var(--comment-accent);
   font-size: 10px;
   cursor: pointer;
 }
@@ -1386,7 +1386,7 @@
   0% {
     opacity: 0.45;
     transform: scale(0.32);
-    background-color: #d8d45c;
+    background-color: var(--comment-accent);
   }
 
   68% {
@@ -1447,7 +1447,7 @@
   min-height: 36px;
   margin-left: 0;
   padding-top: 8px;
-  border-top: 1px solid #252525;
+  border-top: 1px solid var(--line);
 }
 
 .note-comments__reply-pending-dot {
@@ -1483,7 +1483,7 @@
 .note-comments__reply-form button {
   grid-column: 3;
   padding: 4px 2px;
-  color: #d8dca0;
+  color: var(--success);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
@@ -1504,7 +1504,7 @@
 .note-comments__actions button {
   min-height: 23px;
   padding: 0 7px;
-  border: 1px solid #333;
+  border: 1px solid var(--menu-border);
   border-radius: 4px;
   color: var(--fg-muted);
   background: transparent;
@@ -1526,7 +1526,7 @@
   flex-direction: column;
   gap: 8px;
   padding: 10px;
-  border: 1px solid #343434;
+  border: 1px solid var(--menu-border);
   border-radius: 6px;
   background: var(--surface);
   box-shadow: var(--shadow-menu);
@@ -1554,7 +1554,7 @@
   min-height: 66px;
   resize: vertical;
   padding: 8px;
-  border: 1px solid #383838;
+  border: 1px solid var(--input-border);
   border-radius: 5px;
   outline: none;
   background: var(--surface-hover);
@@ -1575,7 +1575,7 @@
   inset-inline: 0;
   margin: 0;
   padding: 9px 12px;
-  border-inline-start: 1px solid #343434;
+  border-inline-start: 1px solid var(--line);
   color: var(--fg-muted);
   font-size: 11px;
   line-height: 1.5;
@@ -1722,7 +1722,7 @@
   gap: 5px;
   padding: 7px;
   transform: translateX(-50%);
-  border: 1px solid #333;
+  border: 1px solid var(--menu-border);
   border-radius: 8px;
   background: var(--surface);
   color: var(--fg);
@@ -1816,7 +1816,7 @@
   max-height: 343px;
   overflow: visible;
   transform: translateX(-50%);
-  border: 1px solid #333;
+  border: 1px solid var(--menu-border);
   border-radius: 8px;
   background: var(--image-canvas);
   color: var(--fg);
@@ -2046,7 +2046,7 @@
 .highlight-picker__add-color:focus-visible,
 .highlight-picker__hue:focus-visible,
 .highlight-picker__field:focus-visible {
-  outline: 1px solid #d6d6d6;
+  outline: 1px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -2161,7 +2161,7 @@
 }
 
 .page-image:focus-visible {
-  outline: 2px solid #8bc99d;
+  outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
@@ -2205,7 +2205,7 @@
   box-sizing: border-box;
   padding: 16px;
   background: var(--surface-muted);
-  color: #999;
+  color: var(--fg-muted);
   font-size: 12px;
   line-height: 1.4;
   text-align: center;
@@ -2290,7 +2290,7 @@
   max-height: 112px;
   resize: vertical;
   padding: 7px 8px;
-  border: 1px solid #555;
+  border: 1px solid var(--input-border);
   border-radius: 3px;
   outline: 0;
   background: var(--surface-muted);
@@ -2306,7 +2306,7 @@
 }
 
 .page-image__caption-editor textarea:focus-visible {
-  outline: 2px solid #8bc99d;
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
@@ -2321,7 +2321,7 @@
   position: absolute;
   z-index: 4;
   padding: 8px;
-  border: 1px solid #444;
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
   background: var(--surface-muted);
   box-shadow: var(--shadow-menu);
@@ -2365,10 +2365,10 @@
   width: auto;
   min-height: 25px;
   padding: 0 9px;
-  border: 1px solid #414141;
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
   background: var(--surface-hover);
-  color: #eee;
+  color: var(--fg);
   font: inherit;
   font-size: 10px;
   cursor: pointer;
@@ -2404,13 +2404,13 @@
   position: absolute;
   box-sizing: border-box;
   content: "";
-  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 45%));
+  filter: drop-shadow(0 1px 3px var(--overlay));
 }
 
 .page-image__handle:focus-visible,
 .page-image__corner:focus-visible {
   z-index: 3;
-  outline: 2px solid #8bc99d;
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -2568,7 +2568,7 @@
 
 .page-image__handle:hover::before,
 .page-image__corner:hover::before {
-  filter: drop-shadow(0 0 2px rgb(0 0 0 / 90%));
+  filter: drop-shadow(0 0 2px var(--overlay-strong));
 }
 
 .page-image__guides {
@@ -2652,7 +2652,7 @@
   overflow: visible;
   overscroll-behavior: contain;
   padding: 7px;
-  border: 1px solid #303030;
+  border: 1px solid var(--menu-border);
   border-radius: 9px;
   background: var(--menu-bg);
   box-shadow: var(--shadow-menu);
@@ -2671,7 +2671,7 @@
   height: 28px;
   border-radius: 4px;
   background: var(--drop-indicator);
-  box-shadow: 0 0 8px rgb(255 255 255 / 22%);
+  box-shadow: var(--drop-indicator-shadow);
   content: "";
   pointer-events: none;
   transition: top 140ms cubic-bezier(0.2, 0.75, 0.25, 1), left 140ms cubic-bezier(0.2, 0.75, 0.25, 1);
@@ -2764,7 +2764,7 @@
   /* Never clip: clipping halved the guide line until a child panel opened. */
   overflow: visible;
   padding: 7px;
-  border: 1px solid #303030;
+  border: 1px solid var(--menu-border);
   border-radius: 9px;
   background: var(--menu-bg);
   box-shadow: var(--shadow-menu);
@@ -2843,7 +2843,7 @@
 }
 
 .page-image-context-menu button:focus-visible {
-  outline: 1px solid #858585;
+  outline: 1px solid var(--focus-ring);
   outline-offset: -1px;
   background: var(--surface-hover);
 }
@@ -2939,7 +2939,7 @@
   overflow: auto;
   padding: 48px 32px 54px;
   background: var(--image-canvas);
-  color: #eee;
+  color: var(--fg);
   outline: 0;
 }
 
@@ -2969,7 +2969,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: #858585;
+  color: var(--fg-muted);
   font-size: 40px;
   font-weight: 300;
   line-height: 1;
@@ -2980,7 +2980,7 @@
 
 .locked-image-focus__arrow:hover:not(:disabled),
 .locked-image-focus__close:hover {
-  color: #eee;
+  color: var(--fg);
 }
 
 .locked-image-focus__arrow:disabled {
@@ -3018,7 +3018,7 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  color: #999;
+  color: var(--fg-muted);
   background: var(--surface-muted);
   font-size: 13px;
   pointer-events: none;
@@ -3029,7 +3029,7 @@
   place-items: center;
   width: 30px;
   height: 30px;
-  border: 1px solid #555;
+  border: 1px solid var(--input-border);
   border-radius: 50%;
   font-size: 22px;
   line-height: 1;
@@ -3383,12 +3383,12 @@
 .page-image__banner-resize::before {
   border-radius: 4px;
   background: black;
-  box-shadow: 0 1px 5px rgb(0 0 0 / 85%);
+  box-shadow: 0 1px 5px var(--overlay-strong);
   opacity: 1;
 }
 
 .page-image__banner-resize::after {
-  background: #8bc99d;
+  background: var(--focus-ring);
   opacity: 0;
 }
 
@@ -3460,7 +3460,7 @@
 .page-image__banner-resize:hover::before,
 .page-image__banner-resize:focus-visible::before,
 .page-image--dragging .page-image__banner-resize::before {
-  background: #8bc99d;
+  background: var(--focus-ring);
   opacity: 1;
 }
 
@@ -3470,7 +3470,7 @@
 }
 
 .page-image__banner-resize:focus-visible {
-  outline: 1px solid #8bc99d;
+  outline: 1px solid var(--focus-ring);
   outline-offset: -1px;
 }
 
