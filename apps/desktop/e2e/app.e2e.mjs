@@ -1248,6 +1248,43 @@ try {
     await win.getByRole("menuitem", { name: "Ungroup tabs" }).click();
     assert.equal(await win.locator(".tab-group").count(), 0);
     assert.equal(await win.locator(".tabs > .tab").count(), 3);
+
+    // With no groups available, an ungrouped tab has only one context-menu
+    // action. The guide must be centred on that action immediately on open,
+    // before the pointer has moved over the menu.
+    await noteTab.click({ button: "right" });
+    const singleActionMenu = win.locator(".tabs__context-menu");
+    await singleActionMenu.waitFor({ state: "visible" });
+    assert.equal(
+      await singleActionMenu.getByRole("menuitem", { name: "Create group from this tab" }).count(),
+      1,
+      "the ungrouped tab menu contains exactly one action",
+    );
+    const singleActionGuide = await singleActionMenu.evaluate((menu) => {
+      const item = menu.querySelector('[role="menuitem"]:not(:disabled)');
+      if (!(item instanceof HTMLElement)) throw new Error("The single-action menu item is missing");
+      const menuRect = menu.getBoundingClientRect();
+      const itemRect = item.getBoundingClientRect();
+      const guide = getComputedStyle(menu, "::before");
+      return {
+        menuHeight: menu.clientHeight,
+        guideTop: Number.parseFloat(guide.top),
+        guideHeight: Number.parseFloat(guide.height),
+        expectedTop: itemRect.top + itemRect.height / 2 - menuRect.top - menu.clientTop - 14,
+      };
+    });
+    assert.ok(
+      singleActionGuide.guideTop >= 0 &&
+        singleActionGuide.guideTop + singleActionGuide.guideHeight <= singleActionGuide.menuHeight,
+      "the guide stays fully inside the short single-action menu: " + JSON.stringify(singleActionGuide),
+    );
+    assert.ok(
+      Math.abs(singleActionGuide.guideTop - singleActionGuide.expectedTop) < 1.5,
+      "the guide is initially centred on the only action without pointer movement: " +
+        JSON.stringify(singleActionGuide),
+    );
+    await win.keyboard.press("Escape");
+    await singleActionMenu.waitFor({ state: "detached" });
   });
 
   await step("traditional cover controls are removed", async () => {
