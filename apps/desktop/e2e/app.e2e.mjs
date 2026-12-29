@@ -1062,6 +1062,16 @@ try {
     const image = win.locator(".page-image");
     await image.waitFor();
     assert.equal(await image.getAttribute("aria-roledescription"), "movable image");
+    const inheritedVisibility = await image.locator(".page-image__content").evaluate((content) => {
+      const main = content.closest(".main");
+      if (!main) throw new Error("The page image must remain inside the note pane");
+      const previousVisibility = main.style.visibility;
+      main.style.visibility = "hidden";
+      const visibility = getComputedStyle(content).visibility;
+      main.style.visibility = previousVisibility;
+      return visibility;
+    });
+    assert.equal(inheritedVisibility, "hidden", "page images must stay hidden with their note pane");
     assert.equal(await image.locator(".page-image__handle").count(), 4);
     assert.equal(await image.locator(".page-image__corner").count(), 4);
     assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 8);
