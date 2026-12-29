@@ -435,7 +435,7 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
     setDraggedTabId(null);
   };
 
-    const ungroup = (groupId: string) => {
+  const ungroup = (groupId: string) => {
     const nextTabs = tabs.map((tab) =>
       tab.groupId === groupId ? { ...tab, groupId: null } : tab,
     );
