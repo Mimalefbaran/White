@@ -280,6 +280,12 @@ try {
       return screen?.getAttribute("dir") === "rtl" &&
         document.querySelector("#security-title")?.textContent === "فضایی خصوصی، با حفاظت کامل.";
     });
+    await win.waitForFunction(() => {
+      const screen = document.querySelector(".security-screen");
+      const visual = document.querySelector(".security-visual");
+      if (!screen || !visual || screen.getAttribute("data-stage") !== "revealed") return false;
+      return getComputedStyle(visual).clipPath.includes("42%");
+    }, { timeout: 5_000 });
     const rtlMetrics = await win.evaluate(() => {
       const panel = document.querySelector(".security-panel")?.getBoundingClientRect();
       const visual = document.querySelector(".security-visual")?.getBoundingClientRect();
