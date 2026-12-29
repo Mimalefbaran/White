@@ -466,6 +466,7 @@ try {
     await win.locator('.tab[data-tab-id="note"] .tab__close').click();
     await win.waitForSelector('.tab[data-tab-id="new-tab-8"]');
     await win.waitForSelector(".new-tab-page");
+    await win.locator('.new-tab__section[data-section="files"] .new-tab__toggle').click();
     await win.locator(".new-tab__recent-file").click();
     await win.waitForSelector(".note-body");
   });
