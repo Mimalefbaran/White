@@ -1056,23 +1056,57 @@ try {
     await canvasTab.locator(".tab__group-name").click({ button: "right" });
     const capsuleContextMenu = win.locator(".tabs__context-menu");
     await capsuleContextMenu.waitFor({ state: "visible" });
+    assert.equal(await capsuleContextMenu.getByRole("menuitem", { name: "Rename group" }).count(), 1);
     assert.equal(await capsuleContextMenu.getByRole("menuitem", { name: "Change group color" }).count(), 1);
     assert.equal(await capsuleContextMenu.getByRole("menuitem", { name: "Collapse group" }).count(), 1);
     assert.equal(await capsuleContextMenu.getByRole("menuitem", { name: "Ungroup tabs" }).count(), 1);
-    const menuPositioning = await capsuleContextMenu.evaluate((menu) => {
+    const menuStyle = await capsuleContextMenu.evaluate((menu) => {
       const style = getComputedStyle(menu);
+      const firstAction = menu.querySelector("button");
+      if (!(firstAction instanceof HTMLButtonElement)) throw new Error("The group menu has no action");
+      const actionStyle = getComputedStyle(firstAction);
+      const guide = getComputedStyle(menu, "::before");
       return {
         position: style.position,
+        minWidth: style.minWidth,
+        radius: style.borderRadius,
+        padding: style.padding,
+        background: style.backgroundColor,
+        shadow: style.boxShadow,
+        gap: style.gap,
+        actionHeight: actionStyle.minHeight,
+        actionRadius: actionStyle.borderRadius,
+        guideWidth: guide.width,
         left: menu.getBoundingClientRect().left,
         right: menu.getBoundingClientRect().right,
-        tabsRight: menu.parentElement.getBoundingClientRect().right,
       };
     });
-    assert.equal(menuPositioning.position, "fixed", "the group menu escapes the tab scroller");
-    assert.ok(menuPositioning.left >= 0);
-    assert.ok(menuPositioning.right <= menuPositioning.tabsRight);
-    await win.keyboard.press("Escape");
-    await capsuleContextMenu.waitFor({ state: "detached" });
+    assert.equal(menuStyle.position, "fixed", "the group menu escapes the tab scroller");
+    assert.equal(menuStyle.minWidth, "250px");
+    assert.equal(menuStyle.radius, "9px");
+    assert.equal(menuStyle.padding, "7px");
+    assert.equal(menuStyle.background, "rgb(16, 16, 16)");
+    assert.match(menuStyle.shadow, /0px 12px 34px/);
+    assert.equal(menuStyle.gap, "3px");
+    assert.equal(menuStyle.actionHeight, "36px");
+    assert.equal(menuStyle.actionRadius, "6px");
+    assert.equal(menuStyle.guideWidth, "4px");
+    assert.ok(menuStyle.left >= 0);
+    assert.ok(menuStyle.right <= await win.evaluate(() => window.innerWidth));
+
+    // Rename group launches the same inline editor used by the open capsule.
+    await capsuleContextMenu.getByRole("menuitem", { name: "Rename group" }).click();
+    const menuRenameInput = win.getByRole("textbox", { name: "Group name" });
+    await menuRenameInput.waitFor({ state: "visible" });
+    assert.equal(await menuRenameInput.inputValue(), "Research");
+    await menuRenameInput.fill("Menu rename");
+    await menuRenameInput.press("Enter");
+    await win.waitForFunction(() => {
+      const note = document.querySelector('[data-tab-id="note"]');
+      const canvas = document.querySelector('[data-tab-id="canvas"]');
+      return note?.getAttribute("data-group-name") === "Menu rename" &&
+        canvas?.getAttribute("data-group-name") === "Menu rename";
+    });
 
     // Escape cancels a subsequent rename without changing the saved group name.
     await canvasTab.locator(".tab__group-name").click();
@@ -1126,7 +1160,7 @@ try {
     assert.ok(contextMenuPosition.left >= 0);
     assert.ok(contextMenuPosition.right <= contextMenuPosition.tabsWidth);
     assert.equal(Math.round(contextMenuPosition.top), 46);
-    await win.getByRole("menuitem", { name: "Remove from Group 1" }).click();
+    await win.getByRole("menuitem", { name: "Remove from Menu rename" }).click();
     assert.equal(await noteTab.getAttribute("draggable"), "true");
     assert.equal(await win.locator('.tabs > [data-tab-id="note"]').count(), 1);
 
