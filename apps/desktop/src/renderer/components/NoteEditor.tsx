@@ -40,10 +40,66 @@ function sameWraps(a: PageImageTextWrap[], b: PageImageTextWrap[]): boolean {
     return item.id === other.id &&
       item.side === other.side &&
       item.top === other.top &&
+      item.position === other.position &&
+      item.marginTop === other.marginTop &&
       item.width === other.width &&
       item.height === other.height &&
       item.shapeOutside === other.shapeOutside;
   });
+}
+
+function resolveImageFlowAnchor(
+  view: Editor["view"],
+  wrap: PageImageTextWrap,
+  textRect: DOMRect,
+  pairedAtSameY: boolean,
+): PageImageTextWrap {
+  const targetTop = textRect.top + wrap.top;
+  const laneOffset = Math.min(
+    Math.max(1, wrap.width + 2),
+    Math.max(1, textRect.width - 1),
+  );
+  const targetX = pairedAtSameY
+    ? textRect.left + textRect.width / 2
+    : wrap.side === "left"
+      ? textRect.left + laneOffset
+      : textRect.right - laneOffset;
+  const positionAtDropY = view.posAtCoords({
+    left: Math.min(textRect.right - 1, Math.max(textRect.left + 1, targetX)),
+    top: targetTop + 1,
+  });
+
+  let position = positionAtDropY?.pos ?? view.state.doc.content.size;
+  position = Math.max(0, Math.min(view.state.doc.content.size, position));
+
+  // If the target Y maps to a table cell (for example, in the blank space
+  // immediately below a table), anchor after the table. A float inside a cell
+  // would otherwise reflow the table instead of the content below it.
+  try {
+    const resolved = view.state.doc.resolve(position);
+    for (let depth = resolved.depth; depth > 0; depth -= 1) {
+      const role = (resolved.node(depth).type.spec as { tableRole?: string }).tableRole;
+      if (role === "table") {
+        position = resolved.after(depth);
+        break;
+      }
+    }
+  } catch {
+    // Keep the clamped position; the next document transaction remeasures it.
+  }
+
+  let anchorTop = targetTop;
+  try {
+    anchorTop = view.coordsAtPos(position).top;
+  } catch {
+    // If the browser cannot resolve a caret rectangle, keep the target position.
+  }
+
+  return {
+    ...wrap,
+    position,
+    marginTop: Math.max(0, targetTop - anchorTop),
+  };
 }
 
 function createImageFlowExtension(wrapsRef: { current: PageImageTextWrap[] }) {
@@ -57,7 +113,7 @@ function createImageFlowExtension(wrapsRef: { current: PageImageTextWrap[] }) {
           props: {
             decorations(state) {
               const decorations = wrapsRef.current.map((wrap) =>
-                Decoration.widget(0, () => {
+                Decoration.widget(wrap.position ?? 0, () => {
                   const spacer = document.createElement("span");
                   spacer.className = "note-body__image-exclusion";
                   spacer.setAttribute("aria-hidden", "true");
@@ -66,7 +122,7 @@ function createImageFlowExtension(wrapsRef: { current: PageImageTextWrap[] }) {
                   spacer.style.width = `${wrap.width}px`;
                   spacer.style.height = `${wrap.height}px`;
                   spacer.style.margin = "0";
-                  spacer.style.marginTop = `${wrap.top}px`;
+                  spacer.style.marginTop = `${wrap.marginTop ?? wrap.top}px`;
                   spacer.style.shapeOutside = wrap.shapeOutside;
                   spacer.style.visibility = "hidden";
                   spacer.style.pointerEvents = "none";
@@ -77,6 +133,8 @@ function createImageFlowExtension(wrapsRef: { current: PageImageTextWrap[] }) {
                     wrap.id,
                     wrap.side,
                     wrap.top,
+                    wrap.position ?? 0,
+                    wrap.marginTop ?? wrap.top,
                     wrap.width,
                     wrap.height,
                     wrap.shapeOutside,
@@ -1090,11 +1148,18 @@ export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersi
         );
         return renderedX === image.x ? image : { ...image, x: renderedX };
       });
-      const next = calculatePageImageTextWraps(
+      const textRect = textRoot.getBoundingClientRect();
+      const calculatedWraps = calculatePageImageTextWraps(
         flowImages,
         pageRect,
-        textRoot.getBoundingClientRect(),
+        textRect,
       );
+      const next = calculatedWraps.map((wrap) => {
+        const pairedAtSameY = calculatedWraps.some((other) =>
+          other.id !== wrap.id && Math.abs(other.top - wrap.top) < 1,
+        );
+        return resolveImageFlowAnchor(editor.view, wrap, textRect, pairedAtSameY);
+      });
 
       if (!sameWraps(wrapsRef.current, next)) {
         wrapsRef.current = next;
@@ -1105,18 +1170,33 @@ export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersi
     measureRef.current = measure;
     measure();
 
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    let pendingMeasureFrame: number | null = null;
+    const scheduleMeasure = () => {
+      if (pendingMeasureFrame !== null) return;
+      pendingMeasureFrame = window.requestAnimationFrame(() => {
+        pendingMeasureFrame = null;
+        measure();
+      });
+    };
+    const onTransaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+      if (transaction.docChanged) scheduleMeasure();
+    };
+    editor.on("transaction", onTransaction);
+
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(scheduleMeasure);
     if (observer && pageRef.current) {
       observer.observe(pageRef.current);
       const main = pageRef.current.closest<HTMLElement>(".main");
       if (main) observer.observe(main);
     }
     if (observer) observer.observe(editor.view.dom);
-    window.addEventListener("resize", measure);
+    window.addEventListener("resize", scheduleMeasure);
 
     return () => {
       observer?.disconnect();
-      window.removeEventListener("resize", measure);
+      editor.off("transaction", onTransaction);
+      if (pendingMeasureFrame !== null) window.cancelAnimationFrame(pendingMeasureFrame);
+      window.removeEventListener("resize", scheduleMeasure);
       measureRef.current = () => {};
     };
   }, [editor, pageRef, layoutVersion, pluginKey]);

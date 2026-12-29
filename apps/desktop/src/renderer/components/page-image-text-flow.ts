@@ -14,6 +14,10 @@ export interface PageImageTextWrap {
   side: "left" | "right";
   /** Vertical offset from the ProseMirror root to the first image interval. */
   top: number;
+  /** Document position at which the float starts; resolved by NoteEditor. */
+  position?: number;
+  /** Additional local offset from the anchored line to the image interval. */
+  marginTop?: number;
   /** Width of the float box; shapeOutside describes its active vertical regions. */
   width: number;
   /** Height from the first through the last image interval on this side. */

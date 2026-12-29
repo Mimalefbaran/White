@@ -1013,27 +1013,48 @@ export function EditingToolbar({
       setCommentRailHeight((current) => Math.abs(current - nextHeight) < 1 ? current : nextHeight);
     };
 
-    const observer = new ResizeObserver(updatePositions);
-    observer.observe(host);
+    let pendingFrame: number | null = null;
+    const scheduleUpdatePositions = () => {
+      if (pendingFrame !== null) return;
+      pendingFrame = window.requestAnimationFrame(() => {
+        pendingFrame = null;
+        updatePositions();
+      });
+    };
+
+    const resizeObserver = new ResizeObserver(scheduleUpdatePositions);
+    const mutationObserver = new MutationObserver(scheduleUpdatePositions);
+    resizeObserver.observe(host);
 
     const observeEditorView = () => {
       const view = getReadyEditorView(editor);
       if (!view) return;
       try {
-        observer.observe(view.dom);
+        resizeObserver.observe(view.dom);
+        // Deleting text can move later blocks while .note-body keeps its
+        // min-height, so ResizeObserver alone does not report the new anchors.
+        mutationObserver.observe(view.dom, {
+          subtree: true,
+          childList: true,
+          characterData: true,
+        });
       } catch {
         // The editor view may be detached while a note is being replaced.
       }
-      updatePositions();
+      scheduleUpdatePositions();
     };
 
     editor.on("create", observeEditorView);
+    editor.on("transaction", scheduleUpdatePositions);
     observeEditorView();
-    window.addEventListener("resize", updatePositions);
+    window.addEventListener("resize", scheduleUpdatePositions);
     return () => {
       editor.off("create", observeEditorView);
-      observer.disconnect();
-      window.removeEventListener("resize", updatePositions);
+      editor.off("transaction", scheduleUpdatePositions);
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+      if (pendingFrame !== null) window.cancelAnimationFrame(pendingFrame);
+      window.removeEventListener("resize", scheduleUpdatePositions);
     };
   }, [
     editor,

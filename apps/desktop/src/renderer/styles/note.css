@@ -1584,36 +1584,6 @@
   pointer-events: auto;
 }
 
-@media (min-width: 1200px) {
-  .note {
-    width: min(1320px, 100%);
-    padding-inline: 20px;
-  }
-
-  .note-layout {
-    position: relative;
-    display: block;
-  }
-
-  .note-content {
-    width: min(840px, 100%);
-    margin-inline: auto;
-  }
-
-  .note-layout.has-comments .note-content {
-    width: min(477px, 100%);
-  }
-
-  .note-comments-slot {
-    position: absolute;
-    top: 0;
-    left: calc(50% + 270.5px);
-    width: 300px;
-    margin: 0;
-  }
-}
-
-
 /* Show the outline only when the note itself has room for both columns. */
 @container note-shell (min-width: 1040px) {
   .note-toc {
@@ -1640,8 +1610,11 @@
   .note-layout.has-comments .note-content {
     grid-column: 2;
     width: 100%;
-    max-width: 72ch;
+    max-width: none;
+    min-width: 0;
+    justify-self: stretch;
     margin: 0;
+    box-sizing: border-box;
   }
 
   .note-layout.has-comments .note-comments-slot {

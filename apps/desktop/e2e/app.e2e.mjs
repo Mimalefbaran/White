@@ -1062,20 +1062,32 @@ try {
     initialTables);
 
     const table = body.locator("table").last();
+    await win.locator(".main").evaluate((element) => { element.scrollTop = element.scrollHeight; });
+    await win.waitForFunction(() => {
+      const main = document.querySelector(".main");
+      return main instanceof HTMLElement && main.scrollTop > 0;
+    });
     const placement = await win.evaluate(() => {
       const pageElement = document.querySelector(".page");
       const tableElement = document.querySelector(".note-body table:last-of-type");
-      if (!pageElement || !tableElement) throw new Error("The table or note page is missing");
+      const body = document.querySelector(".note-body");
+      if (!pageElement || !tableElement || !body) throw new Error("The table, editor or note page is missing");
       const pageRect = pageElement.getBoundingClientRect();
       const tableRect = tableElement.getBoundingClientRect();
+      const bodyRect = body.getBoundingClientRect();
       return {
         x: Math.round(pageElement.clientWidth / 2),
+        pageTop: pageRect.top,
         tableBottomInPage: tableRect.bottom - pageRect.top,
-        // The helper creates a 480px square frame centred at this Y. Leave
-        // a 20px gap below the table to test an image in the following region.
-        y: Math.ceil(tableRect.bottom - pageRect.top + 260),
+        // Drop near the end of the visible text region while the note is
+        // scrolled. The helper aligns the image centre with this point.
+        y: Math.max(
+          Math.ceil(tableRect.bottom - pageRect.top + 260),
+          Math.floor(bodyRect.bottom - pageRect.top - 120),
+        ),
       };
     });
+    assert.ok(placement.pageTop < 0, "The regression drops into a scrolled note page");
     await dropOnePixelImage(win, placement.x, placement.y);
     await win.waitForFunction((count) =>
       document.querySelectorAll(".page-image").length === count + 1,
@@ -1100,6 +1112,9 @@ try {
         imageTop: imageRect.top,
         tableBottom: tableRect.bottom,
         imageTopInPage: imageRect.top - pageRect.top,
+        imageCenterXInPage: imageRect.left + imageRect.width / 2 -
+          (pageRect.left + page.clientLeft),
+        imageHeight: imageRect.height,
         tableBottomInPage: tableRect.bottom - pageRect.top,
         imageZ: Number(getComputedStyle(element).zIndex),
         noteZ: Number(getComputedStyle(note).zIndex),
@@ -1113,6 +1128,14 @@ try {
     assert.ok(
       stacking.imageTopInPage >= stacking.tableBottomInPage + 12,
       `The image frame must remain below the table (image top ${stacking.imageTopInPage}px, table bottom ${stacking.tableBottomInPage}px)`,
+    );
+    assert.ok(
+      Math.abs(stacking.imageTopInPage + stacking.imageHeight / 2 - placement.y) < 2,
+      "The imported image remains centred on the actual drop Y coordinate",
+    );
+    assert.ok(
+      Math.abs(stacking.imageCenterXInPage - placement.x) < 2,
+      "The imported image remains centred on the actual drop X coordinate",
     );
     assert.ok(stacking.imageZ > stacking.noteZ,
       "The independent image frame paints above the note article");
@@ -4617,6 +4640,56 @@ try {
     assert.equal(await win.locator(".note-body strong").textContent(), "XLorem Ipsum");
     assert.equal(await win.locator(".note-comments__root-text").textContent(), "Check this phrase.");
 
+    const commentCard = win.locator(".note-comments__card").first();
+    const cardTop = () => commentCard.evaluate((element) => Number.parseFloat(element.style.top) || 0);
+    const originalCommentTop = await cardTop();
+
+    // Insert a paragraph before the annotated phrase. The sidebar must follow
+    // the marked text even when the editor's fixed min-height does not change.
+    await win.locator(".note-body").evaluate((body) => {
+      const strong = body.querySelector("strong");
+      const text = strong?.firstChild;
+      if (!(text instanceof Text)) throw new Error("The comment text node is missing");
+      const range = document.createRange();
+      range.setStart(text, 0);
+      range.collapse(true);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    await win.keyboard.type("Temporary paragraph");
+    await win.keyboard.press("Enter");
+    await win.waitForFunction((previousTop) => {
+      const card = document.querySelector(".note-comments__card");
+      return card instanceof HTMLElement &&
+        Number.parseFloat(card.style.top || "0") > previousTop + 12;
+    }, originalCommentTop);
+    const shiftedCommentTop = await cardTop();
+    assert.ok(shiftedCommentTop > originalCommentTop + 12,
+      "The comment card follows the annotated text after a new paragraph is inserted above it");
+
+    await win.locator(".note-body").evaluate((body) => {
+      const paragraph = Array.from(body.querySelectorAll("p"))
+        .find((element) => element.textContent === "Temporary paragraph");
+      const text = paragraph?.firstChild;
+      if (!(text instanceof Text)) throw new Error("The temporary paragraph is missing");
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    await win.keyboard.press("Backspace");
+    await win.keyboard.press("Delete");
+    await win.waitForFunction((previousTop) => {
+      const card = document.querySelector(".note-comments__card");
+      return card instanceof HTMLElement &&
+        Number.parseFloat(card.style.top || "0") < previousTop - 12;
+    }, shiftedCommentTop);
+    const restoredCommentTop = await cardTop();
+    assert.ok(Math.abs(restoredCommentTop - originalCommentTop) < 3,
+      "Deleting the preceding paragraph moves the comment card back with its text");
+
     // Edit and delete through the actual comment-card controls.
     const firstComment = win.locator(".note-comments__card").first();
     await firstComment.getByRole("button", { name: "Edit" }).click();
@@ -5300,8 +5373,12 @@ try {
       const outlineRect = outline.getBoundingClientRect();
       const commentsRect = comments.getBoundingClientRect();
 
+      const layoutStyle = getComputedStyle(layout);
+      const tracks = layoutStyle.gridTemplateColumns.split(" ");
       return {
-        layoutFontSize: getComputedStyle(layout).fontSize,
+        layoutFontSize: layoutStyle.fontSize,
+        contentGridColumn: getComputedStyle(content).gridColumnStart,
+        contentGridTrackWidth: Number.parseFloat(tracks[1] ?? "0"),
         contentWidth: contentRect.width,
         centerOffset: Math.abs(
           (contentRect.left + contentRect.width / 2) -
@@ -5314,6 +5391,11 @@ try {
     });
 
     assert.equal(combinedMetrics.layoutFontSize, "16px", "The combined side-rail grid uses the article's 16px reading font");
+    assert.equal(combinedMetrics.contentGridColumn, "2", "The article occupies the centre grid track");
+    assert.ok(
+      Math.abs(combinedMetrics.contentWidth - combinedMetrics.contentGridTrackWidth) < 1,
+      "note-content exactly fills its declared grid track",
+    );
     assert.ok(combinedMetrics.contentWidth >= 500, "Opening both side panels does not crush the article column");
     assert.ok(
       Math.abs(combinedMetrics.contentWidth - outlineMetrics.contentWidth) < 1.5,
