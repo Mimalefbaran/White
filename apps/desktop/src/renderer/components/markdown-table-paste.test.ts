@@ -78,8 +78,8 @@ A paragraph before the table.
 
     const table = content?.find((node) => node.type === "table");
     expect(textContent(table?.content?.[1]?.content?.[0]?.content?.[0] ?? {})).toBe("Total");
-    expect(table?.content?.[1]?.content?.[0]?.content?.[0]?.marks).toEqual([{ type: "bold" }]);
-    expect(table?.content?.[1]?.content?.[1]?.content?.[0]?.content?.[0]?.marks).toEqual([{ type: "code" }]);
+    expect(table?.content?.[1]?.content?.[0]?.content?.[0]?.content?.[0]?.marks).toEqual([{ type: "bold" }]);
+    expect(table?.content?.[1]?.content?.[1]?.content?.[0]?.content?.[0]?.content?.[0]?.marks).toEqual([{ type: "code" }]);
 
     const link = content?.at(-1)?.content?.[0];
     expect(link?.marks?.[0]).toEqual({
@@ -101,7 +101,7 @@ A paragraph before the table.
 
   it("does not intercept ordinary text or invalid table separators", () => {
     expect(parseMarkdownDocumentWithTables("Just an ordinary paragraph.")).toBeNull();
-    expect(parseMarkdownDocumentWithTables("| Name | Value |\n| --- | --- |\n| A | B |")).toBeNull();
+    expect(parseMarkdownDocumentWithTables("| Name | Value |\n| -- | -- |\n| A | B |")).toBeNull();
   });
 
   it("does not create unsafe links from Markdown content", () => {
