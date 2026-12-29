@@ -3634,10 +3634,20 @@ try {
     assert.ok(Number.parseFloat(restored.imageHeight) >= Number.parseFloat(restored.height));
   });
 
-  await step("window content is 1280x800", async () => {
+  await step("window content is approximately 1280x800", async () => {
     const nativeWindow = await app.browserWindow(win);
     const contentSize = await nativeWindow.evaluate((window) => window.getContentSize());
-    assert.deepEqual(contentSize, [1280, 800]);
+    // Windows may report a 1–2px client-area rounding difference after
+    // renderer viewport resizes. Keep the native Electron measurement, but
+    // allow that small platform-level variance rather than requiring exact
+    // integer dimensions on every display scale.
+    const expectedSize = [1280, 800];
+    assert.ok(
+      contentSize.length === 2 &&
+        contentSize.every((value, index) => Math.abs(value - (expectedSize[index] ?? 0)) <= 2),
+      "The native content area should remain within 2px of 1280x800; received " +
+        JSON.stringify(contentSize),
+    );
   });
 
   await step("renderer is sandboxed and only sees the typed bridge", async () => {
