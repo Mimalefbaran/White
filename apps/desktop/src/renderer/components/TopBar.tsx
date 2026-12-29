@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
   CSSProperties,
   DragEvent as ReactDragEvent,
@@ -94,9 +94,11 @@ function updateTabMenuIndicatorPosition(menu: HTMLElement, target: EventTarget |
   const indicatorSize = 28;
   const center =
     itemRect.top + itemRect.height / 2 - menuRect.top - menu.clientTop;
+  const maxPosition = Math.max(0, menu.clientHeight - indicatorSize);
+  const minPosition = Math.min(4, maxPosition);
   const position = Math.min(
-    Math.max(center - indicatorSize / 2, 4),
-    Math.max(4, menu.clientHeight - indicatorSize - 4),
+    Math.max(center - indicatorSize / 2, minPosition),
+    maxPosition,
   );
 
   menu.style.setProperty("--menu-indicator-y", position.toFixed(2) + "px");
@@ -690,6 +692,21 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
   const contextTab = contextMenu
     ? tabs.find((tab) => tab.id === contextMenu.tabId)
     : undefined;
+
+  // Position the guide against the first available action before the menu is painted.
+  // This is essential for the one-action menu, which is much shorter than the
+  // multi-section group menu and cannot use a fixed 42px starting offset.
+  useLayoutEffect(() => {
+    if (!contextMenu) return;
+
+    const menu = contextMenuRef.current;
+    const firstItem = menu?.querySelector<HTMLElement>(
+      '[role="menuitem"]:not(:disabled)',
+    );
+    if (menu && firstItem) {
+      updateTabMenuIndicatorPosition(menu, firstItem);
+    }
+  }, [contextMenu]);
 
   return (
     <div className="topbar__strip">
