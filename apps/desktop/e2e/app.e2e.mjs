@@ -1235,6 +1235,15 @@ try {
 
     // Right-click menus remain inside the tab strip and can remove one tab from a group.
     await noteTab.click({ button: "right" });
+    await win.locator(".tabs__context-menu").waitFor({ state: "visible" });
+    // The menu has a 90ms entrance animation that translates it down by 2px.
+    // Wait for that presentation-only transform to finish before asserting its
+    // fixed layout position relative to the tab strip.
+    await win.waitForFunction(() => {
+      const menu = document.querySelector(".tabs__context-menu");
+      return menu instanceof HTMLElement &&
+        menu.getAnimations().every((animation) => animation.playState === "finished");
+    });
     const contextMenuPosition = await win.locator(".tabs__context-menu").evaluate((menu) => {
       const menuRect = menu.getBoundingClientRect();
       const tabsRect = menu.parentElement.getBoundingClientRect();
