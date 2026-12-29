@@ -9,10 +9,6 @@
 
 :root {
   --scrollbar-size: 8px;
-  --scrollbar-track: transparent;
-  --scrollbar-thumb: #383838;
-  --scrollbar-thumb-hover: #626262;
-  --scrollbar-thumb-active: #858585;
 }
 
 /* Firefox-only fallback. Keep these properties away from Chromium. */

@@ -104,11 +104,11 @@
 .tabs__new:hover,
 .tabs__new:focus-visible {
   color: var(--fg);
-  background-color: #1b1b1b;
+  background-color: var(--surface-hover);
 }
 
 .tabs__new:active {
-  background-color: #292929;
+  background-color: var(--surface-pressed);
 }
 
 /* The native title tooltip is not clipped by the horizontally scrolling tab strip. */
