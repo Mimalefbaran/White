@@ -478,7 +478,7 @@ try {
     assert.equal(await newTabButton.evaluate((element) => element.parentElement?.classList.contains("tabs__new-slot")), true);
     assert.equal(await newTabButton.evaluate((element) => element.parentElement?.parentElement?.classList.contains("tabs")), true);
     assert.deepEqual(
-      await win.$eval(".tab .tab__label", (els) => els.map((el) => el.textContent)),
+      await win.$$eval(".tab .tab__label", (els) => els.map((el) => el.textContent)),
       ["Untitled", "New tab", "New tab 2", "New tab 3", "New tab 4", "New tab 5", "New tab 6", "New tab 7"],
     );
 
