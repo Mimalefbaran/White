@@ -427,6 +427,18 @@ try {
     assert.equal(await win.locator(".note-toc").count(), 0);
   });
 
+
+  await step("Tab List displays a designed fallback when the note has no image", async () => {
+    assert.equal(await win.locator(".page-image").count(), 0);
+    await win.locator(".topbar__tablist").click();
+    await win.waitForSelector(".tabs-list");
+    assert.equal(await win.locator(".tabs-list__preview-cover--empty").count(), 1);
+    assert.equal(await win.locator(".tabs-list__preview-cover img").count(), 0);
+    await win.locator(".tabs-list__preview").click();
+    await win.waitForSelector(".note-body");
+  });
+
+
   await step("breadcrumb path only appears when it fits before toolbar controls", async () => {
     const row = win.locator(".editor-toolbar-row");
     const breadcrumb = win.locator(".breadcrumb");
@@ -1112,6 +1124,17 @@ try {
     await win.waitForSelector(".page-image", { timeout: 10_000 });
     const image = win.locator(".page-image");
     await image.waitFor();
+
+    await win.locator(".topbar__tablist").click();
+    await win.waitForSelector(".tabs-list");
+    const coverImage = win.locator(".tabs-list__preview-cover img");
+    await coverImage.waitFor({ timeout: 5_000 });
+    assert.ok(
+      await coverImage.evaluate((element) => element.complete && element.naturalWidth > 0),
+      "the tab-list cover must load the note's actual page image",
+    );
+    await win.locator(".tabs-list__preview").click();
+    await win.waitForSelector(".page-image");
     assert.equal(await image.getAttribute("aria-roledescription"), "movable image");
     const inheritedVisibility = await image.locator(".page-image__content").evaluate((content) => {
       const main = content.closest(".main");
