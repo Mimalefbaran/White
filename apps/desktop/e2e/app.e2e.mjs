@@ -860,24 +860,42 @@ try {
     assert.equal(await body.locator("hr").count(), initialRules, "table operations do not change existing dividers");
   });
 
-  await step("top bar strip items have equal spacing", async () => {
-    const gaps = await win.locator(".topbar__strip").evaluate((strip) => {
+  await step("top bar cells touch and their icon buttons center SVGs consistently", async () => {
+    const layout = await win.locator(".topbar__strip").evaluate((strip) => {
       const selectors = [".topbar__search", ".tabs", ".tabs__new", ".topbar__tablist"];
       const items = selectors.map((selector) => strip.querySelector(selector));
       if (items.some((item) => !item)) {
-        throw new Error("The top bar strip must contain search, tabs, new-tab and tab-list controls");
+        throw new Error("The top bar strip must contain search, tabs, new-tab and tab-list cells");
       }
       const bounds = items.map((item) => item.getBoundingClientRect());
-      return bounds.slice(1).map((current, index) =>
+      const cellGaps = bounds.slice(1).map((current, index) =>
         Number((current.left - bounds[index].right).toFixed(2)),
       );
+      const iconInsets = [".topbar__search", ".tabs__new", ".topbar__tablist"].map((selector) => {
+        const cell = strip.querySelector(selector);
+        const icon = cell?.querySelector("svg");
+        if (!cell || !icon) throw new Error(`Missing SVG in ${selector}`);
+        const cellBounds = cell.getBoundingClientRect();
+        const iconBounds = icon.getBoundingClientRect();
+        return {
+          left: Number((iconBounds.left - cellBounds.left).toFixed(2)),
+          right: Number((cellBounds.right - iconBounds.right).toFixed(2)),
+        };
+      });
+      return { cellGaps, iconInsets };
     });
 
-    assert.equal(gaps.length, 3, "the four top bar controls produce three gaps");
-    assert.ok(
-      gaps.every((gap) => Math.abs(gap - 8) < 0.1),
-      `Expected 8px between each top bar control, received: ${gaps.join(", ")}`,
-    );
+    assert.deepEqual(layout.cellGaps, [0, 0, 0], "top bar cells stay flush without external gaps");
+    for (const [index, inset] of layout.iconInsets.entries()) {
+      assert.ok(
+        Math.abs(inset.left - inset.right) < 0.1,
+        `Icon ${index + 1} must be centered with equal left/right inset: ${JSON.stringify(inset)}`,
+      );
+      assert.ok(
+        Math.abs(inset.left - 14) < 0.1,
+        `Icon ${index + 1} must keep the same 14px inset in its 46px cell`,
+      );
+    }
   });
 
   await step("tab groups can be created, styled, resized, reordered and ungrouped", async () => {
