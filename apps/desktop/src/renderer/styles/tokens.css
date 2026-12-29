@@ -56,6 +56,12 @@
   --math-inline-bg: #1b1922;
   --comment-accent: #f2c66d;
   --comment-accent-soft: rgb(242 198 109 / 12%);
+  --reply-avatar-primary-bg: #34343b;
+  --reply-avatar-primary-fg: #f4f7fb;
+  --reply-avatar-alternate-bg: #42452d;
+  --reply-avatar-alternate-fg: #e8e5bb;
+  --picker-handle-border: #ffffff;
+  --picker-handle-shadow: 0 1px 5px rgb(0 0 0 / 75%), inset 0 0 1px #000000;
 
   --overlay: rgb(0 0 0 / 68%);
   --overlay-strong: rgb(0 0 0 / 94%);
@@ -149,6 +155,12 @@
   --math-inline-bg: #eeeafb;
   --comment-accent: #805200;
   --comment-accent-soft: rgb(128 82 0 / 9%);
+  --reply-avatar-primary-bg: #e8eef5;
+  --reply-avatar-primary-fg: #263849;
+  --reply-avatar-alternate-bg: #f6edd1;
+  --reply-avatar-alternate-fg: #604500;
+  --picker-handle-border: #17212b;
+  --picker-handle-shadow: 0 1px 5px rgb(27 43 60 / 22%), inset 0 0 1px #ffffff;
 
   --overlay: rgb(0 0 0 / 52%);
   --overlay-strong: rgb(0 0 0 / 92%);

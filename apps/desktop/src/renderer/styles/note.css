@@ -1365,7 +1365,7 @@
   height: 24px;
   border-radius: 50%;
   color: var(--fg);
-  --reply-avatar-bg: #34343b;
+  --reply-avatar-bg: var(--reply-avatar-primary-bg);
   background: var(--reply-avatar-bg);
   font-size: 9px;
   font-weight: 600;
@@ -1374,8 +1374,8 @@
 }
 
 .note-comments__reply:nth-child(odd) .note-comments__avatar {
-  color: #e8e5bb;
-  --reply-avatar-bg: #42452d;
+  color: var(--reply-avatar-alternate-fg);
+  --reply-avatar-bg: var(--reply-avatar-alternate-bg);
 }
 
 .note-comments__avatar.is-arriving {
@@ -1890,9 +1890,9 @@
   position: absolute;
   width: 9px;
   height: 9px;
-  border: 2px solid #fff;
+  border: 2px solid var(--picker-handle-border);
   border-radius: 50%;
-  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.75), inset 0 0 1px #000;
+  box-shadow: var(--picker-handle-shadow);
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
@@ -1942,21 +1942,21 @@
 .highlight-picker__hue::-webkit-slider-thumb {
   width: 8px;
   height: 14px;
-  border: 2px solid #fff;
+  border: 2px solid var(--picker-handle-border);
   border-radius: 4px;
   appearance: none;
   -webkit-appearance: none;
   background: transparent;
-  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--picker-handle-shadow);
 }
 
 .highlight-picker__hue::-moz-range-thumb {
   width: 8px;
   height: 12px;
-  border: 2px solid #fff;
+  border: 2px solid var(--picker-handle-border);
   border-radius: 4px;
   background: transparent;
-  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--picker-handle-shadow);
 }
 
 .highlight-picker__swatches {
@@ -2503,7 +2503,7 @@
 .page-image__corner::before {
   width: 75%;
   height: 75%;
-  border: 0 solid #fff;
+  border: 0 solid var(--selection-outline);
 }
 
 .page-image__corner--top-left {
