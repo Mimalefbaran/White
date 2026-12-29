@@ -985,49 +985,63 @@ try {
     assert.equal(initialIndicators.inactiveOpacity, "1");
     assert.notEqual(initialIndicators.active, initialIndicators.inactive);
 
-    // Hovering within the expanded 6px indicator target opens the active
-    // member's capsule; its name stays hidden until the expansion completes.
+    // Hovering a member's 6px indicator expands that same tab, not the
+    // active tab. The group-name control appears only after the capsule opens.
     await canvasTab.hover({ position: { x: 100, y: 5 } });
-    assert.ok((await group.getAttribute("class"))?.includes("tab-group--indicator-hovered"));
-    const initialNameColor = await noteTab.evaluate((element) =>
-      getComputedStyle(element, "::before").color,
+    assert.ok((await canvasTab.getAttribute("class"))?.includes("tab--group-indicator-hovered"));
+    assert.ok(!(await noteTab.getAttribute("class"))?.includes("tab--group-indicator-hovered"));
+    const hiddenNameOpacity = await canvasTab.locator(".tab__group-name").evaluate((element) =>
+      getComputedStyle(element).opacity,
     );
-    assert.equal(
-      initialNameColor,
-      "rgba(0, 0, 0, 0)",
-      "the group name stays transparent while the capsule is opening",
-    );
+    assert.equal(hiddenNameOpacity, "0", "the group name stays hidden while the capsule opens");
     await win.waitForFunction(() => {
-      const active = document.querySelector('[data-tab-id="note"].tab--active');
-      if (!active) return false;
-      const indicator = getComputedStyle(active, "::before");
+      const hovered = document.querySelector('[data-tab-id="canvas"].tab--group-indicator-hovered');
+      const name = hovered?.querySelector(".tab__group-name");
+      if (!hovered || !(name instanceof HTMLElement)) return false;
+      const indicator = getComputedStyle(hovered, "::before");
       return indicator.opacity === "1" &&
-        Number.parseFloat(indicator.height) >= active.getBoundingClientRect().height - 9 &&
-        indicator.content.includes("Group 1") &&
-        indicator.color !== "rgba(0, 0, 0, 0)";
+        Number.parseFloat(indicator.height) >= hovered.getBoundingClientRect().height - 9 &&
+        getComputedStyle(name).opacity === "1";
     });
-    const island = await noteTab.evaluate((element) => {
+    const island = await canvasTab.evaluate((element) => {
       const indicator = getComputedStyle(element, "::before");
+      const activeTab = element.parentElement?.querySelector('[data-tab-id="note"]');
       return {
-        content: indicator.content,
         opacity: indicator.opacity,
         height: Number.parseFloat(indicator.height),
-        inset: indicator.inset,
         background: indicator.backgroundColor,
-        nameColor: indicator.color,
+        borderColor: indicator.borderTopColor,
+        borderWidth: indicator.borderTopWidth,
         labelOpacity: getComputedStyle(element.querySelector(".tab__label")).opacity,
+        activeIndicatorHeight: activeTab
+          ? getComputedStyle(activeTab, "::before").height
+          : null,
+        activeBackground: activeTab ? getComputedStyle(activeTab).backgroundColor : null,
       };
     });
-    assert.ok(island.content.includes("Group 1"));
     assert.equal(island.opacity, "1");
     assert.ok(island.height > 2);
-    assert.notEqual(island.nameColor, "rgba(0, 0, 0, 0)", "the group name appears after the capsule finishes opening");
     assert.notEqual(island.background, "rgba(0, 0, 0, 0)");
-    assert.equal(island.labelOpacity, "0", "the group name replaces the active tab label while expanded");
+    assert.equal(island.labelOpacity, "0", "the hovered tab label is replaced by the group-name control");
+    assert.equal(island.activeIndicatorHeight, "2px", "hovering an inactive member must not expand the active tab");
+    assert.equal(island.borderWidth, "1px");
+    assert.equal(island.borderColor, island.activeBackground, "the capsule border matches the top-bar background");
 
-    // Moving just below the 6px hover target collapses the capsule again.
-    await canvasTab.hover({ position: { x: 100, y: 7 } });
-    assert.ok(!(await group.getAttribute("class"))?.includes("tab-group--indicator-hovered"));
+    // Clicking the capsule name turns it into an editable text field.
+    await canvasTab.locator(".tab__group-name").click();
+    const groupNameInput = win.getByRole("textbox", { name: "Group name" });
+    await groupNameInput.fill("Research");
+    await groupNameInput.press("Enter");
+    await win.waitForFunction(() => {
+      const note = document.querySelector('[data-tab-id="note"]');
+      const canvas = document.querySelector('[data-tab-id="canvas"]');
+      return note?.getAttribute("data-group-name") === "Research" &&
+        canvas?.getAttribute("data-group-name") === "Research";
+    });
+
+    // Moving away from the hovered tab collapses its capsule.
+    await noteTab.hover({ position: { x: 100, y: 24 } });
+    assert.ok(!(await canvasTab.getAttribute("class"))?.includes("tab--group-indicator-hovered"));
 
     // Group-wide actions are available from a member tab's context menu.
     await noteTab.click({ button: "right" });
