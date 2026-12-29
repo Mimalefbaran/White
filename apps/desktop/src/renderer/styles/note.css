@@ -10,14 +10,16 @@
 
 /* Centre the note column while preserving room for the properties rail. */
 .note {
+  box-sizing: border-box;
   container-type: inline-size;
   container-name: note-shell;
-  width: min(840px, 100%);
-  container-type: inline-size;
-  container-name: note-shell;
+  /* The three-column article/comment layout needs a real 72ch reading lane
+     plus two side lanes. Keep the note inside the scrollport, including its
+     horizontal padding, so the comment rail never slips beneath the gutter. */
+  width: min(1160px, 100%);
   max-width: 100%;
   margin: 0 auto;
-  padding: 110px 0 120px 20px;
+  padding: 110px 20px 120px;
 }
 
 .note-layout {
@@ -2148,6 +2150,10 @@
 
 .page-image {
   position: absolute;
+  /* Images are independent page objects, not content painted below the note.
+     Keep them above the article so frames placed after tables remain visible
+     and their pointer/keyboard handles stay reachable. */
+  z-index: 2;
   box-sizing: border-box;
   overflow: hidden;
   border: 0;

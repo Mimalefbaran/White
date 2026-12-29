@@ -724,6 +724,10 @@ try {
       const contentRect = content.getBoundingClientRect();
       const sidebarRect = sidebarElement.getBoundingClientRect();
       const pageRect = page.getBoundingClientRect();
+      const main = document.querySelector(".main");
+      if (!(main instanceof HTMLElement)) throw new Error("The reading scrollport is missing");
+      const mainRect = main.getBoundingClientRect();
+      const scrollportRight = mainRect.left + main.clientLeft + main.clientWidth;
 
       return {
         innerWidth,
@@ -736,6 +740,8 @@ try {
         ),
         panelGap: sidebarRect.left - contentRect.right,
         sidebarWidth: sidebarRect.width,
+        sidebarRight: sidebarRect.right,
+        scrollportRight,
       };
     });
 
@@ -757,6 +763,10 @@ try {
         "The compact layout preserves the article's original reading width",
       );
     }
+    assert.ok(
+      panelMetrics.sidebarRight <= panelMetrics.scrollportRight + 1,
+      "The comment rail remains fully inside the main scrollport, clear of its scrollbar",
+    );
 
     const originalViewport = await win.evaluate(() => ({
       width: window.innerWidth,
@@ -794,10 +804,21 @@ try {
         contentCenterOffset: Math.abs(
           (contentRect.left + contentRect.width / 2) - readingAreaCenter,
         ),
+        sidebarRight: sidebarRect.right,
+        scrollportRight: (() => {
+          const main = document.querySelector(".main");
+          if (!(main instanceof HTMLElement)) throw new Error("The reading scrollport is missing");
+          const rect = main.getBoundingClientRect();
+          return rect.left + main.clientLeft + main.clientWidth;
+        })(),
       };
     });
 
     assert.equal(mobileMetrics.columns, 1, "The compact layout stacks the comments below the article");
+    assert.ok(
+      mobileMetrics.sidebarRight <= mobileMetrics.scrollportRight + 1,
+      "Stacked comments remain inside the scrollport without horizontal clipping",
+    );
     assert.ok(mobileMetrics.sidebarTop >= mobileMetrics.contentBottom + 16, "The stacked comments keep vertical breathing room");
     assert.ok(mobileMetrics.contentCenterOffset < 1.5, "The article remains centred on a narrow window");
     assert.ok(
@@ -1027,6 +1048,79 @@ try {
     await menu.waitFor({ state: "detached" });
     await win.waitForFunction((count) => document.querySelectorAll(".note-body table").length === count, initialTables);
     assert.equal(await body.locator("hr").count(), initialRules, "table operations do not change existing dividers");
+  });
+
+  await step("page images remain visible and selectable when placed after a table", async () => {
+    const body = win.locator(".note-body");
+    const page = win.locator(".page");
+    const initialTables = await body.locator("table").count();
+    const initialImages = await page.locator(".page-image").count();
+
+    await win.getByRole("button", { name: "Insert table", exact: true }).click();
+    await win.waitForFunction((count) =>
+      document.querySelectorAll(".note-body table").length === count + 1,
+    initialTables);
+
+    const table = body.locator("table").last();
+    const placement = await win.evaluate(() => {
+      const pageElement = document.querySelector(".page");
+      const tableElement = document.querySelector(".note-body table:last-of-type");
+      if (!pageElement || !tableElement) throw new Error("The table or note page is missing");
+      const pageRect = pageElement.getBoundingClientRect();
+      const tableRect = tableElement.getBoundingClientRect();
+      return {
+        x: Math.round(pageElement.clientWidth / 2),
+        // The helper creates a 480px square frame centred at this Y. Leave
+        // a 20px gap below the table to test an image in the following region.
+        y: Math.ceil(tableRect.bottom - pageRect.top + 260),
+      };
+    });
+    await dropOnePixelImage(win, placement.x, placement.y);
+    await win.waitForFunction((count) =>
+      document.querySelectorAll(".page-image").length === count + 1,
+    initialImages);
+
+    const image = page.locator(".page-image").last();
+    await image.scrollIntoViewIfNeeded();
+    const stacking = await image.evaluate((element) => {
+      const tableElement = document.querySelector(".note-body table:last-of-type");
+      const note = document.querySelector(".page > .note");
+      if (!tableElement || !note) throw new Error("The table or note article disappeared");
+      const imageRect = element.getBoundingClientRect();
+      const tableRect = tableElement.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        imageRect.left + imageRect.width / 2,
+        imageRect.top + imageRect.height / 2,
+      );
+      return {
+        imageTop: imageRect.top,
+        tableBottom: tableRect.bottom,
+        imageZ: Number(getComputedStyle(element).zIndex),
+        noteZ: Number(getComputedStyle(note).zIndex),
+        hitBelongsToImage: hit !== null && element.contains(hit),
+      };
+    });
+    assert.ok(stacking.imageTop >= stacking.tableBottom + 12,
+      "The image frame is laid out after the table rather than over it");
+    assert.ok(stacking.imageZ > stacking.noteZ,
+      "The independent image frame paints above the note article");
+    assert.equal(stacking.hitBelongsToImage, true,
+      "The image receives pointer hits instead of being covered by the note article");
+
+    await image.focus();
+    await image.press("Delete");
+    await win.waitForFunction((count) =>
+      document.querySelectorAll(".page-image").length === count,
+    initialImages);
+
+    await table.locator("th").first().click({ button: "right" });
+    const menu = win.getByRole("menu", { name: "Text actions" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Delete table", exact: true }).click();
+    await menu.waitFor({ state: "detached" });
+    await win.waitForFunction((count) =>
+      document.querySelectorAll(".note-body table").length === count,
+    initialTables);
   });
 
   await step("top bar cells touch and their icon buttons center SVGs consistently", async () => {
