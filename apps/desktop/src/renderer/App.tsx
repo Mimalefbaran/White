@@ -53,6 +53,9 @@ export function App() {
   const [editorBinding, setEditorBinding] = useState<{ noteId: string | null; editor: Editor | null }>({ noteId: null, editor: null });
   const [commentSidebar, setCommentSidebar] = useState<{ noteId: string | null; visible: boolean }>({ noteId: null, visible: false });
   const [autoLockMinutes, setAutoLockMinutes] = useState(5);
+  const [uiLanguage, setUiLanguage] = useState<"en" | "fa">(() =>
+    window.localStorage.getItem("kos-language") === "fa" ? "fa" : "en",
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -172,7 +175,7 @@ export function App() {
   const isSettingsActive = tabState.activeTab === "settings";
   const isNewTabActive = tabState.activeTab !== "note" && !isSettingsActive;
   const showNoteTab = tabState.openTabs.includes("note");
-  const settingsLabel = window.localStorage.getItem("kos-language") === "fa" ? "تنظیمات" : "Settings";
+  const settingsLabel = uiLanguage === "fa" ? "تنظیمات" : "Settings";
   const nonNoteTabs = tabState.openTabs.filter((id) => id !== "note");
   const newTabIds = nonNoteTabs.filter((id) => id !== "settings");
   const newTabs = nonNoteTabs.map((id) => id === "settings"
@@ -201,6 +204,11 @@ export function App() {
         nextNewTabId: current.nextNewTabId + 1,
       };
     });
+  };
+
+  const changeUiLanguage = (language: "en" | "fa") => {
+    window.localStorage.setItem("kos-language", language);
+    setUiLanguage(language);
   };
 
   const openSettingsTab = () => {
@@ -624,6 +632,8 @@ export function App() {
           <SecuritySettings
             autoLockMinutes={autoLockMinutes}
             onAutoLockChange={setAutoLockMinutes}
+            language={uiLanguage}
+            onLanguageChange={changeUiLanguage}
           />
         ) : isNewTabActive ? (
           <NewTabPage />

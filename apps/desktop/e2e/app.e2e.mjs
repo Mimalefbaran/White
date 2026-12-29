@@ -466,6 +466,21 @@ try {
     const settings = win.locator(".security-settings");
     await settings.waitFor({ state: "visible" });
     assert.equal(await settings.getAttribute("role"), null, "Settings is a page, not a modal dialog");
+    const language = settings.locator('[data-testid="settings-language"]');
+    assert.equal(await language.inputValue(), "en");
+    await language.selectOption("fa");
+    await win.waitForFunction(() =>
+      document.querySelector(".security-settings")?.getAttribute("dir") === "rtl" &&
+      document.querySelector('.tab[data-tab-id="settings"] .tab__label')?.textContent === "تنظیمات",
+    );
+    assert.equal(await language.inputValue(), "fa");
+    assert.equal(await win.evaluate(() => localStorage.getItem("kos-language")), "fa");
+    await language.selectOption("en");
+    await win.waitForFunction(() =>
+      document.querySelector(".security-settings")?.getAttribute("dir") === "ltr" &&
+      document.querySelector('.tab[data-tab-id="settings"] .tab__label')?.textContent === "Settings",
+    );
+
     const separators = await settings.locator(".security-settings__section").evaluateAll((sections) =>
       sections.map((section) => Number.parseFloat(getComputedStyle(section).borderBottomWidth)),
     );
@@ -3684,7 +3699,7 @@ try {
   app = await launch();
   win = await app.firstWindow();
   await win.waitForSelector(".security-screen", { timeout: 30_000 });
-  await win.locator('[data-testid="security-password"]').fill(FIRST_MASTER_PASSWORD);
+  await win.locator('[data-testid="security-password"]').fill(RECOVERED_MASTER_PASSWORD);
   await win.getByRole("button", { name: "Unlock workspace" }).click();
   await win.waitForSelector(".note-body", { timeout: 30_000 });
 

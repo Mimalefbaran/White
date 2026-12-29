@@ -2,15 +2,21 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { BackupCredentialType, SecurityPreferences } from "../../shared/ipc";
 
+type SecurityLanguage = "en" | "fa";
+
 interface SecuritySettingsProps {
   autoLockMinutes: number;
   onAutoLockChange: (minutes: number) => void;
+  language: SecurityLanguage;
+  onLanguageChange: (language: SecurityLanguage) => void;
 }
 
 const COPY = {
   en: {
     title: "Settings",
-    subtitle: "Workspace security",
+    subtitle: "Workspace preferences",
+    languageTitle: "Interface language",
+    languageCopy: "Choose the language used by the Settings page and workspace controls.",
     passwordTitle: "Master passphrase",
     passwordCopy: "Change the passphrase that protects this workspace. Your encrypted database does not need to be rewritten.",
     current: "Current passphrase",
@@ -55,7 +61,9 @@ const COPY = {
   },
   fa: {
     title: "تنظیمات",
-    subtitle: "امنیت فضای کاری",
+    subtitle: "تنظیمات فضای کاری",
+    languageTitle: "زبان رابط تنظیمات",
+    languageCopy: "زبان مورد استفاده در صفحهٔ تنظیمات و کنترل‌های فضای کاری را انتخاب کنید.",
     passwordTitle: "گذرواژهٔ اصلی",
     passwordCopy: "گذرواژهٔ محافظ فضای کاری را تغییر دهید. دیتابیس رمزنگاری‌شده نیازی به رمزنگاری مجدد ندارد.",
     current: "گذرواژهٔ فعلی",
@@ -103,8 +111,9 @@ const COPY = {
 export function SecuritySettings({
   autoLockMinutes,
   onAutoLockChange,
+  language,
+  onLanguageChange,
 }: SecuritySettingsProps) {
-  const language = window.localStorage.getItem("kos-language") === "fa" ? "fa" : "en";
   const t = COPY[language];
   const isRTL = language === "fa";
 
@@ -220,6 +229,29 @@ export function SecuritySettings({
         </header>
 
         <div className="security-settings__body">
+          <section className="security-settings__section">
+            <div className="security-settings__section-heading">
+              <div>
+                <h3>{t.languageTitle}</h3>
+                <p>{t.languageCopy}</p>
+              </div>
+            </div>
+            <div className="security-settings__language">
+              <label htmlFor="settings-language" className="visually-hidden">{t.languageTitle}</label>
+              <select
+                id="settings-language"
+                data-testid="settings-language"
+                aria-label={t.languageTitle}
+                value={language}
+                disabled={busy}
+                onChange={(event) => onLanguageChange(event.target.value as SecurityLanguage)}
+              >
+                <option value="en">English</option>
+                <option value="fa">فارسی</option>
+              </select>
+            </div>
+          </section>
+
           <section className="security-settings__section">
             <div className="security-settings__section-heading">
               <div>
