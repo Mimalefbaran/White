@@ -975,6 +975,8 @@ try {
         inactive: getComputedStyle(inactiveTab, "::before").backgroundColor,
         activeOpacity: getComputedStyle(activeTab, "::before").opacity,
         inactiveOpacity: getComputedStyle(inactiveTab, "::before").opacity,
+        activeRadius: Number.parseFloat(getComputedStyle(activeTab, "::before").borderTopLeftRadius),
+        inactiveRadius: Number.parseFloat(getComputedStyle(inactiveTab, "::before").borderTopLeftRadius),
         activeBackground: getComputedStyle(activeTab).backgroundColor,
         inactiveBackground: getComputedStyle(inactiveTab).backgroundColor,
       };
@@ -983,6 +985,8 @@ try {
     assert.notEqual(initialIndicators.inactive, "rgba(0, 0, 0, 0)");
     assert.equal(initialIndicators.activeOpacity, "1");
     assert.equal(initialIndicators.inactiveOpacity, "1");
+    assert.equal(initialIndicators.activeRadius, 1, "the compact indicator starts with corners matched to its 2px height");
+    assert.equal(initialIndicators.inactiveRadius, 1);
     assert.notEqual(initialIndicators.active, initialIndicators.inactive);
 
     // Hovering a member's 6px indicator expands that same tab, not the
@@ -1012,6 +1016,7 @@ try {
         background: indicator.backgroundColor,
         borderColor: indicator.borderTopColor,
         borderWidth: indicator.borderTopWidth,
+        radius: Number.parseFloat(indicator.borderTopLeftRadius),
         labelOpacity: getComputedStyle(element.querySelector(".tab__label")).opacity,
         activeIndicatorHeight: activeTab
           ? getComputedStyle(activeTab, "::before").height
@@ -1025,6 +1030,7 @@ try {
     assert.equal(island.labelOpacity, "0", "the hovered tab label is replaced by the group-name control");
     assert.equal(island.activeIndicatorHeight, "2px", "hovering an inactive member must not expand the active tab");
     assert.equal(island.borderWidth, "1px");
+    assert.equal(island.radius, 10, "the expanded capsule uses a consistent 10px corner radius");
     assert.equal(island.borderColor, island.activeBackground, "the capsule border matches the top-bar background");
 
     // Clicking the capsule name turns it into an editable text field.
