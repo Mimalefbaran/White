@@ -166,48 +166,48 @@ function Tab({
     >
       <Glyph icon={icon} />
       <span className="tab__label">{label}</span>
-      {groupId && groupIndicatorHovered && (
-        editingGroupName ? (
-          <input
-            type="text"
-            className="tab__group-name-input"
-            aria-label="Group name"
-            value={groupNameDraft}
-            maxLength={48}
-            autoFocus
-            draggable={false}
-            onChange={(event) => onGroupNameDraftChange?.(event.currentTarget.value)}
-            onBlur={onCommitGroupNameEdit}
-            onClick={(event) => event.stopPropagation()}
-            onMouseDown={(event) => event.stopPropagation()}
-            onKeyDown={(event) => {
-              event.stopPropagation();
-              if (event.key === "Enter") {
-                event.preventDefault();
-                event.currentTarget.blur();
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                onCancelGroupNameEdit?.();
-              }
-            }}
-          />
-        ) : (
-          <button
-            type="button"
-            className="tab__group-name"
-            aria-label={`Rename ${groupName ?? "group"}`}
-            title="Rename group"
-            draggable={false}
-            onClick={(event) => {
-              event.stopPropagation();
-              if (groupId) onStartGroupNameEdit?.(groupId, groupName ?? "");
-            }}
-            onKeyDown={(event) => event.stopPropagation()}
-          >
-            {groupName}
-          </button>
-        )
-      )}
+      {groupId && (editingGroupName && groupIndicatorHovered ? (
+        <input
+          type="text"
+          className="tab__group-name-input"
+          aria-label="Group name"
+          value={groupNameDraft}
+          maxLength={48}
+          autoFocus
+          draggable={false}
+          onChange={(event) => onGroupNameDraftChange?.(event.currentTarget.value)}
+          onBlur={onCommitGroupNameEdit}
+          onClick={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if (event.key === "Enter") {
+              event.preventDefault();
+              event.currentTarget.blur();
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              onCancelGroupNameEdit?.();
+            }
+          }}
+        />
+      ) : (
+        <button
+          type="button"
+          className="tab__group-name"
+          aria-label={`Rename ${groupName ?? "group"}`}
+          aria-hidden={!groupIndicatorHovered}
+          tabIndex={groupIndicatorHovered ? 0 : -1}
+          title="Rename group"
+          draggable={false}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (groupId) onStartGroupNameEdit?.(groupId, groupName ?? "");
+          }}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          {groupName}
+        </button>
+      ))}
       <button
         type="button"
         className="tab__close"
