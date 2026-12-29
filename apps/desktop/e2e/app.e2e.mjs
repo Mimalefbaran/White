@@ -4236,7 +4236,7 @@ try {
     // under the Windows display/page scale used by the desktop test runner.
     assertCssPixelNear(hoverRing.outlineWidth, 2, "The hover focus ring keeps its 2px outline", 0.5);
     assert.equal(hoverRing.outlineColor, "rgb(255, 255, 255)");
-    assert.equal(hoverRing.outlineOffset, "1px");
+    assertCssPixelNear(hoverRing.outlineOffset, 1, "The hover focus ring keeps its 1px offset", 0.5);
 
     await swatches.nth(1).click();
     await win.locator(".highlight-picker__swatches h3").hover();
@@ -4254,7 +4254,7 @@ try {
     assert.equal(persistentRing.outlineStyle, "solid");
     assertCssPixelNear(persistentRing.outlineWidth, 2, "The persistent focus ring keeps its 2px outline", 0.5);
     assert.equal(persistentRing.outlineColor, "rgb(255, 255, 255)");
-    assert.equal(persistentRing.outlineOffset, "1px");
+    assertCssPixelNear(persistentRing.outlineOffset, 1, "The persistent focus ring keeps its 1px offset", 0.5);
 
     await win.getByRole("button", { name: "Add color" }).click();
     assert.equal(
