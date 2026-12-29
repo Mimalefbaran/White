@@ -48,14 +48,18 @@
   grid-column: 3;
   grid-row: 1;
   display: flex;
-  gap: 8px;
   min-width: 0;
   height: var(--topbar-h);
 }
 
-.topbar__search {
-  flex: none;
+/* Icon controls are equal-width, adjacent cells; the button reset centers each SVG. */
+.topbar__search,
+.tabs__new,
+.topbar__tablist {
+  flex: 0 0 46px;
   width: 46px;
+  height: var(--topbar-h);
+  padding: 0;
 }
 
 .tabs {
@@ -122,17 +126,6 @@
   color: var(--fg-muted);
 }
 
-.tabs__new {
-  flex: none;
-  width: 46px;
-  height: var(--topbar-h);
-}
-
-.topbar__tablist {
-  flex: none;
-  width: 46px;
-  height: var(--topbar-h);
-}
 
 /* ---------- Tab groups ---------- */
 .tab-group {
@@ -330,17 +323,6 @@
   box-shadow: inset 0 -2px 0 rgba(255, 255, 255, 0.8);
 }
 
-.tabs__new {
-  flex: none;
-  width: 46px;
-  height: var(--topbar-h);
-}
-
-.topbar__tablist {
-  flex: none;
-  width: 46px;
-  height: var(--topbar-h);
-}
 
 /* ---------- Rails ---------- */
 .rail {
