@@ -114,14 +114,50 @@
 }
 
 .tabs-list__preview-cover {
-  display: block;
+  position: relative;
+  display: flex;
   width: 100%;
   height: 64px;
   flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
   background-color: #3a332d;
-  background-image: url("../assets/tab-list-cover.webp");
-  background-position: center 43%;
-  background-size: cover;
+}
+
+.tabs-list__preview-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tabs-list__preview-cover--empty {
+  gap: 9px;
+  color: #d7d1c8;
+  background:
+    radial-gradient(48% 150% at 18% 50%, rgba(128, 105, 85, 0.42), transparent 76%),
+    linear-gradient(112deg, #39332f 0%, #272e33 52%, #39332f 100%);
+}
+
+.tabs-list__preview-cover--empty::before {
+  position: absolute;
+  inset: 9px 22px;
+  border: 1px solid rgba(226, 216, 202, 0.2);
+  border-radius: 9px;
+  content: "";
+  pointer-events: none;
+}
+
+.tabs-list__preview-cover--empty svg,
+.tabs-list__preview-cover--empty span {
+  position: relative;
+}
+
+.tabs-list__preview-cover--empty span {
+  color: rgba(235, 229, 218, 0.78);
+  font-size: 10px;
+  letter-spacing: 0.04em;
 }
 
 .tabs-list__preview-body {
