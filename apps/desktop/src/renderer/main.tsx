@@ -33,6 +33,9 @@ function Root() {
     : <SecurityGate onUnlocked={onUnlocked} />;
 }
 
+const savedTheme = window.localStorage.getItem("kos-theme");
+document.documentElement.dataset.theme = savedTheme === "light" ? "light" : "dark";
+
 createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>
     <Root />

@@ -466,6 +466,35 @@ try {
     const settings = win.locator(".security-settings");
     await settings.waitFor({ state: "visible" });
     assert.equal(await settings.getAttribute("role"), null, "Settings is a page, not a modal dialog");
+    const theme = settings.locator('[data-testid="settings-theme"]');
+    assert.equal(await theme.inputValue(), "dark");
+    await theme.selectOption("light");
+    await win.waitForFunction(() => document.documentElement.dataset.theme === "light");
+    assert.equal(await win.evaluate(() => localStorage.getItem("kos-theme")), "light");
+    const lightContrast = await win.evaluate(() => {
+      const channels = (value) => {
+        const match = value.match(/[\\d.]+/g);
+        return match.slice(0, 3).map(Number);
+      };
+      const luminance = (value) => {
+        const rgb = channels(value).map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+      };
+      const style = getComputedStyle(document.documentElement);
+      const bg = luminance(style.getPropertyValue("--bg"));
+      const fg = luminance(style.getPropertyValue("--fg"));
+      const muted = luminance(style.getPropertyValue("--fg-muted"));
+      return {
+        fg: (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05),
+        muted: (Math.max(bg, muted) + 0.05) / (Math.min(bg, muted) + 0.05),
+      };
+    });
+    assert.ok(lightContrast.fg >= 7, "light theme primary text must meet WCAG AAA: " + JSON.stringify(lightContrast));
+    assert.ok(lightContrast.muted >= 4.5, "light theme muted text must meet WCAG AA: " + JSON.stringify(lightContrast));
+    await theme.selectOption("dark");
+    await win.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+    assert.equal(await win.evaluate(() => localStorage.getItem("kos-theme")), "dark");
+
     const language = settings.locator('[data-testid="settings-language"]');
     assert.equal(await language.inputValue(), "en");
     await language.selectOption("fa");

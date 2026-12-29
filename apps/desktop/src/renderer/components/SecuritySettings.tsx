@@ -3,18 +3,25 @@ import type { FormEvent } from "react";
 import type { BackupCredentialType, SecurityPreferences } from "../../shared/ipc";
 
 type SecurityLanguage = "en" | "fa";
+type SecurityTheme = "dark" | "light";
 
 interface SecuritySettingsProps {
   autoLockMinutes: number;
   onAutoLockChange: (minutes: number) => void;
   language: SecurityLanguage;
   onLanguageChange: (language: SecurityLanguage) => void;
+  theme: SecurityTheme;
+  onThemeChange: (theme: SecurityTheme) => void;
 }
 
 const COPY = {
   en: {
     title: "Settings",
     subtitle: "Workspace preferences",
+    appearanceTitle: "Appearance",
+    appearanceCopy: "Choose a high-contrast dark or light theme for the entire workspace.",
+    darkTheme: "Dark",
+    lightTheme: "Light",
     languageTitle: "Interface language",
     languageCopy: "Choose the language used by the Settings page and workspace controls.",
     passwordTitle: "Master passphrase",
@@ -62,6 +69,10 @@ const COPY = {
   fa: {
     title: "تنظیمات",
     subtitle: "تنظیمات فضای کاری",
+    appearanceTitle: "رنگ‌بندی و ظاهر",
+    appearanceCopy: "حالت تیره یا روشن با کنتراست بالا را برای تمام فضای کاری انتخاب کنید.",
+    darkTheme: "تیره",
+    lightTheme: "روشن",
     languageTitle: "زبان رابط تنظیمات",
     languageCopy: "زبان مورد استفاده در صفحهٔ تنظیمات و کنترل‌های فضای کاری را انتخاب کنید.",
     passwordTitle: "گذرواژهٔ اصلی",
@@ -113,6 +124,8 @@ export function SecuritySettings({
   onAutoLockChange,
   language,
   onLanguageChange,
+  theme,
+  onThemeChange,
 }: SecuritySettingsProps) {
   const t = COPY[language];
   const isRTL = language === "fa";
@@ -229,6 +242,28 @@ export function SecuritySettings({
         </header>
 
         <div className="security-settings__body">
+          <section className="security-settings__section">
+            <div className="security-settings__section-heading">
+              <div>
+                <h3>{t.appearanceTitle}</h3>
+                <p>{t.appearanceCopy}</p>
+              </div>
+            </div>
+            <div className="security-settings__appearance">
+              <label htmlFor="settings-theme" className="visually-hidden">{t.appearanceTitle}</label>
+              <select
+                id="settings-theme"
+                data-testid="settings-theme"
+                aria-label={t.appearanceTitle}
+                value={theme}
+                disabled={busy}
+                onChange={(event) => onThemeChange(event.target.value as SecurityTheme)}
+              >
+                <option value="dark">{t.darkTheme}</option>
+                <option value="light">{t.lightTheme}</option>
+              </select>
+            </div>
+          </section>
           <section className="security-settings__section">
             <div className="security-settings__section-heading">
               <div>

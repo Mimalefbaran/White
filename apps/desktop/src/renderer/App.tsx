@@ -56,6 +56,9 @@ export function App() {
   const [uiLanguage, setUiLanguage] = useState<"en" | "fa">(() =>
     window.localStorage.getItem("kos-language") === "fa" ? "fa" : "en",
   );
+  const [uiTheme, setUiTheme] = useState<"dark" | "light">(() =>
+    window.localStorage.getItem("kos-theme") === "light" ? "light" : "dark",
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -209,6 +212,12 @@ export function App() {
   const changeUiLanguage = (language: "en" | "fa") => {
     window.localStorage.setItem("kos-language", language);
     setUiLanguage(language);
+  };
+
+  const changeUiTheme = (theme: "dark" | "light") => {
+    window.localStorage.setItem("kos-theme", theme);
+    document.documentElement.dataset.theme = theme;
+    setUiTheme(theme);
   };
 
   const openSettingsTab = () => {
@@ -634,6 +643,8 @@ export function App() {
             onAutoLockChange={setAutoLockMinutes}
             language={uiLanguage}
             onLanguageChange={changeUiLanguage}
+            theme={uiTheme}
+            onThemeChange={changeUiTheme}
           />
         ) : isNewTabActive ? (
           <NewTabPage />
