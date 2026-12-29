@@ -997,12 +997,34 @@ try {
     assert.equal(initialIndicators.inactiveRadius, 1);
     assert.notEqual(initialIndicators.active, initialIndicators.inactive);
 
+    // The rename control stays mounted at opacity 0 so its CSS transition can
+    // wait for the capsule to open before revealing the group name.
+    const groupNameControl = canvasTab.locator(".tab__group-name");
+    assert.equal(await groupNameControl.count(), 1);
+    assert.equal(
+      await groupNameControl.evaluate((element) => getComputedStyle(element).opacity),
+      "0",
+      "the group name starts hidden before hover",
+    );
+
     // Hovering a member's 6px indicator expands that same tab, not the
     // active tab. The group-name control appears only after the capsule opens.
     await canvasTab.hover({ position: { x: 100, y: 5 } });
     assert.ok((await canvasTab.getAttribute("class"))?.includes("tab--group-indicator-hovered"));
     assert.ok(!(await noteTab.getAttribute("class"))?.includes("tab--group-indicator-hovered"));
-    const hiddenNameOpacity = await canvasTab.locator(".tab__group-name").evaluate((element) =>
+    await win.waitForFunction(() => {
+      const hovered = document.querySelector('[data-tab-id="canvas"].tab--group-indicator-hovered');
+      const name = hovered?.querySelector(".tab__group-name");
+      if (!hovered || !(name instanceof HTMLElement)) return false;
+      const indicator = getComputedStyle(hovered, "::before");
+      const indicatorHeight = Number.parseFloat(indicator.height);
+      const tabHeight = hovered.getBoundingClientRect().height;
+      return indicator.opacity === "1" &&
+        indicatorHeight > 2 &&
+        indicatorHeight < tabHeight - 9 &&
+        getComputedStyle(name).opacity === "0";
+    });
+    const hiddenNameOpacity = await groupNameControl.evaluate((element) =>
       getComputedStyle(element).opacity,
     );
     assert.equal(hiddenNameOpacity, "0", "the group name stays hidden while the capsule opens");
