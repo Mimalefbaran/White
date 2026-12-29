@@ -3631,7 +3631,9 @@ try {
   });
 
   await step("window content is 1280x800", async () => {
-    assert.deepEqual(await win.evaluate(() => [innerWidth, innerHeight]), [1280, 800]);
+    const nativeWindow = await app.browserWindow(win);
+    const contentSize = await nativeWindow.evaluate((window) => window.getContentSize());
+    assert.deepEqual(contentSize, [1280, 800]);
   });
 
   await step("renderer is sandboxed and only sees the typed bridge", async () => {
