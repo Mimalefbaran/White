@@ -549,11 +549,12 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
   ) => {
     event.preventDefault();
     const bounds = tabsRef.current?.getBoundingClientRect();
-    const menuWidth = 220;
-    const left = bounds
-      ? Math.max(bounds.left, Math.min(event.clientX, bounds.right - menuWidth))
-      : event.clientX;
-    const top = bounds ? bounds.top + 46 : event.clientY;
+    const menuWidth = Math.min(250, window.innerWidth - 16);
+    const left = Math.max(8, Math.min(event.clientX, window.innerWidth - menuWidth - 8));
+    const top = Math.max(
+      8,
+      Math.min(bounds ? bounds.top + 46 : event.clientY, window.innerHeight - 180),
+    );
     setContextMenu({ tabId, left, top });
   };
 
@@ -833,6 +834,18 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
               if (!group) return null;
               return (
                 <>
+                  <div className="tabs__context-menu__heading">GROUP</div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setHoveredGroupTabId(contextTab.id);
+                      startGroupNameEdit(group.id, group.name);
+                      setContextMenu(null);
+                    }}
+                  >
+                    Rename group
+                  </button>
                   <button
                     type="button"
                     role="menuitem"
@@ -866,6 +879,9 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
                 </>
               );
             })()}
+            {groups.some((group) => group.id !== contextTab.groupId) && (
+              <div className="tabs__context-menu__separator" />
+            )}
             {groups
               .filter((group) => group.id !== contextTab.groupId)
               .map((group) => (
@@ -879,13 +895,17 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
                 </button>
               ))}
             {contextTab.groupId && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => moveTabToGroup(contextTab.id, null)}
-              >
-                Remove from {groups.find((group) => group.id === contextTab.groupId)?.name ?? "group"}
-              </button>
+              <>
+                <div className="tabs__context-menu__separator" />
+                <div className="tabs__context-menu__heading">TAB</div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => moveTabToGroup(contextTab.id, null)}
+                >
+                  Remove from {groups.find((group) => group.id === contextTab.groupId)?.name ?? "group"}
+                </button>
+              </>
             )}
             <button
               type="button"
