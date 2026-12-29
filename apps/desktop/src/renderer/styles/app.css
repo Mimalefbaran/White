@@ -68,6 +68,20 @@
   display: flex;
   flex: 1;
   min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tabs__new-slot {
+  display: flex;
+  flex: 0 0 46px;
+  width: 46px;
+  height: var(--topbar-h);
 }
 
 .tab {
@@ -91,14 +105,24 @@
   color: var(--fg);
 }
 
-/* Every grouped tab carries the group's colour along its top edge. */
+/* Group colour stays compact until its own tab is hovered, then fills that tab. */
 .tab--active::before,
 .tab--grouped::before {
   content: "";
   position: absolute;
+  z-index: 0;
   inset: 0 12px auto;
   height: 2px;
-  border-radius: 0 0 2px 2px;
+  overflow: hidden;
+  /* Match the compact 2px indicator's height so the corner radius grows
+     proportionally with the capsule instead of interpolating from an oversized pill. */
+  border-radius: 1px;
+  transition:
+    inset 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-radius 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 220ms ease,
+    opacity 160ms ease;
 }
 
 .tab--active::before {
@@ -107,11 +131,101 @@
 
 .tab--grouped::before {
   background: color-mix(in srgb, var(--group-color) 45%, transparent);
+  border: 1px solid transparent;
+  box-sizing: border-box;
 }
 
-/* The active grouped tab changes only the top indicator, not its background. */
+/* Keep the active member's compact indicator visually distinct before hover. */
 .tab--grouped.tab--active::before {
   background: color-mix(in srgb, var(--group-color) 78%, white);
+}
+
+/* Expand the indicator on the exact tab that received the hover. */
+.tab--grouped.tab--group-indicator-hovered::before {
+  inset: 4px 5px;
+  height: calc(100% - 8px);
+  border: 1px solid var(--bg);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--group-color) 34%, var(--bg));
+  opacity: 1;
+}
+
+/* The actual text control sits above the capsule so the group can be renamed. */
+.tab__group-name,
+.tab__group-name-input {
+  position: absolute;
+  z-index: 2;
+  top: 4px;
+  right: 32px;
+  bottom: 4px;
+  left: 10px;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 0 4px;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease 0ms;
+}
+
+.tab__group-name {
+  border: 0;
+  background: transparent;
+  cursor: text;
+}
+
+.tab__group-name-input {
+  border: 0;
+  border-radius: 4px;
+  outline: none;
+  background: transparent;
+  cursor: text;
+}
+
+.tab--group-indicator-hovered .tab__group-name,
+.tab--group-indicator-hovered .tab__group-name-input {
+  opacity: 1;
+  pointer-events: auto;
+  transition-delay: 260ms;
+}
+
+.tab--group-indicator-hovered::before {
+  transition-delay: 0ms;
+}
+
+/* The hovered tab's label and icon fade away while its group capsule is open. */
+.tab > svg,
+.tab__label,
+.tab__close {
+  position: relative;
+  z-index: 1;
+}
+
+.tab--group-indicator-hovered .tab__label,
+.tab--group-indicator-hovered > svg {
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.tab--group-indicator-hovered .tab__close {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.tab__label,
+.tab > svg {
+  transition: opacity 140ms ease;
 }
 
 .tab__label {
@@ -151,84 +265,9 @@
   height: 28px;
   margin: 0 auto;
   border-radius: 8px;
-  color: color-mix(in srgb, var(--group-color) 45%, white);
-  background: color-mix(in srgb, var(--group-color) 18%, transparent);
+  color: var(--fg-muted);
+  background: var(--tab-bg);
   cursor: pointer;
-}
-
-.tab-group__title {
-  position: relative;
-  display: flex;
-  flex: none;
-  align-items: center;
-  width: var(--group-width, 244px);
-  min-width: 104px;
-  max-width: 420px;
-  align-self: center;
-  height: 28px;
-  margin: 0 14px;
-  padding: 0 8px 0 12px;
-  border-radius: 8px;
-  color: color-mix(in srgb, var(--group-color) 45%, white);
-  background: color-mix(in srgb, var(--group-color) 18%, transparent);
-}
-
-.tab-group__name {
-  display: flex;
-  flex: 1;
-  justify-content: flex-start;
-  min-width: 0;
-  overflow: hidden;
-  color: inherit;
-  font-size: 12px;
-  text-align: left;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  cursor: text;
-}
-
-.tab-group__name span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tab-group__menu-trigger {
-  display: flex;
-  flex: none;
-  width: 22px;
-  height: 100%;
-  margin-left: 4px;
-  color: inherit;
-  cursor: pointer;
-}
-
-.tab-group__resize-handle {
-  position: absolute;
-  z-index: 3;
-  top: 0;
-  right: -2px;
-  width: 5px;
-  height: 100%;
-  cursor: ew-resize;
-  touch-action: none;
-}
-
-.tab-group__resize-handle:hover {
-  background: rgba(255, 255, 255, 0.24);
-}
-
-.tab-group__rename-input {
-  width: 100%;
-  min-width: 0;
-  height: 27px;
-  padding: 2px 5px;
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  border-radius: 3px;
-  outline: none;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.18);
-  font: inherit;
-  user-select: text;
 }
 
 .tab-group__tabs {
@@ -268,55 +307,135 @@
   outline-offset: -2px;
 }
 
-.tab-group--drop-target .tab-group__title,
+.tab-group--drop-target .tab-group__tabs,
 .tab-group--drop-target .tab-group__compact {
   outline: 2px solid rgba(255, 255, 255, 0.88);
   outline-offset: -2px;
 }
 
-/* The menu is anchored to the coloured group header, not the whole group. */
-.tab-group__menu,
+/* Tab group context menu mirrors the page-image context menu surface and rows. */
 .tabs__context-menu {
-  position: absolute;
-  z-index: 30;
+  --menu-indicator-y: 11px;
+  position: fixed;
+  z-index: 3200;
   display: flex;
   flex-direction: column;
-  padding: 5px;
-  border: 1px solid #292929;
-  border-radius: 6px;
+  gap: 3px;
+  box-sizing: border-box;
+  min-width: 250px;
+  max-width: min(300px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: visible;
+  overscroll-behavior: contain;
+  padding: 7px;
+  border: 1px solid #303030;
+  border-radius: 9px;
   background: #101010;
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.52);
+  box-shadow: 0 12px 34px rgb(0 0 0 / 58%), 0 2px 7px rgb(0 0 0 / 35%);
+  color: var(--fg);
+  outline: none;
+  animation: page-image-context-menu-enter 90ms ease-out;
 }
 
-.tab-group__menu {
-  top: 100%;
-  left: 0;
-  min-width: 100%;
-  width: max-content;
+.tabs__context-menu::before {
+  position: absolute;
+  top: var(--menu-indicator-y);
+  left: -2px;
+  z-index: 4;
+  width: 4px;
+  height: 28px;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 0 8px rgb(255 255 255 / 22%);
+  content: "";
+  pointer-events: none;
+  transition:
+    top 140ms cubic-bezier(0.2, 0.75, 0.25, 1),
+    left 140ms cubic-bezier(0.2, 0.75, 0.25, 1);
 }
 
-.tab-group__menu button,
+.tabs__context-menu__heading {
+  padding: 8px 10px 5px;
+  color: var(--fg-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.15px;
+  line-height: 1.25;
+}
+
 .tabs__context-menu button {
-  justify-content: flex-start;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
   width: 100%;
-  min-height: 31px;
-  padding: 0 9px;
-  border-radius: 3px;
-  color: #d3d3d3;
-  font-size: 12px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.3;
   text-align: left;
-  white-space: nowrap;
   cursor: pointer;
 }
 
-.tab-group__menu button:hover,
-.tabs__context-menu button:hover {
-  color: #fff;
-  background: #252525;
+.tabs__context-menu button:hover:not(:disabled) {
+  outline: none;
+  background: #262626;
 }
 
-.tabs__context-menu {
-  min-width: 210px;
+.tabs__context-menu button:focus-visible {
+  outline: 1px solid #858585;
+  outline-offset: -1px;
+  background: #292929;
+}
+
+.tabs__context-menu button:disabled {
+  color: var(--fg-muted);
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tabs__context-menu__separator {
+  flex: none;
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--line);
+}
+
+@media (max-height: 520px) {
+  .tabs__context-menu {
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .tabs__context-menu {
+    min-width: min(250px, calc(100vw - 16px));
+    max-width: calc(100vw - 16px);
+    padding: 6px;
+  }
+
+  .tabs__context-menu button {
+    min-height: 40px;
+    padding-inline: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tabs__context-menu::before {
+    transition: none;
+  }
+
+  .tabs__context-menu {
+    animation: none;
+  }
 }
 
 .tabs--ungroup-target {
@@ -474,5 +593,18 @@
 
   .editing-toolbar__tools::-webkit-scrollbar {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab--active::before,
+  .tab--grouped::before,
+  .tab--grouped.tab--group-indicator-hovered::before,
+  .tab__group-name,
+  .tab__group-name-input,
+  .tab__label,
+  .tab > svg {
+    transition-duration: 0.01ms;
+    transition-delay: 0s;
   }
 }

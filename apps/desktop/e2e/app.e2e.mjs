@@ -42,6 +42,14 @@ const step = async (name, fn) => {
   console.log(`  ok  ${name}`);
 };
 
+const assertCssPixelNear = (actual, expected, label, tolerance = 0.25) => {
+  const value = Number.parseFloat(String(actual));
+  assert.ok(
+    Number.isFinite(value) && Math.abs(value - expected) < tolerance,
+    label + ": expected approximately " + expected + "px, received " + actual,
+  );
+};
+
 const FIRST_MASTER_PASSWORD = "correct horse battery staple";
 const RECOVERED_MASTER_PASSWORD = "a different correct horse battery staple";
 let recoveryKey = "";
@@ -137,8 +145,18 @@ const dropLandscapeImage = async (win, x = 700, y = 235) => {
   }, { x, y });
 };
 
+let app;
+let testError = null;
+
+const closeApp = async () => {
+  const activeApp = app;
+  if (!activeApp) return;
+  await activeApp.close();
+  if (app === activeApp) app = undefined;
+};
+
 try {
-  let app = await launch();
+  app = await launch();
   let win = await app.firstWindow();
   await win.waitForSelector('.security-screen[data-stage="intro"]', { timeout: 30_000 });
 
@@ -244,7 +262,11 @@ try {
       };
     });
     assert.equal(menuMetrics.background, "rgb(17, 17, 15)");
-    assert.equal(menuMetrics.border, "1px");
+    assert.ok(
+      Math.abs(Number.parseFloat(menuMetrics.border) - 1) < 0.25,
+      "The 1px menu border remains visually one pixel at the current Windows display scale (computed " +
+        menuMetrics.border + ")",
+    );
     assert.equal(menuMetrics.borderColor, "rgb(48, 47, 42)");
     assert.equal(menuMetrics.radius, "6px");
     assert.notEqual(menuMetrics.shadow, "none");
@@ -258,6 +280,12 @@ try {
       return screen?.getAttribute("dir") === "rtl" &&
         document.querySelector("#security-title")?.textContent === "فضایی خصوصی، با حفاظت کامل.";
     });
+    await win.waitForFunction(() => {
+      const screen = document.querySelector(".security-screen");
+      const visual = document.querySelector(".security-visual");
+      if (!screen || !visual || screen.getAttribute("data-stage") !== "revealed") return false;
+      return getComputedStyle(visual).clipPath.includes("42%");
+    }, { timeout: 5_000 });
     const rtlMetrics = await win.evaluate(() => {
       const panel = document.querySelector(".security-panel")?.getBoundingClientRect();
       const visual = document.querySelector(".security-visual")?.getBoundingClientRect();
@@ -426,6 +454,7 @@ try {
     assert.equal(await win.getByRole("button", { name: "New Property" }).isDisabled(), true);
     assert.equal(await win.locator(".note-toc").count(), 0);
   });
+
 
   await step("breadcrumb path only appears when it fits before toolbar controls", async () => {
     const row = win.locator(".editor-toolbar-row");
@@ -862,7 +891,7 @@ try {
 
   await step("top bar cells touch and their icon buttons center SVGs consistently", async () => {
     const layout = await win.locator(".topbar__strip").evaluate((strip) => {
-      const selectors = [".topbar__search", ".tabs", ".tabs__new", ".topbar__tablist"];
+      const selectors = [".topbar__search", ".tabs", ".topbar__tablist"];
       const items = selectors.map((selector) => strip.querySelector(selector));
       if (items.some((item) => !item)) {
         throw new Error("The top bar strip must contain search, tabs, new-tab and tab-list cells");
@@ -871,7 +900,12 @@ try {
       const cellGaps = bounds.slice(1).map((current, index) =>
         Number((current.left - bounds[index].right).toFixed(2)),
       );
-      const iconInsets = [".topbar__search", ".tabs__new", ".topbar__tablist"].map((selector) => {
+      const newButton = strip.querySelector(".tabs__new");
+      const newSlot = newButton?.parentElement;
+      if (!newButton || !newSlot) throw new Error("The new-tab button slot is missing");
+      const newButtonBounds = newButton.getBoundingClientRect();
+      const newSlotBounds = newSlot.getBoundingClientRect();
+      const iconInsets = [".topbar__search", ".tabs__new-slot", ".topbar__tablist"].map((selector) => {
         const cell = strip.querySelector(selector);
         const icon = cell?.querySelector("svg");
         if (!cell || !icon) throw new Error(`Missing SVG in ${selector}`);
@@ -882,10 +916,29 @@ try {
           right: Number((cellBounds.right - iconBounds.right).toFixed(2)),
         };
       });
-      return { cellGaps, iconInsets };
+      return {
+        cellGaps,
+        iconInsets,
+        newButtonSize: [newButtonBounds.width, newButtonBounds.height],
+        newSlotWidth: newSlotBounds.width,
+        newSlotHeight: newSlotBounds.height,
+        newSlotIsInsideTabs: newSlot.parentElement === strip.querySelector(".tabs"),
+        topbarHeight: strip.getBoundingClientRect().height,
+      };
     });
 
-    assert.deepEqual(layout.cellGaps, [0, 0, 0], "top bar cells stay flush without external gaps");
+    assert.deepEqual(layout.cellGaps, [0, 0], "the three direct top-bar flex cells stay flush without external gaps");
+    assert.deepEqual(
+      layout.newButtonSize.map(Math.round),
+      [32, 32],
+      "the new-tab button stays 32x32px",
+    );
+    assert.equal(Math.round(layout.newSlotWidth), 46, "the new-tab slot remains 46px wide");
+    assert.equal(layout.newSlotIsInsideTabs, true, "the 46px new-tab slot remains inside the scrollable tab cell");
+    assert.ok(
+      Math.abs(layout.newSlotHeight - layout.topbarHeight) < 0.1,
+      "the new-tab slot retains the full top-bar height",
+    );
     for (const [index, inset] of layout.iconInsets.entries()) {
       assert.ok(
         Math.abs(inset.left - inset.right) < 0.1,
@@ -898,7 +951,7 @@ try {
     }
   });
 
-  await step("tab groups can be created, styled, resized, reordered and ungrouped", async () => {
+  await step("tab groups use coloured tab indicators without a visible group title", async () => {
     const noteTab = win.locator('[data-tab-id="note"]');
     const calendarTab = win.locator('[data-tab-id="calendar"]');
     const canvasTab = win.locator('[data-tab-id="canvas"]');
@@ -917,101 +970,283 @@ try {
     );
 
     const group = win.locator(`[data-group-id="${groupId}"]`);
-    const renameInput = group.locator(".tab-group__rename-input");
-    await renameInput.fill("Research");
-    await renameInput.press("Enter");
-    const groupTitle = group.locator(".tab-group__title");
-    assert.equal(await group.locator(".tab-group__name").textContent(), "Research");
+    assert.equal(await group.locator(".tab-group__title").count(), 0);
+    assert.equal(await group.locator(".tab-group__tabs").count(), 1);
+    assert.equal(await group.locator(".tab-group__resize-handle").count(), 0);
 
-    const groupVisualSpacing = await group.evaluate((element) => ({
-      dividerSize: getComputedStyle(element).backgroundSize,
-      titleMargin: getComputedStyle(element.querySelector(".tab-group__title")).margin,
-    }));
-    assert.equal(groupVisualSpacing.dividerSize, "1px 18px", "expanded groups end with a short divider");
-    assert.equal(groupVisualSpacing.titleMargin, "0px 14px", "group title has 14px horizontal margins");
-
-    const groupedIndicatorColors = await group.evaluate((groupElement) => {
+    const initialIndicators = await group.evaluate((groupElement) => {
       const activeTab = groupElement.querySelector('[data-tab-id="note"]');
       const inactiveTab = groupElement.querySelector('[data-tab-id="canvas"]');
-      const title = groupElement.querySelector(".tab-group__title");
-      if (!activeTab || !inactiveTab || !title) throw new Error("New group tabs are missing");
-
-      const probe = document.createElement("span");
-      groupElement.appendChild(probe);
-      const resolve = (value) => {
-        probe.style.backgroundColor = value;
-        return getComputedStyle(probe).backgroundColor;
-      };
-      const expected = {
-        chip: resolve("color-mix(in srgb, var(--group-color) 18%, transparent)"),
-        activeIndicator: resolve("color-mix(in srgb, var(--group-color) 78%, white)"),
-        inactiveIndicator: resolve("color-mix(in srgb, var(--group-color) 45%, transparent)"),
-        activeBackground: resolve("var(--bg)"),
-        inactiveBackground: resolve("var(--tab-bg)"),
-      };
-      probe.remove();
-
+      if (!activeTab || !inactiveTab) throw new Error("New group tabs are missing");
       return {
-        expected,
-        actual: {
-          chip: getComputedStyle(title).backgroundColor,
-          activeIndicator: getComputedStyle(activeTab, "::before").backgroundColor,
-          inactiveIndicator: getComputedStyle(inactiveTab, "::before").backgroundColor,
-          activeBackground: getComputedStyle(activeTab).backgroundColor,
-          inactiveBackground: getComputedStyle(inactiveTab).backgroundColor,
-        },
+        active: getComputedStyle(activeTab, "::before").backgroundColor,
+        inactive: getComputedStyle(inactiveTab, "::before").backgroundColor,
+        activeOpacity: getComputedStyle(activeTab, "::before").opacity,
+        inactiveOpacity: getComputedStyle(inactiveTab, "::before").opacity,
+        activeRadius: Number.parseFloat(getComputedStyle(activeTab, "::before").borderTopLeftRadius),
+        inactiveRadius: Number.parseFloat(getComputedStyle(inactiveTab, "::before").borderTopLeftRadius),
+        activeBackground: getComputedStyle(activeTab).backgroundColor,
+        inactiveBackground: getComputedStyle(inactiveTab).backgroundColor,
       };
     });
-    // The group colour is tinted on its chip, faint on idle members and bright on the active one.
-    assert.deepEqual(groupedIndicatorColors.actual, groupedIndicatorColors.expected);
+    assert.notEqual(initialIndicators.active, "rgba(0, 0, 0, 0)");
+    assert.notEqual(initialIndicators.inactive, "rgba(0, 0, 0, 0)");
+    assert.equal(initialIndicators.activeOpacity, "1");
+    assert.equal(initialIndicators.inactiveOpacity, "1");
+    assert.equal(initialIndicators.activeRadius, 1, "the compact indicator starts with corners matched to its 2px height");
+    assert.equal(initialIndicators.inactiveRadius, 1);
+    assert.notEqual(initialIndicators.active, initialIndicators.inactive);
 
-    // Group menu remains anchored to the coloured header.
-    await group.locator(".tab-group__menu-trigger").click();
-    const menuAlignment = await group.locator(".tab-group__menu").evaluate((menu) => {
-      const menuRect = menu.getBoundingClientRect();
-      const titleRect = menu.parentElement.getBoundingClientRect();
-      return {
-        left: Math.round(menuRect.left - titleRect.left),
-        top: Math.round(menuRect.top - titleRect.bottom),
-      };
-    });
-    assert.deepEqual(menuAlignment, { left: 0, top: 0 });
-
-    const originalColor = await groupTitle.evaluate((element) => getComputedStyle(element).backgroundColor);
-    await win.getByRole("menuitem", { name: "Change group color" }).click();
-    const changedColor = await groupTitle.evaluate((element) => getComputedStyle(element).backgroundColor);
-    assert.notEqual(changedColor, originalColor);
-
-    await group.locator(".tab-group__menu-trigger").click();
-    await win.getByRole("menuitem", { name: "Collapse group" }).click();
-    assert.equal(await group.getAttribute("data-collapsed"), "true");
+    // The rename control stays mounted at opacity 0 so its CSS transition can
+    // wait for the capsule to open before revealing the group name.
+    const groupNameControl = canvasTab.locator(".tab__group-name");
+    assert.equal(await groupNameControl.count(), 1);
     assert.equal(
-      await group.evaluate((element) => getComputedStyle(element).backgroundSize),
-      "1px 18px",
-      "collapsed groups also retain the trailing divider",
+      await groupNameControl.evaluate((element) => getComputedStyle(element).opacity),
+      "0",
+      "the group name starts hidden before hover",
     );
-    const compactColor = await group.locator(".tab-group__compact").evaluate(
-      (element) => getComputedStyle(element).backgroundColor,
+
+    // Hovering a member's 6px indicator expands that same tab, not the
+    // active tab. The group-name control appears only after the capsule opens.
+    await canvasTab.hover({ position: { x: 100, y: 5 } });
+    assert.ok((await canvasTab.getAttribute("class"))?.includes("tab--group-indicator-hovered"));
+    assert.ok(!(await noteTab.getAttribute("class"))?.includes("tab--group-indicator-hovered"));
+    assert.equal(await groupNameControl.getAttribute("aria-hidden"), "false");
+    assert.equal(await groupNameControl.getAttribute("tabindex"), "0");
+    await win.waitForFunction(() => {
+      const hovered = document.querySelector('[data-tab-id="canvas"].tab--group-indicator-hovered');
+      const name = hovered?.querySelector(".tab__group-name");
+      if (!hovered || !(name instanceof HTMLElement)) return false;
+      const indicator = getComputedStyle(hovered, "::before");
+      const indicatorHeight = Number.parseFloat(indicator.height);
+      const tabHeight = hovered.getBoundingClientRect().height;
+      return indicator.opacity === "1" &&
+        indicatorHeight > 2 &&
+        indicatorHeight < tabHeight - 16 &&
+        getComputedStyle(name).opacity === "0";
+    });
+    const hiddenNameOpacity = await groupNameControl.evaluate((element) =>
+      getComputedStyle(element).opacity,
     );
-    assert.equal(compactColor, changedColor, "Compact mode retains the selected group color");
-    await group.locator(".tab-group__compact").click();
-    assert.equal(await group.getAttribute("data-collapsed"), "false");
+    assert.equal(hiddenNameOpacity, "0", "the group name stays hidden while the capsule opens");
+    await win.waitForFunction(() => {
+      const hovered = document.querySelector('[data-tab-id="canvas"].tab--group-indicator-hovered');
+      const name = hovered?.querySelector(".tab__group-name");
+      if (!hovered || !(name instanceof HTMLElement)) return false;
+      const indicator = getComputedStyle(hovered, "::before");
+      return indicator.opacity === "1" &&
+        Number.parseFloat(indicator.height) >= hovered.getBoundingClientRect().height - 9 &&
+        getComputedStyle(name).opacity === "1";
+    });
+    const island = await canvasTab.evaluate((element) => {
+      const indicator = getComputedStyle(element, "::before");
+      const activeTab = element.parentElement?.querySelector('[data-tab-id="note"]');
+      return {
+        opacity: indicator.opacity,
+        height: Number.parseFloat(indicator.height),
+        background: indicator.backgroundColor,
+        borderColor: indicator.borderTopColor,
+        borderWidth: indicator.borderTopWidth,
+        radius: Number.parseFloat(indicator.borderTopLeftRadius),
+        labelOpacity: getComputedStyle(element.querySelector(".tab__label")).opacity,
+        activeIndicatorHeight: activeTab
+          ? getComputedStyle(activeTab, "::before").height
+          : null,
+        activeBackground: activeTab ? getComputedStyle(activeTab).backgroundColor : null,
+      };
+    });
+    assert.equal(island.opacity, "1");
+    assert.ok(island.height > 2);
+    assert.notEqual(island.background, "rgba(0, 0, 0, 0)");
+    assert.equal(island.labelOpacity, "0", "the hovered tab label is replaced by the group-name control");
+    assert.equal(island.activeIndicatorHeight, "2px", "hovering an inactive member must not expand the active tab");
+    const closeControlState = await canvasTab.locator(".tab__close").evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { opacity: style.opacity, pointerEvents: style.pointerEvents };
+    });
+    assert.equal(closeControlState.opacity, "0", "the tab close control is covered by the expanded capsule");
+    assert.equal(closeControlState.pointerEvents, "none", "the hidden close control cannot intercept capsule interactions");
+    assertCssPixelNear(island.borderWidth, 1, "The expanded capsule keeps its 1px border");
+    assert.equal(island.radius, 10, "the expanded capsule uses a consistent 10px corner radius");
+    assert.equal(island.borderColor, island.activeBackground, "the capsule border matches the top-bar background");
 
-    // Resizing narrower than the threshold collapses the group.
-    const resizeHandle = group.locator(".tab-group__resize-handle");
-    const resizeBox = await resizeHandle.boundingBox();
-    assert.ok(resizeBox);
-    await win.mouse.move(resizeBox.x + resizeBox.width / 2, resizeBox.y + resizeBox.height / 2);
-    await win.mouse.down();
-    await win.mouse.move(resizeBox.x - 180, resizeBox.y + resizeBox.height / 2);
-    await win.mouse.up();
-    assert.equal(await group.getAttribute("data-collapsed"), "true");
-    await group.locator(".tab-group__compact").click();
-    assert.equal(await group.getAttribute("data-collapsed"), "false");
+    // Clicking the capsule name turns it into an editable text field.
+    await canvasTab.locator(".tab__group-name").click();
+    const groupNameInput = win.getByRole("textbox", { name: "Group name" });
+    await groupNameInput.fill("Research");
+    await groupNameInput.press("Enter");
+    await win.waitForFunction(() => {
+      const note = document.querySelector('[data-tab-id="note"]');
+      const canvas = document.querySelector('[data-tab-id="canvas"]');
+      return note?.getAttribute("data-group-name") === "Research" &&
+        canvas?.getAttribute("data-group-name") === "Research";
+    });
 
-    // Right-click menus are positioned inside the tab strip and can ungroup a tab.
+    // Right-clicking the open capsule must show the group context menu outside
+    // the horizontally scrolling tab viewport.
+    await canvasTab.locator(".tab__group-name").click({ button: "right" });
+    const capsuleContextMenu = win.locator(".tabs__context-menu");
+    await capsuleContextMenu.waitFor({ state: "visible" });
+    assert.equal(await capsuleContextMenu.getByRole("menuitem", { name: "Rename group" }).count(), 1);
+    assert.equal(await capsuleContextMenu.getByRole("menuitem", { name: "Change group color" }).count(), 1);
+    assert.equal(await capsuleContextMenu.getByRole("menuitem", { name: "Collapse group" }).count(), 1);
+    assert.equal(await capsuleContextMenu.getByRole("menuitem", { name: "Ungroup tabs" }).count(), 1);
+    const menuStyle = await capsuleContextMenu.evaluate((menu) => {
+      const style = getComputedStyle(menu);
+      const firstAction = menu.querySelector("button");
+      if (!(firstAction instanceof HTMLButtonElement)) throw new Error("The group menu has no action");
+      const actionStyle = getComputedStyle(firstAction);
+      const guide = getComputedStyle(menu, "::before");
+      return {
+        position: style.position,
+        minWidth: style.minWidth,
+        radius: style.borderRadius,
+        padding: style.padding,
+        background: style.backgroundColor,
+        shadow: style.boxShadow,
+        gap: style.gap,
+        actionHeight: actionStyle.minHeight,
+        actionRadius: actionStyle.borderRadius,
+        guideWidth: guide.width,
+        left: menu.getBoundingClientRect().left,
+        right: menu.getBoundingClientRect().right,
+      };
+    });
+    assert.equal(menuStyle.position, "fixed", "the group menu escapes the tab scroller");
+    assert.equal(menuStyle.minWidth, "250px");
+    assert.equal(menuStyle.radius, "9px");
+    assert.equal(menuStyle.padding, "7px");
+    assert.equal(menuStyle.background, "rgb(16, 16, 16)");
+    assert.match(menuStyle.shadow, /0px 12px 34px/);
+    assert.equal(menuStyle.gap, "3px");
+    assert.equal(menuStyle.actionHeight, "36px");
+    assert.equal(menuStyle.actionRadius, "6px");
+    assert.equal(menuStyle.guideWidth, "4px");
+    assert.ok(menuStyle.left >= 0);
+    assert.ok(menuStyle.right <= await win.evaluate(() => window.innerWidth));
+
+    const assertGroupMenuGuideTracks = async (item, label) => {
+      await item.hover();
+      await win.waitForTimeout(180);
+      const itemBox = await item.boundingBox();
+      const panelBox = await capsuleContextMenu.boundingBox();
+      const metrics = await capsuleContextMenu.evaluate((element) => ({
+        clientTop: element.clientTop,
+        guideTop: getComputedStyle(element, "::before").top,
+      }));
+      assert.ok(itemBox && panelBox, label + " should have measurable bounds");
+      const expected =
+        itemBox.y + itemBox.height / 2 - panelBox.y - metrics.clientTop - 14;
+      const actual = Number.parseFloat(metrics.guideTop);
+      assert.ok(
+        Number.isFinite(actual) && Math.abs(actual - expected) < 1.5,
+        label + " guide line should align with its active item (actual " +
+          actual + ", expected " + expected + ")",
+      );
+    };
+
+    const renameGroupItem = capsuleContextMenu.getByRole("menuitem", { name: "Rename group" });
+    const recolorGroupItem = capsuleContextMenu.getByRole("menuitem", { name: "Change group color" });
+    await assertGroupMenuGuideTracks(renameGroupItem, "the hovered Rename group item");
+    await recolorGroupItem.focus();
+    await win.waitForTimeout(180);
+    const focusedGuide = await capsuleContextMenu.evaluate((element) =>
+      Number.parseFloat(getComputedStyle(element, "::before").top),
+    );
+    const focusedBox = await recolorGroupItem.boundingBox();
+    const focusedPanelBox = await capsuleContextMenu.boundingBox();
+    const focusedClientTop = await capsuleContextMenu.evaluate((element) => element.clientTop);
+    assert.ok(focusedBox && focusedPanelBox);
+    const expectedFocusedGuide =
+      focusedBox.y + focusedBox.height / 2 - focusedPanelBox.y - focusedClientTop - 14;
+    assert.ok(
+      Math.abs(focusedGuide - expectedFocusedGuide) < 1.5,
+      "keyboard focus should move the guide line to Change group color",
+    );
+
+    // Clicking outside the menu dismisses it; opening it again keeps the
+    // normal group actions available.
+    await win.locator(".breadcrumb").click();
+    await capsuleContextMenu.waitFor({ state: "detached" });
+    await noteTab.click({ button: "right" });
+    await capsuleContextMenu.waitFor({ state: "visible" });
+
+    // Rename group launches the same inline editor used by the open capsule.
+    await renameGroupItem.click();
+    const menuRenameInput = win.getByRole("textbox", { name: "Group name" });
+    await menuRenameInput.waitFor({ state: "visible" });
+    assert.equal(await menuRenameInput.inputValue(), "Research");
+    await menuRenameInput.fill("Menu rename");
+    await menuRenameInput.press("Enter");
+    await win.waitForFunction(() => {
+      const note = document.querySelector('[data-tab-id="note"]');
+      const canvas = document.querySelector('[data-tab-id="canvas"]');
+      return note?.getAttribute("data-group-name") === "Menu rename" &&
+        canvas?.getAttribute("data-group-name") === "Menu rename";
+    });
+
+    // Escape cancels a subsequent rename without changing the saved group name.
+    // The menu action opened the capsule on the note tab, so explicitly hover
+    // the canvas member and wait for its delayed rename control to become active.
+    await canvasTab.hover({ position: { x: 100, y: 5 } });
+    await win.waitForFunction(() => {
+      const canvas = document.querySelector('[data-tab-id="canvas"].tab--group-indicator-hovered');
+      const name = canvas?.querySelector(".tab__group-name");
+      return name instanceof HTMLElement &&
+        name.getAttribute("aria-hidden") === "false" &&
+        getComputedStyle(name).opacity === "1";
+    });
+    await canvasTab.locator(".tab__group-name").click();
+    await groupNameInput.fill("Discard this name");
+    await groupNameInput.press("Escape");
+    await win.waitForFunction(() =>
+      document.querySelector('[data-tab-id="canvas"]')?.getAttribute("data-group-name") === "Menu rename",
+    );
+
+    // Moving away from the hovered tab collapses its capsule.
+    await noteTab.hover({ position: { x: 100, y: 24 } });
+    assert.ok(!(await canvasTab.getAttribute("class"))?.includes("tab--group-indicator-hovered"));
+
+    // Group-wide actions are available from a member tab's context menu.
     await noteTab.click({ button: "right" });
     assert.equal(await noteTab.getAttribute("draggable"), "false");
+    assert.equal(await group.locator(".tab-group__menu").count(), 0);
+    await win.getByRole("menuitem", { name: "Change group color" }).click();
+
+    const changedIndicator = await group.locator('[data-tab-id="canvas"]').evaluate(
+      (element) => getComputedStyle(element, "::before").backgroundColor,
+    );
+    assert.notEqual(changedIndicator, initialIndicators.inactive);
+    assert.equal(
+      await group.locator('[data-tab-id="canvas"]').evaluate(
+        (element) => getComputedStyle(element).backgroundColor,
+      ),
+      initialIndicators.inactiveBackground,
+      "Changing a group colour affects the indicator, not the tab surface",
+    );
+
+    await noteTab.click({ button: "right" });
+    await win.getByRole("menuitem", { name: "Collapse group" }).click();
+    assert.equal(await group.getAttribute("data-collapsed"), "true");
+    assert.equal(await group.locator(".tab-group__title").count(), 0);
+    await group.locator(".tab-group__compact").click();
+    assert.equal(await group.getAttribute("data-collapsed"), "false");
+
+    // Right-click menus remain inside the tab strip and can remove one tab from a group.
+    await noteTab.click({ button: "right" });
+    await win.locator(".tabs__context-menu").waitFor({ state: "visible" });
+    // The menu has a 90ms entrance animation that translates it down by 2px.
+    // Wait for its own bounding box to reach the inline top position; do not
+    // wait for every animation because the guide pseudo-element has a separate
+    // transition that is irrelevant to the menu's layout position.
+    await win.waitForFunction(() => {
+      const menu = document.querySelector(".tabs__context-menu");
+      if (!(menu instanceof HTMLElement)) return false;
+      const expectedTop = Number.parseFloat(menu.style.top);
+      return Number.isFinite(expectedTop) &&
+        Math.abs(menu.getBoundingClientRect().top - expectedTop) < 0.1;
+    });
     const contextMenuPosition = await win.locator(".tabs__context-menu").evaluate((menu) => {
       const menuRect = menu.getBoundingClientRect();
       const tabsRect = menu.parentElement.getBoundingClientRect();
@@ -1025,11 +1260,11 @@ try {
     assert.ok(contextMenuPosition.left >= 0);
     assert.ok(contextMenuPosition.right <= contextMenuPosition.tabsWidth);
     assert.equal(Math.round(contextMenuPosition.top), 46);
-    await win.getByRole("menuitem", { name: "Remove from Research" }).click();
+    await win.getByRole("menuitem", { name: "Remove from Menu rename" }).click();
     assert.equal(await noteTab.getAttribute("draggable"), "true");
     assert.equal(await win.locator('.tabs > [data-tab-id="note"]').count(), 1);
 
-    // The first and last 24% reorder before/after the target and use its group membership.
+    // Reordering a loose tab before/after a member adopts the target's group.
     await noteTab.dragTo(canvasTab, { targetPosition: { x: 202, y: 22 } });
     assert.deepEqual(
       await group.locator(".tab-group__tabs .tab").evaluateAll((items) =>
@@ -1045,11 +1280,11 @@ try {
       ["note", "canvas"],
     );
 
-    // A loose tab can join a group by dropping it on the coloured group header.
-    await calendarTab.dragTo(groupTitle);
+    // Dropping a tab in the centre of a grouped member joins the existing group.
+    await calendarTab.dragTo(canvasTab, { targetPosition: { x: 100, y: 22 } });
     assert.equal(await group.locator('[data-tab-id="calendar"]').count(), 1);
 
-    // Dropping a grouped tab into unused tab-strip space ungroups it.
+    // Dropping a grouped tab into unused tab-strip space makes it independent.
     const tabsBounds = await win.locator(".tabs").boundingBox();
     assert.ok(tabsBounds);
     await calendarTab.dragTo(win.locator(".tabs"), {
@@ -1063,11 +1298,54 @@ try {
     assert.equal(await win.locator('.tabs > [data-tab-id="canvas"]').count(), 1);
     assert.equal(await group.locator('[data-tab-id="canvas"]').count(), 0);
 
-    // Removing the final group membership removes the now-empty group.
-    await group.locator(".tab-group__menu-trigger").click();
+    // Group actions remain available without a visible header.
+    await noteTab.click({ button: "right" });
+    await win.getByRole("menuitem", { name: "Create group from this tab" }).click();
+    const singleTabGroupId = await noteTab.evaluate((element) =>
+      element.closest(".tab-group")?.getAttribute("data-group-id"),
+    );
+    assert.ok(singleTabGroupId?.startsWith("group-new-"));
+    await noteTab.click({ button: "right" });
     await win.getByRole("menuitem", { name: "Ungroup tabs" }).click();
     assert.equal(await win.locator(".tab-group").count(), 0);
     assert.equal(await win.locator(".tabs > .tab").count(), 3);
+
+    // With no groups available, an ungrouped tab has only one context-menu
+    // action. The guide must be centred on that action immediately on open,
+    // before the pointer has moved over the menu.
+    await noteTab.click({ button: "right" });
+    const singleActionMenu = win.locator(".tabs__context-menu");
+    await singleActionMenu.waitFor({ state: "visible" });
+    assert.equal(
+      await singleActionMenu.getByRole("menuitem", { name: "Create group from this tab" }).count(),
+      1,
+      "the ungrouped tab menu contains exactly one action",
+    );
+    const singleActionGuide = await singleActionMenu.evaluate((menu) => {
+      const item = menu.querySelector('[role="menuitem"]:not(:disabled)');
+      if (!(item instanceof HTMLElement)) throw new Error("The single-action menu item is missing");
+      const menuRect = menu.getBoundingClientRect();
+      const itemRect = item.getBoundingClientRect();
+      const guide = getComputedStyle(menu, "::before");
+      return {
+        menuHeight: menu.clientHeight,
+        guideTop: Number.parseFloat(guide.top),
+        guideHeight: Number.parseFloat(guide.height),
+        expectedTop: itemRect.top + itemRect.height / 2 - menuRect.top - menu.clientTop - 14,
+      };
+    });
+    assert.ok(
+      singleActionGuide.guideTop >= 0 &&
+        singleActionGuide.guideTop + singleActionGuide.guideHeight <= singleActionGuide.menuHeight,
+      "the guide stays fully inside the short single-action menu: " + JSON.stringify(singleActionGuide),
+    );
+    assert.ok(
+      Math.abs(singleActionGuide.guideTop - singleActionGuide.expectedTop) < 1.5,
+      "the guide is initially centred on the only action without pointer movement: " +
+        JSON.stringify(singleActionGuide),
+    );
+    await win.keyboard.press("Escape");
+    await singleActionMenu.waitFor({ state: "detached" });
   });
 
   await step("traditional cover controls are removed", async () => {
@@ -2575,11 +2853,15 @@ try {
     });
     // Start the second frame far enough below the first to leave a real text
     // corridor between their exclusion intervals.
+    const imageCountBeforeSecondDrop = await win.locator(".page-image").count();
     await dropOnePixelImage(win, secondDropX, 1120);
-    await win.waitForFunction(() => {
-      const count = document.querySelectorAll(".note-body__image-exclusion").length;
-      return count >= 1 && count <= 2;
-    });
+    // Synchronize on the actual import/render operation. The number of
+    // resulting text-flow floats is a behavior under test and is asserted
+    // below; using it as a wait condition would turn both zero and >2 floats
+    // into an unhelpful 30-second timeout.
+    await win.waitForFunction((count) =>
+      document.querySelectorAll(".page-image").length === count + 1,
+    imageCountBeforeSecondDrop);
 
     const layout = await win.evaluate(() => {
       const images = Array.from(document.querySelectorAll(".page-image"));
@@ -2856,6 +3138,18 @@ try {
     assert.equal(Math.round(afterResize.height), Math.round(beforeResize.height),
       "the right-side grip changes width only");
 
+    // Re-select the image after the horizontal drag. Pointer capture and the
+    // resulting React update can leave the frame unselected on some desktop
+    // input stacks; the top grip is rendered only for the selected image.
+    await image.click();
+    await win.waitForFunction(() => {
+      const selected = document.querySelector(".page-image.page-image--selected");
+      const firstImage = document.querySelector(".page-image");
+      return selected instanceof HTMLElement &&
+        selected === firstImage &&
+        selected.querySelectorAll(".page-image__handle, .page-image__corner").length === 8 &&
+        selected.querySelector('[data-resize="top"]') instanceof HTMLButtonElement;
+    }, { timeout: 5_000 });
     const topHandle = image.locator('[data-resize="top"]');
     await topHandle.scrollIntoViewIfNeeded();
     const beforeHeightResize = await image.boundingBox();
@@ -3310,7 +3604,7 @@ try {
         objectPosition: content.style.objectPosition,
       };
     });
-    await app.close();
+    await closeApp();
   });
 
   app = await launch();
@@ -3352,8 +3646,20 @@ try {
     assert.ok(Number.parseFloat(restored.imageHeight) >= Number.parseFloat(restored.height));
   });
 
-  await step("window content is 1280x800", async () => {
-    assert.deepEqual(await win.evaluate(() => [innerWidth, innerHeight]), [1280, 800]);
+  await step("window content is approximately 1280x800", async () => {
+    const nativeWindow = await app.browserWindow(win);
+    const contentSize = await nativeWindow.evaluate((window) => window.getContentSize());
+    // Windows may report a 1–2px client-area rounding difference after
+    // renderer viewport resizes. Keep the native Electron measurement, but
+    // allow that small platform-level variance rather than requiring exact
+    // integer dimensions on every display scale.
+    const expectedSize = [1280, 800];
+    assert.ok(
+      contentSize.length === 2 &&
+        contentSize.every((value, index) => Math.abs(value - (expectedSize[index] ?? 0)) <= 2),
+      "The native content area should remain within 2px of 1280x800; received " +
+        JSON.stringify(contentSize),
+    );
   });
 
   await step("renderer is sandboxed and only sees the typed bridge", async () => {
@@ -3926,9 +4232,11 @@ try {
       };
     });
     assert.equal(hoverRing.outlineStyle, "solid");
-    assert.equal(hoverRing.outlineWidth, "2px");
+    // Electron/Chromium can expose the authored 2px outline as 1.6 CSS px
+    // under the Windows display/page scale used by the desktop test runner.
+    assertCssPixelNear(hoverRing.outlineWidth, 2, "The hover focus ring keeps its 2px outline", 0.5);
     assert.equal(hoverRing.outlineColor, "rgb(255, 255, 255)");
-    assert.equal(hoverRing.outlineOffset, "1px");
+    assertCssPixelNear(hoverRing.outlineOffset, 1, "The hover focus ring keeps its 1px offset", 0.5);
 
     await swatches.nth(1).click();
     await win.locator(".highlight-picker__swatches h3").hover();
@@ -3944,9 +4252,9 @@ try {
     });
     assert.equal(persistentRing.selected, true);
     assert.equal(persistentRing.outlineStyle, "solid");
-    assert.equal(persistentRing.outlineWidth, "2px");
+    assertCssPixelNear(persistentRing.outlineWidth, 2, "The persistent focus ring keeps its 2px outline", 0.5);
     assert.equal(persistentRing.outlineColor, "rgb(255, 255, 255)");
-    assert.equal(persistentRing.outlineOffset, "1px");
+    assertCssPixelNear(persistentRing.outlineOffset, 1, "The persistent focus ring keeps its 1px offset", 0.5);
 
     await win.getByRole("button", { name: "Add color" }).click();
     assert.equal(
@@ -4180,7 +4488,7 @@ try {
     await win.locator(".note-body").click();
     await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.type(" EDIT-2");
-    await app.close();
+    await closeApp();
   });
 
   app = await launch();
@@ -4273,7 +4581,7 @@ try {
     assert.equal(await image.evaluate((element) => getComputedStyle(element).position), "relative");
 
   await step("the recovered passphrase unlocks the same encrypted workspace after another restart", async () => {
-    await app.close();
+    await closeApp();
     app = await launch();
     win = await app.firstWindow();
     await win.waitForSelector(".security-screen", { timeout: 30_000 });
@@ -4286,7 +4594,7 @@ try {
   });
 
     await win.waitForTimeout(1200);
-    await app.close();
+    await closeApp();
 
     app = await launch();
     win = await app.firstWindow();
@@ -4313,7 +4621,7 @@ try {
     await image.press("Delete");
     await win.waitForSelector(".page-image", { state: "detached" });
     await win.waitForTimeout(1200);
-    await app.close();
+    await closeApp();
   });
 
   app = await launch();
@@ -4549,7 +4857,9 @@ try {
     assert.equal(rtlMetrics.bulletItemDirection, "rtl");
     assert.equal(rtlMetrics.quoteDirection, "rtl");
     assert.equal(rtlMetrics.quoteTextAlign, "right");
-    assert.equal(rtlMetrics.quoteBorderRight, "2px");
+    // Chromium reports authored CSS dimensions through the active Windows
+    // display scale (2px may resolve to 1.6 CSS px in this environment).
+    assertCssPixelNear(rtlMetrics.quoteBorderRight, 2, "The RTL blockquote keeps its 2px right border", 0.5);
     assert.equal(rtlMetrics.quoteBorderLeft, "0px");
 
     const sticky = await toc.evaluate((element) => ({
@@ -5187,7 +5497,7 @@ Quisque rutrum.`;
     assert.equal(await body.getByText("Quisque rutrum.", { exact: true }).count(), 1);
   });
 
-  await app.close();
+  await closeApp();
   app = await launch();
   win = await app.firstWindow();
   await win.waitForSelector(".security-screen", { timeout: 30_000 });
@@ -5195,7 +5505,7 @@ Quisque rutrum.`;
   await persistedLanguage.click();
   await win.getByRole("option", { name: /فارسی/ }).click();
   await win.waitForFunction(() => document.querySelector(".security-screen")?.getAttribute("dir") === "rtl");
-  await app.close();
+  await closeApp();
   app = await launch();
   win = await app.firstWindow();
   await win.waitForSelector(".security-screen", { timeout: 30_000 });
@@ -5207,7 +5517,7 @@ Quisque rutrum.`;
   await win.locator('[data-testid="security-password"]').fill(RECOVERED_MASTER_PASSWORD);
   await win.getByRole("button", { name: "Unlock workspace" }).click();
   await win.waitForSelector(".note-body", { timeout: 30_000 });
-  await app.close();
+  await closeApp();
 
   app = await launch();
   win = await app.firstWindow();
@@ -5229,7 +5539,11 @@ Quisque rutrum.`;
       };
     });
     assert.notEqual(dialogStyle.background, "rgba(0, 0, 0, 0)", "The confirmation is rendered as a themed surface");
-    assert.equal(await dialogStyle.border, "1px", "The dialog uses the security UI border treatment");
+    assertCssPixelNear(
+      dialogStyle.border,
+      1,
+      "The dialog uses the 1px security UI border treatment",
+    );
     await win.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
 
@@ -5239,8 +5553,101 @@ Quisque rutrum.`;
     await win.getByRole("button", { name: "Unlock workspace" }).click();
     await win.waitForSelector(".note-body", { timeout: 30_000 });
   });
-  await app.close();
+  // This flow intentionally closes the original note tab and leaves a generated
+  // fallback tab active, so keep it after all checks that need the note editor.
+  await step("New Tab pages, multiple tab selection, overflow and last-tab fallback work", async () => {
+    const noteLabel = (await win.locator(".tab--active .tab__label").textContent())?.trim();
+    assert.ok(noteLabel, "The note tab is active before the New Tab flow");
+    const newTabButton = win.locator(".tabs__new");
+    await newTabButton.click();
+    // The page switches on the active-tab state before TabStrip's effect
+    // synchronizes its local tab list. Wait for the new tab itself so this
+    // assertion cannot read the previous fixture tabs during that gap.
+    await win.waitForSelector('.tab[data-tab-id="new-tab-1"]');
+    await win.waitForSelector(".new-tab-page");
+    assert.deepEqual(
+      await win.$$eval(".tab .tab__label", (els) => els.map((el) => el.textContent)),
+      [noteLabel, "New tab"],
+    );
+    const filesSection = win.locator('.new-tab__section[data-section="files"]');
+    await filesSection.locator(".new-tab__toggle").click();
+    assert.equal(
+      await filesSection.locator(".new-tab__toggle").getAttribute("aria-expanded"),
+      "true",
+    );
+    assert.equal(await filesSection.locator(".new-tab__recent-file").count(), 0);
+    assert.equal(await filesSection.locator(".new-tab__empty").textContent(), "No recent files yet.");
+
+    for (let index = 0; index < 6; index += 1) await newTabButton.click();
+    await win.waitForSelector('.tab[data-tab-id="new-tab-7"]');
+    await win.waitForFunction(() => (document.querySelector(".tabs")?.scrollLeft ?? 0) > 0);
+    assert.equal(await newTabButton.isVisible(), true);
+    assert.equal(await newTabButton.evaluate((element) => element.parentElement?.classList.contains("tabs__new-slot")), true);
+    assert.equal(await newTabButton.evaluate((element) => element.parentElement?.parentElement?.classList.contains("tabs")), true);
+    assert.deepEqual(
+      await win.$$eval(".tab .tab__label", (els) => els.map((el) => el.textContent)),
+      [noteLabel, "New tab", "New tab 2", "New tab 3", "New tab 4", "New tab 5", "New tab 6", "New tab 7"],
+    );
+
+    await win.locator('.tab[data-tab-id="new-tab-2"]').click();
+    assert.equal(await win.locator('.tab[data-tab-id="new-tab-2"]').getAttribute("aria-selected"), "true");
+    for (let id = 3; id <= 7; id += 1) {
+      await win.locator('.tab[data-tab-id="new-tab-' + id + '"] .tab__close').click();
+    }
+    await win.locator('.tab[data-tab-id="new-tab-2"] .tab__close').click();
+    assert.equal(
+      await win.locator('.tab[data-tab-id="new-tab-1"]').getAttribute("aria-selected"),
+      "true",
+    );
+
+    await win.locator('.tab[data-tab-id="note"] .tab__close').click();
+    assert.equal(
+      await win.locator('.tab[data-tab-id="new-tab-1"]').getAttribute("aria-selected"),
+      "true",
+    );
+    await win.locator('.tab[data-tab-id="new-tab-1"] .tab__close').click();
+    await win.waitForSelector('.tab[data-tab-id="new-tab-8"]');
+    await win.waitForSelector(".new-tab-page");
+    const fallbackFiles = win.locator('.new-tab__section[data-section="files"]');
+    await fallbackFiles.locator(".new-tab__toggle").click();
+    assert.equal(await fallbackFiles.locator(".new-tab__empty").textContent(), "No recent files yet.");
+    assert.equal(await fallbackFiles.locator(".new-tab__recent-file").count(), 0);
+  });
+
+  await closeApp();
   console.log(`\\n${steps.length} end-to-end checks passed`);
+} catch (error) {
+  testError = error;
+  throw error;
 } finally {
-  rmSync(dataDir, { recursive: true, force: true });
+  let cleanupError = null;
+
+  // Electron keeps SQLite files open until its process has fully exited.
+  // Close the active app before removing its temporary user-data directory.
+  try {
+    await closeApp();
+  } catch (error) {
+    cleanupError = error;
+  }
+
+  try {
+    rmSync(dataDir, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 200,
+    });
+  } catch (error) {
+    cleanupError ??= error;
+  }
+
+  // Never let a secondary Windows file-lock cleanup error hide the test
+  // assertion or interaction error that caused this run to fail.
+  if (cleanupError) {
+    if (testError) {
+      console.warn("E2E cleanup also failed:", cleanupError);
+    } else {
+      throw cleanupError;
+    }
+  }
 }
