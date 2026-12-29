@@ -1237,12 +1237,15 @@ try {
     await noteTab.click({ button: "right" });
     await win.locator(".tabs__context-menu").waitFor({ state: "visible" });
     // The menu has a 90ms entrance animation that translates it down by 2px.
-    // Wait for that presentation-only transform to finish before asserting its
-    // fixed layout position relative to the tab strip.
+    // Wait for its own bounding box to reach the inline top position; do not
+    // wait for every animation because the guide pseudo-element has a separate
+    // transition that is irrelevant to the menu's layout position.
     await win.waitForFunction(() => {
       const menu = document.querySelector(".tabs__context-menu");
-      return menu instanceof HTMLElement &&
-        menu.getAnimations().every((animation) => animation.playState === "finished");
+      if (!(menu instanceof HTMLElement)) return false;
+      const expectedTop = Number.parseFloat(menu.style.top);
+      return Number.isFinite(expectedTop) &&
+        Math.abs(menu.getBoundingClientRect().top - expectedTop) < 0.1;
     });
     const contextMenuPosition = await win.locator(".tabs__context-menu").evaluate((menu) => {
       const menuRect = menu.getBoundingClientRect();
