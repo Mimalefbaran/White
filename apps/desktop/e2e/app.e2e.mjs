@@ -923,6 +923,13 @@ try {
     const groupTitle = group.locator(".tab-group__title");
     assert.equal(await group.locator(".tab-group__name").textContent(), "Research");
 
+    const groupVisualSpacing = await group.evaluate((element) => ({
+      dividerSize: getComputedStyle(element).backgroundSize,
+      titleMargin: getComputedStyle(element.querySelector(".tab-group__title")).margin,
+    }));
+    assert.equal(groupVisualSpacing.dividerSize, "1px 18px", "expanded groups end with a short divider");
+    assert.equal(groupVisualSpacing.titleMargin, "0px 14px", "group title has 14px horizontal margins");
+
     const groupedIndicatorColors = await group.evaluate((groupElement) => {
       const activeTab = groupElement.querySelector('[data-tab-id="note"]');
       const inactiveTab = groupElement.querySelector('[data-tab-id="canvas"]');
@@ -978,6 +985,11 @@ try {
     await group.locator(".tab-group__menu-trigger").click();
     await win.getByRole("menuitem", { name: "Collapse group" }).click();
     assert.equal(await group.getAttribute("data-collapsed"), "true");
+    assert.equal(
+      await group.evaluate((element) => getComputedStyle(element).backgroundSize),
+      "1px 18px",
+      "collapsed groups also retain the trailing divider",
+    );
     const compactColor = await group.locator(".tab-group__compact").evaluate(
       (element) => getComputedStyle(element).backgroundColor,
     );
