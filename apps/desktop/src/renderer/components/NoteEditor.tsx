@@ -39,6 +39,7 @@ function sameWraps(a: PageImageTextWrap[], b: PageImageTextWrap[]): boolean {
 
     return item.id === other.id &&
       item.side === other.side &&
+      item.top === other.top &&
       item.width === other.width &&
       item.height === other.height &&
       item.shapeOutside === other.shapeOutside;
@@ -65,6 +66,7 @@ function createImageFlowExtension(wrapsRef: { current: PageImageTextWrap[] }) {
                   spacer.style.width = `${wrap.width}px`;
                   spacer.style.height = `${wrap.height}px`;
                   spacer.style.margin = "0";
+                  spacer.style.marginTop = `${wrap.top}px`;
                   spacer.style.shapeOutside = wrap.shapeOutside;
                   spacer.style.visibility = "hidden";
                   spacer.style.pointerEvents = "none";
@@ -74,6 +76,7 @@ function createImageFlowExtension(wrapsRef: { current: PageImageTextWrap[] }) {
                   key: [
                     wrap.id,
                     wrap.side,
+                    wrap.top,
                     wrap.width,
                     wrap.height,
                     wrap.shapeOutside,

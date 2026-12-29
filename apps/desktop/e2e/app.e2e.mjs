@@ -1070,6 +1070,7 @@ try {
       const tableRect = tableElement.getBoundingClientRect();
       return {
         x: Math.round(pageElement.clientWidth / 2),
+        tableBottomInPage: tableRect.bottom - pageRect.top,
         // The helper creates a 480px square frame centred at this Y. Leave
         // a 20px gap below the table to test an image in the following region.
         y: Math.ceil(tableRect.bottom - pageRect.top + 260),
@@ -1088,6 +1089,9 @@ try {
       if (!tableElement || !note) throw new Error("The table or note article disappeared");
       const imageRect = element.getBoundingClientRect();
       const tableRect = tableElement.getBoundingClientRect();
+      const page = element.closest(".page");
+      if (!page) throw new Error("The note page is missing");
+      const pageRect = page.getBoundingClientRect();
       const hit = document.elementFromPoint(
         imageRect.left + imageRect.width / 2,
         imageRect.top + imageRect.height / 2,
@@ -1095,13 +1099,21 @@ try {
       return {
         imageTop: imageRect.top,
         tableBottom: tableRect.bottom,
+        imageTopInPage: imageRect.top - pageRect.top,
+        tableBottomInPage: tableRect.bottom - pageRect.top,
         imageZ: Number(getComputedStyle(element).zIndex),
         noteZ: Number(getComputedStyle(note).zIndex),
         hitBelongsToImage: hit !== null && element.contains(hit),
       };
     });
-    assert.ok(stacking.imageTop >= stacking.tableBottom + 12,
-      "The image frame is laid out after the table rather than over it");
+    assert.ok(
+      Math.abs(stacking.tableBottomInPage - placement.tableBottomInPage) < 1,
+      "Adding a lower image must not reflow the table above it",
+    );
+    assert.ok(
+      stacking.imageTopInPage >= stacking.tableBottomInPage + 12,
+      `The image frame must remain below the table (image top ${stacking.imageTopInPage}px, table bottom ${stacking.tableBottomInPage}px)`,
+    );
     assert.ok(stacking.imageZ > stacking.noteZ,
       "The independent image frame paints above the note article");
     assert.equal(stacking.hitBelongsToImage, true,
