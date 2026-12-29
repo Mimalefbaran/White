@@ -137,8 +137,18 @@ const dropLandscapeImage = async (win, x = 700, y = 235) => {
   }, { x, y });
 };
 
+let app;
+let testError = null;
+
+const closeApp = async () => {
+  const activeApp = app;
+  if (!activeApp) return;
+  await activeApp.close();
+  if (app === activeApp) app = undefined;
+};
+
 try {
-  let app = await launch();
+  app = await launch();
   let win = await app.firstWindow();
   await win.waitForSelector('.security-screen[data-stage="intro"]', { timeout: 30_000 });
 
@@ -3537,7 +3547,7 @@ try {
         objectPosition: content.style.objectPosition,
       };
     });
-    await app.close();
+    await closeApp();
   });
 
   app = await launch();
@@ -4407,7 +4417,7 @@ try {
     await win.locator(".note-body").click();
     await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.type(" EDIT-2");
-    await app.close();
+    await closeApp();
   });
 
   app = await launch();
@@ -4500,7 +4510,7 @@ try {
     assert.equal(await image.evaluate((element) => getComputedStyle(element).position), "relative");
 
   await step("the recovered passphrase unlocks the same encrypted workspace after another restart", async () => {
-    await app.close();
+    await closeApp();
     app = await launch();
     win = await app.firstWindow();
     await win.waitForSelector(".security-screen", { timeout: 30_000 });
@@ -4513,7 +4523,7 @@ try {
   });
 
     await win.waitForTimeout(1200);
-    await app.close();
+    await closeApp();
 
     app = await launch();
     win = await app.firstWindow();
@@ -4540,7 +4550,7 @@ try {
     await image.press("Delete");
     await win.waitForSelector(".page-image", { state: "detached" });
     await win.waitForTimeout(1200);
-    await app.close();
+    await closeApp();
   });
 
   app = await launch();
@@ -5414,7 +5424,7 @@ Quisque rutrum.`;
     assert.equal(await body.getByText("Quisque rutrum.", { exact: true }).count(), 1);
   });
 
-  await app.close();
+  await closeApp();
   app = await launch();
   win = await app.firstWindow();
   await win.waitForSelector(".security-screen", { timeout: 30_000 });
@@ -5422,7 +5432,7 @@ Quisque rutrum.`;
   await persistedLanguage.click();
   await win.getByRole("option", { name: /فارسی/ }).click();
   await win.waitForFunction(() => document.querySelector(".security-screen")?.getAttribute("dir") === "rtl");
-  await app.close();
+  await closeApp();
   app = await launch();
   win = await app.firstWindow();
   await win.waitForSelector(".security-screen", { timeout: 30_000 });
@@ -5434,7 +5444,7 @@ Quisque rutrum.`;
   await win.locator('[data-testid="security-password"]').fill(RECOVERED_MASTER_PASSWORD);
   await win.getByRole("button", { name: "Unlock workspace" }).click();
   await win.waitForSelector(".note-body", { timeout: 30_000 });
-  await app.close();
+  await closeApp();
 
   app = await launch();
   win = await app.firstWindow();
@@ -5466,8 +5476,40 @@ Quisque rutrum.`;
     await win.getByRole("button", { name: "Unlock workspace" }).click();
     await win.waitForSelector(".note-body", { timeout: 30_000 });
   });
-  await app.close();
+  await closeApp();
   console.log(`\\n${steps.length} end-to-end checks passed`);
+} catch (error) {
+  testError = error;
+  throw error;
 } finally {
-  rmSync(dataDir, { recursive: true, force: true });
+  let cleanupError = null;
+
+  // Electron keeps SQLite files open until its process has fully exited.
+  // Close the active app before removing its temporary user-data directory.
+  try {
+    await closeApp();
+  } catch (error) {
+    cleanupError = error;
+  }
+
+  try {
+    rmSync(dataDir, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 200,
+    });
+  } catch (error) {
+    cleanupError ??= error;
+  }
+
+  // Never let a secondary Windows file-lock cleanup error hide the test
+  // assertion or interaction error that caused this run to fail.
+  if (cleanupError) {
+    if (testError) {
+      console.warn("E2E cleanup also failed:", cleanupError);
+    } else {
+      throw cleanupError;
+    }
+  }
 }
