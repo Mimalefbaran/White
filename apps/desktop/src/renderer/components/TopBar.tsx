@@ -11,6 +11,7 @@ import {
   ChevronDown,
   ChevronRight,
   File,
+  FilePlus2,
   GalleryVerticalEnd,
   LayoutDashboard,
   PanelLeft,
@@ -44,6 +45,8 @@ type DropPosition = "before" | "after" | "group";
 
 interface TabProps extends TabItem {
   active?: boolean;
+  onSelect?: () => void;
+  onClose?: () => void;
   dragged: boolean;
   dropPosition: DropPosition | null;
   groupAccent?: string;
@@ -62,6 +65,12 @@ interface TabProps extends TabItem {
 interface TabStripProps {
   noteLabel: string;
   otherTabs: readonly { kind: string; label: string }[];
+  showNoteTab: boolean;
+  newTabs: readonly { id: string; label: string }[];
+  activeTab: string;
+  onSelectTab: (id: string) => void;
+  onCloseTab: (id: string) => void;
+  onNewTab: () => void;
 }
 
 const GROUP_PALETTES = [
@@ -85,6 +94,8 @@ function Tab({
   kind,
   label,
   active = false,
+  onSelect,
+  onClose,
   groupId,
   dragged,
   dropPosition,
@@ -97,7 +108,7 @@ function Tab({
   onDragEnd,
 }: TabProps) {
   const icon: LucideIcon =
-    kind === "calendar" ? Calendar : kind === "canvas" ? LayoutDashboard : File;
+    kind === "calendar" ? Calendar : kind === "canvas" ? LayoutDashboard : kind === "new-tab" ? FilePlus2 : File;
   const className = [
     "tab",
     active ? "tab--active" : "",
@@ -114,6 +125,14 @@ function Tab({
       data-tab-id={id}
       role="tab"
       aria-selected={active}
+      tabIndex={onSelect ? 0 : -1}
+      onClick={onSelect}
+      onKeyDown={(event) => {
+        if (onSelect && (event.key === "Enter" || event.key === " ")) {
+          event.preventDefault();
+          onSelect();
+        }
+      }}
       draggable={!contextMenuOpen}
       style={groupAccent ? ({ "--group-accent": groupAccent } as CSSProperties) : undefined}
       onContextMenu={(event) => onContextMenu(event, id)}
@@ -128,7 +147,10 @@ function Tab({
         type="button"
         className="tab__close"
         aria-label={`Close ${label}`}
-        onClick={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          onClose?.();
+        }}
       >
         <Glyph icon={X} />
       </button>
@@ -150,16 +172,12 @@ export function SidebarToggle() {
  * Group membership remains presentation state; note data and persistence are
  * deliberately kept in their existing application layers.
  */
-export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
+export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab, onSelectTab, onCloseTab, onNewTab }: TabStripProps) {
   const [groups, setGroups] = useState<TabGroup[]>([]);
   const [tabs, setTabs] = useState<TabItem[]>([
-    { id: "note", kind: "note", label: noteLabel, groupId: null },
-    ...otherTabs.map((tab) => ({
-      id: tab.kind,
-      kind: tab.kind,
-      label: tab.label,
-      groupId: null,
-    })),
+    ...(showNoteTab ? [{ id: "note", kind: "note", label: noteLabel, groupId: null }] : []),
+    ...otherTabs.map((tab) => ({ id: tab.kind, kind: tab.kind, label: tab.label, groupId: null })),
+    ...newTabs.map((tab) => ({ id: tab.id, kind: "new-tab", label: tab.label, groupId: null })),
   ]);
   const [openGroupMenu, setOpenGroupMenu] = useState<string | null>(null);
   const [renamingGroup, setRenamingGroup] = useState<string | null>(null);
@@ -266,10 +284,50 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
   }, [groupMap, groups, tabs]);
 
   useEffect(() => {
-    setTabs((current) =>
-      current.map((tab) => (tab.id === "note" ? { ...tab, label: noteLabel } : tab)),
-    );
-  }, [noteLabel]);
+    const incoming: TabItem[] = [
+      ...(showNoteTab ? [{ id: "note", kind: "note", label: noteLabel, groupId: null }] : []),
+      ...otherTabs.map((tab) => ({ id: tab.kind, kind: tab.kind, label: tab.label, groupId: null })),
+      ...newTabs.map((tab) => ({ id: tab.id, kind: "new-tab", label: tab.label, groupId: null })),
+    ];
+    const incomingById = new Map(incoming.map((tab) => [tab.id, tab]));
+
+    setTabs((current) => {
+      const next = current
+        .filter((tab) => incomingById.has(tab.id))
+        .map((tab) => {
+          const updated = incomingById.get(tab.id)!;
+          return { ...tab, kind: updated.kind, label: updated.label };
+        });
+      const present = new Set(next.map((tab) => tab.id));
+      for (const tab of incoming) {
+        if (!present.has(tab.id)) next.push(tab);
+      }
+      const unchanged = next.length === current.length && next.every((tab, index) =>
+        tab.id === current[index]?.id &&
+        tab.kind === current[index]?.kind &&
+        tab.label === current[index]?.label &&
+        tab.groupId === current[index]?.groupId
+      );
+      return unchanged ? current : next;
+    });
+  }, [noteLabel, showNoteTab, otherTabs, newTabs]);
+
+  useEffect(() => {
+    const strip = tabsRef.current;
+    const active = strip?.querySelector<HTMLElement>('[data-tab-id="' + activeTab + '"]');
+    if (!strip || !active) return;
+
+    const activeLeft = active.offsetLeft;
+    const activeRight = activeLeft + active.offsetWidth;
+    const visibleLeft = strip.scrollLeft;
+    const visibleRight = visibleLeft + strip.clientWidth - 46;
+
+    if (activeLeft < visibleLeft) {
+      strip.scrollTo({ left: activeLeft, behavior: "smooth" });
+    } else if (activeRight > visibleRight) {
+      strip.scrollTo({ left: activeRight - (strip.clientWidth - 46), behavior: "smooth" });
+    }
+  }, [activeTab, newTabs.length, tabs.length]);
 
   useEffect(() => {
     if (!renamingGroup) return;
@@ -621,7 +679,9 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
               <Tab
                 key={tab.id}
                 {...tab}
-                active={tab.id === "note"}
+                active={tab.id === activeTab}
+                onSelect={tab.kind === "note" || tab.kind === "new-tab" ? () => onSelectTab(tab.id) : undefined}
+                onClose={tab.kind === "note" || tab.kind === "new-tab" ? () => onCloseTab(tab.id) : undefined}
                 contextMenuOpen={contextMenu?.tabId === tab.id}
                 dragged={draggedTabId === tab.id}
                 dropPosition={dropTarget?.id === tab.id ? dropTarget.position : null}
@@ -790,7 +850,9 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
                         <Tab
                           key={tab.id}
                           {...tab}
-                          active={tab.id === "note"}
+                          active={tab.id === activeTab}
+                onSelect={tab.kind === "note" || tab.kind === "new-tab" ? () => onSelectTab(tab.id) : undefined}
+                onClose={tab.kind === "note" || tab.kind === "new-tab" ? () => onCloseTab(tab.id) : undefined}
                           contextMenuOpen={contextMenu?.tabId === tab.id}
                           groupAccent={group.accent}
                           dragged={draggedTabId === tab.id}
@@ -846,11 +908,19 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
             </button>
           </div>
         )}
+        <div className="tabs__new-slot">
+          <button
+            type="button"
+            className="icon-btn tabs__new"
+            aria-label="New tab"
+            title="New tab"
+            data-tooltip="New tab"
+            onClick={onNewTab}
+          >
+            <Glyph icon={Plus} />
+          </button>
+        </div>
       </div>
-
-      <button type="button" className="icon-btn tabs__new" aria-label="New tab">
-        <Glyph icon={Plus} />
-      </button>
       <button type="button" className="icon-btn topbar__tablist" aria-label="Tab list">
         <Glyph icon={GalleryVerticalEnd} />
       </button>

@@ -6,6 +6,7 @@ import { createUuidV7Generator, MAX_NOTE_PAGE_IMAGES } from "@kos/domain";
 import { Breadcrumb } from "./components/Breadcrumb";
 import { EditingToolbar } from "./components/EditingToolbar";
 import { NoteEditor } from "./components/NoteEditor";
+import { NewTabPage } from "./components/NewTabPage";
 import { TableOfContents } from "./components/TableOfContents";
 import { NoteHeader } from "./components/NoteHeader";
 import { PageImageElement } from "./components/PageImageElement";
@@ -35,8 +36,19 @@ const newPageImageId = createUuidV7Generator({
   randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
 });
 
+interface TabState {
+  openTabs: string[];
+  activeTab: string;
+  nextNewTabId: number;
+}
+
 export function App() {
   const { note, title, images, direction: noteDirection, saveError, retrySave, setTitle, setDoc, setImages } = useNote();
+  const [tabState, setTabState] = useState<TabState>({
+    openTabs: ["note"],
+    activeTab: "note",
+    nextNewTabId: 1,
+  });
   const [editorBinding, setEditorBinding] = useState<{ noteId: string | null; editor: Editor | null }>({ noteId: null, editor: null });
   const [commentSidebar, setCommentSidebar] = useState<{ noteId: string | null; visible: boolean }>({ noteId: null, visible: false });
   const onEditorReady = useCallback((instance: Editor | null) => {
@@ -104,6 +116,60 @@ export function App() {
   if (!note) return null;
 
   const label = title.trim() === "" ? UNTITLED : title;
+  const isNewTabActive = tabState.activeTab !== "note";
+  const showNoteTab = tabState.openTabs.includes("note");
+  const newTabs = tabState.openTabs
+    .filter((id) => id !== "note")
+    .map((id, index) => ({
+      id,
+      label: index === 0 ? "New tab" : "New tab " + (index + 1),
+    }));
+  const otherTabs = tabState.openTabs.length === 1 && showNoteTab ? DESIGN_FIXTURE.otherTabs : [];
+
+  const selectTab = (tabId: string) => {
+    setTabState((current) =>
+      current.openTabs.includes(tabId) ? { ...current, activeTab: tabId } : current,
+    );
+  };
+
+  const openNewTab = () => {
+    setTabState((current) => {
+      const id = "new-tab-" + current.nextNewTabId;
+      return {
+        openTabs: [...current.openTabs, id],
+        activeTab: id,
+        nextNewTabId: current.nextNewTabId + 1,
+      };
+    });
+  };
+
+  const closeTab = (tabId: string) => {
+    setTabState((current) => {
+      if (!current.openTabs.includes(tabId)) return current;
+      const openTabs = current.openTabs.filter((openTab) => openTab !== tabId);
+      if (openTabs.length === 0) {
+        const fallbackId = "new-tab-" + current.nextNewTabId;
+        return {
+          openTabs: [fallbackId],
+          activeTab: fallbackId,
+          nextNewTabId: current.nextNewTabId + 1,
+        };
+      }
+      return {
+        ...current,
+        openTabs,
+        activeTab: current.activeTab === tabId ? (openTabs[openTabs.length - 1] as string) : current.activeTab,
+      };
+    });
+  };
+
+  const openRecentFile = () => {
+    setTabState((current) => ({
+      ...current,
+      openTabs: ["note"],
+      activeTab: "note",
+    }));
+  };
   const editor = editorBinding.noteId === note.id ? editorBinding.editor : null;
   const commentsVisible = commentSidebar.noteId === note.id && commentSidebar.visible;
   const expandedImage = expandedImageId
@@ -473,7 +539,16 @@ export function App() {
   return (
     <div className="app">
       <SidebarToggle />
-      <TabStrip noteLabel={label} otherTabs={DESIGN_FIXTURE.otherTabs} />
+      <TabStrip
+        noteLabel={label}
+        otherTabs={otherTabs}
+        showNoteTab={showNoteTab}
+        newTabs={newTabs}
+        activeTab={tabState.activeTab}
+        onSelectTab={selectTab}
+        onCloseTab={closeTab}
+        onNewTab={openNewTab}
+      />
       <RightSidebarToggle />
 
 
@@ -482,6 +557,11 @@ export function App() {
         className={"main" + mainBannerClass}
         style={{ ...mainBannerStyle, "--page-image-space": `${PAGE_IMAGE_SPACE}px` } as CSSProperties}
       >
+        {isNewTabActive ? (
+          <NewTabPage recentFileTitle={label} onOpenRecentFile={openRecentFile} />
+        ) : (
+          <>
+
         <EditorContextMenu editor={editor} />
         <div className="editor-toolbar-row">
           <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
@@ -619,6 +699,9 @@ export function App() {
             </div>
           </article>
         </div>
+
+          </>
+        )}
       </main>
       {draggingPageImageId && snapOverlayBounds && createPortal(
         <div

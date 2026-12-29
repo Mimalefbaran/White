@@ -26,7 +26,7 @@ The Electron binary is downloaded by Electron's package installer during `pnpm i
 Renderer network requests are blocked. Explicitly activated external links are validated by Electron and handed to the operating system.
 
 Unit, contract and architecture-boundary tests cover the domain, adapters, core and desktop packages, including page-image placement and editing.
-There are also 11 end-to-end checks on the real app, including checklist state/style persistence, highlight palette replacement, comment anchoring and preservation, math editing, page-image interactions, sandboxing, network lockdown, autosave, flush on close and restart persistence.
+There are also 12 end-to-end checks on the real app, including checklist state/style persistence, highlight palette replacement, comment anchoring and preservation, math editing, page-image interactions, sandboxing, network lockdown, autosave, flush on close and restart persistence.
 
 Data lives in the OS user-data folder under `workspace/core.db` and
 `workspace/blobs/<BLAKE3-hash>` (set `KOS_USER_DATA=<dir>` to use another folder,
@@ -50,6 +50,7 @@ On a fresh install the app opens on the note shown in the design.
 | Area | What exists |
 |---|---|
 | **UI** | The screen in `Note.png`: top bar (sidebar toggle, search, tabs, new-tab, tab list, right-sidebar toggle), left and right rails, breadcrumb, editing toolbar, Add Icon / Add Banner, title, property chips, New Property, and rich-text body. |
+| **New tabs** | New Tab creates session-only tabs; the strip scrolls to keep the active tab visible. Closing the final open tab opens a fresh New Tab page, and Recent files returns to the note. |
 | **Tab groups** | All tabs start independent; no groups are created for a fresh session. Dropping one independent tab on the middle 52% of another creates a group; the first/last 24% reorder before/after. Dropping on a group header moves a tab into it, while dropping a grouped tab into unused strip space or outside tab/group targets ungroups it. Groups can be collapsed, resized, renamed, recoloured, and ungrouped. |
 | **Page images** | Drop image files from Windows Explorer directly onto `div.page`. Each image is an independent, freely positioned element with four single-axis side grips and four L-shaped proportional corner grips, drag-to-move, double-click crop mode, guides, two-axis pan and zoom. Images are rasterised locally to bounded WebP data URLs, then stored once in the content-addressed blob directory using BLAKE3; note versions and events retain only `blob:<hash>` references. |
 
@@ -115,7 +116,7 @@ one-line addition if you do want it drawn.
 ## What is not built yet
 
 Rendered as designed but **inert** (no behaviour is defined for them yet):
-sidebar toggles, search, tab switching / closing / new tab, tab list, back and
+sidebar toggles, search, tab list, back and
 forward, Add Icon, the property chips and toggle, New Property, the more-options
 and new-note buttons, and the three bottom-left rail buttons.
 The Calendar and Canvas tabs have no content designed, so switching to them
