@@ -42,6 +42,14 @@ const step = async (name, fn) => {
   console.log(`  ok  ${name}`);
 };
 
+const assertCssPixelNear = (actual, expected, label, tolerance = 0.25) => {
+  const value = Number.parseFloat(String(actual));
+  assert.ok(
+    Number.isFinite(value) && Math.abs(value - expected) < tolerance,
+    label + ": expected approximately " + expected + "px, received " + actual,
+  );
+};
+
 const FIRST_MASTER_PASSWORD = "correct horse battery staple";
 const RECOVERED_MASTER_PASSWORD = "a different correct horse battery staple";
 let recoveryKey = "";
@@ -944,6 +952,11 @@ try {
       const cellGaps = bounds.slice(1).map((current, index) =>
         Number((current.left - bounds[index].right).toFixed(2)),
       );
+      const newButton = strip.querySelector(".tabs__new");
+      const newSlot = newButton?.parentElement;
+      if (!newButton || !newSlot) throw new Error("The new-tab button slot is missing");
+      const newButtonBounds = newButton.getBoundingClientRect();
+      const newSlotBounds = newSlot.getBoundingClientRect();
       const iconInsets = [".topbar__search", ".tabs__new", ".topbar__tablist"].map((selector) => {
         const cell = strip.querySelector(selector);
         const icon = cell?.querySelector("svg");
@@ -955,10 +968,21 @@ try {
           right: Number((cellBounds.right - iconBounds.right).toFixed(2)),
         };
       });
-      return { cellGaps, iconInsets };
+      return {
+        cellGaps,
+        iconInsets,
+        newButtonSize: [newButtonBounds.width, newButtonBounds.height],
+        newSlotWidth: newSlotBounds.width,
+      };
     });
 
     assert.deepEqual(layout.cellGaps, [0, 0, 0], "top bar cells stay flush without external gaps");
+    assert.deepEqual(
+      layout.newButtonSize.map(Math.round),
+      [32, 32],
+      "the new-tab button stays 32x32px",
+    );
+    assert.equal(Math.round(layout.newSlotWidth), 46, "the new-tab slot remains 46px wide");
     for (const [index, inset] of layout.iconInsets.entries()) {
       assert.ok(
         Math.abs(inset.left - inset.right) < 0.1,
@@ -1063,7 +1087,7 @@ try {
     });
     assert.equal(closeControlState.opacity, "0", "the tab close control is covered by the expanded capsule");
     assert.equal(closeControlState.pointerEvents, "none", "the hidden close control cannot intercept capsule interactions");
-    assert.equal(island.borderWidth, "1px");
+    assertCssPixelNear(island.borderWidth, 1, "The expanded capsule keeps its 1px border");
     assert.equal(island.radius, 10, "the expanded capsule uses a consistent 10px corner radius");
     assert.equal(island.borderColor, island.activeBackground, "the capsule border matches the top-bar background");
 
@@ -1160,6 +1184,13 @@ try {
       Math.abs(focusedGuide - expectedFocusedGuide) < 1.5,
       "keyboard focus should move the guide line to Change group color",
     );
+
+    // Clicking outside the menu dismisses it; opening it again keeps the
+    // normal group actions available.
+    await win.locator(".breadcrumb").click();
+    await capsuleContextMenu.waitFor({ state: "detached" });
+    await noteTab.click({ button: "right" });
+    await capsuleContextMenu.waitFor({ state: "visible" });
 
     // Rename group launches the same inline editor used by the open capsule.
     await renameGroupItem.click();
@@ -4171,7 +4202,7 @@ try {
       };
     });
     assert.equal(hoverRing.outlineStyle, "solid");
-    assert.equal(hoverRing.outlineWidth, "2px");
+    assertCssPixelNear(hoverRing.outlineWidth, 2, "The hover focus ring keeps its 2px outline");
     assert.equal(hoverRing.outlineColor, "rgb(255, 255, 255)");
     assert.equal(hoverRing.outlineOffset, "1px");
 
@@ -4189,7 +4220,7 @@ try {
     });
     assert.equal(persistentRing.selected, true);
     assert.equal(persistentRing.outlineStyle, "solid");
-    assert.equal(persistentRing.outlineWidth, "2px");
+    assertCssPixelNear(persistentRing.outlineWidth, 2, "The persistent focus ring keeps its 2px outline");
     assert.equal(persistentRing.outlineColor, "rgb(255, 255, 255)");
     assert.equal(persistentRing.outlineOffset, "1px");
 
@@ -4794,7 +4825,7 @@ try {
     assert.equal(rtlMetrics.bulletItemDirection, "rtl");
     assert.equal(rtlMetrics.quoteDirection, "rtl");
     assert.equal(rtlMetrics.quoteTextAlign, "right");
-    assert.equal(rtlMetrics.quoteBorderRight, "2px");
+    assertCssPixelNear(rtlMetrics.quoteBorderRight, 2, "The RTL blockquote keeps its 2px right border");
     assert.equal(rtlMetrics.quoteBorderLeft, "0px");
 
     const sticky = await toc.evaluate((element) => ({
@@ -5474,7 +5505,11 @@ Quisque rutrum.`;
       };
     });
     assert.notEqual(dialogStyle.background, "rgba(0, 0, 0, 0)", "The confirmation is rendered as a themed surface");
-    assert.equal(await dialogStyle.border, "1px", "The dialog uses the security UI border treatment");
+    assertCssPixelNear(
+      dialogStyle.border,
+      1,
+      "The dialog uses the 1px security UI border treatment",
+    );
     await win.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
 
