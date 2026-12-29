@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { Glyph } from "./Glyph";
 
 interface RecentSectionProps {
   id: string;
@@ -57,7 +58,6 @@ export function NewTabPage() {
           description="Quickly access your recently opened or edited files."
           emptyMessage="No recent files yet."
         />
-        </RecentSection>
         <RecentSection
           id="searches"
           title="Recent searches"
