@@ -943,7 +943,7 @@ try {
     }
   });
 
-  await step("tab groups can be created, styled, resized, reordered and ungrouped", async () => {
+  await step("tab groups use coloured tab indicators without a visible group title", async () => {
     const noteTab = win.locator('[data-tab-id="note"]');
     const calendarTab = win.locator('[data-tab-id="calendar"]');
     const canvasTab = win.locator('[data-tab-id="canvas"]');
@@ -962,101 +962,52 @@ try {
     );
 
     const group = win.locator(`[data-group-id="${groupId}"]`);
-    const renameInput = group.locator(".tab-group__rename-input");
-    await renameInput.fill("Research");
-    await renameInput.press("Enter");
-    const groupTitle = group.locator(".tab-group__title");
-    assert.equal(await group.locator(".tab-group__name").textContent(), "Research");
+    assert.equal(await group.locator(".tab-group__title").count(), 0);
+    assert.equal(await group.locator(".tab-group__tabs").count(), 1);
+    assert.equal(await group.locator(".tab-group__resize-handle").count(), 0);
 
-    const groupVisualSpacing = await group.evaluate((element) => ({
-      dividerSize: getComputedStyle(element).backgroundSize,
-      titleMargin: getComputedStyle(element.querySelector(".tab-group__title")).margin,
-    }));
-    assert.equal(groupVisualSpacing.dividerSize, "1px 18px", "expanded groups end with a short divider");
-    assert.equal(groupVisualSpacing.titleMargin, "0px 14px", "group title has 14px horizontal margins");
-
-    const groupedIndicatorColors = await group.evaluate((groupElement) => {
+    const initialIndicators = await group.evaluate((groupElement) => {
       const activeTab = groupElement.querySelector('[data-tab-id="note"]');
       const inactiveTab = groupElement.querySelector('[data-tab-id="canvas"]');
-      const title = groupElement.querySelector(".tab-group__title");
-      if (!activeTab || !inactiveTab || !title) throw new Error("New group tabs are missing");
-
-      const probe = document.createElement("span");
-      groupElement.appendChild(probe);
-      const resolve = (value) => {
-        probe.style.backgroundColor = value;
-        return getComputedStyle(probe).backgroundColor;
-      };
-      const expected = {
-        chip: resolve("color-mix(in srgb, var(--group-color) 18%, transparent)"),
-        activeIndicator: resolve("color-mix(in srgb, var(--group-color) 78%, white)"),
-        inactiveIndicator: resolve("color-mix(in srgb, var(--group-color) 45%, transparent)"),
-        activeBackground: resolve("var(--bg)"),
-        inactiveBackground: resolve("var(--tab-bg)"),
-      };
-      probe.remove();
-
+      if (!activeTab || !inactiveTab) throw new Error("New group tabs are missing");
       return {
-        expected,
-        actual: {
-          chip: getComputedStyle(title).backgroundColor,
-          activeIndicator: getComputedStyle(activeTab, "::before").backgroundColor,
-          inactiveIndicator: getComputedStyle(inactiveTab, "::before").backgroundColor,
-          activeBackground: getComputedStyle(activeTab).backgroundColor,
-          inactiveBackground: getComputedStyle(inactiveTab).backgroundColor,
-        },
+        active: getComputedStyle(activeTab, "::before").backgroundColor,
+        inactive: getComputedStyle(inactiveTab, "::before").backgroundColor,
+        activeBackground: getComputedStyle(activeTab).backgroundColor,
+        inactiveBackground: getComputedStyle(inactiveTab).backgroundColor,
       };
     });
-    // The group colour is tinted on its chip, faint on idle members and bright on the active one.
-    assert.deepEqual(groupedIndicatorColors.actual, groupedIndicatorColors.expected);
+    assert.notEqual(initialIndicators.active, "rgba(0, 0, 0, 0)");
+    assert.notEqual(initialIndicators.inactive, "rgba(0, 0, 0, 0)");
+    assert.notEqual(initialIndicators.active, initialIndicators.inactive);
 
-    // Group menu remains anchored to the coloured header.
-    await group.locator(".tab-group__menu-trigger").click();
-    const menuAlignment = await group.locator(".tab-group__menu").evaluate((menu) => {
-      const menuRect = menu.getBoundingClientRect();
-      const titleRect = menu.parentElement.getBoundingClientRect();
-      return {
-        left: Math.round(menuRect.left - titleRect.left),
-        top: Math.round(menuRect.top - titleRect.bottom),
-      };
-    });
-    assert.deepEqual(menuAlignment, { left: 0, top: 0 });
-
-    const originalColor = await groupTitle.evaluate((element) => getComputedStyle(element).backgroundColor);
-    await win.getByRole("menuitem", { name: "Change group color" }).click();
-    const changedColor = await groupTitle.evaluate((element) => getComputedStyle(element).backgroundColor);
-    assert.notEqual(changedColor, originalColor);
-
-    await group.locator(".tab-group__menu-trigger").click();
-    await win.getByRole("menuitem", { name: "Collapse group" }).click();
-    assert.equal(await group.getAttribute("data-collapsed"), "true");
-    assert.equal(
-      await group.evaluate((element) => getComputedStyle(element).backgroundSize),
-      "1px 18px",
-      "collapsed groups also retain the trailing divider",
-    );
-    const compactColor = await group.locator(".tab-group__compact").evaluate(
-      (element) => getComputedStyle(element).backgroundColor,
-    );
-    assert.equal(compactColor, changedColor, "Compact mode retains the selected group color");
-    await group.locator(".tab-group__compact").click();
-    assert.equal(await group.getAttribute("data-collapsed"), "false");
-
-    // Resizing narrower than the threshold collapses the group.
-    const resizeHandle = group.locator(".tab-group__resize-handle");
-    const resizeBox = await resizeHandle.boundingBox();
-    assert.ok(resizeBox);
-    await win.mouse.move(resizeBox.x + resizeBox.width / 2, resizeBox.y + resizeBox.height / 2);
-    await win.mouse.down();
-    await win.mouse.move(resizeBox.x - 180, resizeBox.y + resizeBox.height / 2);
-    await win.mouse.up();
-    assert.equal(await group.getAttribute("data-collapsed"), "true");
-    await group.locator(".tab-group__compact").click();
-    assert.equal(await group.getAttribute("data-collapsed"), "false");
-
-    // Right-click menus are positioned inside the tab strip and can ungroup a tab.
+    // Group-wide actions are available from a member tab's context menu.
     await noteTab.click({ button: "right" });
     assert.equal(await noteTab.getAttribute("draggable"), "false");
+    assert.equal(await group.locator(".tab-group__menu").count(), 0);
+    await win.getByRole("menuitem", { name: "Change group color" }).click();
+
+    const changedIndicator = await group.locator('[data-tab-id="canvas"]').evaluate(
+      (element) => getComputedStyle(element, "::before").backgroundColor,
+    );
+    assert.notEqual(changedIndicator, initialIndicators.inactive);
+    assert.equal(
+      await group.locator('[data-tab-id="canvas"]').evaluate(
+        (element) => getComputedStyle(element).backgroundColor,
+      ),
+      initialIndicators.inactiveBackground,
+      "Changing a group colour affects the indicator, not the tab surface",
+    );
+
+    await noteTab.click({ button: "right" });
+    await win.getByRole("menuitem", { name: "Collapse group" }).click();
+    assert.equal(await group.getAttribute("data-collapsed"), "true");
+    assert.equal(await group.locator(".tab-group__title").count(), 0);
+    await group.locator(".tab-group__compact").click();
+    assert.equal(await group.getAttribute("data-collapsed"), "false");
+
+    // Right-click menus remain inside the tab strip and can remove one tab from a group.
+    await noteTab.click({ button: "right" });
     const contextMenuPosition = await win.locator(".tabs__context-menu").evaluate((menu) => {
       const menuRect = menu.getBoundingClientRect();
       const tabsRect = menu.parentElement.getBoundingClientRect();
@@ -1070,11 +1021,11 @@ try {
     assert.ok(contextMenuPosition.left >= 0);
     assert.ok(contextMenuPosition.right <= contextMenuPosition.tabsWidth);
     assert.equal(Math.round(contextMenuPosition.top), 46);
-    await win.getByRole("menuitem", { name: "Remove from Research" }).click();
+    await win.getByRole("menuitem", { name: "Remove from Group 1" }).click();
     assert.equal(await noteTab.getAttribute("draggable"), "true");
     assert.equal(await win.locator('.tabs > [data-tab-id="note"]').count(), 1);
 
-    // The first and last 24% reorder before/after the target and use its group membership.
+    // Reordering a loose tab before/after a member adopts the target's group.
     await noteTab.dragTo(canvasTab, { targetPosition: { x: 202, y: 22 } });
     assert.deepEqual(
       await group.locator(".tab-group__tabs .tab").evaluateAll((items) =>
@@ -1090,11 +1041,11 @@ try {
       ["note", "canvas"],
     );
 
-    // A loose tab can join a group by dropping it on the coloured group header.
-    await calendarTab.dragTo(groupTitle);
+    // Dropping a tab in the centre of a grouped member joins the existing group.
+    await calendarTab.dragTo(canvasTab, { targetPosition: { x: 100, y: 22 } });
     assert.equal(await group.locator('[data-tab-id="calendar"]').count(), 1);
 
-    // Dropping a grouped tab into unused tab-strip space ungroups it.
+    // Dropping a grouped tab into unused tab-strip space makes it independent.
     const tabsBounds = await win.locator(".tabs").boundingBox();
     assert.ok(tabsBounds);
     await calendarTab.dragTo(win.locator(".tabs"), {
@@ -1108,8 +1059,14 @@ try {
     assert.equal(await win.locator('.tabs > [data-tab-id="canvas"]').count(), 1);
     assert.equal(await group.locator('[data-tab-id="canvas"]').count(), 0);
 
-    // Removing the final group membership removes the now-empty group.
-    await group.locator(".tab-group__menu-trigger").click();
+    // Group actions remain available without a visible header.
+    await noteTab.click({ button: "right" });
+    await win.getByRole("menuitem", { name: "Create group from this tab" }).click();
+    const singleTabGroupId = await noteTab.evaluate((element) =>
+      element.closest(".tab-group")?.getAttribute("data-group-id"),
+    );
+    assert.ok(singleTabGroupId?.startsWith("group-new-"));
+    await noteTab.click({ button: "right" });
     await win.getByRole("menuitem", { name: "Ungroup tabs" }).click();
     assert.equal(await win.locator(".tab-group").count(), 0);
     assert.equal(await win.locator(".tabs > .tab").count(), 3);
