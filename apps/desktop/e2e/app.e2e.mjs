@@ -1039,6 +1039,14 @@ try {
         canvas?.getAttribute("data-group-name") === "Research";
     });
 
+    // Escape cancels a subsequent rename without changing the saved group name.
+    await canvasTab.locator(".tab__group-name").click();
+    await groupNameInput.fill("Discard this name");
+    await groupNameInput.press("Escape");
+    await win.waitForFunction(() =>
+      document.querySelector('[data-tab-id="canvas"]')?.getAttribute("data-group-name") === "Research",
+    );
+
     // Moving away from the hovered tab collapses its capsule.
     await noteTab.hover({ position: { x: 100, y: 24 } });
     assert.ok(!(await canvasTab.getAttribute("class"))?.includes("tab--group-indicator-hovered"));
