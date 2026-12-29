@@ -860,6 +860,26 @@ try {
     assert.equal(await body.locator("hr").count(), initialRules, "table operations do not change existing dividers");
   });
 
+  await step("top bar strip items have equal spacing", async () => {
+    const gaps = await win.locator(".topbar__strip").evaluate((strip) => {
+      const selectors = [".topbar__search", ".tabs", ".tabs__new", ".topbar__tablist"];
+      const items = selectors.map((selector) => strip.querySelector(selector));
+      if (items.some((item) => !item)) {
+        throw new Error("The top bar strip must contain search, tabs, new-tab and tab-list controls");
+      }
+      const bounds = items.map((item) => item.getBoundingClientRect());
+      return bounds.slice(1).map((current, index) =>
+        Number((current.left - bounds[index].right).toFixed(2)),
+      );
+    });
+
+    assert.equal(gaps.length, 3, "the four top bar controls produce three gaps");
+    assert.ok(
+      gaps.every((gap) => Math.abs(gap - 8) < 0.1),
+      `Expected 8px between each top bar control, received: ${gaps.join(", ")}`,
+    );
+  });
+
   await step("tab groups can be created, styled, resized, reordered and ungrouped", async () => {
     const noteTab = win.locator('[data-tab-id="note"]');
     const calendarTab = win.locator('[data-tab-id="calendar"]');
