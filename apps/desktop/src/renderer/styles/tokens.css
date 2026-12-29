@@ -4,9 +4,9 @@
  */
 :root {
   --bg: #030303;
-  --tab-bg: #080808;
+  --tab-bg: #030303;
   --line: #22211d;
-  --line-tab: #1f1f1f;
+  --sep: #262626;
   --fg: #ffffff;
   --fg-muted: #818181;
   --chip-bg: #22211d;

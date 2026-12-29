@@ -9,6 +9,7 @@ import type {
 import {
   Calendar,
   ChevronDown,
+  ChevronRight,
   File,
   GalleryVerticalEnd,
   LayoutDashboard,
@@ -691,7 +692,7 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
                     )
                   }
                 >
-                  <Glyph icon={ChevronDown} size={16} />
+                  <Glyph icon={ChevronRight} size={16} />
                 </button>
               ) : (
                 <>

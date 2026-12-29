@@ -476,9 +476,6 @@ export function App() {
       <TabStrip noteLabel={label} otherTabs={DESIGN_FIXTURE.otherTabs} />
       <RightSidebarToggle />
 
-      <div className="line line--v-left" />
-      <div className="line line--v-right" />
-      <div className="line line--h" />
 
       <LeftRail />
       <main

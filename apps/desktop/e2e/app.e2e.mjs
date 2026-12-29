@@ -892,32 +892,33 @@ try {
       if (!activeTab || !inactiveTab || !title) throw new Error("New group tabs are missing");
 
       const probe = document.createElement("span");
-      document.body.appendChild(probe);
-      probe.style.backgroundColor = "var(--bg)";
-      const activeBackground = getComputedStyle(probe).backgroundColor;
-      probe.style.backgroundColor = "var(--tab-bg)";
-      const inactiveBackground = getComputedStyle(probe).backgroundColor;
+      groupElement.appendChild(probe);
+      const resolve = (value) => {
+        probe.style.backgroundColor = value;
+        return getComputedStyle(probe).backgroundColor;
+      };
+      const expected = {
+        chip: resolve("color-mix(in srgb, var(--group-color) 18%, transparent)"),
+        activeIndicator: resolve("color-mix(in srgb, var(--group-color) 78%, white)"),
+        inactiveIndicator: resolve("color-mix(in srgb, var(--group-color) 45%, transparent)"),
+        activeBackground: resolve("var(--bg)"),
+        inactiveBackground: resolve("var(--tab-bg)"),
+      };
       probe.remove();
 
       return {
-        group: getComputedStyle(title).backgroundColor,
-        activeIndicator: getComputedStyle(activeTab, "::before").backgroundColor,
-        inactiveIndicator: getComputedStyle(inactiveTab, "::before").backgroundColor,
-        activeBackground: getComputedStyle(activeTab).backgroundColor,
-        inactiveBackground: getComputedStyle(inactiveTab).backgroundColor,
-        expectedActiveBackground: activeBackground,
-        expectedInactiveBackground: inactiveBackground,
+        expected,
+        actual: {
+          chip: getComputedStyle(title).backgroundColor,
+          activeIndicator: getComputedStyle(activeTab, "::before").backgroundColor,
+          inactiveIndicator: getComputedStyle(inactiveTab, "::before").backgroundColor,
+          activeBackground: getComputedStyle(activeTab).backgroundColor,
+          inactiveBackground: getComputedStyle(inactiveTab).backgroundColor,
+        },
       };
     });
-    assert.equal(groupedIndicatorColors.inactiveIndicator, groupedIndicatorColors.group);
-    const brightness = (color) =>
-      (color.match(/[0-9]+/g) ?? []).slice(0, 3).reduce((sum, channel) => sum + Number(channel), 0);
-    assert.ok(
-      brightness(groupedIndicatorColors.activeIndicator) > brightness(groupedIndicatorColors.group),
-      "The active grouped tab has a slightly brighter one-pixel indicator",
-    );
-    assert.equal(groupedIndicatorColors.activeBackground, groupedIndicatorColors.expectedActiveBackground);
-    assert.equal(groupedIndicatorColors.inactiveBackground, groupedIndicatorColors.expectedInactiveBackground);
+    // The group colour is tinted on its chip, faint on idle members and bright on the active one.
+    assert.deepEqual(groupedIndicatorColors.actual, groupedIndicatorColors.expected);
 
     // Group menu remains anchored to the coloured header.
     await group.locator(".tab-group__menu-trigger").click();
