@@ -165,84 +165,9 @@
   height: 28px;
   margin: 0 auto;
   border-radius: 8px;
-  color: color-mix(in srgb, var(--group-color) 45%, white);
-  background: color-mix(in srgb, var(--group-color) 18%, transparent);
+  color: var(--fg-muted);
+  background: var(--tab-bg);
   cursor: pointer;
-}
-
-.tab-group__title {
-  position: relative;
-  display: flex;
-  flex: none;
-  align-items: center;
-  width: var(--group-width, 244px);
-  min-width: 104px;
-  max-width: 420px;
-  align-self: center;
-  height: 28px;
-  margin: 0 14px;
-  padding: 0 8px 0 12px;
-  border-radius: 8px;
-  color: color-mix(in srgb, var(--group-color) 45%, white);
-  background: color-mix(in srgb, var(--group-color) 18%, transparent);
-}
-
-.tab-group__name {
-  display: flex;
-  flex: 1;
-  justify-content: flex-start;
-  min-width: 0;
-  overflow: hidden;
-  color: inherit;
-  font-size: 12px;
-  text-align: left;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  cursor: text;
-}
-
-.tab-group__name span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tab-group__menu-trigger {
-  display: flex;
-  flex: none;
-  width: 22px;
-  height: 100%;
-  margin-left: 4px;
-  color: inherit;
-  cursor: pointer;
-}
-
-.tab-group__resize-handle {
-  position: absolute;
-  z-index: 3;
-  top: 0;
-  right: -2px;
-  width: 5px;
-  height: 100%;
-  cursor: ew-resize;
-  touch-action: none;
-}
-
-.tab-group__resize-handle:hover {
-  background: rgba(255, 255, 255, 0.24);
-}
-
-.tab-group__rename-input {
-  width: 100%;
-  min-width: 0;
-  height: 27px;
-  padding: 2px 5px;
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  border-radius: 3px;
-  outline: none;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.18);
-  font: inherit;
-  user-select: text;
 }
 
 .tab-group__tabs {
@@ -282,14 +207,13 @@
   outline-offset: -2px;
 }
 
-.tab-group--drop-target .tab-group__title,
+.tab-group--drop-target .tab-group__tabs,
 .tab-group--drop-target .tab-group__compact {
   outline: 2px solid rgba(255, 255, 255, 0.88);
   outline-offset: -2px;
 }
 
-/* The menu is anchored to the coloured group header, not the whole group. */
-.tab-group__menu,
+/* Context menus are opened from a tab, so groups need no visible title control. */
 .tabs__context-menu {
   position: absolute;
   z-index: 30;
@@ -302,14 +226,6 @@
   box-shadow: 0 8px 26px rgba(0, 0, 0, 0.52);
 }
 
-.tab-group__menu {
-  top: 100%;
-  left: 0;
-  min-width: 100%;
-  width: max-content;
-}
-
-.tab-group__menu button,
 .tabs__context-menu button {
   justify-content: flex-start;
   width: 100%;
@@ -323,7 +239,6 @@
   cursor: pointer;
 }
 
-.tab-group__menu button:hover,
 .tabs__context-menu button:hover {
   color: #fff;
   background: #252525;
