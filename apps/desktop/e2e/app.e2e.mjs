@@ -1094,8 +1094,47 @@ try {
     assert.ok(menuStyle.left >= 0);
     assert.ok(menuStyle.right <= await win.evaluate(() => window.innerWidth));
 
+    const assertGroupMenuGuideTracks = async (item, label) => {
+      await item.hover();
+      await win.waitForTimeout(180);
+      const itemBox = await item.boundingBox();
+      const panelBox = await capsuleContextMenu.boundingBox();
+      const metrics = await capsuleContextMenu.evaluate((element) => ({
+        clientTop: element.clientTop,
+        guideTop: getComputedStyle(element, "::before").top,
+      }));
+      assert.ok(itemBox && panelBox, label + " should have measurable bounds");
+      const expected =
+        itemBox.y + itemBox.height / 2 - panelBox.y - metrics.clientTop - 14;
+      const actual = Number.parseFloat(metrics.guideTop);
+      assert.ok(
+        Number.isFinite(actual) && Math.abs(actual - expected) < 1.5,
+        label + " guide line should align with its active item (actual " +
+          actual + ", expected " + expected + ")",
+      );
+    };
+
+    const renameGroupItem = capsuleContextMenu.getByRole("menuitem", { name: "Rename group" });
+    const recolorGroupItem = capsuleContextMenu.getByRole("menuitem", { name: "Change group color" });
+    await assertGroupMenuGuideTracks(renameGroupItem, "the hovered Rename group item");
+    await recolorGroupItem.focus();
+    await win.waitForTimeout(180);
+    const focusedGuide = await capsuleContextMenu.evaluate((element) =>
+      Number.parseFloat(getComputedStyle(element, "::before").top),
+    );
+    const focusedBox = await recolorGroupItem.boundingBox();
+    const focusedPanelBox = await capsuleContextMenu.boundingBox();
+    const focusedClientTop = await capsuleContextMenu.evaluate((element) => element.clientTop);
+    assert.ok(focusedBox && focusedPanelBox);
+    const expectedFocusedGuide =
+      focusedBox.y + focusedBox.height / 2 - focusedPanelBox.y - focusedClientTop - 14;
+    assert.ok(
+      Math.abs(focusedGuide - expectedFocusedGuide) < 1.5,
+      "keyboard focus should move the guide line to Change group color",
+    );
+
     // Rename group launches the same inline editor used by the open capsule.
-    await capsuleContextMenu.getByRole("menuitem", { name: "Rename group" }).click();
+    await renameGroupItem.click();
     const menuRenameInput = win.getByRole("textbox", { name: "Group name" });
     await menuRenameInput.waitFor({ state: "visible" });
     assert.equal(await menuRenameInput.inputValue(), "Research");
