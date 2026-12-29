@@ -90,6 +90,7 @@ export function App() {
   imagesRef.current = images;
 
   const bannerImage = images.find((image) => image.banner);
+  const noteCoverImage = bannerImage ?? images[0] ?? null;
   const bannerLayout = bannerImage?.banner?.layout;
   const bannerSide = bannerImage?.banner?.side ?? "left";
   const pageContentImages = images.filter((image) => !image.banner);
@@ -494,6 +495,7 @@ export function App() {
             noteTitle={label}
             noteDoc={note.doc}
             pageImageCount={images.length}
+            coverImage={noteCoverImage}
             onSelectNote={() => setTabListOpen(false)}
           />
         ) : (
