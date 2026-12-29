@@ -1,8 +1,4 @@
 /* Canvas view. Measured from the canvas reference (2560x1600 at 2x). */
-.app--canvas .line {
-  background: transparent;
-}
-
 /* The note stays mounted under the canvas, so keep it from painting. */
 .app--canvas > .main {
   visibility: hidden;
