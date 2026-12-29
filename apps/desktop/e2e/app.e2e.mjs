@@ -1012,6 +1012,8 @@ try {
     await canvasTab.hover({ position: { x: 100, y: 5 } });
     assert.ok((await canvasTab.getAttribute("class"))?.includes("tab--group-indicator-hovered"));
     assert.ok(!(await noteTab.getAttribute("class"))?.includes("tab--group-indicator-hovered"));
+    assert.equal(await groupNameControl.getAttribute("aria-hidden"), "false");
+    assert.equal(await groupNameControl.getAttribute("tabindex"), "0");
     await win.waitForFunction(() => {
       const hovered = document.querySelector('[data-tab-id="canvas"].tab--group-indicator-hovered');
       const name = hovered?.querySelector(".tab__group-name");
@@ -1021,7 +1023,7 @@ try {
       const tabHeight = hovered.getBoundingClientRect().height;
       return indicator.opacity === "1" &&
         indicatorHeight > 2 &&
-        indicatorHeight < tabHeight - 9 &&
+        indicatorHeight < tabHeight - 16 &&
         getComputedStyle(name).opacity === "0";
     });
     const hiddenNameOpacity = await groupNameControl.evaluate((element) =>
