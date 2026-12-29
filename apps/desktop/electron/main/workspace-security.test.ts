@@ -116,7 +116,7 @@ describe("workspace encryption and recovery", () => {
           path: join(workspaceDir, "core.db"),
           snapshotDir: join(workspaceDir, "snapshots"),
           encryptionKey: recoveredKey,
-        }, 15_000);
+        });
         storage.writeMeta("after-recovery", "the workspace is still intact");
         storage.close();
       } finally {
@@ -146,7 +146,7 @@ describe("workspace encryption and recovery", () => {
     } finally {
       setup.databaseKey.fill(0);
     }
-  });
+  }, 15_000);
 
   it("can resume a setup interrupted after the key vault was written", async () => {
     const setup = await setupWorkspace(workspaceDir, MASTER_PASSWORD);
