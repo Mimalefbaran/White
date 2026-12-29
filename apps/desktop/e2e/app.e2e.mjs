@@ -254,7 +254,11 @@ try {
       };
     });
     assert.equal(menuMetrics.background, "rgb(17, 17, 15)");
-    assert.equal(menuMetrics.border, "1px");
+    assert.ok(
+      Math.abs(Number.parseFloat(menuMetrics.border) - 1) < 0.25,
+      "The 1px menu border remains visually one pixel at the current Windows display scale (computed " +
+        menuMetrics.border + ")",
+    );
     assert.equal(menuMetrics.borderColor, "rgb(48, 47, 42)");
     assert.equal(menuMetrics.radius, "6px");
     assert.notEqual(menuMetrics.shadow, "none");
