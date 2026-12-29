@@ -981,6 +981,34 @@ try {
     assert.notEqual(initialIndicators.inactive, "rgba(0, 0, 0, 0)");
     assert.notEqual(initialIndicators.active, initialIndicators.inactive);
 
+    // Hovering a grouped member's top indicator expands the active member's
+    // indicator into a pill and reveals the group name.
+    await canvasTab.hover({ position: { x: 100, y: 1 } });
+    await win.waitForFunction(() => {
+      const active = document.querySelector('[data-tab-id="note"].tab--active');
+      if (!active) return false;
+      const indicator = getComputedStyle(active, "::before");
+      return indicator.opacity === "1" &&
+        Number.parseFloat(indicator.height) > 2 &&
+        indicator.content.includes("Group 1");
+    });
+    const island = await noteTab.evaluate((element) => {
+      const indicator = getComputedStyle(element, "::before");
+      return {
+        content: indicator.content,
+        opacity: indicator.opacity,
+        height: Number.parseFloat(indicator.height),
+        inset: indicator.inset,
+        background: indicator.backgroundColor,
+        labelOpacity: getComputedStyle(element.querySelector(".tab__label")).opacity,
+      };
+    });
+    assert.ok(island.content.includes("Group 1"));
+    assert.equal(island.opacity, "1");
+    assert.ok(island.height > 2);
+    assert.notEqual(island.background, "rgba(0, 0, 0, 0)");
+    assert.equal(island.labelOpacity, "0", "the group name replaces the active tab label while expanded");
+
     // Group-wide actions are available from a member tab's context menu.
     await noteTab.click({ button: "right" });
     assert.equal(await noteTab.getAttribute("draggable"), "false");
