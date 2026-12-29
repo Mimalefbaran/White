@@ -1019,6 +1019,29 @@ try {
     assert.equal(await win.locator(".tabs > .tab").count(), 3);
   });
 
+  await step("canvas keeps the shell divider lines visible", async () => {
+    await win.locator('[data-tab-id="canvas"]').click();
+    assert.equal(await win.locator(".app").getAttribute("class"), "app app--canvas");
+    assert.equal(await win.locator(".canvas").isVisible(), true);
+
+    const dividerColors = await win.locator(".app--canvas > .line").evaluateAll((lines) => {
+      const probe = document.createElement("span");
+      probe.style.backgroundColor = "var(--line)";
+      document.body.appendChild(probe);
+      const expected = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return {
+        expected,
+        actual: lines.map((line) => getComputedStyle(line).backgroundColor),
+      };
+    });
+    assert.equal(dividerColors.actual.length, 3, "the canvas shell must retain both vertical dividers and the horizontal divider");
+    assert.deepEqual(dividerColors.actual, Array(3).fill(dividerColors.expected));
+
+    await win.locator('[data-tab-id="note"]').click();
+    assert.equal(await win.locator(".app").getAttribute("class"), "app");
+  });
+
   await step("traditional cover controls are removed", async () => {
     assert.equal(await win.locator(".note-banner").count(), 0);
     assert.equal(await win.locator(".note-banner-picker").count(), 0);
