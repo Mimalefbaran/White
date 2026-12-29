@@ -3,9 +3,7 @@
   background: transparent;
 }
 
-/* The design has no tabs here; they stay mounted so tab and group state survives. */
-.app--canvas .tabs,
-.app--canvas .tabs__new,
+/* The note stays mounted under the canvas, so keep it from painting. */
 .app--canvas > .main {
   visibility: hidden;
 }
@@ -18,8 +16,14 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  /* 4px square dots on a 24px pitch */
-  background: conic-gradient(at 4px 4px, transparent 75%, #262626 0) 0.5px 22.5px / 24px 24px var(--bg);
+  cursor: grab;
+  touch-action: none;
+  /* 4px square dots on a 24px pitch, moved by pan and scaled by zoom */
+  background:
+    conic-gradient(at calc(4px * var(--zoom)) calc(4px * var(--zoom)), transparent 75%, #262626 0)
+    calc(var(--pan-x) + 0.5px * var(--zoom)) calc(var(--pan-y) + 22.5px * var(--zoom)) /
+    calc(24px * var(--zoom)) calc(24px * var(--zoom))
+    var(--bg);
 }
 
 /* Dots fade toward the top, left and right edges. */
@@ -38,10 +42,23 @@
   position: absolute;
   top: 0;
   left: 0;
+  width: max-content;
 }
 
 .canvas__nav .breadcrumb {
   background: transparent;
+  cursor: default;
+}
+
+/* One line: the base styles only lay the path out inside the editor toolbar. */
+.canvas__nav .breadcrumb__path {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.canvas:active {
+  cursor: grabbing;
 }
 
 .canvas-tools {

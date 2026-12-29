@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import type { NotePageImage } from "@kos/domain";
 import { createUuidV7Generator, MAX_NOTE_PAGE_IMAGES } from "@kos/domain";
 import { Breadcrumb } from "./components/Breadcrumb";
-import { CanvasView } from "./components/CanvasView";
+import { CanvasView, HOME_VIEWPORT } from "./components/CanvasView";
 import { EditingToolbar } from "./components/EditingToolbar";
 import { NoteEditor } from "./components/NoteEditor";
 import { TableOfContents } from "./components/TableOfContents";
@@ -47,6 +47,7 @@ export function App() {
     setCommentSidebar({ noteId: note?.id ?? null, visible });
   }, [note?.id]);
   const [view, setView] = useState<"note" | "canvas">("note");
+  const [canvasViewport, setCanvasViewport] = useState(HOME_VIEWPORT);
   const pageRef = useRef<HTMLDivElement>(null);
   const imagesRef = useRef<NotePageImage[]>([]);
   const imageClipboardRef = useRef<NotePageImage | null>(null);
@@ -476,7 +477,8 @@ export function App() {
     <div className={view === "canvas" ? "app app--canvas" : "app"}>
       <SidebarToggle />
       <TabStrip noteLabel={label} otherTabs={DESIGN_FIXTURE.otherTabs}
-        onOpenTab={(kind) => { if (kind === "canvas") setView("canvas"); }}
+        activeTabId={view}
+        onOpenTab={(kind) => { if (kind === "note" || kind === "canvas") setView(kind); }}
       />
       <RightSidebarToggle />
 
@@ -485,7 +487,7 @@ export function App() {
       <div className="line line--h" />
 
       <LeftRail />
-      {view === "canvas" && <CanvasView onBack={() => setView("note")} />}
+      {view === "canvas" && <CanvasView viewport={canvasViewport} onViewportChange={setCanvasViewport} onBack={() => setView("note")} />}
       {/* Stays mounted under the canvas so editor state and image layout are kept. */}
       <main
         inert={view === "canvas"}

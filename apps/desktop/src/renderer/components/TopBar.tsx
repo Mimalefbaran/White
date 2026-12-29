@@ -63,6 +63,7 @@ interface TabStripProps {
   noteLabel: string;
   otherTabs: readonly { kind: string; label: string }[];
   onOpenTab?: (kind: string) => void;
+  activeTabId: string;
 }
 
 const GROUP_PALETTES = [
@@ -123,7 +124,13 @@ function Tab({
       onDragOver={(event) => onDragOverTab(event, id)}
       onDrop={(event) => onDropOnTab(event, id, getDropPosition(event))}
       onDragEnd={onDragEnd}
+      tabIndex={0}
       onClick={() => onOpen?.(kind)}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+        event.preventDefault();
+        onOpen?.(kind);
+      }}
     >
       <Glyph icon={icon} />
       <span className="tab__label">{label}</span>
@@ -153,7 +160,7 @@ export function SidebarToggle() {
  * Group membership remains presentation state; note data and persistence are
  * deliberately kept in their existing application layers.
  */
-export function TabStrip({ noteLabel, otherTabs, onOpenTab }: TabStripProps) {
+export function TabStrip({ noteLabel, otherTabs, onOpenTab, activeTabId }: TabStripProps) {
   const [groups, setGroups] = useState<TabGroup[]>([]);
   const [tabs, setTabs] = useState<TabItem[]>([
     { id: "note", kind: "note", label: noteLabel, groupId: null },
@@ -624,7 +631,7 @@ export function TabStrip({ noteLabel, otherTabs, onOpenTab }: TabStripProps) {
               <Tab
                 key={tab.id}
                 {...tab}
-                active={tab.id === "note"}
+                active={tab.id === activeTabId}
                 contextMenuOpen={contextMenu?.tabId === tab.id}
                 dragged={draggedTabId === tab.id}
                 dropPosition={dropTarget?.id === tab.id ? dropTarget.position : null}
@@ -794,7 +801,7 @@ export function TabStrip({ noteLabel, otherTabs, onOpenTab }: TabStripProps) {
                         <Tab
                           key={tab.id}
                           {...tab}
-                          active={tab.id === "note"}
+                          active={tab.id === activeTabId}
                           contextMenuOpen={contextMenu?.tabId === tab.id}
                           groupAccent={group.accent}
                           dragged={draggedTabId === tab.id}
