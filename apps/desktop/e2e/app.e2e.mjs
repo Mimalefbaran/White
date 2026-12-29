@@ -973,12 +973,16 @@ try {
       return {
         active: getComputedStyle(activeTab, "::before").backgroundColor,
         inactive: getComputedStyle(inactiveTab, "::before").backgroundColor,
+        activeOpacity: getComputedStyle(activeTab, "::before").opacity,
+        inactiveOpacity: getComputedStyle(inactiveTab, "::before").opacity,
         activeBackground: getComputedStyle(activeTab).backgroundColor,
         inactiveBackground: getComputedStyle(inactiveTab).backgroundColor,
       };
     });
     assert.notEqual(initialIndicators.active, "rgba(0, 0, 0, 0)");
     assert.notEqual(initialIndicators.inactive, "rgba(0, 0, 0, 0)");
+    assert.equal(initialIndicators.activeOpacity, "1");
+    assert.equal(initialIndicators.inactiveOpacity, "1");
     assert.notEqual(initialIndicators.active, initialIndicators.inactive);
 
     // Hovering a grouped member's top indicator expands the active member's
