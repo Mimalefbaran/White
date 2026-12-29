@@ -3,6 +3,7 @@ import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/app.css";
 import "./styles/note.css";
+import "./styles/canvas.css";
 import "./styles/custom-scrollbars.css";
 import "./styles/security.css";
 import { StrictMode, useCallback, useState } from "react";

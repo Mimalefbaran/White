@@ -1,0 +1,60 @@
+/* Canvas view. Measured from the canvas reference (2560x1600 at 2x). */
+.app--canvas .line {
+  background: transparent;
+}
+
+/* The design has no tabs here; they stay mounted so tab and group state survives. */
+.app--canvas .tabs,
+.app--canvas .tabs__new,
+.app--canvas > .main {
+  visibility: hidden;
+}
+
+.canvas {
+  position: relative;
+  z-index: 1;
+  grid-column: 2 / 5;
+  grid-row: 2 / -1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  /* 4px square dots on a 24px pitch */
+  background: conic-gradient(at 4px 4px, transparent 75%, #262626 0) 0.5px 22.5px / 24px 24px var(--bg);
+}
+
+/* Dots fade toward the top, left and right edges. */
+.canvas::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to right, rgb(3 3 3 / 0.52), transparent 48px),
+    linear-gradient(to left, rgb(3 3 3 / 0.52), transparent 48px),
+    linear-gradient(to bottom, rgb(3 3 3 / 0.52), transparent 48px);
+}
+
+.canvas__nav {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.canvas__nav .breadcrumb {
+  background: transparent;
+}
+
+.canvas-tools {
+  position: fixed;
+  z-index: 2;
+  top: max(92px, calc(50vh - 166px));
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  width: var(--rail-right-w);
+}
+
+.canvas-tools__btn {
+  width: 100%;
+  height: 42px;
+}

@@ -56,11 +56,13 @@ interface TabProps extends TabItem {
     position: DropPosition,
   ) => void;
   onDragEnd: () => void;
+  onOpen?: (kind: string) => void;
 }
 
 interface TabStripProps {
   noteLabel: string;
   otherTabs: readonly { kind: string; label: string }[];
+  onOpenTab?: (kind: string) => void;
 }
 
 const GROUP_PALETTES = [
@@ -94,6 +96,7 @@ function Tab({
   onDragOverTab,
   onDropOnTab,
   onDragEnd,
+  onOpen,
 }: TabProps) {
   const icon: LucideIcon =
     kind === "calendar" ? Calendar : kind === "canvas" ? LayoutDashboard : File;
@@ -120,6 +123,7 @@ function Tab({
       onDragOver={(event) => onDragOverTab(event, id)}
       onDrop={(event) => onDropOnTab(event, id, getDropPosition(event))}
       onDragEnd={onDragEnd}
+      onClick={() => onOpen?.(kind)}
     >
       <Glyph icon={icon} />
       <span className="tab__label">{label}</span>
@@ -149,7 +153,7 @@ export function SidebarToggle() {
  * Group membership remains presentation state; note data and persistence are
  * deliberately kept in their existing application layers.
  */
-export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
+export function TabStrip({ noteLabel, otherTabs, onOpenTab }: TabStripProps) {
   const [groups, setGroups] = useState<TabGroup[]>([]);
   const [tabs, setTabs] = useState<TabItem[]>([
     { id: "note", kind: "note", label: noteLabel, groupId: null },
@@ -629,6 +633,7 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
                 onDragOverTab={handleDragOverTab}
                 onDropOnTab={dropTabOnTab}
                 onDragEnd={handleDragEnd}
+                onOpen={onOpenTab}
               />
             );
           }
@@ -799,6 +804,7 @@ export function TabStrip({ noteLabel, otherTabs }: TabStripProps) {
                           onDragOverTab={handleDragOverTab}
                           onDropOnTab={dropTabOnTab}
                           onDragEnd={handleDragEnd}
+                          onOpen={onOpenTab}
                         />
                       ))}
                     </div>
