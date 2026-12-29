@@ -114,11 +114,13 @@
   inset: 0 12px auto;
   height: 2px;
   overflow: hidden;
-  border-radius: 999px;
+  /* Match the compact 2px indicator's height so the corner radius grows
+     proportionally with the capsule instead of interpolating from an oversized pill. */
+  border-radius: 1px;
   transition:
     inset 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
     height 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    border-radius 220ms ease,
+    border-radius 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
     background-color 220ms ease,
     opacity 160ms ease;
 }
