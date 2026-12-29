@@ -1,13 +1,11 @@
-import { useState, type ReactNode } from "react";
-import { ArrowUpRight, ChevronDown, FileText } from "lucide-react";
-import { Glyph } from "./Glyph";
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 
 interface RecentSectionProps {
   id: string;
   title: string;
   description: string;
   emptyMessage: string;
-  children?: ReactNode;
 }
 
 function RecentSection({
@@ -15,7 +13,6 @@ function RecentSection({
   title,
   description,
   emptyMessage,
-  children,
 }: RecentSectionProps) {
   const [expanded, setExpanded] = useState(false);
 
@@ -43,22 +40,14 @@ function RecentSection({
         className="new-tab__content"
         hidden={!expanded}
       >
-        {children ?? <p className="new-tab__empty">{emptyMessage}</p>}
+        <p className="new-tab__empty">{emptyMessage}</p>
       </div>
     </section>
   );
 }
 
-interface NewTabPageProps {
-  recentFileTitle: string;
-  onOpenRecentFile: () => void;
-}
-
 /** Empty-tab landing page shown when the New Tab is active. */
-export function NewTabPage({
-  recentFileTitle,
-  onOpenRecentFile,
-}: NewTabPageProps) {
+export function NewTabPage() {
   return (
     <div className="new-tab-page">
       <div className="new-tab__sections">
@@ -67,28 +56,7 @@ export function NewTabPage({
           title="Recent files"
           description="Quickly access your recently opened or edited files."
           emptyMessage="No recent files yet."
-        >
-          <button
-            type="button"
-            className="new-tab__recent-file"
-            dir="auto"
-            aria-label={`Open recent file: ${recentFileTitle}`}
-            title={recentFileTitle}
-            onClick={onOpenRecentFile}
-          >
-            <span className="new-tab__recent-file-icon" aria-hidden="true">
-              <Glyph icon={FileText} size={17} stroke={1.7} />
-            </span>
-            <span className="new-tab__recent-file-copy">
-              <span className="new-tab__recent-file-title" dir="auto">
-                {recentFileTitle}
-              </span>
-              <span className="new-tab__recent-file-hint">Open recent file</span>
-            </span>
-            <span className="new-tab__recent-file-action" aria-hidden="true">
-              <Glyph icon={ArrowUpRight} size={15} stroke={1.8} />
-            </span>
-          </button>
+        />
         </RecentSection>
         <RecentSection
           id="searches"
