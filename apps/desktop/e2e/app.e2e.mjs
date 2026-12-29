@@ -286,6 +286,9 @@ try {
       if (!screen || !visual || screen.getAttribute("data-stage") !== "revealed") return false;
       return getComputedStyle(visual).clipPath.includes("42%");
     }, { timeout: 5_000 });
+    // The RTL reveal is animated. Read its final computed inset after the 1320ms
+    // clip-path transition, not an intermediate animation frame.
+    await win.waitForTimeout(1_400);
     const rtlMetrics = await win.evaluate(() => {
       const panel = document.querySelector(".security-panel")?.getBoundingClientRect();
       const visual = document.querySelector(".security-visual")?.getBoundingClientRect();
@@ -298,7 +301,10 @@ try {
       };
     });
     assert.equal(rtlMetrics.panelOnRight, true);
-    assert.ok(rtlMetrics.visualClipPath.includes("42%"), "Persian layout clips the opposite side and keeps the welcome visual on the left");
+    assert.ok(
+      rtlMetrics.visualClipPath.includes("42%"),
+      "Persian layout clips the opposite side and keeps the welcome visual on the left: " + rtlMetrics.visualClipPath,
+    );
     assert.equal(rtlMetrics.passwordDirection, "ltr");
     assert.equal(rtlMetrics.language, "fa");
 

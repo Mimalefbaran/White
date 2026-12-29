@@ -116,7 +116,7 @@ describe("workspace encryption and recovery", () => {
           path: join(workspaceDir, "core.db"),
           snapshotDir: join(workspaceDir, "snapshots"),
           encryptionKey: recoveredKey,
-        });
+        }, 15_000);
         storage.writeMeta("after-recovery", "the workspace is still intact");
         storage.close();
       } finally {
