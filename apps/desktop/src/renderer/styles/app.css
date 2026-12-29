@@ -315,7 +315,7 @@
 
 /* Tab group context menu mirrors the page-image context menu surface and rows. */
 .tabs__context-menu {
-  --menu-indicator-y: 42px;
+  --menu-indicator-y: 11px;
   position: fixed;
   z-index: 3200;
   display: flex;
