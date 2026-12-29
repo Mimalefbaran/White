@@ -3138,6 +3138,18 @@ try {
     assert.equal(Math.round(afterResize.height), Math.round(beforeResize.height),
       "the right-side grip changes width only");
 
+    // Re-select the image after the horizontal drag. Pointer capture and the
+    // resulting React update can leave the frame unselected on some desktop
+    // input stacks; the top grip is rendered only for the selected image.
+    await image.click();
+    await win.waitForFunction(() => {
+      const selected = document.querySelector(".page-image.page-image--selected");
+      const firstImage = document.querySelector(".page-image");
+      return selected instanceof HTMLElement &&
+        selected === firstImage &&
+        selected.querySelectorAll(".page-image__handle, .page-image__corner").length === 8 &&
+        selected.querySelector('[data-resize="top"]') instanceof HTMLButtonElement;
+    }, { timeout: 5_000 });
     const topHandle = image.locator('[data-resize="top"]');
     await topHandle.scrollIntoViewIfNeeded();
     const beforeHeightResize = await image.boundingBox();
