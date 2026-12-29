@@ -5,14 +5,16 @@ import {
   ArrowRight,
   ChevronDown,
   MoreVertical,
+  Image as ImageIcon,
 } from "lucide-react";
-import type { PMNode } from "@kos/domain";
+import type { NotePageImage, PMNode } from "@kos/domain";
 import { Glyph } from "./Glyph";
 
 interface TabsListPageProps {
   noteTitle: string;
   noteDoc: PMNode;
   pageImageCount: number;
+  coverImage: NotePageImage | null;
   onSelectNote: () => void;
 }
 
@@ -67,8 +69,40 @@ function countImageNodes(node: PMNode): number {
     (node.content ?? []).reduce((count, child) => count + countImageNodes(child), 0);
 }
 
+function PreviewCover({ image }: { image: NotePageImage | null }) {
+  const [failedSource, setFailedSource] = useState<string | null>(null);
+
+  if (!image || failedSource === image.src) {
+    return (
+      <div
+        className="tabs-list__preview-cover tabs-list__preview-cover--empty"
+        aria-hidden="true"
+      >
+        <Glyph icon={ImageIcon} size={28} stroke={1.35} />
+        <span>No cover image</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="tabs-list__preview-cover">
+      <img
+        src={image.src}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        loading="eager"
+        style={{
+          objectPosition: (image.crop?.x ?? 50) + "% " + (image.crop?.y ?? 50) + "%",
+        }}
+        onError={() => setFailedSource(image.src)}
+      />
+    </div>
+  );
+}
+
 /** A compact overview opened from the Tab List control in the top bar. */
-export function TabsListPage({ noteTitle, noteDoc, pageImageCount, onSelectNote }: TabsListPageProps) {
+export function TabsListPage({ noteTitle, noteDoc, pageImageCount, coverImage, onSelectNote }: TabsListPageProps) {
   const preview = useMemo(() => {
     const text = collectText(noteDoc).replace(/\s+/g, " ").trim().slice(0, 346);
     const words = text ? text.split(/\s+/).length : 0;
@@ -77,7 +111,7 @@ export function TabsListPage({ noteTitle, noteDoc, pageImageCount, onSelectNote 
       text,
       metadata: words + " words | " + text.length + " characters | " + imageCount + " image" + (imageCount === 1 ? "" : "s"),
     };
-  }, [noteDoc]);
+  }, [noteDoc, pageImageCount]);
 
   return (
     <div className="tabs-list">
@@ -108,7 +142,7 @@ export function TabsListPage({ noteTitle, noteDoc, pageImageCount, onSelectNote 
             onClick={onSelectNote}
             aria-label={"Open " + noteTitle}
           >
-            <span className="tabs-list__preview-cover" aria-hidden="true" />
+            <PreviewCover image={coverImage} />
             <span className="tabs-list__preview-body">
               <strong className="tabs-list__preview-title">{noteTitle}</strong>
               <span className="tabs-list__preview-text">{preview.text}</span>
