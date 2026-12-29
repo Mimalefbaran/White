@@ -44,6 +44,13 @@ interface TabProps extends TabItem {
   dragged: boolean;
   dropPosition: DropPosition | null;
   groupName?: string;
+  groupIndicatorHovered?: boolean;
+  editingGroupName?: boolean;
+  groupNameDraft?: string;
+  onGroupNameDraftChange?: (value: string) => void;
+  onStartGroupNameEdit?: (groupId: string, name: string) => void;
+  onCommitGroupNameEdit?: () => void;
+  onCancelGroupNameEdit?: () => void;
   contextMenuOpen: boolean;
   onContextMenu: (event: ReactMouseEvent<HTMLDivElement>, tabId: string) => void;
   onDragStart: (event: ReactDragEvent<HTMLDivElement>, tabId: string) => void;
@@ -88,6 +95,13 @@ function Tab({
   dragged,
   dropPosition,
   groupName,
+  groupIndicatorHovered = false,
+  editingGroupName = false,
+  groupNameDraft = "",
+  onGroupNameDraftChange,
+  onStartGroupNameEdit,
+  onCommitGroupNameEdit,
+  onCancelGroupNameEdit,
   contextMenuOpen,
   onContextMenu,
   onDragStart,
@@ -101,6 +115,7 @@ function Tab({
     "tab",
     active ? "tab--active" : "",
     groupId ? "tab--grouped" : "",
+    groupIndicatorHovered ? "tab--group-indicator-hovered" : "",
     dragged ? "tab--dragging" : "",
     dropPosition ? `tab--drop-${dropPosition}` : "",
   ]
@@ -131,6 +146,48 @@ function Tab({
     >
       <Glyph icon={icon} />
       <span className="tab__label">{label}</span>
+      {groupId && groupIndicatorHovered && (
+        editingGroupName ? (
+          <input
+            type="text"
+            className="tab__group-name-input"
+            aria-label="Group name"
+            value={groupNameDraft}
+            maxLength={48}
+            autoFocus
+            draggable={false}
+            onChange={(event) => onGroupNameDraftChange?.(event.currentTarget.value)}
+            onBlur={onCommitGroupNameEdit}
+            onClick={(event) => event.stopPropagation()}
+            onMouseDown={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (event.key === "Enter") {
+                event.preventDefault();
+                event.currentTarget.blur();
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                onCancelGroupNameEdit?.();
+              }
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            className="tab__group-name"
+            aria-label={`Rename ${groupName ?? "group"}`}
+            title="Rename group"
+            draggable={false}
+            onClick={(event) => {
+              event.stopPropagation();
+              if (groupId) onStartGroupNameEdit?.(groupId, groupName ?? "");
+            }}
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            {groupName}
+          </button>
+        )
+      )}
       <button
         type="button"
         className="tab__close"
@@ -172,7 +229,9 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
     left: number;
     top: number;
   } | null>(null);
-  const [hoveredGroupIndicatorId, setHoveredGroupIndicatorId] = useState<string | null>(null);
+  const [hoveredGroupTabId, setHoveredGroupTabId] = useState<string | null>(null);
+  const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
+  const [groupNameDraft, setGroupNameDraft] = useState("");
   const [draggedTabId, setDraggedTabId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{
     id: string;
@@ -522,6 +581,28 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
     setDropTarget(null);
   };
 
+  const startGroupNameEdit = (groupId: string, name: string) => {
+    setGroupNameDraft(name);
+    setEditingGroupId(groupId);
+  };
+
+  const commitGroupNameEdit = () => {
+    if (!editingGroupId) return;
+    const nextName = groupNameDraft.trim();
+    if (nextName) {
+      setGroups((current) =>
+        current.map((group) =>
+          group.id === editingGroupId ? { ...group, name: nextName } : group,
+        ),
+      );
+    }
+    setEditingGroupId(null);
+  };
+
+  const cancelGroupNameEdit = () => {
+    setEditingGroupId(null);
+  };
+
   const handleDropOnGroup = (
     event: ReactDragEvent<HTMLDivElement>,
     targetGroupId: string,
@@ -626,7 +707,6 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
                 "tab-group",
                 group.collapsed ? "tab-group--collapsed" : "",
                 dropTarget?.id === group.id ? "tab-group--drop-target" : "",
-                hoveredGroupIndicatorId === group.id ? "tab-group--indicator-hovered" : "",
               ].filter(Boolean).join(" ")}
               key={group.id}
               data-group-id={group.id}
@@ -652,18 +732,36 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
                   ? event.target.closest<HTMLElement>(".tab--grouped")
                   : null;
                 if (!target) {
-                  setHoveredGroupIndicatorId(null);
+                  if (editingGroupId === group.id) commitGroupNameEdit();
+                  setHoveredGroupTabId(null);
                   return;
                 }
+
+                const targetTabId = target.dataset.tabId ?? null;
                 const bounds = target.getBoundingClientRect();
                 const withinIndicator =
                   event.clientY >= bounds.top &&
                   event.clientY <= bounds.top + 6 &&
                   event.clientX >= bounds.left + 12 &&
                   event.clientX <= bounds.right - 12;
-                setHoveredGroupIndicatorId(withinIndicator ? group.id : null);
+                const stayingInsideExpandedTab =
+                  hoveredGroupTabId === targetTabId &&
+                  event.clientY >= bounds.top &&
+                  event.clientY <= bounds.bottom &&
+                  event.clientX >= bounds.left &&
+                  event.clientX <= bounds.right;
+
+                if (withinIndicator || stayingInsideExpandedTab) {
+                  setHoveredGroupTabId(targetTabId);
+                } else {
+                  if (editingGroupId === group.id) commitGroupNameEdit();
+                  setHoveredGroupTabId(null);
+                }
               }}
-              onMouseLeave={() => setHoveredGroupIndicatorId(null)}
+              onMouseLeave={() => {
+                if (editingGroupId === group.id) commitGroupNameEdit();
+                setHoveredGroupTabId(null);
+              }}
               onDragLeave={(event) => {
                 if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
                   setDropTarget((current) =>
@@ -702,6 +800,13 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
                       dragged={draggedTabId === tab.id}
                       dropPosition={dropTarget?.id === tab.id ? dropTarget.position : null}
                       groupName={group.name}
+                      groupIndicatorHovered={hoveredGroupTabId === tab.id}
+                      editingGroupName={editingGroupId === group.id}
+                      groupNameDraft={groupNameDraft}
+                      onGroupNameDraftChange={setGroupNameDraft}
+                      onStartGroupNameEdit={startGroupNameEdit}
+                      onCommitGroupNameEdit={commitGroupNameEdit}
+                      onCancelGroupNameEdit={cancelGroupNameEdit}
                       onContextMenu={handleContextMenu}
                       onDragStart={handleDragStart}
                       onDragOverTab={handleDragOverTab}
