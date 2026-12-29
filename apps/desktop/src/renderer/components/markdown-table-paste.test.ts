@@ -79,7 +79,7 @@ A paragraph before the table.
     const table = content?.find((node) => node.type === "table");
     expect(textContent(table?.content?.[1]?.content?.[0]?.content?.[0] ?? {})).toBe("Total");
     expect(table?.content?.[1]?.content?.[0]?.content?.[0]?.content?.[0]?.marks).toEqual([{ type: "bold" }]);
-    expect(table?.content?.[1]?.content?.[1]?.content?.[0]?.content?.[0]?.content?.[0]?.marks).toEqual([{ type: "code" }]);
+    expect(table?.content?.[1]?.content?.[1]?.content?.[0]?.content?.[0]?.marks).toEqual([{ type: "code" }]);
 
     const link = content?.at(-1)?.content?.[0];
     expect(link?.marks?.[0]).toEqual({
