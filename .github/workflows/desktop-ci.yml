@@ -8,6 +8,7 @@ on:
       - feat/note-table-of-contents
       - feat/encrypted-workspace-recovery
       - feat/note-banners-horizontal-vertical # Keep the active note feature branch verified.
+      - feat/settings # Verify the settings feature branch on every push.
   pull_request:
     branches:
       - main
