@@ -201,3 +201,35 @@
   --scrollbar-thumb-hover: #818181;
   --scrollbar-thumb-active: #606060;
 }
+
+/* Accessibility overrides are layered on top of the selected color theme. */
+:root[data-high-contrast="true"] {
+  --fg-muted: #f0f0f0;
+  --fg-subtle: #dedede;
+  --line: #858585;
+  --line-subtle: #666666;
+  --line-strong: #b8b8b8;
+  --input-border: #a5a5a5;
+  --focus-ring: #ffffff;
+  --note-link: #9fc5ff;
+}
+
+:root[data-theme="light"][data-high-contrast="true"] {
+  --fg-muted: #303030;
+  --fg-subtle: #202020;
+  --line: #707070;
+  --line-subtle: #8a8a8a;
+  --line-strong: #444444;
+  --input-border: #555555;
+  --focus-ring: #111111;
+  --note-link: #174a9c;
+}
+
+:root[data-reduced-motion="true"] *,
+:root[data-reduced-motion="true"] *::before,
+:root[data-reduced-motion="true"] *::after {
+  scroll-behavior: auto !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
