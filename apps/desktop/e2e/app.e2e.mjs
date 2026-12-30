@@ -959,12 +959,15 @@ try {
       "Settings navigation remains visible beside the settings content on desktop");
     const securityNavItem = settingsNavigation.getByRole("button", { name: "Security", exact: true });
     await securityNavItem.click();
-    // React applies the selected-section state after the click handler; wait
-    // for the active marker before reading its computed visual style.
+    // React updates the selected section before the row's 120ms background
+    // transition has finished. Wait for the actual filled state, not only
+    // aria-current, before reading the computed visual style.
     await win.waitForFunction(() => {
       const selected = document.querySelector('[data-testid="settings-nav-security"]');
       const section = document.querySelector('[data-testid="settings-section-security"]');
-      return selected?.getAttribute("aria-current") === "location" && Boolean(section);
+      return selected?.getAttribute("aria-current") === "location" &&
+        Boolean(section) &&
+        getComputedStyle(selected).backgroundColor !== "rgba(0, 0, 0, 0)";
     });
     const selectedNavAppearance = await securityNavItem.evaluate((element) => ({
       background: getComputedStyle(element).backgroundColor,
