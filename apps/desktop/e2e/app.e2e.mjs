@@ -5228,10 +5228,11 @@ try {
       "Opening the comment composer must not reduce the note font size",
     );
 
-    // The composer auto-focuses its textarea. Return focus to the annotated
-    // text and use ProseMirror's keyboard handling to place and collapse the
-    // caret, keeping its internal selection in sync with the browser selection.
-    await boldText.click({ position: { x: 1, y: 7 } });
+    // The composer auto-focuses its textarea. Refocus the contenteditable
+    // root without a pointer click: hit-testing the text after the comments
+    // rail opens can create a new selection at a different visual position.
+    // Native keyboard input then updates ProseMirror's internal selection.
+    await win.locator(".note-body").focus();
     await win.keyboard.press("Home");
     await win.keyboard.press("Shift+ArrowRight");
     assert.equal(
