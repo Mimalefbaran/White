@@ -21,9 +21,9 @@ describe("accent color preferences", () => {
         const tokens = getAccentColorTokens(accent, theme);
         const background = theme === "light" ? "#FFFFFF" : "#030303";
         expect(tokens["--accent"]).toBe(accent);
-        expect(getContrastRatio(tokens["--accent-text"], tokens["--accent"])).toBeGreaterThanOrEqual(4.5);
-        expect(getContrastRatio(tokens["--note-link"], background)).toBeGreaterThanOrEqual(4.5);
-        expect(getContrastRatio(tokens["--focus-ring"], background)).toBeGreaterThanOrEqual(3);
+        expect(getContrastRatio(tokens["--accent-text"]!, tokens["--accent"]!)).toBeGreaterThanOrEqual(4.5);
+        expect(getContrastRatio(tokens["--note-link"]!, background)).toBeGreaterThanOrEqual(4.5);
+        expect(getContrastRatio(tokens["--focus-ring"]!, background)).toBeGreaterThanOrEqual(3);
       }
     }
   });

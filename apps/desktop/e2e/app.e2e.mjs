@@ -5576,6 +5576,27 @@ try {
 
 
   await step("table of contents follows a long mixed-level specimen and keeps the selected heading stable", async () => {
+    // The TOC is hidden until the note shell can fit its side rail. Widen this
+    // scenario before waiting for it, then restore the caller's viewport.
+    const specimenViewport = await win.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+    await win.setViewportSize({
+      width: Math.max(specimenViewport.width, 1600),
+      height: specimenViewport.height,
+    });
+    await win.waitForFunction(() => {
+      const note = document.querySelector(".note");
+      const element = document.querySelector(".note-toc");
+      if (!(note instanceof HTMLElement) || !(element instanceof HTMLElement)) return false;
+      const style = getComputedStyle(note);
+      const inlineWidth = note.clientWidth -
+        Number.parseFloat(style.paddingLeft) -
+        Number.parseFloat(style.paddingRight);
+      return inlineWidth >= 1160 && getComputedStyle(element).display !== "none";
+    });
+
     // The test measures in-flight smooth scrolling; do not inherit a headless runner preference that disables it.
     await win.emulateMedia({ reducedMotion: "no-preference" });
     const toc = win.locator(".note-toc");
@@ -6260,6 +6281,12 @@ try {
     assert.ok(
       Number.parseFloat(automaticLtrMetrics.indicatorRight) > 0,
       "the LTR indicator's opposite inset resolves outside its anchored left edge",
+    );
+
+    await win.setViewportSize(specimenViewport);
+    await win.waitForFunction(
+      (width) => window.innerWidth === width,
+      specimenViewport.width,
     );
   });
 
