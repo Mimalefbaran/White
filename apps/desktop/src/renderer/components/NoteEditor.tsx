@@ -72,16 +72,31 @@ function resolveImageFlowAnchor(
   let position = positionAtDropY?.pos ?? view.state.doc.content.size;
   position = Math.max(0, Math.min(view.state.doc.content.size, position));
 
-  // If the target Y maps to a table cell (for example, in the blank space
-  // immediately below a table), anchor after the table. A float inside a cell
-  // would otherwise reflow the table instead of the content below it.
+  // A float must precede the entire text block, not a cursor position halfway
+  // through a line. Otherwise the text before the widget keeps its old line
+  // layout and is painted underneath the higher-layer image.
   try {
     const resolved = view.state.doc.resolve(position);
+    let isInsideTable = false;
+
+    // Tables are indivisible layout blocks. Never put the float inside a cell:
+    // anchor it after the table so the table itself is neither reflowed nor
+    // covered by an image dropped in the table's lower whitespace.
     for (let depth = resolved.depth; depth > 0; depth -= 1) {
       const role = (resolved.node(depth).type.spec as { tableRole?: string }).tableRole;
       if (role === "table") {
         position = resolved.after(depth);
+        isInsideTable = true;
         break;
+      }
+    }
+
+    if (!isInsideTable) {
+      for (let depth = resolved.depth; depth > 0; depth -= 1) {
+        if (resolved.node(depth).isTextblock) {
+          position = resolved.before(depth);
+          break;
+        }
       }
     }
   } catch {
