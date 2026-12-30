@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Focu
 import { createPortal } from "react-dom";
 import type { Editor, JSONContent } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
-import { NodeSelection, type Transaction } from "@tiptap/pm/state";
+import { NodeSelection, TextSelection, type Transaction } from "@tiptap/pm/state";
 import {
   AlignCenter,
   AlignJustify,
@@ -799,7 +799,11 @@ export function EditingToolbar({
       replies: [],
       resolved: false,
     });
-    view.dispatch(state.tr.addMark(activeRange.from, activeRange.to, mark));
+    const transaction = state.tr.addMark(activeRange.from, activeRange.to, mark);
+    const caret = TextSelection.create(transaction.doc, activeRange.from);
+    transaction.setSelection(caret);
+    transaction.setStoredMarks(caret.$from.marks().filter((activeMark) => activeMark.type !== markType));
+    view.dispatch(transaction.scrollIntoView());
     view.focus();
     setSelectedCommentKey("id:" + commentId);
     setCommentDraft("");

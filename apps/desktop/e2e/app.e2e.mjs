@@ -5240,23 +5240,9 @@ try {
       "Applying an inline comment must preserve the annotated text font size",
     );
 
-    // Insert at the boundary before the comment mark. The native Range only
-    // positions the caret; actual text input still goes through the keyboard
-    // and ProseMirror, verifying that an edit immediately before an annotation
-    // does not absorb or replace the annotated phrase.
-    await win.locator(".note-body").evaluate((body) => {
-      const annotation = body.querySelector(".note-comment");
-      if (!(annotation instanceof HTMLElement)) {
-        throw new Error("The comment annotation is missing");
-      }
-      body.focus();
-      const range = document.createRange();
-      range.setStartBefore(annotation);
-      range.collapse(true);
-      const selection = window.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-    });
+    // Saving a comment returns the editor caret to the range start with
+    // the annotation mark excluded from stored marks. Text typed next is
+    // inserted before the annotated phrase rather than replacing or joining it.
     await win.keyboard.type("X");
     assert.equal(await win.locator(".note-body strong").textContent(), "XLorem Ipsum");
     assert.equal(await win.locator(".note-body .note-comment").textContent(), "Lorem",
