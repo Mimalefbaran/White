@@ -474,6 +474,8 @@ try {
     assert.equal(await settings.getAttribute("role"), null, "Settings is a page, not a modal dialog");
     const theme = settings.locator('[data-testid="settings-theme"]');
     assert.equal(await theme.inputValue(), "dark");
+    assert.equal(await settings.locator(".security-settings__option-preview").count(), 0,
+      "Appearance does not repeat the selected theme in a decorative preview");
     const measureThemeContrast = () => win.evaluate(() => {
       const hexChannels = (value) => {
         const hex = value.trim().replace(/^#/, "");
@@ -523,6 +525,8 @@ try {
       "Only the selected settings section is mounted");
     const language = settings.locator('[data-testid="settings-language"]');
     assert.equal(await language.inputValue(), "en");
+    assert.equal(await settings.locator(".security-settings__language-preview").count(), 0,
+      "Language does not repeat the selected language in a decorative preview");
     await language.selectOption("fa");
     await win.waitForFunction(() =>
       document.querySelector(".security-settings")?.getAttribute("dir") === "rtl" &&
@@ -563,6 +567,8 @@ try {
     assert.equal(await settings.locator(".security-settings__body > .security-settings__section").count(), 1,
       "Switching navigation replaces the previous section instead of appending content");
     assert.equal(await settings.locator(".security-settings__body > .security-settings__section").getAttribute("data-testid"), "settings-section-auto-lock");
+    assert.equal(await settings.locator(".security-settings__setting-row").count(), 0,
+      "Automatic lock does not repeat the selected timeout below its control");
     assert.equal(await autoLockNavItem.getAttribute("aria-current"), "location",
       "The selected settings section is marked active in the outline");
     const appearanceNavItem = settingsNavigation.getByRole("button", { name: "Appearance", exact: true });
@@ -587,9 +593,27 @@ try {
       document.querySelector('[data-testid="settings-auto-lock"]')?.value === "30",
     );
 
+    await settingsNavigation.getByRole("button", { name: "Encrypted backup", exact: true }).click();
+    assert.equal(await settings.locator(".security-settings__info-panel").count(), 0,
+      "Backup guidance stays out of the way of its primary action");
+    assert.equal(await settings.getByRole("button", { name: "Create backup…" }).count(), 1,
+      "The backup action remains available");
+
+    await settingsNavigation.getByRole("button", { name: "Restore backup", exact: true }).click();
+    assert.equal(await settings.locator(".security-settings__info-panel").count(), 0,
+      "Restore guidance does not duplicate the section description");
+    assert.equal(await settings.locator("#settings-restore-credential-type").count(), 1);
+    assert.equal(await settings.locator('[data-testid="settings-restore-credential"]').count(), 1);
+    assert.equal(await settings.getByRole("button", { name: "Choose backup and restore…" }).count(), 1,
+      "The restore controls remain available");
+
     await settingsNavigation.getByRole("button", { name: "Master passphrase", exact: true }).click();
     assert.equal(await settings.locator(".security-settings__body > .security-settings__section").count(), 1);
     assert.equal(await settings.locator(".security-settings__body > .security-settings__section").getAttribute("data-testid"), "settings-section-password");
+    assert.equal(await settings.locator(".security-settings__password-length").count(), 0,
+      "The live character counter is omitted from the passphrase form");
+    assert.equal(await settings.locator(".security-settings__show-password input").count(), 1,
+      "Passphrase visibility control remains available");
     await settings.locator('[data-testid="settings-current-password"]').fill(FIRST_MASTER_PASSWORD);
     await settings.locator('[data-testid="settings-new-password"]').fill(RECOVERED_MASTER_PASSWORD);
     await settings.locator('[data-testid="settings-confirm-password"]').fill(RECOVERED_MASTER_PASSWORD);
