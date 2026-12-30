@@ -120,8 +120,7 @@ describe("InactivityLock", () => {
 
     inactivityLock.start();
     clock.elapse(60_000);
-    await Promise.resolve();
-    await Promise.resolve();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     expect(onLock).toHaveBeenCalledTimes(1);
     expect(onError).toHaveBeenCalledWith(failure);
 
