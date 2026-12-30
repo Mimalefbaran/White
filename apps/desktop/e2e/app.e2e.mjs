@@ -5221,29 +5221,12 @@ try {
       "The initial comment selection is created through real keyboard input",
     );
 
-    // Insert before the selected phrase before opening the composer. This
-    // keeps all editing in the focused ProseMirror view; the selected phrase
-    // is then re-established through real keyboard input and annotated below.
-    await win.keyboard.press("ArrowLeft");
-    await win.keyboard.type("X");
-    for (let index = 0; index < 5; index += 1) {
-      await win.keyboard.press("Shift+ArrowRight");
-    }
-    assert.equal(
-      await win.evaluate(() => window.getSelection()?.toString() ?? ""),
-      "Lorem",
-      "The original phrase remains selected after inserting text before it",
-    );
-    assert.equal(await boldText.textContent(), "XLorem Ipsum");
-
     await win.getByRole("button", { name: "Comments" }).click();
     assert.equal(
       await win.locator(".note-body").evaluate((element) => getComputedStyle(element).fontSize),
       initialBodyFontSize,
       "Opening the comment composer must not reduce the note font size",
     );
-    assert.equal(await boldText.textContent(), "XLorem Ipsum",
-      "Opening the comment composer must not change the note text");
 
     await win.locator("#new-comment-text").fill("Check this phrase.");
     await win.getByRole("button", { name: "Add comment" }).click();
@@ -5256,7 +5239,28 @@ try {
       initialTextFontSize,
       "Applying an inline comment must preserve the annotated text font size",
     );
+
+    // Insert at the boundary before the comment mark. The native Range only
+    // positions the caret; actual text input still goes through the keyboard
+    // and ProseMirror, verifying that an edit immediately before an annotation
+    // does not absorb or replace the annotated phrase.
+    await win.locator(".note-body").evaluate((body) => {
+      const annotation = body.querySelector(".note-comment");
+      if (!(annotation instanceof HTMLElement)) {
+        throw new Error("The comment annotation is missing");
+      }
+      body.focus();
+      const range = document.createRange();
+      range.setStartBefore(annotation);
+      range.collapse(true);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    await win.keyboard.type("X");
     assert.equal(await win.locator(".note-body strong").textContent(), "XLorem Ipsum");
+    assert.equal(await win.locator(".note-body .note-comment").textContent(), "Lorem",
+      "Typing immediately before the annotation must leave its marked text unchanged");
     assert.equal(await win.locator(".note-comments__root-text").textContent(), "Check this phrase.");
 
     const commentCard = win.locator(".note-comments__card").first();
