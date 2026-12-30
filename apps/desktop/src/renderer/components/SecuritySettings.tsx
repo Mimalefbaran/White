@@ -352,160 +352,160 @@ export function SecuritySettings({
                 <p>{t.securityCopy}</p>
               </div>
               <section id="settings-password" data-testid="settings-security-password" className="security-settings__security-group">
-              <div className="security-settings__section-heading">
-                <div>
-                  <h3>{t.passwordTitle}</h3>
-                  <p>{t.passwordCopy}</p>
-                </div>
-              </div>
-              <form className="security-settings__form" onSubmit={(event) => void handlePasswordChange(event)}>
-                <label htmlFor="settings-current-password">{t.current}</label>
-                <input
-                  id="settings-current-password"
-                  data-testid="settings-current-password"
-                  type={showPassphrases ? "text" : "password"}
-                  autoComplete="current-password"
-                  required
-                  maxLength={1024}
-                  value={currentPassword}
-                  onChange={(event) => setCurrentPassword(event.target.value)}
-                />
-                <div className="security-settings__form-grid">
+                <div className="security-settings__section-heading">
                   <div>
-                    <label htmlFor="settings-new-password">{t.next}</label>
-                    <input
-                      id="settings-new-password"
-                      data-testid="settings-new-password"
-                      type={showPassphrases ? "text" : "password"}
-                      autoComplete="new-password"
-                      minLength={12}
-                      maxLength={1024}
-                      required
-                      value={newPassword}
-                      onChange={(event) => setNewPassword(event.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="settings-confirm-password">{t.confirm}</label>
-                    <input
-                      id="settings-confirm-password"
-                      data-testid="settings-confirm-password"
-                      type={showPassphrases ? "text" : "password"}
-                      autoComplete="new-password"
-                      minLength={12}
-                      maxLength={1024}
-                      required
-                      value={confirmPassword}
-                      onChange={(event) => setConfirmPassword(event.target.value)}
-                    />
+                    <h3>{t.passwordTitle}</h3>
+                    <p>{t.passwordCopy}</p>
                   </div>
                 </div>
-                <label className="security-settings__checkbox security-settings__show-password">
-                  <input type="checkbox" checked={showPassphrases} onChange={(event) => setShowPassphrases(event.target.checked)} />
-                  <span>{showPassphrases ? t.hidePassphrases : t.showPassphrases}</span>
-                </label>
-                <p className="security-settings__detail">{t.passwordPolicy}</p>
-                <button className="security-settings__primary" type="submit" disabled={busy || !currentPassword || !newPassword || !confirmPassword}>
-                  {busyAction === "password" ? t.changing : t.updatePassword}
-                </button>
-              </form>
-              <div className="security-settings__inline-action">
-                <button type="button" className="security-settings__secondary" onClick={() => void handleRecoveryRotation()} disabled={busy || !currentPassword}>
-                  {busyAction === "recovery" ? t.rotating : t.rotate}
-                </button>
-              </div>
-              {recoveryKey && (
-                <div className="security-settings__recovery">
-                  <p>{t.recoveryTitle}</p>
-                  <p className="security-settings__detail">{t.recoveryAdvice}</p>
-                  <code data-testid="settings-recovery-key">{recoveryKey}</code>
-                  <label className="security-settings__checkbox">
-                    <input
-                      type="checkbox"
-                      checked={recoverySaved}
-                      onChange={(event) => setRecoverySaved(event.target.checked)}
-                    />
-                    <span>{t.saved}</span>
+                <form className="security-settings__form" onSubmit={(event) => void handlePasswordChange(event)}>
+                  <label htmlFor="settings-current-password">{t.current}</label>
+                  <input
+                    id="settings-current-password"
+                    data-testid="settings-current-password"
+                    type={showPassphrases ? "text" : "password"}
+                    autoComplete="current-password"
+                    required
+                    maxLength={1024}
+                    value={currentPassword}
+                    onChange={(event) => setCurrentPassword(event.target.value)}
+                  />
+                  <div className="security-settings__form-grid">
+                    <div>
+                      <label htmlFor="settings-new-password">{t.next}</label>
+                      <input
+                        id="settings-new-password"
+                        data-testid="settings-new-password"
+                        type={showPassphrases ? "text" : "password"}
+                        autoComplete="new-password"
+                        minLength={12}
+                        maxLength={1024}
+                        required
+                        value={newPassword}
+                        onChange={(event) => setNewPassword(event.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="settings-confirm-password">{t.confirm}</label>
+                      <input
+                        id="settings-confirm-password"
+                        data-testid="settings-confirm-password"
+                        type={showPassphrases ? "text" : "password"}
+                        autoComplete="new-password"
+                        minLength={12}
+                        maxLength={1024}
+                        required
+                        value={confirmPassword}
+                        onChange={(event) => setConfirmPassword(event.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <label className="security-settings__checkbox security-settings__show-password">
+                    <input type="checkbox" checked={showPassphrases} onChange={(event) => setShowPassphrases(event.target.checked)} />
+                    <span>{showPassphrases ? t.hidePassphrases : t.showPassphrases}</span>
                   </label>
-                  <button
-                    type="button"
-                    className="security-settings__secondary"
-                    disabled={!recoverySaved}
-                    onClick={() => {
-                      setRecoveryKey("");
-                      setRecoverySaved(false);
-                    }}
-                  >
-                    {t.done}
+                  <p className="security-settings__detail">{t.passwordPolicy}</p>
+                  <button className="security-settings__primary" type="submit" disabled={busy || !currentPassword || !newPassword || !confirmPassword}>
+                    {busyAction === "password" ? t.changing : t.updatePassword}
+                  </button>
+                </form>
+                <div className="security-settings__inline-action">
+                  <button type="button" className="security-settings__secondary" onClick={() => void handleRecoveryRotation()} disabled={busy || !currentPassword}>
+                    {busyAction === "recovery" ? t.rotating : t.rotate}
                   </button>
                 </div>
-              )}
+                {recoveryKey && (
+                  <div className="security-settings__recovery">
+                    <p>{t.recoveryTitle}</p>
+                    <p className="security-settings__detail">{t.recoveryAdvice}</p>
+                    <code data-testid="settings-recovery-key">{recoveryKey}</code>
+                    <label className="security-settings__checkbox">
+                      <input
+                        type="checkbox"
+                        checked={recoverySaved}
+                        onChange={(event) => setRecoverySaved(event.target.checked)}
+                      />
+                      <span>{t.saved}</span>
+                    </label>
+                    <button
+                      type="button"
+                      className="security-settings__secondary"
+                      disabled={!recoverySaved}
+                      onClick={() => {
+                        setRecoveryKey("");
+                        setRecoverySaved(false);
+                      }}
+                    >
+                      {t.done}
+                    </button>
+                  </div>
+                )}
               </section>
               <section id="settings-auto-lock-section" data-testid="settings-security-auto-lock" className="security-settings__security-group">
-              <div className="security-settings__section-heading">
-                <div>
-                  <h3>{t.autoTitle}</h3>
-                  <p>{t.autoCopy}</p>
-                </div>
-              </div>
-              <select
-                aria-label={t.autoTitle}
-                data-testid="settings-auto-lock"
-                value={preferences.autoLockMinutes}
-                disabled={busy}
-                onChange={(event) => void handlePreferencesChange(Number(event.target.value))}
-              >
-                <option value={0}>{t.never}</option>
-                <option value={1}>{t.minute}</option>
-                <option value={5}>{t.five}</option>
-                <option value={10}>{t.ten}</option>
-                <option value={15}>{t.fifteen}</option>
-                <option value={30}>{t.thirty}</option>
-              </select>
-              </section>
-              <section id="settings-backup" data-testid="settings-security-backup" className="security-settings__security-group">
-              <div className="security-settings__section-heading">
-                <div>
-                  <h3>{t.backupTitle}</h3>
-                  <p>{t.backupCopy}</p>
-                </div>
-                <button type="button" className="security-settings__secondary" onClick={() => void handleBackup()} disabled={busy}>
-                  {busyAction === "backup" ? t.backupCreating : t.createBackup}
-                </button>
-              </div>
-              </section>
-              <section id="settings-restore" data-testid="settings-security-restore" className="security-settings__security-group">
-              <div className="security-settings__section-heading">
+                <div className="security-settings__section-heading">
                   <div>
-                    <h3>{t.restoreTitle}</h3>
-                    <p>{t.restoreCopy}</p>
+                    <h3>{t.autoTitle}</h3>
+                    <p>{t.autoCopy}</p>
                   </div>
                 </div>
-                <div className="security-settings__restore-fields">
-                  <label htmlFor="settings-restore-credential-type">{t.backupCredential}</label>
-                  <select
-                    id="settings-restore-credential-type"
-                    value={restoreCredentialType}
-                    onChange={(event) => setRestoreCredentialType(event.target.value as BackupCredentialType)}
-                    disabled={busy}
-                  >
-                    <option value="password">{t.usePassword}</option>
-                    <option value="recovery">{t.useRecovery}</option>
-                  </select>
-                  <input
-                    data-testid="settings-restore-credential"
-                    type={restoreCredentialType === "password" ? "password" : "text"}
-                    autoComplete="off"
-                    spellCheck={false}
-                    value={restoreCredential}
-                    onChange={(event) => setRestoreCredential(event.target.value)}
-                    placeholder={restoreCredentialType === "password" ? t.current : "XXXX-XXXX-XXXX-…"}
-                    disabled={busy}
-                  />
-                  <button type="button" className="security-settings__secondary" onClick={() => void handleRestore()} disabled={busy || !restoreCredential}>
-                    {busyAction === "restore" ? t.restoring : t.restore}
+                <select
+                  aria-label={t.autoTitle}
+                  data-testid="settings-auto-lock"
+                  value={preferences.autoLockMinutes}
+                  disabled={busy}
+                  onChange={(event) => void handlePreferencesChange(Number(event.target.value))}
+                >
+                  <option value={0}>{t.never}</option>
+                  <option value={1}>{t.minute}</option>
+                  <option value={5}>{t.five}</option>
+                  <option value={10}>{t.ten}</option>
+                  <option value={15}>{t.fifteen}</option>
+                  <option value={30}>{t.thirty}</option>
+                </select>
+              </section>
+              <section id="settings-backup" data-testid="settings-security-backup" className="security-settings__security-group">
+                <div className="security-settings__section-heading">
+                  <div>
+                    <h3>{t.backupTitle}</h3>
+                    <p>{t.backupCopy}</p>
+                  </div>
+                  <button type="button" className="security-settings__secondary" onClick={() => void handleBackup()} disabled={busy}>
+                    {busyAction === "backup" ? t.backupCreating : t.createBackup}
                   </button>
                 </div>
+              </section>
+              <section id="settings-restore" data-testid="settings-security-restore" className="security-settings__security-group">
+                <div className="security-settings__section-heading">
+                    <div>
+                      <h3>{t.restoreTitle}</h3>
+                      <p>{t.restoreCopy}</p>
+                    </div>
+                  </div>
+                  <div className="security-settings__restore-fields">
+                    <label htmlFor="settings-restore-credential-type">{t.backupCredential}</label>
+                    <select
+                      id="settings-restore-credential-type"
+                      value={restoreCredentialType}
+                      onChange={(event) => setRestoreCredentialType(event.target.value as BackupCredentialType)}
+                      disabled={busy}
+                    >
+                      <option value="password">{t.usePassword}</option>
+                      <option value="recovery">{t.useRecovery}</option>
+                    </select>
+                    <input
+                      data-testid="settings-restore-credential"
+                      type={restoreCredentialType === "password" ? "password" : "text"}
+                      autoComplete="off"
+                      spellCheck={false}
+                      value={restoreCredential}
+                      onChange={(event) => setRestoreCredential(event.target.value)}
+                      placeholder={restoreCredentialType === "password" ? t.current : "XXXX-XXXX-XXXX-…"}
+                      disabled={busy}
+                    />
+                    <button type="button" className="security-settings__secondary" onClick={() => void handleRestore()} disabled={busy || !restoreCredential}>
+                      {busyAction === "restore" ? t.restoring : t.restore}
+                    </button>
+                  </div>
               </section>
               <footer className="security-settings__footer">
                 <span>{t.local}</span>
