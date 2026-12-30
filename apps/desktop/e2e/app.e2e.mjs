@@ -5253,19 +5253,10 @@ try {
     const cardTop = () => commentCard.evaluate((element) => Number.parseFloat(element.style.top) || 0);
     const originalCommentTop = await cardTop();
 
-    // Insert a paragraph before the annotated phrase. The sidebar must follow
-    // the marked text even when the editor's fixed min-height does not change.
-    await win.locator(".note-body").evaluate((body) => {
-      const strong = body.querySelector("strong");
-      const text = strong?.firstChild;
-      if (!(text instanceof Text)) throw new Error("The comment text node is missing");
-      const range = document.createRange();
-      range.setStart(text, 0);
-      range.collapse(true);
-      const selection = window.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-    });
+    // Insert a paragraph before the annotated phrase using the editor's
+    // native keyboard handling. The caret is already just before the marked
+    // text after typing X, so Home reaches the beginning of this paragraph.
+    await win.keyboard.press("Home");
     await win.keyboard.type("Temporary paragraph");
     await win.keyboard.press("Enter");
     await win.waitForFunction((previousTop) => {
@@ -5277,19 +5268,13 @@ try {
     assert.ok(shiftedCommentTop > originalCommentTop + 12,
       "The comment card follows the annotated text after a new paragraph is inserted above it");
 
-    await win.locator(".note-body").evaluate((body) => {
-      const paragraph = Array.from(body.querySelectorAll("p"))
-        .find((element) => element.textContent === "Temporary paragraph");
-      const text = paragraph?.firstChild;
-      if (!(text instanceof Text)) throw new Error("The temporary paragraph is missing");
-      const range = document.createRange();
-      range.selectNodeContents(text);
-      const selection = window.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-    });
+    // Join the paragraphs, select the temporary prefix with real keyboard
+    // input, and remove it. This keeps ProseMirror's model selection in sync.
     await win.keyboard.press("Backspace");
-    await win.keyboard.press("Delete");
+    for (let index = 0; index < "Temporary paragraph".length; index += 1) {
+      await win.keyboard.press("Shift+ArrowLeft");
+    }
+    await win.keyboard.press("Backspace");
     await win.waitForFunction((previousTop) => {
       const card = document.querySelector(".note-comments__card");
       return card instanceof HTMLElement &&
@@ -5298,6 +5283,8 @@ try {
     const restoredCommentTop = await cardTop();
     assert.ok(Math.abs(restoredCommentTop - originalCommentTop) < 3,
       "Deleting the preceding paragraph moves the comment card back with its text");
+    assert.equal(await win.locator(".note-body strong").textContent(), "XLorem Ipsum",
+      "Removing the temporary paragraph leaves the annotated phrase intact");
 
     // Edit and delete through the actual comment-card controls.
     const firstComment = win.locator(".note-comments__card").first();
