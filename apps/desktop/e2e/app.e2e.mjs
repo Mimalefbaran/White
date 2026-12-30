@@ -617,21 +617,33 @@ try {
     assert.equal(await reduceMotionToggle.isChecked(), false);
 
     await interfaceFont.selectOption("system");
-    await readingFontSize.evaluate((input) => {
-      input.value = "20";
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    await win.waitForFunction(() =>
+      document.documentElement.dataset.interfaceFont === "system",
+    );
+
+    // Use the real keyboard interaction for the range input so React receives
+    // the native input/change events instead of mutating its DOM value directly.
+    await readingFontSize.focus();
+    for (let step = 0; step < 4; step += 1) {
+      await readingFontSize.press("ArrowRight");
+    }
+    assert.equal(await readingFontSize.inputValue(), "20");
+    await win.waitForFunction(() =>
+      document.documentElement.style.getPropertyValue("--reading-font-size") === "20px",
+    );
+
     await highContrastToggle.check();
+    await win.waitForFunction(() =>
+      document.documentElement.dataset.highContrast === "true",
+    );
     await underlineLinksToggle.uncheck();
+    await win.waitForFunction(() =>
+      document.documentElement.dataset.underlineLinks === "false",
+    );
     await reduceMotionToggle.check();
-    await win.waitForFunction(() => {
-      const root = document.documentElement;
-      return root.dataset.interfaceFont === "system" &&
-        root.dataset.highContrast === "true" &&
-        root.dataset.underlineLinks === "false" &&
-        root.dataset.reducedMotion === "true" &&
-        root.style.getPropertyValue("--reading-font-size") === "20px";
-    });
+    await win.waitForFunction(() =>
+      document.documentElement.dataset.reducedMotion === "true",
+    );
     assert.equal(await readingFontSizeValue.textContent(), "20px");
     const accessibilityEffects = await win.evaluate(() => {
       const note = document.createElement("div");
