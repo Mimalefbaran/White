@@ -575,13 +575,6 @@ try {
     assert.ok(darkContrast.muted >= 4.5, "dark muted text must meet WCAG AA: " + JSON.stringify(darkContrast));
     assert.ok(darkContrast.action >= 4.5, "dark primary action must meet WCAG AA: " + JSON.stringify(darkContrast));
 
-    await accessibilityNavItem.click();
-    await highContrastToggle.check();
-    await appearanceNavItem.click();
-    const highContrastDark = await measureThemeContrast();
-    assert.ok(highContrastDark.muted >= 7,
-      "dark high-contrast secondary text must remain strongly legible: " + JSON.stringify(highContrastDark));
-
     await theme.selectOption("light");
     await win.waitForFunction(() => document.documentElement.dataset.theme === "light");
     assert.equal(await win.evaluate(() => localStorage.getItem("kos-theme")), "light");
@@ -589,15 +582,22 @@ try {
     assert.ok(lightContrast.primary >= 7, "light primary text must meet WCAG AAA: " + JSON.stringify(lightContrast));
     assert.ok(lightContrast.muted >= 4.5, "light muted text must meet WCAG AA: " + JSON.stringify(lightContrast));
     assert.ok(lightContrast.action >= 4.5, "light primary action must meet WCAG AA: " + JSON.stringify(lightContrast));
+
+    await accessibilityNavItem.click();
+    await highContrastToggle.check();
+    await appearanceNavItem.click();
     const highContrastLight = await measureThemeContrast();
     assert.ok(highContrastLight.muted >= 7,
       "light high-contrast secondary text must remain strongly legible: " + JSON.stringify(highContrastLight));
-    await accessibilityNavItem.click();
-    await highContrastToggle.uncheck();
-    await appearanceNavItem.click();
 
     await theme.selectOption("dark");
     await win.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+    const highContrastDark = await measureThemeContrast();
+    assert.ok(highContrastDark.muted >= 7,
+      "dark high-contrast secondary text must remain strongly legible: " + JSON.stringify(highContrastDark));
+    await accessibilityNavItem.click();
+    await highContrastToggle.uncheck();
+    await appearanceNavItem.click();
     assert.equal(await win.evaluate(() => localStorage.getItem("kos-theme")), "dark");
 
     const languageNavItem = settings.locator('[data-testid="settings-nav-language"]');
