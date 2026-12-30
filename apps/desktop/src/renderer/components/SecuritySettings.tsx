@@ -69,31 +69,30 @@ interface HotkeyDefinition {
   id: string;
   category: HotkeyCategory;
   action: { en: string; fa: string };
-  description: { en: string; fa: string };
   keys: string[][];
 }
 
 const HOTKEYS: HotkeyDefinition[] = [
-  { id: "undo", category: "editing", action: { en: "Undo", fa: "واگردانی" }, description: { en: "Undo the last text edit in the note editor.", fa: "آخرین ویرایش متن را در ویرایشگر یادداشت برگردانید." }, keys: [["mod", "Z"]] },
-  { id: "redo", category: "editing", action: { en: "Redo", fa: "انجام دوباره" }, description: { en: "Redo the last text edit in the note editor.", fa: "آخرین ویرایش متن را دوباره اعمال کنید." }, keys: [["mod", "shift", "Z"]] },
-  { id: "bold", category: "editing", action: { en: "Bold", fa: "ضخیم" }, description: { en: "Toggle bold formatting for selected text.", fa: "قالب ضخیم را برای متن انتخاب‌شده روشن یا خاموش کنید." }, keys: [["mod", "B"]] },
-  { id: "italic", category: "editing", action: { en: "Italic", fa: "مورب" }, description: { en: "Toggle italic formatting for selected text.", fa: "قالب مورب را برای متن انتخاب‌شده روشن یا خاموش کنید." }, keys: [["mod", "I"]] },
-  { id: "underline", category: "editing", action: { en: "Underline", fa: "زیرخط" }, description: { en: "Toggle underline formatting for selected text.", fa: "زیرخط را برای متن انتخاب‌شده روشن یا خاموش کنید." }, keys: [["mod", "U"]] },
-  { id: "exit-highlight", category: "editing", action: { en: "Exit highlight mode", fa: "خروج از حالت هایلایت" }, description: { en: "Stop applying highlight while highlight mode is active.", fa: "هنگامی که حالت هایلایت فعال است، آن را متوقف کنید." }, keys: [["escape"]] },
-  { id: "next-cell", category: "tables", action: { en: "Next table cell", fa: "سلول بعدی جدول" }, description: { en: "Move to the next cell while editing a table.", fa: "هنگام ویرایش جدول به سلول بعدی بروید." }, keys: [["tab"]] },
-  { id: "previous-cell", category: "tables", action: { en: "Previous table cell", fa: "سلول قبلی جدول" }, description: { en: "Move to the previous cell while editing a table.", fa: "هنگام ویرایش جدول به سلول قبلی بروید." }, keys: [["shift", "tab"]] },
-  { id: "copy-image", category: "images", action: { en: "Copy focused image", fa: "کپی تصویر متمرکز" }, description: { en: "Copy the image that currently has keyboard focus.", fa: "تصویری را که اکنون تمرکز صفحه‌کلید را دارد کپی کنید." }, keys: [["mod", "C"]] },
-  { id: "paste-image", category: "images", action: { en: "Paste image", fa: "چسباندن تصویر" }, description: { en: "Paste a copied image while the image or note page is focused.", fa: "هنگام تمرکز روی تصویر یا صفحهٔ یادداشت، تصویر کپی‌شده را بچسبانید." }, keys: [["mod", "V"]] },
-  { id: "duplicate-image", category: "images", action: { en: "Duplicate focused image", fa: "تکثیر تصویر متمرکز" }, description: { en: "Create a copy of the focused image.", fa: "یک نسخهٔ کپی از تصویر متمرکز بسازید." }, keys: [["mod", "D"]] },
-  { id: "image-menu", category: "images", action: { en: "Open image actions", fa: "باز کردن عملیات تصویر" }, description: { en: "Open the focused image's context menu.", fa: "منوی زمینهٔ تصویر متمرکز را باز کنید." }, keys: [["shift", "F10"], ["context-menu"]] },
-  { id: "move-image", category: "images", action: { en: "Move focused image", fa: "جابه‌جایی تصویر متمرکز" }, description: { en: "Move a selected, unlocked floating image. Hold Shift to move in larger 32 px steps.", fa: "تصویر شناورِ انتخاب‌شده و باز را جابه‌جا کنید؛ با نگه‌داشتن Shift گام حرکت به ۳۲ پیکسل افزایش می‌یابد." }, keys: [["arrow-keys"]] },
-  { id: "remove-image", category: "images", action: { en: "Remove focused image", fa: "حذف تصویر متمرکز" }, description: { en: "Remove the focused, unlocked image from the note.", fa: "تصویرِ باز و متمرکز را از یادداشت حذف کنید." }, keys: [["delete"], ["backspace"]] },
-  { id: "resize-image", category: "image-tools", action: { en: "Resize image", fa: "تغییر اندازهٔ تصویر" }, description: { en: "Use the arrow keys on a focused resize handle of an unlocked image. Shift increases the step.", fa: "روی دستگیرهٔ تغییر اندازهٔ تصویرِ باز و متمرکز از کلیدهای جهت‌نما استفاده کنید؛ Shift گام تغییر را بزرگ‌تر می‌کند." }, keys: [["arrow-keys"]] },
-  { id: "move-crop", category: "image-tools", action: { en: "Adjust crop position", fa: "تنظیم موقعیت برش" }, description: { en: "Move the crop while crop mode is active. Shift changes the step from 1% to 5%.", fa: "در حالت برش، کادر برش را جابه‌جا کنید؛ Shift گام حرکت را از ۱٪ به ۵٪ تغییر می‌دهد." }, keys: [["arrow-keys"]] },
-  { id: "zoom-crop-in", category: "image-tools", action: { en: "Zoom crop in", fa: "بزرگ‌نمایی برش" }, description: { en: "Increase crop zoom while crop mode is active.", fa: "در حالت برش، بزرگ‌نمایی را افزایش دهید." }, keys: [["plus-equals"]] },
-  { id: "zoom-crop-out", category: "image-tools", action: { en: "Zoom crop out", fa: "کاهش بزرگ‌نمایی برش" }, description: { en: "Decrease crop zoom while crop mode is active.", fa: "در حالت برش، بزرگ‌نمایی را کاهش دهید." }, keys: [["minus"]] },
-  { id: "exit-crop", category: "image-tools", action: { en: "Exit crop mode", fa: "خروج از حالت برش" }, description: { en: "Leave crop mode and keep the image selected.", fa: "از حالت برش خارج شوید و تصویر را در حالت انتخاب‌شده نگه دارید." }, keys: [["escape"]] },
-  { id: "resize-banner", category: "image-tools", action: { en: "Resize image banner", fa: "تغییر اندازهٔ بنر تصویر" }, description: { en: "Use arrow keys on a focused banner edge; Home and End set the minimum and maximum size.", fa: "روی لبهٔ بنر متمرکز از کلیدهای جهت‌نما استفاده کنید؛ Home و End کمترین و بیشترین اندازه را تنظیم می‌کنند." }, keys: [["arrow-keys"], ["home"], ["end"]] },
+  { id: "undo", category: "editing", action: { en: "Undo", fa: "واگردانی" }, keys: [["mod", "Z"]] },
+  { id: "redo", category: "editing", action: { en: "Redo", fa: "انجام دوباره" }, keys: [["mod", "shift", "Z"]] },
+  { id: "bold", category: "editing", action: { en: "Bold", fa: "ضخیم" }, keys: [["mod", "B"]] },
+  { id: "italic", category: "editing", action: { en: "Italic", fa: "مورب" }, keys: [["mod", "I"]] },
+  { id: "underline", category: "editing", action: { en: "Underline", fa: "زیرخط" }, keys: [["mod", "U"]] },
+  { id: "exit-highlight", category: "editing", action: { en: "Exit highlight mode", fa: "خروج از حالت هایلایت" }, keys: [["escape"]] },
+  { id: "next-cell", category: "tables", action: { en: "Next table cell", fa: "سلول بعدی جدول" }, keys: [["tab"]] },
+  { id: "previous-cell", category: "tables", action: { en: "Previous table cell", fa: "سلول قبلی جدول" }, keys: [["shift", "tab"]] },
+  { id: "copy-image", category: "images", action: { en: "Copy focused image", fa: "کپی تصویر متمرکز" }, keys: [["mod", "C"]] },
+  { id: "paste-image", category: "images", action: { en: "Paste image", fa: "چسباندن تصویر" }, keys: [["mod", "V"]] },
+  { id: "duplicate-image", category: "images", action: { en: "Duplicate focused image", fa: "تکثیر تصویر متمرکز" }, keys: [["mod", "D"]] },
+  { id: "image-menu", category: "images", action: { en: "Open image actions", fa: "باز کردن عملیات تصویر" }, keys: [["shift", "F10"], ["context-menu"]] },
+  { id: "move-image", category: "images", action: { en: "Move focused image", fa: "جابه‌جایی تصویر متمرکز" }, keys: [["arrow-keys"]] },
+  { id: "remove-image", category: "images", action: { en: "Remove focused image", fa: "حذف تصویر متمرکز" }, keys: [["delete"], ["backspace"]] },
+  { id: "resize-image", category: "image-tools", action: { en: "Resize image", fa: "تغییر اندازهٔ تصویر" }, keys: [["arrow-keys"]] },
+  { id: "move-crop", category: "image-tools", action: { en: "Adjust crop position", fa: "تنظیم موقعیت برش" }, keys: [["arrow-keys"]] },
+  { id: "zoom-crop-in", category: "image-tools", action: { en: "Zoom crop in", fa: "بزرگ‌نمایی برش" }, keys: [["plus-equals"]] },
+  { id: "zoom-crop-out", category: "image-tools", action: { en: "Zoom crop out", fa: "کاهش بزرگ‌نمایی برش" }, keys: [["minus"]] },
+  { id: "exit-crop", category: "image-tools", action: { en: "Exit crop mode", fa: "خروج از حالت برش" }, keys: [["escape"]] },
+  { id: "resize-banner", category: "image-tools", action: { en: "Resize image banner", fa: "تغییر اندازهٔ بنر تصویر" }, keys: [["arrow-keys"], ["home"], ["end"]] },
 ];
 
 const SETTINGS_SECTION_IDS = [
@@ -128,17 +127,13 @@ const COPY = {
     accessibilityTitle: "Accessibility",
     accessibilityCopy: "Adjust the interface and reading experience to match your needs.",
     hotkeysTitle: "Hotkeys",
-    hotkeysCopy: "Browse the keyboard shortcuts available across the workspace. Search by action or key.",
     hotkeysSearchLabel: "Search shortcuts",
-    hotkeysSearchPlaceholder: "Search by action or key",
-    hotkeysFilterLabel: "Shortcut categories",
-    hotkeysAll: "All",
+    hotkeysSearchPlaceholder: "Search shortcuts",
     hotkeysEditing: "Text editing",
     hotkeysTables: "Tables",
     hotkeysImages: "Images",
     hotkeysImageTools: "Image adjustments",
-    hotkeysNoMatches: "No shortcuts match your search.",
-    hotkeysScopeNote: "Some shortcuts depend on the focused editor, image or image control. Text fields keep their normal typing behavior.",
+    hotkeysNoMatches: "No shortcuts found.",
     hotkeysArrowKeys: "Arrow keys",
     hotkeysContextMenu: "Menu key",
     hotkeysOr: "or",
@@ -212,17 +207,13 @@ const COPY = {
     accessibilityTitle: "دسترس‌پذیری",
     accessibilityCopy: "ظاهر رابط و تجربهٔ خواندن را متناسب با نیاز خود تنظیم کنید.",
     hotkeysTitle: "میان‌برها",
-    hotkeysCopy: "میان‌برهای صفحه‌کلید در بخش‌های مختلف برنامه را مرور کنید و بر اساس عملکرد یا کلید جست‌وجو کنید.",
     hotkeysSearchLabel: "جست‌وجوی میان‌برها",
-    hotkeysSearchPlaceholder: "جست‌وجو بر اساس عملکرد یا کلید",
-    hotkeysFilterLabel: "دسته‌بندی میان‌برها",
-    hotkeysAll: "همه",
+    hotkeysSearchPlaceholder: "جست‌وجوی میان‌برها",
     hotkeysEditing: "ویرایش متن",
     hotkeysTables: "جدول‌ها",
     hotkeysImages: "تصاویر",
     hotkeysImageTools: "تنظیم تصویر",
-    hotkeysNoMatches: "میان‌بری با این عبارت پیدا نشد.",
-    hotkeysScopeNote: "برخی میان‌برها فقط هنگام تمرکز ویرایشگر، تصویر یا کنترل تصویر فعال‌اند. فیلدهای متنی رفتار عادی تایپ را حفظ می‌کنند.",
+    hotkeysNoMatches: "میان‌بری پیدا نشد.",
     hotkeysArrowKeys: "کلیدهای جهت‌نما",
     hotkeysContextMenu: "کلید منو",
     hotkeysOr: "یا",
@@ -296,7 +287,6 @@ export function SecuritySettings({
   const isRTL = language === "fa";
   const [activeSection, setActiveSection] = useState<string>("accessibility");
   const [hotkeyQuery, setHotkeyQuery] = useState("");
-  const [hotkeyCategory, setHotkeyCategory] = useState<HotkeyCategory | "all">("all");
   const isMacPlatform = /Mac|iPhone|iPad/.test(window.navigator.platform);
   const navigationSections = [
     { ...SETTINGS_SECTION_IDS[0], label: t.accessibilityTitle },
@@ -305,8 +295,7 @@ export function SecuritySettings({
     { ...SETTINGS_SECTION_IDS[3], label: t.languageTitle },
     { ...SETTINGS_SECTION_IDS[4], label: t.securityTitle },
   ];
-  const hotkeyCategoryOptions: Array<{ key: HotkeyCategory | "all"; label: string }> = [
-    { key: "all", label: t.hotkeysAll },
+  const hotkeyCategories: Array<{ key: HotkeyCategory; label: string }> = [
     { key: "editing", label: t.hotkeysEditing },
     { key: "tables", label: t.hotkeysTables },
     { key: "images", label: t.hotkeysImages },
@@ -329,15 +318,19 @@ export function SecuritySettings({
   };
   const normalizedHotkeyQuery = hotkeyQuery.trim().toLocaleLowerCase(language);
   const visibleHotkeys = HOTKEYS.filter((hotkey) => {
-    if (hotkeyCategory !== "all" && hotkey.category !== hotkeyCategory) return false;
     if (!normalizedHotkeyQuery) return true;
     const searchableText = [
       hotkey.action[language],
-      hotkey.description[language],
       ...hotkey.keys.flat().map(getHotkeyKeyLabel),
     ].join(" ").toLocaleLowerCase(language);
     return searchableText.includes(normalizedHotkeyQuery);
   });
+  const visibleHotkeyGroups = hotkeyCategories
+    .map((category) => ({
+      ...category,
+      items: visibleHotkeys.filter((hotkey) => hotkey.category === category.key),
+    }))
+    .filter((category) => category.items.length > 0);
   const [preferences, setPreferences] = useState<SecurityPreferences>({
     autoLockMinutes,
   });
@@ -594,13 +587,7 @@ export function SecuritySettings({
 
           {activeSection === "hotkeys" && (
             <section id="settings-hotkeys" data-testid="settings-section-hotkeys" className="security-settings__section security-settings__hotkeys">
-              <div className="security-settings__section-heading">
-                <div>
-                  <h2>{t.hotkeysTitle}</h2>
-                  <p>{t.hotkeysCopy}</p>
-                </div>
-              </div>
-
+              <h2>{t.hotkeysTitle}</h2>
               <div className="security-settings__hotkeys-controls">
                 <label className="visually-hidden" htmlFor="settings-hotkeys-search">{t.hotkeysSearchLabel}</label>
                 <input
@@ -612,60 +599,35 @@ export function SecuritySettings({
                   placeholder={t.hotkeysSearchPlaceholder}
                   autoComplete="off"
                 />
-                <div className="security-settings__hotkeys-filters" role="group" aria-label={t.hotkeysFilterLabel}>
-                  {hotkeyCategoryOptions.map((option) => (
-                    <button
-                      key={option.key}
-                      type="button"
-                      data-testid={`settings-hotkeys-filter-${option.key}`}
-                      className={hotkeyCategory === option.key ? "is-active" : ""}
-                      aria-pressed={hotkeyCategory === option.key}
-                      onClick={() => setHotkeyCategory(option.key)}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
               </div>
-
-              <p className="security-settings__hotkeys-note">{t.hotkeysScopeNote}</p>
-
-              <div className="security-settings__hotkeys-list" role="list" aria-label={t.hotkeysTitle}>
-                {visibleHotkeys.map((hotkey) => (
-                  <article
-                    key={hotkey.id}
-                    className="security-settings__hotkeys-item"
-                    role="listitem"
-                    data-testid={`settings-hotkey-${hotkey.id}`}
-                    data-category={hotkey.category}
-                  >
-                    <div className="security-settings__hotkeys-copy">
-                      <h3>{hotkey.action[language]}</h3>
-                      <p>{hotkey.description[language]}</p>
-                    </div>
-                    <div className="security-settings__hotkeys-combinations" dir="ltr">
-                      {hotkey.keys.map((sequence, sequenceIndex) => (
-                        <span
-                          className="security-settings__hotkeys-sequence"
-                          key={`${hotkey.id}-sequence-${sequenceIndex}`}
-                          aria-label={sequence.map(getHotkeyKeyLabel).join(" + ")}
-                        >
-                          {sequenceIndex > 0 && <span className="security-settings__hotkeys-or">{t.hotkeysOr}</span>}
-                          {sequence.map((key, keyIndex) => (
-                            <span className="security-settings__hotkeys-key" key={`${hotkey.id}-${sequenceIndex}-${keyIndex}`}>
-                              {keyIndex > 0 && <span aria-hidden="true">+</span>}
-                              <kbd>{getHotkeyKeyLabel(key)}</kbd>
-                            </span>
-                          ))}
-                        </span>
+              <div className="security-settings__hotkeys-groups">
+                {visibleHotkeyGroups.map((group) => (
+                  <section key={group.key} className="security-settings__hotkeys-group" aria-labelledby={`settings-hotkeys-group-${group.key}`}>
+                    <h3 id={`settings-hotkeys-group-${group.key}`}>{group.label}</h3>
+                    <ul className="security-settings__hotkeys-list">
+                      {group.items.map((hotkey) => (
+                        <li key={hotkey.id} className="security-settings__hotkeys-item" data-testid={`settings-hotkey-${hotkey.id}`} data-category={hotkey.category}>
+                          <span className="security-settings__hotkeys-name">{hotkey.action[language]}</span>
+                          <span className="security-settings__hotkeys-combinations" dir="ltr">
+                            {hotkey.keys.map((sequence, sequenceIndex) => (
+                              <span className="security-settings__hotkeys-sequence" key={`${hotkey.id}-sequence-${sequenceIndex}`} aria-label={sequence.map(getHotkeyKeyLabel).join(" + ")}>
+                                {sequenceIndex > 0 && <span className="security-settings__hotkeys-or">{t.hotkeysOr}</span>}
+                                {sequence.map((key, keyIndex) => (
+                                  <span className="security-settings__hotkeys-key" key={`${hotkey.id}-${sequenceIndex}-${keyIndex}`}>
+                                    {keyIndex > 0 && <span aria-hidden="true">+</span>}
+                                    <kbd>{getHotkeyKeyLabel(key)}</kbd>
+                                  </span>
+                                ))}
+                              </span>
+                            ))}
+                          </span>
+                        </li>
                       ))}
-                    </div>
-                  </article>
+                    </ul>
+                  </section>
                 ))}
-                {visibleHotkeys.length === 0 && (
-                  <p className="security-settings__hotkeys-empty" role="status">{t.hotkeysNoMatches}</p>
-                )}
               </div>
+              {visibleHotkeys.length === 0 && <p className="security-settings__hotkeys-empty" role="status">{t.hotkeysNoMatches}</p>}
             </section>
           )}
 

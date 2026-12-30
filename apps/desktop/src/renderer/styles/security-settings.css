@@ -670,184 +670,47 @@
 }
 
 
-.security-settings__hotkeys-controls {
-  display: grid;
-  gap: 12px;
-  margin-top: 20px;
-}
 
+.security-settings__hotkeys-controls { margin: 18px 0 22px; }
 .security-settings__hotkeys-controls input[type="search"] {
-  width: 100%;
-  min-width: 0;
-  height: 40px;
-  padding: 0 12px;
-  border: 1px solid var(--input-border);
-  border-radius: 4px;
-  outline: none;
-  color: var(--fg);
-  background: var(--input-bg);
-  font: 12px var(--font);
+  display: block; width: 100%; min-width: 0; height: 36px; padding: 0 2px;
+  border: 0; border-bottom: 1px solid var(--input-border); border-radius: 0;
+  outline: none; color: var(--fg); background: transparent; font: 12px var(--font);
   box-sizing: border-box;
 }
-
-.security-settings__hotkeys-controls input[type="search"]:focus-visible,
-.security-settings__hotkeys-filters button:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 3px;
+.security-settings__hotkeys-controls input[type="search"]:focus-visible {
+  border-bottom-color: var(--focus-ring); outline: 2px solid var(--focus-ring); outline-offset: 3px;
 }
-
-.security-settings__hotkeys-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
+.security-settings__hotkeys-groups { display: grid; gap: 22px; }
+.security-settings__hotkeys-group h3 {
+  margin: 0 0 4px; color: var(--fg-muted); font-size: 10px; font-weight: 600;
+  letter-spacing: 0.04em; text-transform: uppercase;
 }
-
-.security-settings__hotkeys-filters button {
-  min-height: 32px;
-  padding: 0 11px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--fg-muted);
-  background: transparent;
-  font: 11px var(--font);
-  cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-
-.security-settings__hotkeys-filters button:hover {
-  border-color: var(--line-strong);
-  color: var(--fg);
-  background: var(--surface-hover);
-}
-
-.security-settings__hotkeys-filters button.is-active {
-  border-color: var(--line-strong);
-  color: var(--fg);
-  background: var(--surface-muted);
-  font-weight: 600;
-}
-
-.security-settings__hotkeys-note {
-  margin: 14px 0 12px;
-  color: var(--fg-muted);
-  font-size: 11px;
-  line-height: 1.6;
-}
-
-.security-settings__hotkeys-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
-}
-
+.security-settings[dir="rtl"] .security-settings__hotkeys-group h3 { letter-spacing: 0; }
+.security-settings__hotkeys-list { margin: 0; padding: 0; list-style: none; }
 .security-settings__hotkeys-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  min-width: 0;
-  min-height: 78px;
-  padding: 13px;
-  border: 1px solid var(--line);
-  background: var(--surface);
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  min-width: 0; min-height: 40px; padding: 7px 0; border-bottom: 1px solid var(--line-subtle);
   box-sizing: border-box;
 }
-
-.security-settings__hotkeys-copy {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
+.security-settings__hotkeys-name {
+  min-width: 0; color: var(--fg); font-size: 12px; font-weight: 500; line-height: 1.45;
 }
-
-.security-settings__hotkeys-copy h3 {
-  margin: 0;
-  color: var(--fg);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.security-settings__hotkeys-copy p {
-  margin: 0;
-  color: var(--fg-muted);
-  font-size: 11px;
-  line-height: 1.5;
-}
-
 .security-settings__hotkeys-combinations {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 7px;
-  max-width: 48%;
+  display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+  gap: 7px; max-width: 52%;
 }
-
-.security-settings__hotkeys-sequence,
-.security-settings__hotkeys-key {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
+.security-settings__hotkeys-sequence, .security-settings__hotkeys-key { display: inline-flex; align-items: center; gap: 4px; }
 .security-settings__hotkeys-key kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 25px;
-  min-height: 25px;
-  padding: 0 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: 4px;
-  color: var(--fg);
-  background: var(--surface-muted);
-  font-family: var(--font);
-  font-size: 10px;
-  font-weight: 600;
-  white-space: nowrap;
-  box-sizing: border-box;
+  display: inline-flex; align-items: center; justify-content: center; min-width: 24px;
+  min-height: 23px; padding: 0 5px; border: 1px solid var(--line-strong); border-radius: 3px;
+  color: var(--fg); background: transparent; font-family: var(--font); font-size: 10px;
+  font-weight: 600; white-space: nowrap; box-sizing: border-box;
 }
-
-.security-settings__hotkeys-or {
-  margin-inline-end: 5px;
-  color: var(--fg-subtle);
-  font-size: 10px;
-}
-
-.security-settings__hotkeys-empty {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 22px 12px;
-  border: 1px dashed var(--line-strong);
-  color: var(--fg-muted);
-  font-size: 12px;
-  text-align: center;
-}
-
-:root[data-high-contrast="true"] .security-settings__hotkeys-item {
-  border-width: 2px;
-}
-
+.security-settings__hotkeys-or { margin-inline-end: 4px; color: var(--fg-subtle); font-size: 10px; }
+.security-settings__hotkeys-empty { margin: 0; padding: 20px 0; color: var(--fg-muted); font-size: 12px; text-align: start; }
+:root[data-high-contrast="true"] .security-settings__hotkeys-item { border-bottom-width: 2px; }
 @media (max-width: 760px) {
-  .security-settings__hotkeys-list {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .security-settings__hotkeys-item {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .security-settings__hotkeys-combinations {
-    justify-content: flex-start;
-    max-width: 100%;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .security-settings__hotkeys-filters button {
-    transition: none;
-  }
+  .security-settings__hotkeys-item { gap: 10px; }
+  .security-settings__hotkeys-combinations { max-width: 48%; }
 }

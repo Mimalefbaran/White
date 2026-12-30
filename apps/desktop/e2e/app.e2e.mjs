@@ -687,6 +687,12 @@ try {
     const hotkeyItems = hotkeysSection.locator(".security-settings__hotkeys-item");
     assert.equal(await hotkeyItems.count(), 20,
       "The shortcut directory lists the supported editing, table and image commands");
+    assert.equal(await hotkeysSection.locator(".security-settings__hotkeys-group").count(), 4,
+      "Shortcuts are grouped under four plain section labels");
+    assert.equal(await hotkeysSection.locator(".security-settings__hotkeys-filters").count(), 0,
+      "The minimalist shortcut reference does not add a separate category filter");
+    assert.equal(await hotkeyItems.locator("p").count(), 0,
+      "Shortcut rows show only the action and its keys without repeated descriptions");
     const expectedModifier = await win.evaluate(() =>
       /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl",
     );
@@ -699,20 +705,14 @@ try {
     assert.equal(await hotkeyItems.count(), 1,
       "Hotkeys search finds a command by its action name");
     assert.equal(await hotkeyItems.first().getAttribute("data-category"), "editing");
-    await hotkeysSearch.fill("");
-    await settings.locator('[data-testid="settings-hotkeys-filter-images"]').click();
-    const imageHotkeyCategories = await hotkeyItems.evaluateAll((items) =>
-      items.map((item) => item.getAttribute("data-category")),
-    );
-    assert.ok(imageHotkeyCategories.length >= 5,
-      "The Images category contains the available image shortcuts");
-    assert.ok(imageHotkeyCategories.every((category) => category === "images"));
+    await hotkeysSearch.fill(expectedModifier.toLocaleLowerCase());
+    assert.ok(await hotkeyItems.count() > 0,
+      "Hotkeys search also finds commands by their displayed modifier key");
     await hotkeysSearch.fill("not-a-real-shortcut");
     assert.equal(await hotkeyItems.count(), 0,
       "A search with no matches does not show unrelated shortcuts");
     assert.equal(await hotkeysSection.getByRole("status").count(), 1,
-      "The Hotkeys page explains when a search has no matches");
-    await settings.locator('[data-testid="settings-hotkeys-filter-all"]').click();
+      "The Hotkeys page shows a compact empty state");
     await hotkeysSearch.fill("");
     await appearanceNavItem.click();
     assert.ok(await settingsNavigation.isVisible(),
