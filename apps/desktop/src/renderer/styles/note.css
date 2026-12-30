@@ -8,16 +8,14 @@
   user-select: text;
 }
 
-/* Centre the note column while preserving room for the properties rail. */
+/* The shell follows the available reading scrollport. The article width is
+   constrained independently so the side rails can use the remaining space. */
 .note {
   box-sizing: border-box;
   container-type: inline-size;
   container-name: note-shell;
-  /* The three-column article/comment layout needs a real 72ch reading lane
-     plus two side lanes. Keep the note inside the scrollport, including its
-     horizontal padding, so the comment rail never slips beneath the gutter. */
-  width: min(1160px, 100%);
-  max-width: 100%;
+  width: 100%;
+  max-width: none;
   margin: 0 auto;
   padding: 110px 20px 120px;
 }
@@ -47,6 +45,8 @@
 .note-toc {
   display: none;
   position: sticky;
+  box-sizing: border-box;
+  width: 100%;
   top: 86px;
   align-self: start;
   min-width: 0;
@@ -1584,14 +1584,15 @@
   pointer-events: auto;
 }
 
-/* Show the outline only when the note itself has room for both columns. */
-@container note-shell (min-width: 1040px) {
+/* Three balanced lanes require a 72ch reading column, two 220px side
+   rails and the standard 32px gutters. Below that, the side panels stack. */
+@container note-shell (min-width: 1160px) {
   .note-toc {
     display: block;
     grid-column: 1;
-    width: min(200px, 100%);
-    margin-inline-start: auto;
-    justify-self: end;
+    width: 100%;
+    margin: 0;
+    justify-self: stretch;
   }
 
   .note-layout:has(.note-toc),
@@ -1601,7 +1602,7 @@
     /* Keep ch-based tracks aligned with the article's 16px reading font. */
     font-size: 16px;
     grid-template-columns:
-      minmax(140px, 1fr) 72ch minmax(140px, 1fr);
+      minmax(220px, 1fr) minmax(0, 72ch) minmax(220px, 1fr);
     column-gap: 32px;
     align-items: start;
   }
@@ -1622,9 +1623,9 @@
     grid-column: 3;
     top: auto;
     left: auto;
-    width: min(280px, 100%);
+    width: 100%;
     margin: 0;
-    justify-self: start;
+    justify-self: stretch;
   }
 }
 
@@ -3523,15 +3524,15 @@
 }
 
 
-/* Keep the reading column centred while giving the side rails their own lanes.
+/* Keep the 72ch reading column centred between equal-width side rails.
    Banner-specific layouts retain their dedicated image/text geometry. */
-@container note-shell (min-width: 1040px) {
+@container note-shell (min-width: 1160px) {
   .note:not(.note--banner-horizontal):not(.note--banner-vertical) .note-layout.has-comments {
     display: grid;
     /* Keep ch-based tracks aligned with the article's 16px reading font. */
     font-size: 16px;
     grid-template-columns:
-      minmax(140px, 1fr) 72ch minmax(140px, 1fr);
+      minmax(220px, 1fr) minmax(0, 72ch) minmax(220px, 1fr);
     column-gap: 32px;
     align-items: start;
   }
@@ -3548,9 +3549,10 @@
     grid-column: 3;
     top: auto;
     left: auto;
-    width: min(280px, 100%);
+    width: 100%;
+    min-width: 0;
     margin: 0;
-    justify-self: start;
+    justify-self: stretch;
   }
 }
 
@@ -3582,7 +3584,7 @@
 
 /* Keep banner-specific page geometry intact when the available width is tight.
    For ordinary notes, stack comments before the article becomes too narrow. */
-@container note-shell (max-width: 1039px) {
+@container note-shell (max-width: 1159px) {
   .note:not(.note--banner-horizontal):not(.note--banner-vertical) .note-layout.has-comments {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -3678,7 +3680,7 @@
 
 /* If the article container cannot support three balanced lanes, keep the full
    reading width and move comments underneath instead of squeezing the text. */
-@container note-shell (max-width: 1039px) {
+@container note-shell (max-width: 1159px) {
 
   /* Do not compress the article to make room for side panels. On narrower
      reading panes, keep the full text measure and move panels below it. */

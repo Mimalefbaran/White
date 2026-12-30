@@ -5135,8 +5135,12 @@ try {
       const markerStyle = getComputedStyle(marker);
       const trackStyle = getComputedStyle(list, "::before");
 
+      const layoutStyle = getComputedStyle(document.querySelector(".note-layout"));
+      const tracks = layoutStyle.gridTemplateColumns.split(" ");
       return {
-        layoutDirection: getComputedStyle(document.querySelector(".note-layout")).direction,
+        layoutDirection: layoutStyle.direction,
+        leftRailTrackWidth: Number.parseFloat(tracks[0] ?? "0"),
+        outlineWidth: outlineRect.width,
         outlineOnLeft: outlineRect.right < contentRect.left,
         indicatorOnLeft: Math.abs(listRect.left - markerRect.left) < 1,
         indicatorLeftInset: markerStyle.left,
@@ -5166,6 +5170,11 @@ try {
       "the LTR track's opposite inset resolves outside its anchored left edge",
     );
     assert.ok(outlineMetrics.contentWidth >= 500, "The article keeps a comfortable width beside the outline");
+    assert.ok(outlineMetrics.outlineWidth >= 220, "The TOC is no longer capped at 200px");
+    assert.ok(
+      Math.abs(outlineMetrics.outlineWidth - outlineMetrics.leftRailTrackWidth) < 1,
+      "The TOC fills its allocated left grid track",
+    );
     assert.ok(outlineMetrics.centerOffset < 1.5, "The article remains centred when the outline is visible");
     assert.ok(Math.abs(outlineMetrics.outlineGap - 32) < 2, "The outline keeps a consistent 32px gap");
 
@@ -5458,7 +5467,10 @@ try {
       return {
         layoutFontSize: layoutStyle.fontSize,
         contentGridColumn: getComputedStyle(content).gridColumnStart,
+        leftRailTrackWidth: Number.parseFloat(tracks[0] ?? "0"),
         contentGridTrackWidth: Number.parseFloat(tracks[1] ?? "0"),
+        rightRailTrackWidth: Number.parseFloat(tracks[2] ?? "0"),
+        outlineWidth: outlineRect.width,
         contentWidth: contentRect.width,
         centerOffset: Math.abs(
           (contentRect.left + contentRect.width / 2) -
@@ -5484,7 +5496,19 @@ try {
     assert.ok(combinedMetrics.centerOffset < 1.5, "The article stays centred between the two side panels");
     assert.ok(Math.abs(combinedMetrics.outlineGap - 32) < 2, "The outline stays 32px from the article");
     assert.ok(Math.abs(combinedMetrics.commentsGap - 32) < 2, "Comments stay 32px from the article");
-    assert.ok(combinedMetrics.commentsWidth >= 130, "The comments panel remains readable");
+    assert.ok(combinedMetrics.outlineWidth >= 220, "The TOC has enough width for full section titles");
+    assert.ok(
+      Math.abs(combinedMetrics.outlineWidth - combinedMetrics.leftRailTrackWidth) < 1,
+      "The TOC fills the left grid track",
+    );
+    assert.ok(
+      Math.abs(combinedMetrics.commentsWidth - combinedMetrics.rightRailTrackWidth) < 1,
+      "The comments panel fills the right grid track",
+    );
+    assert.ok(
+      Math.abs(combinedMetrics.outlineWidth - combinedMetrics.commentsWidth) < 2,
+      "Both side rails have equal widths",
+    );
 
     const originalViewport = await win.evaluate(() => ({
       width: window.innerWidth,
