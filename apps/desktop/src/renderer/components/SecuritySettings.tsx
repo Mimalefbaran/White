@@ -170,7 +170,7 @@ export function SecuritySettings({
       const maxScrollTop = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
       const isAtBottom = maxScrollTop > 2 && scrollContainer.scrollTop >= maxScrollTop - 2;
       if (isAtBottom) {
-        setActiveSection(SETTINGS_SECTION_IDS[SETTINGS_SECTION_IDS.length - 1].key);
+        setActiveSection(SETTINGS_SECTION_IDS[SETTINGS_SECTION_IDS.length - 1]?.key ?? "appearance");
         return;
       }
 
