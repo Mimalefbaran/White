@@ -8,10 +8,7 @@ type SecurityTheme = "dark" | "light";
 const SETTINGS_SECTION_IDS = [
   { key: "appearance", elementId: "settings-appearance" },
   { key: "language", elementId: "settings-language-section" },
-  { key: "password", elementId: "settings-password" },
-  { key: "auto-lock", elementId: "settings-auto-lock-section" },
-  { key: "backup", elementId: "settings-backup" },
-  { key: "restore", elementId: "settings-restore" },
+  { key: "security", elementId: "settings-security" },
 ] as const;
 
 interface SecuritySettingsProps {
@@ -33,6 +30,8 @@ const COPY = {
     lightTheme: "Light",
     languageTitle: "Interface language",
     languageCopy: "Choose the language used by the Settings page and workspace controls.",
+    securityTitle: "Security",
+    securityCopy: "Protect your workspace, manage recovery, and control automatic locking.",
     passwordTitle: "Master passphrase",
     passwordCopy: "Change the passphrase that protects this workspace. Your encrypted database does not need to be rewritten.",
     current: "Current passphrase",
@@ -85,6 +84,8 @@ const COPY = {
     lightTheme: "روشن",
     languageTitle: "زبان رابط تنظیمات",
     languageCopy: "زبان مورد استفاده در صفحهٔ تنظیمات و کنترل‌های فضای کاری را انتخاب کنید.",
+    securityTitle: "امنیت",
+    securityCopy: "از فضای کاری محافظت کنید، بازیابی را مدیریت کنید و قفل خودکار را تنظیم کنید.",
     passwordTitle: "گذرواژهٔ اصلی",
     passwordCopy: "گذرواژهٔ محافظ فضای کاری را تغییر دهید. دیتابیس رمزنگاری‌شده نیازی به رمزنگاری مجدد ندارد.",
     current: "گذرواژهٔ فعلی",
@@ -144,10 +145,7 @@ export function SecuritySettings({
   const navigationSections = [
     { ...SETTINGS_SECTION_IDS[0], label: t.appearanceTitle },
     { ...SETTINGS_SECTION_IDS[1], label: t.languageTitle },
-    { ...SETTINGS_SECTION_IDS[2], label: t.passwordTitle },
-    { ...SETTINGS_SECTION_IDS[3], label: t.autoTitle },
-    { ...SETTINGS_SECTION_IDS[4], label: t.backupTitle },
-    { ...SETTINGS_SECTION_IDS[5], label: t.restoreTitle },
+    { ...SETTINGS_SECTION_IDS[2], label: t.securityTitle },
   ];
   const [preferences, setPreferences] = useState<SecurityPreferences>({
     autoLockMinutes,
@@ -347,9 +345,14 @@ export function SecuritySettings({
 
 )}
 
-          {activeSection === "password" && (
-<section id="settings-password" data-testid="settings-section-password" className="security-settings__section">
-            <div className="security-settings__section-heading">
+          {activeSection === "security" && (
+            <section id="settings-security" data-testid="settings-section-security" className="security-settings__section security-settings__security">
+              <div className="security-settings__security-intro">
+                <h2>{t.securityTitle}</h2>
+                <p>{t.securityCopy}</p>
+              </div>
+              <section id="settings-password" data-testid="settings-security-password" className="security-settings__security-group">
+<div className="security-settings__section-heading">
               <div>
                 <h3>{t.passwordTitle}</h3>
                 <p>{t.passwordCopy}</p>
@@ -437,13 +440,9 @@ export function SecuritySettings({
                 </button>
               </div>
             )}
-          </section>
-
-)}
-
-          {activeSection === "auto-lock" && (
-<section id="settings-auto-lock-section" data-testid="settings-section-auto-lock" className="security-settings__section">
-            <div className="security-settings__section-heading">
+</section>
+              <section id="settings-auto-lock-section" data-testid="settings-security-auto-lock" className="security-settings__security-group">
+<div className="security-settings__section-heading">
               <div>
                 <h3>{t.autoTitle}</h3>
                 <p>{t.autoCopy}</p>
@@ -463,13 +462,9 @@ export function SecuritySettings({
               <option value={15}>{t.fifteen}</option>
               <option value={30}>{t.thirty}</option>
             </select>
-          </section>
-
-)}
-
-          {activeSection === "backup" && (
-<section id="settings-backup" data-testid="settings-section-backup" className="security-settings__section">
-            <div className="security-settings__section-heading">
+</section>
+              <section id="settings-backup" data-testid="settings-security-backup" className="security-settings__security-group">
+<div className="security-settings__section-heading">
               <div>
                 <h3>{t.backupTitle}</h3>
                 <p>{t.backupCopy}</p>
@@ -478,13 +473,9 @@ export function SecuritySettings({
                 {busyAction === "backup" ? t.backupCreating : t.createBackup}
               </button>
             </div>
-          </section>
-
-)}
-
-          {activeSection === "restore" && (
-<section id="settings-restore" data-testid="settings-section-restore" className="security-settings__section security-settings__restore">
-              <div className="security-settings__section-heading">
+</section>
+              <section id="settings-restore" data-testid="settings-security-restore" className="security-settings__security-group">
+<div className="security-settings__section-heading">
                 <div>
                   <h3>{t.restoreTitle}</h3>
                   <p>{t.restoreCopy}</p>
@@ -515,9 +506,10 @@ export function SecuritySettings({
                   {busyAction === "restore" ? t.restoring : t.restore}
                 </button>
               </div>
-          </section>
+</section>
+            </section>
+          )}
 
-)}
 
           </div>
           {message && <p className="security-settings__message" role="status">{message}</p>}
