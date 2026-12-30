@@ -990,13 +990,14 @@ try {
     assert.equal(await settings.locator(".security-settings__footer").count(), 0,
       "Security-only actions are not shown in Appearance or Language");
 
-    const separators = await settings.locator(".security-settings__section").evaluateAll((sections) =>
-      sections.map((section) => Number.parseFloat(getComputedStyle(section).borderBottomWidth)),
+    const separators = await settings.locator(".security-settings__appearance-row").evaluateAll((rows) =>
+      rows.map((row) => Number.parseFloat(getComputedStyle(row).borderBottomWidth)),
     );
-    assert.equal(separators.length, 1);
+    assert.equal(separators.length, 2,
+      "Appearance presents separate theme and accent-color option rows");
     assert.ok(
       separators.every((width) => Number.isFinite(width) && Math.abs(width - 1) < 0.5),
-      "The selected settings section retains its 1px separator: " + JSON.stringify(separators),
+      "Appearance option rows retain their 1px separators: " + JSON.stringify(separators),
     );
 
     await securityNavItem.click();
