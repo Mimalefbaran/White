@@ -558,19 +558,28 @@ try {
     );
 
     const settingsNavigation = settings.locator(".security-settings__toc");
-    assert.equal(await settingsNavigation.getByRole("button").count(), 6,
-      "The settings outline lists every settings section");
+    assert.equal(await settingsNavigation.getByRole("button").count(), 3,
+      "The settings outline contains only Appearance, Language and Security");
     assert.ok(await settingsNavigation.isVisible(),
       "Settings navigation remains visible beside the settings content on desktop");
-    const autoLockNavItem = settingsNavigation.getByRole("button", { name: "Automatic lock", exact: true });
-    await autoLockNavItem.click();
-    assert.equal(await settings.locator(".security-settings__body > .security-settings__section").count(), 1,
+    const securityNavItem = settingsNavigation.getByRole("button", { name: "Security", exact: true });
+    await securityNavItem.click();
+    const activeSettingsSection = settings.locator(".security-settings__body > .security-settings__section");
+    assert.equal(await activeSettingsSection.count(), 1,
       "Switching navigation replaces the previous section instead of appending content");
-    assert.equal(await settings.locator(".security-settings__body > .security-settings__section").getAttribute("data-testid"), "settings-section-auto-lock");
+    assert.equal(await activeSettingsSection.getAttribute("data-testid"), "settings-section-security");
+    assert.equal(await securityNavItem.getAttribute("aria-current"), "location",
+      "Security is marked active in the shortened outline");
+    const securityGroups = settings.locator(".security-settings__security-group");
+    assert.equal(await securityGroups.count(), 4,
+      "Passphrase, automatic lock, backup and restore are grouped under one Security section");
+    assert.equal(await settings.locator('[data-testid="settings-security-password"]').count(), 1);
+    assert.equal(await settings.locator('[data-testid="settings-security-auto-lock"]').count(), 1);
+    assert.equal(await settings.locator('[data-testid="settings-security-backup"]').count(), 1);
+    assert.equal(await settings.locator('[data-testid="settings-security-restore"]').count(), 1);
     assert.equal(await settings.locator(".security-settings__setting-row").count(), 0,
       "Automatic lock does not repeat the selected timeout below its control");
-    assert.equal(await autoLockNavItem.getAttribute("aria-current"), "location",
-      "The selected settings section is marked active in the outline");
+
     const appearanceNavItem = settingsNavigation.getByRole("button", { name: "Appearance", exact: true });
     await appearanceNavItem.click();
     assert.equal(await settings.locator(".security-settings__body > .security-settings__section").count(), 1);
@@ -586,30 +595,23 @@ try {
       "The selected settings section retains its 1px separator: " + JSON.stringify(separators),
     );
 
-    await autoLockNavItem.click();
+    await securityNavItem.click();
     const autoLock = settings.locator('[data-testid="settings-auto-lock"]');
     await autoLock.selectOption("30");
     await win.waitForFunction(() =>
       document.querySelector('[data-testid="settings-auto-lock"]')?.value === "30",
     );
 
-    await settingsNavigation.getByRole("button", { name: "Encrypted backup", exact: true }).click();
     assert.equal(await settings.locator(".security-settings__info-panel").count(), 0,
-      "Backup guidance stays out of the way of its primary action");
+      "Security controls remain focused on their primary actions");
     assert.equal(await settings.getByRole("button", { name: "Create backup…" }).count(), 1,
-      "The backup action remains available");
-
-    await settingsNavigation.getByRole("button", { name: "Restore backup", exact: true }).click();
-    assert.equal(await settings.locator(".security-settings__info-panel").count(), 0,
-      "Restore guidance does not duplicate the section description");
+      "The backup action remains available within the Security section");
     assert.equal(await settings.locator("#settings-restore-credential-type").count(), 1);
     assert.equal(await settings.locator('[data-testid="settings-restore-credential"]').count(), 1);
     assert.equal(await settings.getByRole("button", { name: "Choose backup and restore…" }).count(), 1,
-      "The restore controls remain available");
+      "The restore controls remain available within the Security section");
 
-    await settingsNavigation.getByRole("button", { name: "Master passphrase", exact: true }).click();
-    assert.equal(await settings.locator(".security-settings__body > .security-settings__section").count(), 1);
-    assert.equal(await settings.locator(".security-settings__body > .security-settings__section").getAttribute("data-testid"), "settings-section-password");
+    assert.equal(await activeSettingsSection.getAttribute("data-testid"), "settings-section-security");
     assert.equal(await settings.locator(".security-settings__password-length").count(), 0,
       "The live character counter is omitted from the passphrase form");
     assert.equal(await settings.locator(".security-settings__show-password input").count(), 1,
