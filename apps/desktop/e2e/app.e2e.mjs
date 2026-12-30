@@ -634,6 +634,10 @@ try {
     }));
     assert.equal(controlCorners.radius, "8px",
       "Appearance selects use the shared soft-corner radius");
+    const navigationRadius = await settings.locator(".security-settings__toc .note-toc__link").first()
+      .evaluate((element) => getComputedStyle(element).borderRadius);
+    assert.equal(navigationRadius, "8px",
+      "Settings navigation follows the same soft-corner system");
     assert.ok(controlCorners.height >= 40,
       "Appearance selects have a comfortable interaction height");
     assert.notEqual(controlCorners.background, "rgba(0, 0, 0, 0)",
