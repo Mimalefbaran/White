@@ -5226,10 +5226,10 @@ try {
     );
 
     // The composer auto-focuses its textarea. Return focus to the annotated
-    // text with a real pointer action, then collapse the caret to the start of
-    // its line using the editor's normal keyboard handling.
+    // text with a real pointer action, then collapse the existing selection
+    // toward its start using the editor's native selection-collapse command.
     await boldText.click({ position: { x: 1, y: 7 } });
-    await win.keyboard.press("Home");
+    await win.keyboard.press("ArrowLeft");
     assert.equal(
       await win.evaluate(() => window.getSelection()?.toString() ?? ""),
       "",
