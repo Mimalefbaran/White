@@ -519,7 +519,7 @@ try {
     });
     const hoveredY = Number(hovered.transform.split(",").at(-1)?.replace(")", "").trim());
     assert.equal(hovered.opacity, "1");
-    assert.ok(hoveredY < restingY, "the indicator moves upward as the tab is hovered");
+    assert.ok(hoveredY > restingY, "the indicator enters from above as the tab is hovered");
     assert.notEqual(hovered.background, active.background, "the hovered indicator uses a muted grey distinct from the active line");
 
     await activeTab.hover({ position: { x: 100, y: 24 } });
