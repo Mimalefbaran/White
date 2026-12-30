@@ -509,6 +509,37 @@ try {
         root.style.getPropertyValue("--reading-font-size") === "20px";
     });
     assert.equal(await readingFontSizeValue.textContent(), "20px");
+    const accessibilityEffects = await win.evaluate(() => {
+      const note = document.createElement("div");
+      note.className = "note-body";
+      const link = document.createElement("a");
+      link.className = "note-link";
+      link.textContent = "Accessibility link";
+      note.append(link);
+      const action = document.createElement("button");
+      action.className = "security-settings__primary";
+      document.body.append(note, action);
+      const result = {
+        readingFontSize: getComputedStyle(note).fontSize,
+        linkDecoration: getComputedStyle(link).textDecorationLine,
+        interfaceFont: getComputedStyle(document.body).fontFamily,
+        mutedColor: getComputedStyle(document.documentElement).getPropertyValue("--fg-muted").trim(),
+        reducedTransition: getComputedStyle(action).transitionDuration,
+      };
+      note.remove();
+      action.remove();
+      return result;
+    });
+    assert.equal(accessibilityEffects.readingFontSize, "20px",
+      "The reading size preference changes actual note text");
+    assert.equal(accessibilityEffects.linkDecoration, "none",
+      "Turning link underlines off removes the note-link underline");
+    assert.match(accessibilityEffects.interfaceFont, /system-ui/,
+      "The selected system font is applied to the workspace");
+    assert.equal(accessibilityEffects.mutedColor, "#f0f0f0",
+      "High contrast mode strengthens the muted text color in dark mode");
+    assert.ok(Number.parseFloat(accessibilityEffects.reducedTransition) <= 0.001,
+      "Reduced motion minimizes workspace control transitions");
     assert.deepEqual(
       await win.evaluate(() => JSON.parse(localStorage.getItem("kos-accessibility") || "{}")),
       {
