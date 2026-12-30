@@ -482,12 +482,14 @@ try {
         height: indicator.height,
         top: indicator.top,
         radius: indicator.borderTopLeftRadius,
+        background: indicator.backgroundColor,
       };
     });
     assert.deepEqual(active, {
       height: "4px",
       top: "-2px",
       radius: "4px",
+      background: active.background,
     }, "the active indicator uses the 4px raised treatment");
     assert.equal(resting.opacity, "0", "an inactive indicator stays hidden before hover");
     assert.equal(resting.height, "4px");
@@ -495,7 +497,7 @@ try {
     assert.equal(resting.radius, "4px");
     assert.notEqual(resting.background, "rgba(0, 0, 0, 0)");
     assert.match(resting.transition, /transform/);
-    const restingY = Number(resting.transform.match(/matrix\\([^,]+,[^,]+,[^,]+,[^,]+,[^,]+,\\s*(-?[\\d.]+)\\)/)?.[1]);
+    const restingY = Number(resting.transform.split(",").at(-1)?.replace(")", "").trim());
     assert.equal(restingY, 5, "the hidden indicator rests below its final position");
 
     await inactiveTab.hover({ position: { x: 100, y: 24 } });
@@ -503,8 +505,9 @@ try {
       const element = document.querySelector('[data-tab-id="calendar"]');
       if (!element) return false;
       const indicator = getComputedStyle(element, "::before");
-      const match = indicator.transform.match(/matrix\\([^,]+,[^,]+,[^,]+,[^,]+,[^,]+,\\s*(-?[\\d.]+)\\)/);
-      return indicator.opacity === "1" && match && Math.abs(Number(match[1])) < 0.1;
+      const transformParts = indicator.transform.split(",");
+      const translationY = Number(transformParts[transformParts.length - 1].replace(")", "").trim());
+      return indicator.opacity === "1" && Math.abs(translationY) < 0.1;
     });
     const hovered = await inactiveTab.evaluate((element) => {
       const indicator = getComputedStyle(element, "::before");
@@ -514,10 +517,10 @@ try {
         background: indicator.backgroundColor,
       };
     });
-    const hoveredY = Number(hovered.transform.match(/matrix\\([^,]+,[^,]+,[^,]+,[^,]+,[^,]+,\\s*(-?[\\d.]+)\\)/)?.[1]);
+    const hoveredY = Number(hovered.transform.split(",").at(-1)?.replace(")", "").trim());
     assert.equal(hovered.opacity, "1");
     assert.ok(hoveredY < restingY, "the indicator moves upward as the tab is hovered");
-    assert.notEqual(hovered.background, activeTab ? "rgb(247, 247, 247)" : "rgba(0, 0, 0, 0)");
+    assert.notEqual(hovered.background, active.background, "the hovered indicator uses a muted grey distinct from the active line");
   });
 
 
