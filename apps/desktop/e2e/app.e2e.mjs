@@ -184,7 +184,7 @@ try {
     assert.ok(Math.abs(intro.visualWidth - intro.viewportWidth) < 1, "The welcome visual initially covers the full window");
     assert.ok(intro.lineLeft >= 32 && intro.lineLeft <= 58, "The opening rule sits near the left edge like the reference");
     assert.equal(intro.lineWidth, 1, "The opening rule is exactly one pixel");
-    assert.equal(intro.lineColor, "rgb(34, 33, 29)", "The opening rule uses White's #22211D divider");
+    assert.equal(intro.lineColor, "rgb(33, 33, 33)", "The opening rule uses White's #212121 divider");
     assert.equal(intro.panelInert, true, "The hidden form cannot receive focus during the welcome");
 
     await win.waitForSelector('.security-screen[data-stage="revealed"]', { timeout: 5_000 });
@@ -202,7 +202,7 @@ try {
         visualStyle.clipPath.includes("42%") &&
         Number.parseFloat(divider.left) >= screen.clientWidth * 0.40 &&
         divider.width === "1px" &&
-        divider.backgroundColor === "rgb(34, 33, 29)" &&
+        divider.backgroundColor === "rgb(33, 33, 33)" &&
         Number.parseFloat(panelStyle.opacity) > 0.99 &&
         !panel.inert;
     }, { timeout: 5_000 });
@@ -261,13 +261,13 @@ try {
         optionCount: menu.querySelectorAll('[role="option"]').length,
       };
     });
-    assert.equal(menuMetrics.background, "rgb(17, 17, 15)");
+    assert.equal(menuMetrics.background, "rgb(17, 17, 17)");
     assert.ok(
       Math.abs(Number.parseFloat(menuMetrics.border) - 1) < 0.25,
       "The 1px menu border remains visually one pixel at the current Windows display scale (computed " +
         menuMetrics.border + ")",
     );
-    assert.equal(menuMetrics.borderColor, "rgb(48, 47, 42)");
+    assert.equal(menuMetrics.borderColor, "rgb(47, 47, 47)");
     assert.equal(menuMetrics.radius, "6px");
     assert.notEqual(menuMetrics.shadow, "none");
     assert.ok(menuMetrics.optionHeight >= 39);

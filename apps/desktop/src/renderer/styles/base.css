@@ -55,3 +55,12 @@ svg {
   white-space: nowrap;
   border: 0;
 }
+
+/* Chromium's native selection and form controls are blue unless told otherwise. */
+:root {
+  accent-color: var(--fg);
+}
+
+::selection {
+  background: var(--selection-bg);
+}

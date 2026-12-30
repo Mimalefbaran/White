@@ -256,7 +256,7 @@
   width: 14px;
   height: 14px;
   margin: 1px 0 0;
-  accent-color: var(--success);
+  accent-color: var(--fg);
 }
 
 .security-settings__recovery .security-settings__secondary {
