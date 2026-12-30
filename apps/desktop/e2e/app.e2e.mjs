@@ -959,6 +959,13 @@ try {
       "Settings navigation remains visible beside the settings content on desktop");
     const securityNavItem = settingsNavigation.getByRole("button", { name: "Security", exact: true });
     await securityNavItem.click();
+    // React applies the selected-section state after the click handler; wait
+    // for the active marker before reading its computed visual style.
+    await win.waitForFunction(() => {
+      const selected = document.querySelector('[data-testid="settings-nav-security"]');
+      const section = document.querySelector('[data-testid="settings-section-security"]');
+      return selected?.getAttribute("aria-current") === "location" && Boolean(section);
+    });
     const selectedNavAppearance = await securityNavItem.evaluate((element) => ({
       background: getComputedStyle(element).backgroundColor,
       indicator: getComputedStyle(element.closest(".security-settings__toc")?.querySelector(".note-toc__indicator")).display,
