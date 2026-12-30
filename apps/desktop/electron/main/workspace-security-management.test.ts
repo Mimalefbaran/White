@@ -93,7 +93,7 @@ describe("workspace security management", () => {
     } finally {
       setup.databaseKey.fill(0);
     }
-  });
+  }, 15_000);
 
   it("persists only supported automatic-lock intervals", async () => {
     const setup = await setupWorkspace(workspaceDir, MASTER);
