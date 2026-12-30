@@ -93,7 +93,7 @@
   width: 206px;
   /* 205 + 1px right border */
   padding: 0 13px;
-  background-color: var(--tab-bg);
+  background-color: var(--bg);
   border-inline: 1px solid transparent;
   color: var(--fg-muted);
   font-size: 12px;
@@ -266,7 +266,7 @@
   margin: 0 auto;
   border-radius: 8px;
   color: var(--fg-muted);
-  background: var(--tab-bg);
+  background: var(--bg);
   cursor: pointer;
 }
 

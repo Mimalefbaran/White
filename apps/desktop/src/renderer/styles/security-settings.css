@@ -901,3 +901,192 @@
   .security-settings__accessibility-option select,
   .security-settings__range-control { width: 100%; max-width: none; }
 }
+
+
+/* General settings shares the same control alignment as the reference layout. */
+.security-settings__general-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  min-height: 86px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+.security-settings__general-copy {
+  min-width: 0;
+}
+.security-settings__general-copy h3 {
+  margin: 0;
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 500;
+}
+.security-settings__general-copy p {
+  max-width: 620px;
+  margin: 8px 0 0;
+  color: var(--fg-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.security-settings__general-option .security-settings__language {
+  flex: 0 1 260px;
+  min-width: 180px;
+}
+.security-settings__general-option .security-settings__language select {
+  width: 100%;
+  max-width: 260px;
+}
+
+@media (max-width: 1080px) {
+  .security-settings {
+    width: 100%;
+    padding-inline: 22px;
+  }
+  .security-settings__layout {
+    grid-template-columns: minmax(148px, 170px) minmax(0, 1fr);
+    column-gap: 22px;
+  }
+  .security-settings__body {
+    max-width: none;
+  }
+}
+
+@media (max-width: 820px) {
+  .security-settings {
+    padding: 32px 22px 28px;
+  }
+  .security-settings__layout {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 24px;
+    min-height: 0;
+  }
+  .security-settings__toc {
+    position: static;
+    top: auto;
+    width: 100%;
+  }
+  .security-settings__header {
+    margin-bottom: 18px;
+  }
+  .security-settings__toc-nav {
+    max-height: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .security-settings__toc-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .security-settings__toc .note-toc__list {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    width: max-content;
+    min-width: 100%;
+    gap: 18px;
+    padding: 0 0 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .security-settings__toc .note-toc__item {
+    flex: 0 0 auto;
+  }
+  .security-settings__toc .note-toc__link {
+    width: auto;
+    min-height: 36px;
+    height: 36px;
+    padding-inline: 0;
+    white-space: nowrap;
+  }
+  .security-settings__body {
+    max-width: none;
+    min-height: 0;
+  }
+  .security-settings__body > .security-settings__section {
+    padding-bottom: 18px;
+  }
+  .security-settings__restore-defaults {
+    margin-top: 28px;
+    padding-top: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .security-settings {
+    padding: 26px 16px 24px;
+  }
+  .security-settings__header h1 {
+    font-size: 21px;
+  }
+  .security-settings__section h2,
+  .security-settings__security-intro h2 {
+    font-size: 24px;
+  }
+  .security-settings__general-option {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px 0;
+  }
+  .security-settings__general-option .security-settings__language {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+  }
+  .security-settings__general-option .security-settings__language select {
+    width: 100%;
+    max-width: none;
+  }
+  #settings-appearance,
+  #settings-general {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 16px;
+  }
+  #settings-appearance > .security-settings__appearance,
+  #settings-general > .security-settings__general-option {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .security-settings__accessibility-option {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .security-settings__accessibility-toggle {
+    align-items: center;
+    flex-direction: row;
+  }
+  .security-settings__accessibility-option select,
+  .security-settings__range-control {
+    width: 100%;
+    max-width: none;
+  }
+  .security-settings__hotkeys-item {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .security-settings__hotkeys-combinations {
+    max-width: 100%;
+    justify-content: flex-start;
+  }
+  .security-settings__section-heading {
+    gap: 12px;
+  }
+  .security-settings__restore-defaults {
+    margin-top: 24px;
+  }
+}
+
+@media (max-width: 380px) {
+  .security-settings {
+    padding-inline: 12px;
+  }
+  .security-settings__toc .note-toc__list {
+    gap: 14px;
+  }
+  .security-settings__toc .note-toc__link {
+    font-size: 12px;
+  }
+}

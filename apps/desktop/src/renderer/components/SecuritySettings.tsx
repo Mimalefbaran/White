@@ -96,10 +96,10 @@ const HOTKEYS: HotkeyDefinition[] = [
 ];
 
 const SETTINGS_SECTION_IDS = [
+  { key: "general", elementId: "settings-general" },
   { key: "accessibility", elementId: "settings-accessibility" },
   { key: "hotkeys", elementId: "settings-hotkeys" },
   { key: "appearance", elementId: "settings-appearance" },
-  { key: "language", elementId: "settings-language-section" },
   { key: "security", elementId: "settings-security" },
 ] as const;
 
@@ -119,6 +119,8 @@ const COPY = {
     restoreDefaults: "Restore defaults",
     restoreDefaultsConfirm: "Restore the default appearance, accessibility and language settings? Security credentials will not change.",
     defaultsRestored: "Default settings restored.",
+    generalTitle: "General",
+    generalCopy: "Basic workspace preferences.",
     appearanceTitle: "Appearance",
     appearanceCopy: "Choose a high-contrast dark or light theme for the entire workspace.",
     darkTheme: "Dark",
@@ -202,6 +204,8 @@ const COPY = {
     restoreDefaults: "بازگردانی تنظیمات پیش‌فرض",
     restoreDefaultsConfirm: "تنظیمات پیش‌فرض ظاهر، دسترس‌پذیری و زبان بازگردانی شود؟ اطلاعات امنیتی تغییر نمی‌کند.",
     defaultsRestored: "تنظیمات پیش‌فرض بازگردانی شد.",
+    generalTitle: "عمومی",
+    generalCopy: "تنظیمات اصلی فضای کاری.",
     appearanceTitle: "رنگ‌بندی و ظاهر",
     appearanceCopy: "حالت تیره یا روشن با کنتراست بالا را برای تمام فضای کاری انتخاب کنید.",
     darkTheme: "تیره",
@@ -291,14 +295,14 @@ export function SecuritySettings({
 }: SecuritySettingsProps) {
   const t = COPY[language];
   const isRTL = language === "fa";
-  const [activeSection, setActiveSection] = useState<string>("accessibility");
+  const [activeSection, setActiveSection] = useState<string>("general");
   const [hotkeyQuery, setHotkeyQuery] = useState("");
   const isMacPlatform = /Mac|iPhone|iPad/.test(window.navigator.platform);
   const navigationSections = [
-    { ...SETTINGS_SECTION_IDS[0], label: t.accessibilityTitle },
-    { ...SETTINGS_SECTION_IDS[1], label: t.hotkeysTitle },
-    { ...SETTINGS_SECTION_IDS[2], label: t.appearanceTitle },
-    { ...SETTINGS_SECTION_IDS[3], label: t.languageTitle },
+    { ...SETTINGS_SECTION_IDS[0], label: t.generalTitle },
+    { ...SETTINGS_SECTION_IDS[1], label: t.accessibilityTitle },
+    { ...SETTINGS_SECTION_IDS[2], label: t.hotkeysTitle },
+    { ...SETTINGS_SECTION_IDS[3], label: t.appearanceTitle },
     { ...SETTINGS_SECTION_IDS[4], label: t.securityTitle },
   ];
   const hotkeyCategories: Array<{ key: HotkeyCategory; label: string }> = [
@@ -667,31 +671,36 @@ export function SecuritySettings({
           </section>
 )}
 
-          {activeSection === "language" && (
-<section id="settings-language-section" data-testid="settings-section-language" className="security-settings__section">
-            <div className="security-settings__section-heading">
-              <div>
-                <h3>{t.languageTitle}</h3>
-                <p>{t.languageCopy}</p>
+          {activeSection === "general" && (
+            <section id="settings-general" data-testid="settings-section-general" className="security-settings__section security-settings__general">
+              <div className="security-settings__section-heading">
+                <div>
+                  <h2>{t.generalTitle}</h2>
+                  <p>{t.generalCopy}</p>
+                </div>
               </div>
-            </div>
-            <div className="security-settings__language">
-              <label htmlFor="settings-language" className="visually-hidden">{t.languageTitle}</label>
-              <select
-                id="settings-language"
-                data-testid="settings-language"
-                aria-label={t.languageTitle}
-                value={language}
-                disabled={busy}
-                onChange={(event) => onLanguageChange(event.target.value as SecurityLanguage)}
-              >
-                <option value="en">English</option>
-                <option value="fa">فارسی</option>
-              </select>
-            </div>
-          </section>
-
-)}
+              <div className="security-settings__general-option">
+                <div className="security-settings__general-copy">
+                  <h3>{t.languageTitle}</h3>
+                  <p>{t.languageCopy}</p>
+                </div>
+                <div className="security-settings__language">
+                  <label htmlFor="settings-language" className="visually-hidden">{t.languageTitle}</label>
+                  <select
+                    id="settings-language"
+                    data-testid="settings-language"
+                    aria-label={t.languageTitle}
+                    value={language}
+                    disabled={busy}
+                    onChange={(event) => onLanguageChange(event.target.value as SecurityLanguage)}
+                  >
+                    <option value="en">English</option>
+                    <option value="fa">فارسی</option>
+                  </select>
+                </div>
+              </div>
+            </section>
+          )}
 
           {activeSection === "security" && (
             <section id="settings-security" data-testid="settings-section-security" className="security-settings__section security-settings__security">

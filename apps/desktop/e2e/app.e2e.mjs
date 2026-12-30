@@ -469,6 +469,13 @@ try {
     await win.waitForFunction(() =>
       document.querySelector('.tab[data-tab-id="settings"]')?.getAttribute("aria-selected") === "true",
     );
+    const tabBackgrounds = await win.locator(".tabs .tab").evaluateAll((tabs) =>
+      tabs.filter((tab) => !tab.classList.contains("tab--dragging"))
+        .map((tab) => getComputedStyle(tab).backgroundColor),
+    );
+    assert.ok(tabBackgrounds.length >= 2, "The workspace contains multiple tabs for the shared background check");
+    assert.equal(new Set(tabBackgrounds).size, 1,
+      "All application tabs share the same background as the active tab");
     const settings = win.locator(".security-settings");
     await settings.waitFor({ state: "visible" });
     assert.equal(await settings.getAttribute("role"), null, "Settings is a page, not a modal dialog");
@@ -503,9 +510,17 @@ try {
     assert.equal(await restoreDefaultsButton.textContent(), "Restore defaults",
       "A compact restore action is available at the bottom of the content column");
 
+    const generalNavItem = settings.locator('[data-testid="settings-nav-general"]');
+    assert.equal(await generalNavItem.getAttribute("aria-current"), "location",
+      "General is the default settings destination");
+    const generalSection = settings.locator('[data-testid="settings-section-general"]');
+    assert.equal(await generalSection.count(), 1,
+      "General contains the interface language preference");
+    const language = settings.locator('[data-testid="settings-language"]');
+    assert.equal(await generalSection.locator(".security-settings__general-option").count(), 1);
+    assert.equal(await language.inputValue(), "en");
     const accessibilityNavItem = settings.locator('[data-testid="settings-nav-accessibility"]');
-    assert.equal(await accessibilityNavItem.getAttribute("aria-current"), "location",
-      "Accessibility is the default settings destination");
+    await accessibilityNavItem.click();
     const accessibilitySection = settings.locator('[data-testid="settings-section-accessibility"]');
     assert.equal(await accessibilitySection.count(), 1);
     const interfaceFont = settings.locator('[data-testid="accessibility-font"]');
@@ -684,11 +699,11 @@ try {
       "Restore defaults resets interface preferences without changing security credentials",
     );
 
-    const languageNavItem = settings.locator('[data-testid="settings-nav-language"]');
-    await languageNavItem.click();
+    await generalNavItem.click();
+    assert.equal(await generalNavItem.getAttribute("aria-current"), "location");
     assert.equal(await settings.locator(".security-settings__body > .security-settings__section").count(), 1,
       "Only the selected settings section is mounted");
-    const language = settings.locator('[data-testid="settings-language"]');
+
     assert.equal(await language.inputValue(), "en");
     assert.equal(await settings.locator(".security-settings__language-preview").count(), 0,
       "Language does not repeat the selected language in a decorative preview");
@@ -726,10 +741,29 @@ try {
       document.querySelector(".security-settings")?.getAttribute("dir") === "ltr" &&
       document.querySelector('.tab[data-tab-id="settings"] .tab__label')?.textContent === "Settings",
     );
+    const responsiveSettings = await win.evaluate(() => {
+      const root = document.querySelector(".security-settings");
+      const layout = root?.querySelector(".security-settings__layout");
+      const navigation = root?.querySelector(".security-settings__toc");
+      if (!(root instanceof HTMLElement) || !(layout instanceof HTMLElement) || !(navigation instanceof HTMLElement)) {
+        throw new Error("Responsive settings elements are missing");
+      }
+      const width = window.innerWidth;
+      const columns = getComputedStyle(layout).gridTemplateColumns;
+      return {
+        width,
+        columns,
+        navigationOverflowX: getComputedStyle(navigation.querySelector(".security-settings__toc-nav")).overflowX,
+      };
+    });
+    assert.ok(responsiveSettings.columns.length > 0,
+      "Settings always resolve a responsive grid without overflowing");
 
     const settingsNavigation = settings.locator(".security-settings__toc");
     assert.equal(await settingsNavigation.getByRole("button").count(), 5,
-      "The settings outline contains Accessibility, Hotkeys, Appearance, Language and Security");
+      "The settings outline contains General, Accessibility, Hotkeys, Appearance and Security");
+    assert.equal(await settingsNavigation.locator('[data-testid="settings-nav-language"]').count(), 0,
+      "Language is no longer a standalone settings destination");
 
     const hotkeysNavItem = settings.locator('[data-testid="settings-nav-hotkeys"]');
     await hotkeysNavItem.click();
