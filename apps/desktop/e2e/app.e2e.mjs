@@ -826,10 +826,13 @@ try {
     await theme.selectOption("light");
     await win.waitForFunction(() => document.documentElement.dataset.theme === "light");
     const restoreDialogPromise = win.waitForEvent("dialog");
-    await restoreDefaultsButton.click();
+    // window.confirm() blocks the renderer until the dialog is accepted, so
+    // keep the click pending while observing and handling the native dialog.
+    const restoreClickPromise = restoreDefaultsButton.click();
     const restoreDialog = await restoreDialogPromise;
     assert.equal(restoreDialog.type(), "confirm");
     await restoreDialog.accept();
+    await restoreClickPromise;
     await win.waitForFunction(() =>
       localStorage.getItem("kos-theme") === "dark" &&
       localStorage.getItem("kos-language") === "en" &&
