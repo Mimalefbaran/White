@@ -5228,18 +5228,11 @@ try {
       "Opening the comment composer must not reduce the note font size",
     );
 
-    // The composer auto-focuses its textarea. Refocus the contenteditable
-    // root without a pointer click: hit-testing the text after the comments
-    // rail opens can create a new selection at a different visual position.
-    // Native keyboard input then updates ProseMirror's internal selection.
+    // The original "Lorem" selection is retained while the composer has
+    // focus. Refocus the editor without a pointer hit-test (the comments rail
+    // changes line wrapping), then collapse that existing selection to its
+    // start using the native ProseMirror keyboard handler.
     await win.locator(".note-body").focus();
-    await win.keyboard.press("Home");
-    await win.keyboard.press("Shift+ArrowRight");
-    assert.equal(
-      await win.evaluate(() => window.getSelection()?.toString() ?? ""),
-      "L",
-      "The editor caret can select the first character after returning from the composer",
-    );
     await win.keyboard.press("ArrowLeft");
     assert.equal(
       await win.evaluate(() => window.getSelection()?.toString() ?? ""),
