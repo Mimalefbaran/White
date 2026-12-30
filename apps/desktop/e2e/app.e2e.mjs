@@ -5332,11 +5332,28 @@ try {
       }, index);
     };
 
-    await links.nth(1).click();
+    // Begin at the top so the second pointerdown of the double-click happens
+    // while smooth heading navigation is still in flight.
+    await win.locator(".main").evaluate((element) => { element.scrollTop = 0; });
     await win.waitForFunction(() =>
-      document.querySelectorAll(".note-toc__link")[1]?.getAttribute("aria-current") === "location",
+      document.querySelector(".note-toc__link")?.getAttribute("aria-current") === "location",
     );
-    await waitForIndicatorAt(1);
+    await waitForIndicatorAt(0);
+
+    const doubleClickDestinationTop = await win.locator(".note-toc__item").nth(1).evaluate((item) => {
+      const list = item.closest(".note-toc__list");
+      if (!(list instanceof HTMLElement)) throw new Error("The TOC list is missing");
+      return item.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    });
+    await indicator.evaluate((element) => {
+      const probe = { tops: [], observer: null };
+      probe.observer = new MutationObserver(() => {
+        const match = element.style.transform.match(/translateY\\(([-\\d.]+)px\\)/);
+        if (match) probe.tops.push(Number(match[1]));
+      });
+      probe.observer.observe(element, { attributes: true, attributeFilter: ["style"] });
+      window.__noteTocIndicatorProbe = probe;
+    });
 
     await links.nth(1).dblclick();
     const summary = toc.locator(".note-toc__summary");
@@ -5345,6 +5362,19 @@ try {
     assert.match(
       await summary.locator(".note-toc__summary-text").textContent() ?? "",
       /This paragraph explains the second section/,
+    );
+    await waitForIndicatorAt(1);
+    await win.waitForTimeout(100);
+    const doubleClickIndicatorTops = await indicator.evaluate((element) => {
+      const probe = window.__noteTocIndicatorProbe;
+      probe?.observer.disconnect();
+      delete window.__noteTocIndicatorProbe;
+      return probe?.tops ?? [];
+    });
+    assert.ok(doubleClickIndicatorTops.length > 0, "The double-click updates the TOC indicator position");
+    assert.ok(
+      doubleClickIndicatorTops.every((top) => Math.abs(top - doubleClickDestinationTop) < 1),
+      "The second click must not release heading navigation and pull the indicator back to the first row",
     );
     await summary.getByRole("button", { name: "Close summary" }).click();
     assert.equal(await toc.locator(".note-toc__summary").count(), 0);
