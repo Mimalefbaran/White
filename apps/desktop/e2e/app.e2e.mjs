@@ -5349,7 +5349,7 @@ try {
       const probe = { tops: [], observer: null };
       probe.observer = new MutationObserver(() => {
         const match = element.style.transform.match(/-?[0-9.]+/);
-        if (match) probe.tops.push(Number(match[1]));
+        if (match) probe.tops.push(Number(match[0]));
       });
       probe.observer.observe(element, { attributes: true, attributeFilter: ["style"] });
       window.__noteTocIndicatorProbe = probe;
