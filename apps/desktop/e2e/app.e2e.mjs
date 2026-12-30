@@ -585,6 +585,8 @@ try {
     assert.equal(await settings.locator(".security-settings__body > .security-settings__section").count(), 1);
     assert.equal(await settings.locator(".security-settings__body > .security-settings__section").getAttribute("data-testid"), "settings-section-appearance");
     assert.equal(await appearanceNavItem.getAttribute("aria-current"), "location");
+    assert.equal(await settings.locator(".security-settings__footer").count(), 0,
+      "Security-only actions are not shown in Appearance or Language");
 
     const separators = await settings.locator(".security-settings__section").evaluateAll((sections) =>
       sections.map((section) => Number.parseFloat(getComputedStyle(section).borderBottomWidth)),
@@ -596,6 +598,8 @@ try {
     );
 
     await securityNavItem.click();
+    assert.equal(await settings.locator(".security-settings__footer").count(), 1,
+      "The workspace lock action is grouped with the other security controls");
     const autoLock = settings.locator('[data-testid="settings-auto-lock"]');
     await autoLock.selectOption("30");
     await win.waitForFunction(() =>
