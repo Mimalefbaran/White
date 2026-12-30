@@ -5228,28 +5228,23 @@ try {
       "Opening the comment composer must not reduce the note font size",
     );
 
-    // The composer auto-focuses its textarea. Restore an exact caret at the
-    // start of the annotated text while leaving the separately saved comment
-    // range intact; type the character through the real keyboard below.
-    await boldText.evaluate((element) => {
-      const editor = element.closest(".note-body");
-      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-      const firstText = walker.nextNode();
-      const selection = window.getSelection();
-      if (!(editor instanceof HTMLElement) || !(firstText instanceof Text) || !selection) {
-        throw new Error("The annotated text cannot receive an insertion caret");
-      }
-      editor.focus();
-      selection.collapse(firstText, 0);
-    });
-    await win.waitForFunction(() => {
-      const selected = window.getSelection();
-      const annotatedText = document.querySelector(".note-body strong");
-      return selected?.isCollapsed === true &&
-        selected.anchorOffset === 0 &&
-        selected.anchorNode instanceof Text &&
-        Boolean(annotatedText?.contains(selected.anchorNode));
-    });
+    // The composer auto-focuses its textarea. Return focus to the annotated
+    // text and use ProseMirror's keyboard handling to place and collapse the
+    // caret, keeping its internal selection in sync with the browser selection.
+    await boldText.click({ position: { x: 1, y: 7 } });
+    await win.keyboard.press("Home");
+    await win.keyboard.press("Shift+ArrowRight");
+    assert.equal(
+      await win.evaluate(() => window.getSelection()?.toString() ?? ""),
+      "L",
+      "The editor caret can select the first character after returning from the composer",
+    );
+    await win.keyboard.press("ArrowLeft");
+    assert.equal(
+      await win.evaluate(() => window.getSelection()?.toString() ?? ""),
+      "",
+      "The editor caret is collapsed at the start before inserting text",
+    );
     assert.equal(await boldText.textContent(), "Lorem Ipsum",
       "The original annotated text is intact before insertion");
     await win.keyboard.type("X");
