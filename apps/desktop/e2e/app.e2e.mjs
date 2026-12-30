@@ -1064,6 +1064,11 @@ try {
     await reopenedSettingsTab.waitFor({ state: "visible" });
     const reopenedSettings = win.locator(".security-settings");
     await reopenedSettings.waitFor({ state: "visible" });
+    // Settings now opens on General; the automatic-lock control only exists
+    // after navigating back to the Security section.
+    await reopenedSettings.locator('[data-testid="settings-nav-security"]').click();
+    const reopenedAutoLock = reopenedSettings.locator('[data-testid="settings-auto-lock"]');
+    await reopenedAutoLock.waitFor({ state: "visible" });
     await win.waitForFunction(() =>
       document.querySelector('[data-testid="settings-auto-lock"]')?.value === "30",
     );
