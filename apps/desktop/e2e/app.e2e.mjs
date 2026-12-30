@@ -5348,7 +5348,7 @@ try {
     await indicator.evaluate((element) => {
       const probe = { tops: [], observer: null };
       probe.observer = new MutationObserver(() => {
-        const match = element.style.transform.match(/translateY\\(([-\\d.]+)px\\)/);
+        const match = element.style.transform.match(/-?[0-9.]+/);
         if (match) probe.tops.push(Number(match[1]));
       });
       probe.observer.observe(element, { attributes: true, attributeFilter: ["style"] });
