@@ -1,7 +1,7 @@
 /**
  * End-to-end check of the real desktop app (Electron + renderer + core + SQLite).
  *
- *   pnpm build && pnpm test:e2e
+ *   pnpm test:e2e  (the root script always rebuilds the Electron app first)
  *
  * Linux CI without a display: xvfb-run -a pnpm test:e2e  (a larger virtual
  * screen, e.g. -s "-screen 0 3000x2000x24", keeps the 1280x800 window intact).

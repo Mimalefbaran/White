@@ -14,7 +14,7 @@
     "start": "pnpm --filter @kos/desktop start",
     "typecheck": "pnpm -r --workspace-concurrency=1 typecheck",
     "test": "pnpm -r --workspace-concurrency=1 test",
-    "test:e2e": "pnpm --filter @kos/desktop test:e2e"
+    "test:e2e": "pnpm build && pnpm --filter @kos/desktop test:e2e"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
