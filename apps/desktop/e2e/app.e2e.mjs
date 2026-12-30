@@ -5232,11 +5232,11 @@ try {
     // start of the annotated text while leaving the separately saved comment
     // range intact; type the character through the real keyboard below.
     await boldText.evaluate((element) => {
-      const editor = element.closest<HTMLElement>(".note-body");
+      const editor = element.closest(".note-body");
       const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
       const firstText = walker.nextNode();
       const selection = window.getSelection();
-      if (!editor || !(firstText instanceof Text) || !selection) {
+      if (!(editor instanceof HTMLElement) || !(firstText instanceof Text) || !selection) {
         throw new Error("The annotated text cannot receive an insertion caret");
       }
       editor.focus();
