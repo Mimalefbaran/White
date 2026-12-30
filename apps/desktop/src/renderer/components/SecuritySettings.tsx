@@ -507,6 +507,12 @@ export function SecuritySettings({
                   </button>
                 </div>
               </section>
+              <footer className="security-settings__footer">
+                <span>{t.local}</span>
+                <button type="button" className="security-settings__lock" onClick={() => void handleLock()} disabled={busy}>
+                  {busyAction === "lock" ? t.working : t.lock}
+                </button>
+              </footer>
             </section>
           )}
 
@@ -516,12 +522,6 @@ export function SecuritySettings({
           {error && <p className="security-settings__error" role="alert">{error}</p>}
         </div>
 
-        <footer className="security-settings__footer">
-          <span>{t.local}</span>
-          <button type="button" className="security-settings__lock" onClick={() => void handleLock()} disabled={busy}>
-            {busyAction === "lock" ? t.working : t.lock}
-          </button>
-        </footer>
     </section>
   );
 }
