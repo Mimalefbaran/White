@@ -1727,6 +1727,76 @@ try {
     assert.deepEqual(await win.locator(".note-header__actions .note-action").allTextContents(), ["Add Icon"]);
   });
 
+  await step("note header actions retain readable contrast in both themes", async () => {
+    const originalTheme = await win.evaluate(() => document.documentElement.dataset.theme || "dark");
+    const measurements = {};
+
+    try {
+      for (const theme of ["light", "dark"]) {
+        await win.evaluate((nextTheme) => {
+          document.documentElement.dataset.theme = nextTheme;
+        }, theme);
+
+        measurements[theme] = await win.evaluate(() => {
+          const toRgb = (value) => {
+            const channels = value.match(/[\\d.]+/g)?.slice(0, 3).map(Number);
+            if (!channels || channels.length !== 3) throw new Error("Unexpected computed color: " + value);
+            return channels;
+          };
+          const luminance = (value) => {
+            const rgb = toRgb(value).map((channel) => {
+              const normalized = channel / 255;
+              return normalized <= 0.04045
+                ? normalized / 12.92
+                : ((normalized + 0.055) / 1.055) ** 2.4;
+            });
+            return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+          };
+          const background = getComputedStyle(document.body).backgroundColor;
+          const backgroundLuminance = luminance(background);
+          const controls = Array.from(document.querySelectorAll(
+            ".note-header__actions .note-action, .note-header .new-property",
+          ));
+          if (controls.length !== 2) {
+            throw new Error("Expected Add Icon and New Property controls, found " + controls.length);
+          }
+
+          return controls.map((element) => {
+            const style = getComputedStyle(element);
+            const icon = element.querySelector("svg");
+            const foregroundLuminance = luminance(style.color);
+            return {
+              label: element.textContent.trim(),
+              contrast: (Math.max(foregroundLuminance, backgroundLuminance) + 0.05) /
+                (Math.min(foregroundLuminance, backgroundLuminance) + 0.05),
+              opacity: Number(style.opacity),
+              fontWeight: Number(style.fontWeight),
+              iconWidth: icon ? Number.parseFloat(getComputedStyle(icon).width) : 0,
+              iconStrokeWidth: icon ? Number.parseFloat(getComputedStyle(icon).strokeWidth) : 0,
+            };
+          });
+        });
+
+        for (const control of measurements[theme]) {
+          assert.ok(
+            control.contrast >= 4.5,
+            theme + " " + control.label + " contrast must meet WCAG AA: " + JSON.stringify(control),
+          );
+          assert.equal(control.opacity, 1,
+            theme + " " + control.label + " must not be faded by disabled opacity");
+          assert.ok(control.fontWeight >= 500,
+            theme + " " + control.label + " text must remain visually legible");
+          assert.ok(control.iconWidth >= 14 && control.iconStrokeWidth >= 1.5,
+            theme + " " + control.label + " icon must remain clearly visible");
+        }
+      }
+    } finally {
+      await win.evaluate((theme) => {
+        document.documentElement.dataset.theme = theme;
+      }, originalTheme);
+    }
+  });
+
   await step("the note pane still scrolls vertically without a cover layout", async () => {
     const scrollState = await win.locator(".main").evaluate((main) => {
       const page = main.querySelector(".page");
