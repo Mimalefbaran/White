@@ -757,7 +757,7 @@
 }
 .security-settings__toc .note-toc__link:hover { background: transparent; }
 .security-settings__toc .note-toc__link[aria-current="location"] {
-  background: transparent;
+  background: var(--surface-hover);
   font-weight: 600;
 }
 .security-settings__body {
