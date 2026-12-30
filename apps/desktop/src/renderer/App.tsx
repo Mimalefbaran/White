@@ -29,6 +29,7 @@ import { DESIGN_FIXTURE, UNTITLED } from "./design";
 import { useNote } from "./useNote";
 import { EditorContextMenu } from "./components/EditorContextMenu";
 import { PAGE_IMAGE_SPACE } from "./components/page-image-spacing";
+import { InactivityLock } from "./inactivity-lock";
 
 const PAGE_IMAGE_DEFAULT_WIDTH = 480;
 
@@ -72,41 +73,41 @@ export function App() {
 
   useEffect(() => {
     if (autoLockMinutes <= 0) return;
-    let timer: number | undefined;
+
+    const inactivityLock = new InactivityLock({
+      timeoutMs: autoLockMinutes * 60_000,
+      onLock: () => window.kos.security.lock(),
+      onError: (error) => console.error("[security] Automatic lock failed:", error),
+    });
     let lastPointerMove = 0;
-    const scheduleLock = () => {
-      if (timer !== undefined) window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        void window.kos.security.lock().catch((error: unknown) => {
-          console.error("[security] Automatic lock failed:", error);
-        });
-      }, autoLockMinutes * 60_000);
-    };
+    const onActivity = () => inactivityLock.activity();
     const onPointerMove = () => {
       const now = Date.now();
       if (now - lastPointerMove < 900) return;
       lastPointerMove = now;
-      scheduleLock();
+      inactivityLock.activity();
     };
     const onVisibilityChange = () => {
-      if (document.visibilityState === "hidden") scheduleLock();
+      // Becoming visible is a chance to catch up if the OS throttled timers
+      // while the window was in the background. Hiding is not user activity.
+      inactivityLock.visibilityChanged(document.visibilityState === "visible");
     };
 
-    window.addEventListener("pointerdown", scheduleLock);
+    window.addEventListener("pointerdown", onActivity);
     window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("keydown", scheduleLock);
-    window.addEventListener("wheel", scheduleLock, { passive: true });
-    window.addEventListener("touchstart", scheduleLock, { passive: true });
+    window.addEventListener("keydown", onActivity);
+    window.addEventListener("wheel", onActivity, { passive: true });
+    window.addEventListener("touchstart", onActivity, { passive: true });
     document.addEventListener("visibilitychange", onVisibilityChange);
-    scheduleLock();
+    inactivityLock.start();
 
     return () => {
-      if (timer !== undefined) window.clearTimeout(timer);
-      window.removeEventListener("pointerdown", scheduleLock);
+      inactivityLock.stop();
+      window.removeEventListener("pointerdown", onActivity);
       window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("keydown", scheduleLock);
-      window.removeEventListener("wheel", scheduleLock);
-      window.removeEventListener("touchstart", scheduleLock);
+      window.removeEventListener("keydown", onActivity);
+      window.removeEventListener("wheel", onActivity);
+      window.removeEventListener("touchstart", onActivity);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [autoLockMinutes]);
