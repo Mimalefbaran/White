@@ -689,21 +689,33 @@ try {
     );
 
     await interfaceFont.selectOption("inter");
-    await readingFontSize.evaluate((input) => {
-      input.value = "16";
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    await win.waitForFunction(() =>
+      document.documentElement.dataset.interfaceFont === "inter",
+    );
+
+    // Return the controlled range input through real keyboard events as well;
+    // assigning input.value directly does not reliably update React state.
+    await readingFontSize.focus();
+    for (let step = 0; step < 4; step += 1) {
+      await readingFontSize.press("ArrowLeft");
+    }
+    assert.equal(await readingFontSize.inputValue(), "16");
+    await win.waitForFunction(() =>
+      document.documentElement.style.getPropertyValue("--reading-font-size") === "16px",
+    );
+
     await highContrastToggle.uncheck();
+    await win.waitForFunction(() =>
+      document.documentElement.dataset.highContrast === "false",
+    );
     await underlineLinksToggle.check();
+    await win.waitForFunction(() =>
+      document.documentElement.dataset.underlineLinks === "true",
+    );
     await reduceMotionToggle.uncheck();
-    await win.waitForFunction(() => {
-      const root = document.documentElement;
-      return root.dataset.interfaceFont === "inter" &&
-        root.dataset.highContrast === "false" &&
-        root.dataset.underlineLinks === "true" &&
-        root.dataset.reducedMotion === "false" &&
-        root.style.getPropertyValue("--reading-font-size") === "16px";
-    });
+    await win.waitForFunction(() =>
+      document.documentElement.dataset.reducedMotion === "false",
+    );
 
     const appearanceNavItem = settings.locator('[data-testid="settings-nav-appearance"]');
     await appearanceNavItem.click();
