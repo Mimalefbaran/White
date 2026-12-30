@@ -472,6 +472,72 @@ try {
     const settings = win.locator(".security-settings");
     await settings.waitFor({ state: "visible" });
     assert.equal(await settings.getAttribute("role"), null, "Settings is a page, not a modal dialog");
+
+    const accessibilityNavItem = settings.locator('[data-testid="settings-nav-accessibility"]');
+    assert.equal(await accessibilityNavItem.getAttribute("aria-current"), "location",
+      "Accessibility is the default settings destination");
+    const accessibilitySection = settings.locator('[data-testid="settings-section-accessibility"]');
+    assert.equal(await accessibilitySection.count(), 1);
+    const interfaceFont = settings.locator('[data-testid="accessibility-font"]');
+    const readingFontSize = settings.locator('[data-testid="accessibility-font-size"]');
+    const readingFontSizeValue = settings.locator('[data-testid="accessibility-font-size-value"]');
+    const highContrastToggle = settings.locator('[data-testid="accessibility-high-contrast"]');
+    const underlineLinksToggle = settings.locator('[data-testid="accessibility-underline-links"]');
+    const reduceMotionToggle = settings.locator('[data-testid="accessibility-reduce-motion"]');
+
+    assert.equal(await interfaceFont.inputValue(), "inter");
+    assert.equal(await readingFontSize.inputValue(), "16");
+    assert.equal(await readingFontSizeValue.textContent(), "16px");
+    assert.equal(await highContrastToggle.isChecked(), false);
+    assert.equal(await underlineLinksToggle.isChecked(), true);
+    assert.equal(await reduceMotionToggle.isChecked(), false);
+
+    await interfaceFont.selectOption("system");
+    await readingFontSize.evaluate((input) => {
+      input.value = "20";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await highContrastToggle.check();
+    await underlineLinksToggle.uncheck();
+    await reduceMotionToggle.check();
+    await win.waitForFunction(() => {
+      const root = document.documentElement;
+      return root.dataset.interfaceFont === "system" &&
+        root.dataset.highContrast === "true" &&
+        root.dataset.underlineLinks === "false" &&
+        root.dataset.reducedMotion === "true" &&
+        root.style.getPropertyValue("--reading-font-size") === "20px";
+    });
+    assert.equal(await readingFontSizeValue.textContent(), "20px");
+    assert.deepEqual(
+      await win.evaluate(() => JSON.parse(localStorage.getItem("kos-accessibility") || "{}")),
+      {
+        interfaceFont: "system",
+        fontSize: 20,
+        highContrast: true,
+        underlineLinks: false,
+        reduceMotion: true,
+      },
+      "Accessibility changes are persisted as a single workspace preference",
+    );
+
+    await interfaceFont.selectOption("inter");
+    await readingFontSize.evaluate((input) => {
+      input.value = "16";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await highContrastToggle.uncheck();
+    await underlineLinksToggle.check();
+    await reduceMotionToggle.uncheck();
+    await win.waitForFunction(() => {
+      const root = document.documentElement;
+      return root.dataset.interfaceFont === "inter" &&
+        root.dataset.highContrast === "false" &&
+        root.dataset.underlineLinks === "true" &&
+        root.dataset.reducedMotion === "false" &&
+        root.style.getPropertyValue("--reading-font-size") === "16px";
+    });
+
     const theme = settings.locator('[data-testid="settings-theme"]');
     assert.equal(await theme.inputValue(), "dark");
     assert.equal(await settings.locator(".security-settings__option-preview").count(), 0,
@@ -507,6 +573,11 @@ try {
     assert.ok(darkContrast.muted >= 4.5, "dark muted text must meet WCAG AA: " + JSON.stringify(darkContrast));
     assert.ok(darkContrast.action >= 4.5, "dark primary action must meet WCAG AA: " + JSON.stringify(darkContrast));
 
+    await highContrastToggle.check();
+    const highContrastDark = await measureThemeContrast();
+    assert.ok(highContrastDark.muted >= 7,
+      "dark high-contrast secondary text must remain strongly legible: " + JSON.stringify(highContrastDark));
+
     await theme.selectOption("light");
     await win.waitForFunction(() => document.documentElement.dataset.theme === "light");
     assert.equal(await win.evaluate(() => localStorage.getItem("kos-theme")), "light");
@@ -514,6 +585,10 @@ try {
     assert.ok(lightContrast.primary >= 7, "light primary text must meet WCAG AAA: " + JSON.stringify(lightContrast));
     assert.ok(lightContrast.muted >= 4.5, "light muted text must meet WCAG AA: " + JSON.stringify(lightContrast));
     assert.ok(lightContrast.action >= 4.5, "light primary action must meet WCAG AA: " + JSON.stringify(lightContrast));
+    const highContrastLight = await measureThemeContrast();
+    assert.ok(highContrastLight.muted >= 7,
+      "light high-contrast secondary text must remain strongly legible: " + JSON.stringify(highContrastLight));
+    await highContrastToggle.uncheck();
 
     await theme.selectOption("dark");
     await win.waitForFunction(() => document.documentElement.dataset.theme === "dark");
@@ -558,8 +633,8 @@ try {
     );
 
     const settingsNavigation = settings.locator(".security-settings__toc");
-    assert.equal(await settingsNavigation.getByRole("button").count(), 3,
-      "The settings outline contains only Appearance, Language and Security");
+    assert.equal(await settingsNavigation.getByRole("button").count(), 4,
+      "The settings outline contains Accessibility, Appearance, Language and Security");
     assert.ok(await settingsNavigation.isVisible(),
       "Settings navigation remains visible beside the settings content on desktop");
     const securityNavItem = settingsNavigation.getByRole("button", { name: "Security", exact: true });
