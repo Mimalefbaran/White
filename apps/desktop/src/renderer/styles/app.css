@@ -126,7 +126,35 @@
 }
 
 .tab--active::before {
+  top: -2px;
+  height: 4px;
+  border-radius: 4px;
   background: var(--fg);
+}
+
+/* Independent tabs reveal a muted indicator that rises into the active-tab
+   position on hover, then settles back below the edge when the pointer leaves. */
+.tab:not(.tab--active):not(.tab--grouped)::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 0 12px auto;
+  top: -2px;
+  height: 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fg-muted) 58%, transparent);
+  opacity: 0;
+  transform: translateY(5px);
+  pointer-events: none;
+  transition:
+    transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 180ms ease;
+}
+
+.tab:not(.tab--active):not(.tab--grouped):hover::before,
+.tab:not(.tab--active):not(.tab--grouped):focus-visible::before {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .tab--grouped::before {
@@ -599,6 +627,7 @@
 @media (prefers-reduced-motion: reduce) {
   .tab--active::before,
   .tab--grouped::before,
+  .tab:not(.tab--active):not(.tab--grouped)::before,
   .tab--grouped.tab--group-indicator-hovered::before,
   .tab__group-name,
   .tab__group-name-input,

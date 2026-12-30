@@ -461,6 +461,65 @@ try {
     assert.equal(await win.locator(".note-toc").count(), 0);
   });
 
+  await step("active and hovered inactive tabs use rising indicators", async () => {
+    const activeTab = win.locator('[data-tab-id="note"]');
+    const inactiveTab = win.locator('[data-tab-id="calendar"]');
+    const resting = await inactiveTab.evaluate((element) => {
+      const indicator = getComputedStyle(element, "::before");
+      return {
+        opacity: indicator.opacity,
+        height: indicator.height,
+        top: indicator.top,
+        radius: indicator.borderTopLeftRadius,
+        background: indicator.backgroundColor,
+        transform: indicator.transform,
+        transition: indicator.transition,
+      };
+    });
+    const active = await activeTab.evaluate((element) => {
+      const indicator = getComputedStyle(element, "::before");
+      return {
+        height: indicator.height,
+        top: indicator.top,
+        radius: indicator.borderTopLeftRadius,
+      };
+    });
+    assert.deepEqual(active, {
+      height: "4px",
+      top: "-2px",
+      radius: "4px",
+    }, "the active indicator uses the 4px raised treatment");
+    assert.equal(resting.opacity, "0", "an inactive indicator stays hidden before hover");
+    assert.equal(resting.height, "4px");
+    assert.equal(resting.top, "-2px");
+    assert.equal(resting.radius, "4px");
+    assert.notEqual(resting.background, "rgba(0, 0, 0, 0)");
+    assert.match(resting.transition, /transform/);
+    const restingY = Number(resting.transform.match(/matrix\\([^,]+,[^,]+,[^,]+,[^,]+,[^,]+,\\s*(-?[\\d.]+)\\)/)?.[1]);
+    assert.equal(restingY, 5, "the hidden indicator rests below its final position");
+
+    await inactiveTab.hover({ position: { x: 100, y: 24 } });
+    await win.waitForFunction(() => {
+      const element = document.querySelector('[data-tab-id="calendar"]');
+      if (!element) return false;
+      const indicator = getComputedStyle(element, "::before");
+      const match = indicator.transform.match(/matrix\\([^,]+,[^,]+,[^,]+,[^,]+,[^,]+,\\s*(-?[\\d.]+)\\)/);
+      return indicator.opacity === "1" && match && Math.abs(Number(match[1])) < 0.1;
+    });
+    const hovered = await inactiveTab.evaluate((element) => {
+      const indicator = getComputedStyle(element, "::before");
+      return {
+        opacity: indicator.opacity,
+        transform: indicator.transform,
+        background: indicator.backgroundColor,
+      };
+    });
+    const hoveredY = Number(hovered.transform.match(/matrix\\([^,]+,[^,]+,[^,]+,[^,]+,[^,]+,\\s*(-?[\\d.]+)\\)/)?.[1]);
+    assert.equal(hovered.opacity, "1");
+    assert.ok(hoveredY < restingY, "the indicator moves upward as the tab is hovered");
+    assert.notEqual(hovered.background, activeTab ? "rgb(247, 247, 247)" : "rgba(0, 0, 0, 0)");
+  });
+
 
   await step("security settings are a regular tab with minimal 1px separators", async () => {
     await win.getByRole("button", { name: "Settings" }).click();
@@ -1668,8 +1727,8 @@ try {
     assert.notEqual(initialIndicators.inactive, "rgba(0, 0, 0, 0)");
     assert.equal(initialIndicators.activeOpacity, "1");
     assert.equal(initialIndicators.inactiveOpacity, "1");
-    assert.equal(initialIndicators.activeRadius, 1, "the compact indicator starts with corners matched to its 2px height");
-    assert.equal(initialIndicators.inactiveRadius, 1);
+    assert.equal(initialIndicators.activeRadius, 4, "the active indicator uses the raised 4px treatment");
+    assert.equal(initialIndicators.inactiveRadius, 1, "inactive group indicators retain their compact group marker");
     assert.notEqual(initialIndicators.active, initialIndicators.inactive);
 
     // The rename control stays mounted at opacity 0 so its CSS transition can
