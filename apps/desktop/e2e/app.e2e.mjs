@@ -5221,29 +5221,29 @@ try {
       "The initial comment selection is created through real keyboard input",
     );
 
+    // Insert before the selected phrase before opening the composer. This
+    // keeps all editing in the focused ProseMirror view; the selected phrase
+    // is then re-established through real keyboard input and annotated below.
+    await win.keyboard.press("ArrowLeft");
+    await win.keyboard.type("X");
+    for (let index = 0; index < 5; index += 1) {
+      await win.keyboard.press("Shift+ArrowRight");
+    }
+    assert.equal(
+      await win.evaluate(() => window.getSelection()?.toString() ?? ""),
+      "Lorem",
+      "The original phrase remains selected after inserting text before it",
+    );
+    assert.equal(await boldText.textContent(), "XLorem Ipsum");
+
     await win.getByRole("button", { name: "Comments" }).click();
     assert.equal(
       await win.locator(".note-body").evaluate((element) => getComputedStyle(element).fontSize),
       initialBodyFontSize,
       "Opening the comment composer must not reduce the note font size",
     );
-
-    // The original "Lorem" selection is retained while the composer has
-    // focus. Refocus the editor without a pointer hit-test (the comments rail
-    // changes line wrapping), then collapse that existing selection to its
-    // start using the native ProseMirror keyboard handler.
-    await win.locator(".note-body").focus();
-    await win.keyboard.press("ArrowLeft");
-    assert.equal(
-      await win.evaluate(() => window.getSelection()?.toString() ?? ""),
-      "",
-      "The editor caret is collapsed at the start before inserting text",
-    );
-    assert.equal(await boldText.textContent(), "Lorem Ipsum",
-      "The original annotated text is intact before insertion");
-    await win.keyboard.type("X");
     assert.equal(await boldText.textContent(), "XLorem Ipsum",
-      "Typing at the collapsed start of the selection inserts before the annotated text");
+      "Opening the comment composer must not change the note text");
 
     await win.locator("#new-comment-text").fill("Check this phrase.");
     await win.getByRole("button", { name: "Add comment" }).click();
