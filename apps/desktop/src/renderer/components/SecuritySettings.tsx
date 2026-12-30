@@ -415,7 +415,7 @@ export function SecuritySettings({
                   <input
                     id="settings-confirm-password"
                     data-testid="settings-confirm-password"
-                    type="password"
+                    type={showPassphrases ? "text" : "password"}
                     autoComplete="new-password"
                     minLength={12}
                     maxLength={1024}
