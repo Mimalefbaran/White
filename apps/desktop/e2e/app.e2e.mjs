@@ -538,6 +538,8 @@ try {
         root.style.getPropertyValue("--reading-font-size") === "16px";
     });
 
+    const appearanceNavItem = settings.locator('[data-testid="settings-nav-appearance"]');
+    await appearanceNavItem.click();
     const theme = settings.locator('[data-testid="settings-theme"]');
     assert.equal(await theme.inputValue(), "dark");
     assert.equal(await settings.locator(".security-settings__option-preview").count(), 0,
@@ -663,7 +665,6 @@ try {
     assert.equal(await settings.locator(".security-settings__setting-row").count(), 0,
       "Automatic lock does not repeat the selected timeout below its control");
 
-    const appearanceNavItem = settingsNavigation.getByRole("button", { name: "Appearance", exact: true });
     await appearanceNavItem.click();
     assert.equal(await settings.locator(".security-settings__body > .security-settings__section").count(), 1);
     assert.equal(await settings.locator(".security-settings__body > .security-settings__section").getAttribute("data-testid"), "settings-section-appearance");
