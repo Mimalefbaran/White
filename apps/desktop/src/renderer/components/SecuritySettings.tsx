@@ -263,12 +263,7 @@ export function SecuritySettings({
   };
 
   const updateAccessibility = (patch: Partial<AccessibilityPreferences>) => {
-    setAccessibility((current) => {
-      const next = { ...current, ...patch };
-      window.localStorage.setItem("kos-accessibility", JSON.stringify(next));
-      applyAccessibilityPreferences(next);
-      return next;
-    });
+    setAccessibility((current) => ({ ...current, ...patch }));
   };
 
   useEffect(() => {
