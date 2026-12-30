@@ -227,7 +227,8 @@
 .security-settings__form input,
 .security-settings__restore-fields input,
 .security-settings__restore-fields select,
-.security-settings__body > .security-settings__section > select {
+.security-settings__body > .security-settings__section > select,
+.security-settings__security-group > select {
   width: 100%;
   min-width: 0;
   height: 36px;
@@ -248,7 +249,8 @@
 .security-settings__form input:focus,
 .security-settings__restore-fields input:focus,
 .security-settings__restore-fields select:focus,
-.security-settings__body > .security-settings__section > select:focus {
+.security-settings__body > .security-settings__section > select,
+.security-settings__security-group > select:focus {
   border-color: var(--focus-ring);
   background: var(--surface);
   box-shadow: none;
