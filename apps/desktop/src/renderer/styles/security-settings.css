@@ -606,12 +606,39 @@
 }
 
 .security-settings__accessibility-toggle input[type="checkbox"] {
+  position: relative;
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 44px;
+  height: 24px;
   margin: 0;
-  accent-color: var(--fg);
+  appearance: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface-pressed);
   cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.security-settings__accessibility-toggle input[type="checkbox"]::before {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--fg-muted);
+  content: "";
+  transition: inset-inline-start 140ms ease, background-color 140ms ease;
+}
+
+.security-settings__accessibility-toggle input[type="checkbox"]:checked {
+  border-color: var(--fg);
+  background: var(--fg);
+}
+
+.security-settings__accessibility-toggle input[type="checkbox"]:checked::before {
+  inset-inline-start: 22px;
+  background: var(--bg);
 }
 
 .security-settings__accessibility-toggle input[type="checkbox"]:focus-visible {
