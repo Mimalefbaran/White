@@ -2320,6 +2320,28 @@ try {
     const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
     await headingButton.click({ button: "right" });
     await win.getByRole("menuitemradio", { name: "H6" }).click();
+
+    // The TOC is intentionally hidden when the note shell cannot fit its
+    // three-column layout. Widen this scenario before testing its keyboard
+    // behavior, then restore the original viewport for the remaining checks.
+    const originalViewport = await win.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+    await win.setViewportSize({
+      width: Math.max(originalViewport.width, 1600),
+      height: originalViewport.height,
+    });
+    await win.waitForFunction(() => {
+      const note = document.querySelector(".note");
+      const toc = document.querySelector(".note-toc");
+      if (!(note instanceof HTMLElement) || !(toc instanceof HTMLElement)) return false;
+      const style = getComputedStyle(note);
+      const inlineWidth = note.clientWidth -
+        Number.parseFloat(style.paddingLeft) -
+        Number.parseFloat(style.paddingRight);
+      return inlineWidth >= 1160 && getComputedStyle(toc).display !== "none";
+    });
     await win.locator(".note-toc__link").first().waitFor({ state: "visible" });
 
     // Backspace/Delete on a non-image page control must not remove a previously
@@ -2333,6 +2355,8 @@ try {
     await tocLink.press("Delete");
     assert.equal(await win.locator(".page-image").count(), 1,
       "page navigation controls must not delete the previously selected image");
+    await win.setViewportSize(originalViewport);
+    await win.waitForFunction((width) => window.innerWidth === width, originalViewport.width);
 
     await image.focus();
     await image.press("Delete");
