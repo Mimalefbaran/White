@@ -30,6 +30,11 @@ import { useNote } from "./useNote";
 import { EditorContextMenu } from "./components/EditorContextMenu";
 import { PAGE_IMAGE_SPACE } from "./components/page-image-spacing";
 import { InactivityLock } from "./inactivity-lock";
+import {
+  ACCENT_COLOR_STORAGE_KEY,
+  applyAccentColor,
+  normalizeAccentColor,
+} from "./accent-color";
 
 const PAGE_IMAGE_DEFAULT_WIDTH = 480;
 
@@ -60,6 +65,13 @@ export function App() {
   const [uiTheme, setUiTheme] = useState<"dark" | "light">(() =>
     window.localStorage.getItem("kos-theme") === "light" ? "light" : "dark",
   );
+  const [uiAccentColor, setUiAccentColor] = useState(() =>
+    normalizeAccentColor(window.localStorage.getItem(ACCENT_COLOR_STORAGE_KEY)),
+  );
+
+  useEffect(() => {
+    applyAccentColor(document.documentElement.style, uiAccentColor, uiTheme);
+  }, [uiAccentColor, uiTheme]);
 
   useEffect(() => {
     let cancelled = false;
@@ -218,7 +230,15 @@ export function App() {
   const changeUiTheme = (theme: "dark" | "light") => {
     window.localStorage.setItem("kos-theme", theme);
     document.documentElement.dataset.theme = theme;
+    applyAccentColor(document.documentElement.style, uiAccentColor, theme);
     setUiTheme(theme);
+  };
+
+  const changeUiAccentColor = (value: string) => {
+    const normalized = normalizeAccentColor(value);
+    window.localStorage.setItem(ACCENT_COLOR_STORAGE_KEY, normalized);
+    applyAccentColor(document.documentElement.style, normalized, uiTheme);
+    setUiAccentColor(normalized);
   };
 
   const openSettingsTab = () => {
@@ -646,6 +666,8 @@ export function App() {
             onLanguageChange={changeUiLanguage}
             theme={uiTheme}
             onThemeChange={changeUiTheme}
+            accentColor={uiAccentColor}
+            onAccentColorChange={changeUiAccentColor}
           />
         ) : isNewTabActive ? (
           <NewTabPage />

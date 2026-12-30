@@ -110,6 +110,8 @@ interface SecuritySettingsProps {
   onLanguageChange: (language: SecurityLanguage) => void;
   theme: SecurityTheme;
   onThemeChange: (theme: SecurityTheme) => void;
+  accentColor: string;
+  onAccentColorChange: (color: string) => void;
 }
 
 const COPY = {
@@ -117,12 +119,16 @@ const COPY = {
     title: "Settings",
     subtitle: "Workspace preferences",
     restoreDefaults: "Restore defaults",
-    restoreDefaultsConfirm: "Restore the default appearance, accessibility and language settings? Security credentials will not change.",
+    restoreDefaultsConfirm: "Restore the default appearance, accent color, accessibility and language settings? Security credentials will not change.",
     defaultsRestored: "Default settings restored.",
     generalTitle: "General",
     generalCopy: "Basic workspace preferences.",
     appearanceTitle: "Appearance",
-    appearanceCopy: "Choose a high-contrast dark or light theme for the entire workspace.",
+    appearanceCopy: "Personalize the workspace colors and overall theme.",
+    themeTitle: "Color theme",
+    themeCopy: "Choose a dark or light workspace.",
+    accentColorTitle: "Accent color",
+    accentColorCopy: "Choose the primary color for actions, links and interface highlights.",
     darkTheme: "Dark",
     lightTheme: "Light",
     languageTitle: "Interface language",
@@ -202,12 +208,16 @@ const COPY = {
     title: "تنظیمات",
     subtitle: "تنظیمات فضای کاری",
     restoreDefaults: "بازگردانی تنظیمات پیش‌فرض",
-    restoreDefaultsConfirm: "تنظیمات پیش‌فرض ظاهر، دسترس‌پذیری و زبان بازگردانی شود؟ اطلاعات امنیتی تغییر نمی‌کند.",
+    restoreDefaultsConfirm: "تنظیمات پیش‌فرض ظاهر، رنگ اصلی، دسترس‌پذیری و زبان بازگردانی شود؟ اطلاعات امنیتی تغییر نمی‌کند.",
     defaultsRestored: "تنظیمات پیش‌فرض بازگردانی شد.",
     generalTitle: "عمومی",
     generalCopy: "تنظیمات اصلی فضای کاری.",
     appearanceTitle: "رنگ‌بندی و ظاهر",
-    appearanceCopy: "حالت تیره یا روشن با کنتراست بالا را برای تمام فضای کاری انتخاب کنید.",
+    appearanceCopy: "رنگ‌ها و نمای کلی فضای کاری را شخصی‌سازی کنید.",
+    themeTitle: "پوستهٔ رنگی",
+    themeCopy: "حالت روشن یا تیرهٔ فضای کاری را انتخاب کنید.",
+    accentColorTitle: "رنگ اصلی",
+    accentColorCopy: "رنگ اصلی دکمه‌ها، لینک‌ها و نشانگرهای رابط را انتخاب کنید.",
     darkTheme: "تیره",
     lightTheme: "روشن",
     languageTitle: "زبان رابط تنظیمات",
@@ -292,6 +302,8 @@ export function SecuritySettings({
   onLanguageChange,
   theme,
   onThemeChange,
+  accentColor,
+  onAccentColorChange,
 }: SecuritySettingsProps) {
   const t = COPY[language];
   const isRTL = language === "fa";
@@ -457,6 +469,7 @@ export function SecuritySettings({
     if (!window.confirm(t.restoreDefaultsConfirm)) return;
     updateAccessibility(DEFAULT_ACCESSIBILITY_PREFERENCES);
     onThemeChange("dark");
+    onAccentColorChange(DEFAULT_ACCENT_COLOR);
     onLanguageChange("en");
     setError("");
     setMessage(COPY.en.defaultsRestored);
@@ -647,29 +660,59 @@ export function SecuritySettings({
           )}
 
           {activeSection === "appearance" && (
-<section id="settings-appearance" data-testid="settings-section-appearance" className="security-settings__section">
-            <div className="security-settings__section-heading">
-              <div>
-                <h3>{t.appearanceTitle}</h3>
-                <p>{t.appearanceCopy}</p>
+            <section id="settings-appearance" data-testid="settings-section-appearance" className="security-settings__section">
+              <div className="security-settings__section-heading">
+                <div>
+                  <h2>{t.appearanceTitle}</h2>
+                  <p>{t.appearanceCopy}</p>
+                </div>
               </div>
-            </div>
-            <div className="security-settings__appearance">
-              <label htmlFor="settings-theme" className="visually-hidden">{t.appearanceTitle}</label>
-              <select
-                id="settings-theme"
-                data-testid="settings-theme"
-                aria-label={t.appearanceTitle}
-                value={theme}
-                disabled={busy}
-                onChange={(event) => onThemeChange(event.target.value as SecurityTheme)}
-              >
-                <option value="dark">{t.darkTheme}</option>
-                <option value="light">{t.lightTheme}</option>
-              </select>
-            </div>
-          </section>
-)}
+              <div className="security-settings__appearance">
+                <div className="security-settings__appearance-row">
+                  <div className="security-settings__appearance-copy">
+                    <h3>{t.themeTitle}</h3>
+                    <p>{t.themeCopy}</p>
+                  </div>
+                  <div className="security-settings__appearance-control">
+                    <label htmlFor="settings-theme" className="visually-hidden">{t.themeTitle}</label>
+                    <select
+                      id="settings-theme"
+                      data-testid="settings-theme"
+                      aria-label={t.themeTitle}
+                      value={theme}
+                      disabled={busy}
+                      onChange={(event) => onThemeChange(event.target.value as SecurityTheme)}
+                    >
+                      <option value="dark">{t.darkTheme}</option>
+                      <option value="light">{t.lightTheme}</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="security-settings__appearance-row">
+                  <div className="security-settings__appearance-copy">
+                    <h3>{t.accentColorTitle}</h3>
+                    <p>{t.accentColorCopy}</p>
+                  </div>
+                  <div className="security-settings__accent-control">
+                    <label htmlFor="settings-accent-color" className="visually-hidden">{t.accentColorTitle}</label>
+                    <input
+                      id="settings-accent-color"
+                      data-testid="settings-accent-color"
+                      type="color"
+                      aria-label={t.accentColorTitle}
+                      aria-describedby="settings-accent-color-value"
+                      value={accentColor.toLowerCase()}
+                      disabled={busy}
+                      onChange={(event) => onAccentColorChange(event.target.value)}
+                    />
+                    <output id="settings-accent-color-value" data-testid="settings-accent-color-value">
+                      {accentColor}
+                    </output>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
 
           {activeSection === "general" && (
             <section id="settings-general" data-testid="settings-section-general" className="security-settings__section security-settings__general">

@@ -618,6 +618,21 @@ try {
     await appearanceNavItem.click();
     const theme = settings.locator('[data-testid="settings-theme"]');
     assert.equal(await theme.inputValue(), "dark");
+    const accentColor = settings.locator('[data-testid="settings-accent-color"]');
+    assert.equal(await accentColor.inputValue(), "#8bc99d",
+      "The workspace starts with the preferred sage-green accent");
+    await accentColor.evaluate((input) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      if (!setter) throw new Error("The color input value setter is unavailable");
+      setter.call(input, "#7357a5");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await win.waitForFunction(() =>
+      localStorage.getItem("kos-accent-color") === "#7357A5" &&
+      getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() === "#7357A5",
+    );
+    assert.equal(await settings.locator('[data-testid="settings-accent-color-value"]').textContent(), "#7357A5");
     assert.equal(await settings.locator(".security-settings__option-preview").count(), 0,
       "Appearance does not repeat the selected theme in a decorative preview");
     const measureThemeContrast = () => win.evaluate(() => {
@@ -644,12 +659,16 @@ try {
         primary: Math.min(...surfaces.map((token) => ratio(read("--fg"), read(token)))),
         muted: Math.min(...surfaces.map((token) => ratio(read("--fg-muted"), read(token)))),
         action: ratio(read("--accent-text"), read("--accent")),
+        link: ratio(read("--note-link"), read("--bg")),
+        focus: ratio(read("--focus-ring"), read("--bg")),
       };
     });
     const darkContrast = await measureThemeContrast();
     assert.ok(darkContrast.primary >= 7, "dark primary text must meet WCAG AAA: " + JSON.stringify(darkContrast));
     assert.ok(darkContrast.muted >= 4.5, "dark muted text must meet WCAG AA: " + JSON.stringify(darkContrast));
     assert.ok(darkContrast.action >= 4.5, "dark primary action must meet WCAG AA: " + JSON.stringify(darkContrast));
+    assert.ok(darkContrast.link >= 4.5, "dark accent links must meet WCAG AA: " + JSON.stringify(darkContrast));
+    assert.ok(darkContrast.focus >= 3, "dark accent focus indicators must remain visible: " + JSON.stringify(darkContrast));
 
     await theme.selectOption("light");
     await win.waitForFunction(() => document.documentElement.dataset.theme === "light");
@@ -658,6 +677,8 @@ try {
     assert.ok(lightContrast.primary >= 7, "light primary text must meet WCAG AAA: " + JSON.stringify(lightContrast));
     assert.ok(lightContrast.muted >= 4.5, "light muted text must meet WCAG AA: " + JSON.stringify(lightContrast));
     assert.ok(lightContrast.action >= 4.5, "light primary action must meet WCAG AA: " + JSON.stringify(lightContrast));
+    assert.ok(lightContrast.link >= 4.5, "light accent links must meet WCAG AA: " + JSON.stringify(lightContrast));
+    assert.ok(lightContrast.focus >= 3, "light accent focus indicators must remain visible: " + JSON.stringify(lightContrast));
 
     await accessibilityNavItem.click();
     await highContrastToggle.check();
@@ -685,6 +706,8 @@ try {
     await win.waitForFunction(() =>
       localStorage.getItem("kos-theme") === "dark" &&
       localStorage.getItem("kos-language") === "en" &&
+      localStorage.getItem("kos-accent-color") === "#8BC99D" &&
+      getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() === "#8BC99D" &&
       document.documentElement.dataset.theme === "dark",
     );
     assert.deepEqual(
