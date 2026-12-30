@@ -472,6 +472,36 @@ try {
     const settings = win.locator(".security-settings");
     await settings.waitFor({ state: "visible" });
     assert.equal(await settings.getAttribute("role"), null, "Settings is a page, not a modal dialog");
+    const initialSettingsGeometry = await settings.evaluate((root) => {
+      const sidebar = root.querySelector(".security-settings__toc");
+      const body = root.querySelector(".security-settings__body");
+      const sidebarTitle = sidebar?.querySelector(".security-settings__header h1");
+      const pageTitle = body?.querySelector(".security-settings__section h2");
+      if (!(sidebar instanceof HTMLElement) || !(body instanceof HTMLElement) ||
+          !(sidebarTitle instanceof HTMLElement) || !(pageTitle instanceof HTMLElement)) {
+        throw new Error("The settings two-column hierarchy is incomplete");
+      }
+      const sidebarRect = sidebar.getBoundingClientRect();
+      const bodyRect = body.getBoundingClientRect();
+      const sidebarTitleRect = sidebarTitle.getBoundingClientRect();
+      const pageTitleRect = pageTitle.getBoundingClientRect();
+      return {
+        sidebarRight: sidebarRect.right,
+        contentLeft: bodyRect.left,
+        sidebarTitleTop: sidebarTitleRect.top,
+        pageTitleTop: pageTitleRect.top,
+        bodyWidth: bodyRect.width,
+      };
+    });
+    assert.ok(initialSettingsGeometry.contentLeft > initialSettingsGeometry.sidebarRight,
+      "The settings content is separated from the navigation by deliberate negative space");
+    assert.ok(Math.abs(initialSettingsGeometry.sidebarTitleTop - initialSettingsGeometry.pageTitleTop) < 10,
+      "The sidebar title and selected section title share the same top alignment");
+    assert.ok(initialSettingsGeometry.bodyWidth >= 600,
+      "The main settings column retains a wide reading and control area");
+    const restoreDefaultsButton = settings.locator('[data-testid="settings-restore-defaults"]');
+    assert.equal(await restoreDefaultsButton.textContent(), "Restore defaults",
+      "A compact restore action is available at the bottom of the content column");
 
     const accessibilityNavItem = settings.locator('[data-testid="settings-nav-accessibility"]');
     assert.equal(await accessibilityNavItem.getAttribute("aria-current"), "location",
@@ -630,6 +660,29 @@ try {
     await highContrastToggle.uncheck();
     await appearanceNavItem.click();
     assert.equal(await win.evaluate(() => localStorage.getItem("kos-theme")), "dark");
+    await theme.selectOption("light");
+    await win.waitForFunction(() => document.documentElement.dataset.theme === "light");
+    const restoreDialogPromise = win.waitForEvent("dialog");
+    await restoreDefaultsButton.click();
+    const restoreDialog = await restoreDialogPromise;
+    assert.equal(restoreDialog.type(), "confirm");
+    await restoreDialog.accept();
+    await win.waitForFunction(() =>
+      localStorage.getItem("kos-theme") === "dark" &&
+      localStorage.getItem("kos-language") === "en" &&
+      document.documentElement.dataset.theme === "dark",
+    );
+    assert.deepEqual(
+      await win.evaluate(() => JSON.parse(localStorage.getItem("kos-accessibility") || "{}")),
+      {
+        interfaceFont: "inter",
+        fontSize: 16,
+        highContrast: false,
+        underlineLinks: true,
+        reduceMotion: false,
+      },
+      "Restore defaults resets interface preferences without changing security credentials",
+    );
 
     const languageNavItem = settings.locator('[data-testid="settings-nav-language"]');
     await languageNavItem.click();

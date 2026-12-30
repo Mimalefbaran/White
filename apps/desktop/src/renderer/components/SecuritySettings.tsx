@@ -116,6 +116,9 @@ const COPY = {
   en: {
     title: "Settings",
     subtitle: "Workspace preferences",
+    restoreDefaults: "Restore defaults",
+    restoreDefaultsConfirm: "Restore the default appearance, accessibility and language settings? Security credentials will not change.",
+    defaultsRestored: "Default settings restored.",
     appearanceTitle: "Appearance",
     appearanceCopy: "Choose a high-contrast dark or light theme for the entire workspace.",
     darkTheme: "Dark",
@@ -196,6 +199,9 @@ const COPY = {
   fa: {
     title: "تنظیمات",
     subtitle: "تنظیمات فضای کاری",
+    restoreDefaults: "بازگردانی تنظیمات پیش‌فرض",
+    restoreDefaultsConfirm: "تنظیمات پیش‌فرض ظاهر، دسترس‌پذیری و زبان بازگردانی شود؟ اطلاعات امنیتی تغییر نمی‌کند.",
+    defaultsRestored: "تنظیمات پیش‌فرض بازگردانی شد.",
     appearanceTitle: "رنگ‌بندی و ظاهر",
     appearanceCopy: "حالت تیره یا روشن با کنتراست بالا را برای تمام فضای کاری انتخاب کنید.",
     darkTheme: "تیره",
@@ -443,6 +449,15 @@ export function SecuritySettings({
     await run("lock", () => window.kos.security.lock());
   };
 
+  const handleRestoreDefaults = () => {
+    if (!window.confirm(t.restoreDefaultsConfirm)) return;
+    updateAccessibility(DEFAULT_ACCESSIBILITY_PREFERENCES);
+    onThemeChange("dark");
+    onLanguageChange("en");
+    setError("");
+    setMessage(COPY.en.defaultsRestored);
+  };
+
   return (
     <section
       className="security-settings"
@@ -450,15 +465,11 @@ export function SecuritySettings({
       aria-labelledby="security-settings-title"
       dir={isRTL ? "rtl" : "ltr"}
     >
-        <header className="security-settings__header">
-          <div>
-            <p className="security-settings__eyebrow">{t.subtitle}</p>
-            <h1 id="security-settings-title">{t.title}</h1>
-          </div>
-        </header>
-
         <div className="security-settings__layout">
           <aside className="security-settings__toc" dir={isRTL ? "rtl" : "ltr"}>
+            <header className="security-settings__header">
+              <h1 id="security-settings-title">{t.title}</h1>
+            </header>
             <nav className="security-settings__toc-nav" aria-label={t.title}>
               <ol className="note-toc__list security-settings__toc-list">
                 <span
@@ -854,9 +865,14 @@ export function SecuritySettings({
           )}
 
 
+            {message && <p className="security-settings__message" role="status">{message}</p>}
+            {error && <p className="security-settings__error" role="alert">{error}</p>}
+            <footer className="security-settings__restore-defaults">
+              <button type="button" data-testid="settings-restore-defaults" onClick={handleRestoreDefaults}>
+                {t.restoreDefaults}
+              </button>
+            </footer>
           </div>
-          {message && <p className="security-settings__message" role="status">{message}</p>}
-          {error && <p className="security-settings__error" role="alert">{error}</p>}
         </div>
 
     </section>

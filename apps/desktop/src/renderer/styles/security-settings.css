@@ -714,3 +714,190 @@
   .security-settings__hotkeys-item { gap: 10px; }
   .security-settings__hotkeys-combinations { max-width: 48%; }
 }
+
+
+/* Reference layout: a quiet navigation rail and a wide, left-anchored content column. */
+.security-settings {
+  width: min(1060px, 100%);
+  margin: 0;
+  padding: 48px 24px 32px;
+}
+.security-settings__layout {
+  flex: 1 0 auto;
+  grid-template-columns: 180px minmax(0, 1fr);
+  justify-content: start;
+  column-gap: 22px;
+  min-height: calc(100vh - var(--topbar-h) - 80px);
+}
+.security-settings__header {
+  display: block;
+  margin: 0 0 30px;
+  padding: 0;
+  border: 0;
+}
+.security-settings__header h1 {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+.security-settings__toc {
+  top: 48px;
+  padding-top: 0;
+}
+.security-settings__toc-nav { max-height: calc(100vh - 150px); }
+.security-settings__toc .note-toc__list { gap: 4px; }
+.security-settings__toc .note-toc__link {
+  height: 38px;
+  min-height: 38px;
+  padding-inline: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 13px;
+}
+.security-settings__toc .note-toc__link:hover { background: transparent; }
+.security-settings__toc .note-toc__link[aria-current="location"] {
+  background: transparent;
+  font-weight: 600;
+}
+.security-settings__body {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 810px;
+  min-height: calc(100vh - var(--topbar-h) - 80px);
+}
+.security-settings__body > .security-settings__section {
+  flex: 0 0 auto;
+  padding: 0 0 24px;
+}
+.security-settings__section h2 {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+.security-settings__section h3 { font-size: 14px; font-weight: 550; }
+.security-settings__section-heading { margin-bottom: 24px; }
+.security-settings__section-heading p,
+.security-settings__section > p,
+.security-settings__security-intro p {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.security-settings__security-intro { margin-bottom: 22px; }
+.security-settings__security-intro h2 { font-size: 28px; line-height: 1.2; }
+.security-settings__accessibility-options { margin-top: 4px; }
+.security-settings__accessibility-option {
+  min-height: 86px;
+  padding: 18px 0;
+  gap: 32px;
+}
+.security-settings__accessibility-copy label,
+.security-settings__accessibility-label {
+  font-size: 14px;
+  font-weight: 500;
+}
+.security-settings__accessibility-copy p,
+.security-settings__accessibility-description {
+  max-width: 620px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.security-settings__accessibility-option select { width: min(230px, 38%); }
+.security-settings__range-control { width: min(260px, 36%); }
+
+#settings-appearance,
+#settings-language-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(190px, 260px);
+  align-items: center;
+  column-gap: 32px;
+}
+#settings-appearance > .security-settings__section-heading,
+#settings-language-section > .security-settings__section-heading {
+  grid-column: 1;
+  margin: 0;
+}
+#settings-appearance > .security-settings__appearance,
+#settings-language-section > .security-settings__language {
+  grid-column: 2;
+  grid-row: 1;
+  width: 100%;
+}
+#settings-appearance .security-settings__appearance select,
+#settings-language-section .security-settings__language select {
+  width: 100%;
+  max-width: 260px;
+}
+.security-settings__restore-defaults {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: auto;
+  padding-top: 32px;
+}
+.security-settings__restore-defaults button {
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--danger);
+  background: transparent;
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+.security-settings__restore-defaults button:hover {
+  color: var(--danger);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.security-settings__restore-defaults button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
+}
+.security-settings__message,
+.security-settings__error {
+  flex: 0 0 auto;
+  margin: 12px 0 0;
+}
+.security-settings__section .security-settings__footer { margin-top: 22px; }
+.security-settings__hotkeys-groups { gap: 24px; }
+.security-settings__hotkeys-item { min-height: 54px; padding: 12px 0; }
+.security-settings__hotkeys-group h3 { margin-bottom: 8px; font-size: 11px; }
+
+@media (max-width: 900px) {
+  .security-settings { width: 100%; }
+  .security-settings__layout {
+    grid-template-columns: minmax(150px, 180px) minmax(0, 1fr);
+    column-gap: 18px;
+  }
+}
+@media (max-width: 760px) {
+  .security-settings { width: 100%; padding: 28px 22px 30px; }
+  .security-settings__layout {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 22px;
+    min-height: 0;
+  }
+  .security-settings__header { margin-bottom: 18px; }
+  .security-settings__toc { position: static; }
+  .security-settings__body { max-width: none; min-height: 0; }
+  #settings-appearance,
+  #settings-language-section {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 18px;
+  }
+  #settings-appearance > .security-settings__appearance,
+  #settings-language-section > .security-settings__language {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .security-settings__restore-defaults { margin-top: 28px; padding-top: 0; }
+  .security-settings__accessibility-option { align-items: flex-start; }
+  .security-settings__accessibility-option select,
+  .security-settings__range-control { width: 100%; max-width: none; }
+}
