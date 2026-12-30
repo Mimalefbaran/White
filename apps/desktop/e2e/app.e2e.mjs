@@ -517,6 +517,10 @@ try {
     await win.waitForFunction(() => document.documentElement.dataset.theme === "dark");
     assert.equal(await win.evaluate(() => localStorage.getItem("kos-theme")), "dark");
 
+    const languageNavItem = settings.locator('[data-testid="settings-nav-language"]');
+    await languageNavItem.click();
+    assert.equal(await settings.locator(".security-settings__body > .security-settings__section").count(), 1,
+      "Only the selected settings section is mounted");
     const language = settings.locator('[data-testid="settings-language"]');
     assert.equal(await language.inputValue(), "en");
     await language.selectOption("fa");
@@ -556,39 +560,36 @@ try {
       "Settings navigation remains visible beside the settings content on desktop");
     const autoLockNavItem = settingsNavigation.getByRole("button", { name: "Automatic lock", exact: true });
     await autoLockNavItem.click();
-    await win.waitForFunction(() => {
-      const target = document.getElementById("settings-auto-lock-section");
-      const main = document.querySelector(".main");
-      return target instanceof HTMLElement && main instanceof HTMLElement &&
-        target.getBoundingClientRect().top <= main.getBoundingClientRect().top + 180;
-    });
+    assert.equal(await settings.locator(".security-settings__body > .security-settings__section").count(), 1,
+      "Switching navigation replaces the previous section instead of appending content");
+    assert.equal(await settings.locator(".security-settings__body > .security-settings__section").getAttribute("data-testid"), "settings-section-auto-lock");
     assert.equal(await autoLockNavItem.getAttribute("aria-current"), "location",
       "The selected settings section is marked active in the outline");
     const appearanceNavItem = settingsNavigation.getByRole("button", { name: "Appearance", exact: true });
     await appearanceNavItem.click();
-    await win.waitForFunction(() => {
-      const target = document.getElementById("settings-appearance");
-      const main = document.querySelector(".main");
-      return target instanceof HTMLElement && main instanceof HTMLElement &&
-        target.getBoundingClientRect().top <= main.getBoundingClientRect().top + 180;
-    });
+    assert.equal(await settings.locator(".security-settings__body > .security-settings__section").count(), 1);
+    assert.equal(await settings.locator(".security-settings__body > .security-settings__section").getAttribute("data-testid"), "settings-section-appearance");
     assert.equal(await appearanceNavItem.getAttribute("aria-current"), "location");
 
     const separators = await settings.locator(".security-settings__section").evaluateAll((sections) =>
       sections.map((section) => Number.parseFloat(getComputedStyle(section).borderBottomWidth)),
     );
-    assert.ok(separators.length >= 3);
+    assert.equal(separators.length, 1);
     assert.ok(
       separators.every((width) => Number.isFinite(width) && Math.abs(width - 1) < 0.5),
-      "Settings features are separated by 1px rules: " + JSON.stringify(separators),
+      "The selected settings section retains its 1px separator: " + JSON.stringify(separators),
     );
 
+    await autoLockNavItem.click();
     const autoLock = settings.locator('[data-testid="settings-auto-lock"]');
     await autoLock.selectOption("30");
     await win.waitForFunction(() =>
       document.querySelector('[data-testid="settings-auto-lock"]')?.value === "30",
     );
 
+    await settingsNavigation.getByRole("button", { name: "Master passphrase", exact: true }).click();
+    assert.equal(await settings.locator(".security-settings__body > .security-settings__section").count(), 1);
+    assert.equal(await settings.locator(".security-settings__body > .security-settings__section").getAttribute("data-testid"), "settings-section-password");
     await settings.locator('[data-testid="settings-current-password"]').fill(FIRST_MASTER_PASSWORD);
     await settings.locator('[data-testid="settings-new-password"]').fill(RECOVERED_MASTER_PASSWORD);
     await settings.locator('[data-testid="settings-confirm-password"]').fill(RECOVERED_MASTER_PASSWORD);

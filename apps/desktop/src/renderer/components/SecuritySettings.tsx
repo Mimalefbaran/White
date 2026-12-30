@@ -162,54 +162,8 @@ export function SecuritySettings({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    const scrollContainer = document.querySelector(".main");
-    if (!(scrollContainer instanceof HTMLElement)) return;
-
-    const updateActiveSection = () => {
-      const maxScrollTop = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
-      const isAtBottom = maxScrollTop > 2 && scrollContainer.scrollTop >= maxScrollTop - 2;
-      if (isAtBottom) {
-        setActiveSection(SETTINGS_SECTION_IDS[SETTINGS_SECTION_IDS.length - 1]?.key ?? "appearance");
-        return;
-      }
-
-      const rootTop = scrollContainer.getBoundingClientRect().top;
-      const activationLine = rootTop + Math.min(180, scrollContainer.clientHeight * 0.26);
-      let activeKey: string = SETTINGS_SECTION_IDS[0].key;
-
-      for (const section of SETTINGS_SECTION_IDS) {
-        const element = document.getElementById(section.elementId);
-        if (!(element instanceof HTMLElement)) continue;
-        if (element.getBoundingClientRect().top <= activationLine) {
-          activeKey = section.key;
-        } else {
-          break;
-        }
-      }
-
-      setActiveSection((current) => current === activeKey ? current : activeKey);
-    };
-
-    updateActiveSection();
-    scrollContainer.addEventListener("scroll", updateActiveSection, { passive: true });
-    window.addEventListener("resize", updateActiveSection);
-    return () => {
-      scrollContainer.removeEventListener("scroll", updateActiveSection);
-      window.removeEventListener("resize", updateActiveSection);
-    };
-  }, []);
-
   const navigateToSection = (section: typeof navigationSections[number]) => {
-    const target = document.getElementById(section.elementId);
-    if (!(target instanceof HTMLElement)) return;
-
     setActiveSection(section.key);
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    target.scrollIntoView({
-      behavior: reducedMotion ? "auto" : "smooth",
-      block: "start",
-    });
   };
 
   useEffect(() => {
@@ -339,7 +293,8 @@ export function SecuritySettings({
           </aside>
 
           <div className="security-settings__body" dir={isRTL ? "rtl" : "ltr"}>
-          <section id="settings-appearance" data-testid="settings-section-appearance" className="security-settings__section">
+          {activeSection === "appearance" && (
+<section id="settings-appearance" data-testid="settings-section-appearance" className="security-settings__section">
             <div className="security-settings__section-heading">
               <div>
                 <h3>{t.appearanceTitle}</h3>
@@ -361,7 +316,10 @@ export function SecuritySettings({
               </select>
             </div>
           </section>
-          <section id="settings-language-section" data-testid="settings-section-language" className="security-settings__section">
+)}
+
+          {activeSection === "language" && (
+<section id="settings-language-section" data-testid="settings-section-language" className="security-settings__section">
             <div className="security-settings__section-heading">
               <div>
                 <h3>{t.languageTitle}</h3>
@@ -384,7 +342,10 @@ export function SecuritySettings({
             </div>
           </section>
 
-          <section id="settings-password" data-testid="settings-section-password" className="security-settings__section">
+)}
+
+          {activeSection === "password" && (
+<section id="settings-password" data-testid="settings-section-password" className="security-settings__section">
             <div className="security-settings__section-heading">
               <div>
                 <h3>{t.passwordTitle}</h3>
@@ -469,7 +430,10 @@ export function SecuritySettings({
             )}
           </section>
 
-          <section id="settings-auto-lock-section" data-testid="settings-section-auto-lock" className="security-settings__section">
+)}
+
+          {activeSection === "auto-lock" && (
+<section id="settings-auto-lock-section" data-testid="settings-section-auto-lock" className="security-settings__section">
             <div className="security-settings__section-heading">
               <div>
                 <h3>{t.autoTitle}</h3>
@@ -492,7 +456,10 @@ export function SecuritySettings({
             </select>
           </section>
 
-          <section id="settings-backup" data-testid="settings-section-backup" className="security-settings__section">
+)}
+
+          {activeSection === "backup" && (
+<section id="settings-backup" data-testid="settings-section-backup" className="security-settings__section">
             <div className="security-settings__section-heading">
               <div>
                 <h3>{t.backupTitle}</h3>
@@ -502,7 +469,12 @@ export function SecuritySettings({
                 {busyAction === "backup" ? t.backupCreating : t.createBackup}
               </button>
             </div>
-            <div id="settings-restore" data-testid="settings-section-restore" className="security-settings__restore">
+          </section>
+
+)}
+
+          {activeSection === "restore" && (
+<section id="settings-restore" data-testid="settings-section-restore" className="security-settings__section security-settings__restore">
               <div className="security-settings__section-heading">
                 <div>
                   <h3>{t.restoreTitle}</h3>
@@ -534,12 +506,13 @@ export function SecuritySettings({
                   {busyAction === "restore" ? t.restoring : t.restore}
                 </button>
               </div>
-            </div>
           </section>
 
+)}
+
+          </div>
           {message && <p className="security-settings__message" role="status">{message}</p>}
           {error && <p className="security-settings__error" role="alert">{error}</p>}
-          </div>
         </div>
 
         <footer className="security-settings__footer">
