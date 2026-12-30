@@ -646,6 +646,11 @@ try {
     );
     assert.equal(await language.inputValue(), "fa");
     assert.equal(await win.evaluate(() => localStorage.getItem("kos-language")), "fa");
+    assert.equal(
+      await settings.locator('[data-testid="settings-nav-hotkeys"]').textContent(),
+      "میان‌برها",
+      "The Hotkeys destination is translated in Persian",
+    );
     const rtlSettingsColumns = await win.evaluate(() => {
       const navigation = document.querySelector(".security-settings__toc");
       const content = document.querySelector(".security-settings__body");
@@ -670,8 +675,46 @@ try {
     );
 
     const settingsNavigation = settings.locator(".security-settings__toc");
-    assert.equal(await settingsNavigation.getByRole("button").count(), 4,
-      "The settings outline contains Accessibility, Appearance, Language and Security");
+    assert.equal(await settingsNavigation.getByRole("button").count(), 5,
+      "The settings outline contains Accessibility, Hotkeys, Appearance, Language and Security");
+
+    const hotkeysNavItem = settings.locator('[data-testid="settings-nav-hotkeys"]');
+    await hotkeysNavItem.click();
+    const hotkeysSection = settings.locator('[data-testid="settings-section-hotkeys"]');
+    assert.equal(await hotkeysSection.count(), 1,
+      "Hotkeys opens as one dedicated settings section");
+    const hotkeysSearch = settings.locator('[data-testid="settings-hotkeys-search"]');
+    const hotkeyItems = hotkeysSection.locator(".security-settings__hotkeys-item");
+    assert.equal(await hotkeyItems.count(), 20,
+      "The shortcut directory lists the supported editing, table and image commands");
+    const expectedModifier = await win.evaluate(() =>
+      /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl",
+    );
+    assert.equal(
+      await settings.locator('[data-testid="settings-hotkey-undo"] kbd').first().textContent(),
+      expectedModifier,
+      "Shortcut labels use the current operating-system modifier",
+    );
+    await hotkeysSearch.fill("bold");
+    assert.equal(await hotkeyItems.count(), 1,
+      "Hotkeys search finds a command by its action name");
+    assert.equal(await hotkeyItems.first().getAttribute("data-category"), "editing");
+    await hotkeysSearch.fill("");
+    await settings.locator('[data-testid="settings-hotkeys-filter-images"]').click();
+    const imageHotkeyCategories = await hotkeyItems.evaluateAll((items) =>
+      items.map((item) => item.getAttribute("data-category")),
+    );
+    assert.ok(imageHotkeyCategories.length >= 5,
+      "The Images category contains the available image shortcuts");
+    assert.ok(imageHotkeyCategories.every((category) => category === "images"));
+    await hotkeysSearch.fill("not-a-real-shortcut");
+    assert.equal(await hotkeyItems.count(), 0,
+      "A search with no matches does not show unrelated shortcuts");
+    assert.equal(await hotkeysSection.getByRole("status").count(), 1,
+      "The Hotkeys page explains when a search has no matches");
+    await settings.locator('[data-testid="settings-hotkeys-filter-all"]').click();
+    await hotkeysSearch.fill("");
+    await appearanceNavItem.click();
     assert.ok(await settingsNavigation.isVisible(),
       "Settings navigation remains visible beside the settings content on desktop");
     const securityNavItem = settingsNavigation.getByRole("button", { name: "Security", exact: true });
