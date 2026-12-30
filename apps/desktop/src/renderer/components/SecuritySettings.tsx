@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { BackupCredentialType, SecurityPreferences } from "../../shared/ipc";
+import { DEFAULT_ACCENT_COLOR } from "../accent-color";
 
 type SecurityLanguage = "en" | "fa";
 type SecurityTheme = "dark" | "light";
