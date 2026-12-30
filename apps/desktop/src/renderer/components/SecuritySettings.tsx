@@ -74,6 +74,19 @@ const COPY = {
     error: "The operation could not be completed.",
     local: "All security operations are performed locally on this device.",
     working: "Working…",
+    appearanceDetails: "Theme changes apply immediately and remain active for this device.",
+    languageDetails: "English uses left-to-right layout; Persian automatically switches the interface direction.",
+    passwordPolicy: "Use at least 12 characters. Choose a unique passphrase that you do not reuse elsewhere.",
+    passwordLength: "Passphrase length", characters: "characters",
+    showPassphrases: "Show passphrases", hidePassphrases: "Hide passphrases",
+    recoveryAdvice: "Store the Recovery Key offline, separately from this device. Anyone with this key can recover the encrypted workspace.",
+    lockDetails: "The timer resets after keyboard, pointer, touch or scrolling activity. Never disables inactivity locking.",
+    backupChecklistTitle: "Before creating a backup",
+    backupChecklist: ["Choose a location you can find later.", "Keep the .wbackup file private; it contains encrypted workspace data.", "Store the matching master passphrase or Recovery Key separately."],
+    backupFormat: "Backup format", backupFormatValue: "Encrypted .wbackup archive",
+    restoreSafetyTitle: "Restore safety",
+    restoreSafety: "The selected backup replaces the active workspace after verification. The current workspace is archived separately.",
+    restoreSteps: ["Select the credential belonging to this backup.", "Enter its matching passphrase or Recovery Key.", "Choose the .wbackup file in the system dialog."],
   },
   fa: {
     title: "تنظیمات",
@@ -125,6 +138,19 @@ const COPY = {
     error: "انجام عملیات ممکن نشد.",
     local: "تمام عملیات امنیتی روی همین دستگاه انجام می‌شوند.",
     working: "در حال انجام…",
+    appearanceDetails: "تغییر پوسته بلافاصله اعمال می‌شود و برای همین دستگاه باقی می‌ماند.",
+    languageDetails: "زبان انگلیسی چیدمان چپ‌به‌راست و فارسی چیدمان راست‌به‌چپ را فعال می‌کند.",
+    passwordPolicy: "گذرواژه باید دست‌کم ۱۲ نویسه داشته باشد. از گذرواژه‌ای منحصربه‌فرد استفاده کنید.",
+    passwordLength: "طول گذرواژه", characters: "نویسه",
+    showPassphrases: "نمایش گذرواژه‌ها", hidePassphrases: "پنهان کردن گذرواژه‌ها",
+    recoveryAdvice: "کلید بازیابی را به‌صورت آفلاین و جدا از این دستگاه نگهداری کنید. هر فردی که این کلید را داشته باشد می‌تواند فضای کاری را بازیابی کند.",
+    lockDetails: "زمان‌سنج با فعالیت صفحه‌کلید، اشاره‌گر، لمس یا پیمایش از نو تنظیم می‌شود. گزینهٔ هرگز قفل خودکار را غیرفعال می‌کند.",
+    backupChecklistTitle: "پیش از ساخت نسخهٔ پشتیبان",
+    backupChecklist: ["مکانی را انتخاب کنید که بعداً بتوانید آن را پیدا کنید.", "فایل ‎.wbackup‎ را خصوصی نگه دارید؛ این فایل شامل داده‌های رمزنگاری‌شده است.", "گذرواژهٔ اصلی یا کلید بازیابی متناظر را جداگانه نگهداری کنید."],
+    backupFormat: "قالب نسخهٔ پشتیبان", backupFormatValue: "بایگانی رمزنگاری‌شدهٔ ‎.wbackup‎",
+    restoreSafetyTitle: "نکات ایمنی بازیابی",
+    restoreSafety: "پس از تأیید اعتبارنامه، نسخهٔ انتخاب‌شده جایگزین فضای کاری فعال می‌شود. فضای کاری فعلی جداگانه بایگانی می‌شود.",
+    restoreSteps: ["نوع اعتبارنامهٔ مربوط به همین نسخه را انتخاب کنید.", "گذرواژه یا کلید بازیابی متناظر را وارد کنید.", "فایل ‎.wbackup‎ را در پنجرهٔ سیستمی انتخاب کنید."],
   },
 } as const;
 
@@ -153,6 +179,7 @@ export function SecuritySettings({
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassphrases, setShowPassphrases] = useState(false);
   const [recoveryKey, setRecoveryKey] = useState("");
   const [recoverySaved, setRecoverySaved] = useState(false);
   const [restoreCredentialType, setRestoreCredentialType] = useState<BackupCredentialType>("password");
@@ -314,6 +341,8 @@ export function SecuritySettings({
                 <option value="dark">{t.darkTheme}</option>
                 <option value="light">{t.lightTheme}</option>
               </select>
+              <p className="security-settings__detail">{t.appearanceDetails}</p>
+              <div className="security-settings__option-preview" aria-hidden="true"><span className="security-settings__preview-swatch security-settings__preview-swatch--dark" /><span className="security-settings__preview-swatch security-settings__preview-swatch--light" /><span>{theme === "dark" ? t.darkTheme : t.lightTheme}</span></div>
             </div>
           </section>
 )}
@@ -339,6 +368,8 @@ export function SecuritySettings({
                 <option value="en">English</option>
                 <option value="fa">فارسی</option>
               </select>
+              <p className="security-settings__detail">{t.languageDetails}</p>
+              <div className="security-settings__language-preview" lang={language} dir={isRTL ? "rtl" : "ltr"}><span>{language === "fa" ? "نمونهٔ متن فارسی" : "English interface preview"}</span><span className="security-settings__direction-tag">{isRTL ? "RTL" : "LTR"}</span></div>
             </div>
           </section>
 
@@ -357,7 +388,7 @@ export function SecuritySettings({
               <input
                 id="settings-current-password"
                 data-testid="settings-current-password"
-                type="password"
+                type={showPassphrases ? "text" : "password"}
                 autoComplete="current-password"
                 required
                 maxLength={1024}
@@ -370,7 +401,7 @@ export function SecuritySettings({
                   <input
                     id="settings-new-password"
                     data-testid="settings-new-password"
-                    type="password"
+                    type={showPassphrases ? "text" : "password"}
                     autoComplete="new-password"
                     minLength={12}
                     maxLength={1024}
@@ -394,6 +425,12 @@ export function SecuritySettings({
                   />
                 </div>
               </div>
+              <label className="security-settings__checkbox security-settings__show-password">
+                <input type="checkbox" checked={showPassphrases} onChange={(event) => setShowPassphrases(event.target.checked)} />
+                <span>{showPassphrases ? t.hidePassphrases : t.showPassphrases}</span>
+              </label>
+              <p className="security-settings__detail">{t.passwordPolicy}</p>
+              <p className="security-settings__password-length">{t.passwordLength}: {newPassword.length} {t.characters}</p>
               <button className="security-settings__primary" type="submit" disabled={busy || !currentPassword || !newPassword || !confirmPassword}>
                 {busyAction === "password" ? t.changing : t.updatePassword}
               </button>
@@ -406,6 +443,7 @@ export function SecuritySettings({
             {recoveryKey && (
               <div className="security-settings__recovery">
                 <p>{t.recoveryTitle}</p>
+                <p className="security-settings__detail">{t.recoveryAdvice}</p>
                 <code data-testid="settings-recovery-key">{recoveryKey}</code>
                 <label className="security-settings__checkbox">
                   <input
@@ -454,6 +492,8 @@ export function SecuritySettings({
               <option value={15}>{t.fifteen}</option>
               <option value={30}>{t.thirty}</option>
             </select>
+            <p className="security-settings__detail">{t.lockDetails}</p>
+            <div className="security-settings__setting-row"><span>{t.autoTitle}</span><strong>{preferences.autoLockMinutes === 0 ? t.never : String(preferences.autoLockMinutes) + " min"}</strong></div>
           </section>
 
 )}
@@ -469,6 +509,7 @@ export function SecuritySettings({
                 {busyAction === "backup" ? t.backupCreating : t.createBackup}
               </button>
             </div>
+            <div className="security-settings__info-panel"><h4>{t.backupChecklistTitle}</h4><ul>{t.backupChecklist.map((item) => <li key={item}>{item}</li>)}</ul><div className="security-settings__setting-row"><span>{t.backupFormat}</span><strong>{t.backupFormatValue}</strong></div></div>
           </section>
 
 )}
@@ -481,6 +522,7 @@ export function SecuritySettings({
                   <p>{t.restoreCopy}</p>
                 </div>
               </div>
+              <div className="security-settings__info-panel"><h4>{t.restoreSafetyTitle}</h4><p>{t.restoreSafety}</p><ol>{t.restoreSteps.map((item) => <li key={item}>{item}</li>)}</ol></div>
               <div className="security-settings__restore-fields">
                 <label htmlFor="settings-restore-credential-type">{t.backupCredential}</label>
                 <select
