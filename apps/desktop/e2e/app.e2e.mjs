@@ -5203,6 +5203,27 @@ try {
   });
 
   await step("comments preserve note typography, track edits, preserve threads and persist replies; LaTeX equations can be inserted and updated", async () => {
+    // The comment-positioning assertions below exercise the side-rail layout.
+    // At narrower widths the rail intentionally stacks below the article, so
+    // its card top is relative to the rail rather than the annotated text.
+    const originalViewport = await win.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+    await win.setViewportSize({
+      width: Math.max(originalViewport.width, 1600),
+      height: originalViewport.height,
+    });
+    await win.waitForFunction(() => {
+      const note = document.querySelector(".note");
+      if (!(note instanceof HTMLElement)) return false;
+      const style = getComputedStyle(note);
+      const inlineWidth = note.clientWidth -
+        Number.parseFloat(style.paddingLeft) -
+        Number.parseFloat(style.paddingRight);
+      return inlineWidth >= 1160;
+    });
+
     const boldText = win.locator(".note-body strong");
     const initialBodyFontSize = await win.locator(".note-body").evaluate(
       (element) => getComputedStyle(element).fontSize,
@@ -5362,6 +5383,9 @@ try {
     assert.equal(await win.locator(".note-body .note-comment").count(), 1);
     assert.equal(await win.locator(".note-body .note-comment").textContent(), "Lorem");
     assert.equal(await win.locator(".note-comments__reply p").textContent(), "Thanks for reviewing.");
+
+    await win.setViewportSize(originalViewport);
+    await win.waitForFunction((width) => window.innerWidth === width, originalViewport.width);
   });
 
   await step("heading control remembers the last selected size and applies it on the next click", async () => {
