@@ -1770,6 +1770,7 @@ try {
         inactive: getComputedStyle(inactiveTab, "::before").backgroundColor,
         activeOpacity: getComputedStyle(activeTab, "::before").opacity,
         inactiveOpacity: getComputedStyle(inactiveTab, "::before").opacity,
+        activeHeight: getComputedStyle(activeTab, "::before").height,
         activeRadius: Number.parseFloat(getComputedStyle(activeTab, "::before").borderTopLeftRadius),
         inactiveRadius: Number.parseFloat(getComputedStyle(inactiveTab, "::before").borderTopLeftRadius),
         activeBackground: getComputedStyle(activeTab).backgroundColor,
@@ -1780,6 +1781,7 @@ try {
     assert.notEqual(initialIndicators.inactive, "rgba(0, 0, 0, 0)");
     assert.equal(initialIndicators.activeOpacity, "1");
     assert.equal(initialIndicators.inactiveOpacity, "1");
+    assert.equal(initialIndicators.activeHeight, "4px", "the active group member keeps its raised 4px indicator");
     assert.equal(initialIndicators.activeRadius, 4, "the active indicator uses the raised 4px treatment");
     assert.equal(initialIndicators.inactiveRadius, 1, "inactive group indicators retain their compact group marker");
     assert.notEqual(initialIndicators.active, initialIndicators.inactive);
@@ -1847,7 +1849,11 @@ try {
     assert.ok(island.height > 2);
     assert.notEqual(island.background, "rgba(0, 0, 0, 0)");
     assert.equal(island.labelOpacity, "0", "the hovered tab label is replaced by the group-name control");
-    assert.equal(island.activeIndicatorHeight, "2px", "hovering an inactive member must not expand the active tab");
+    assert.equal(
+      island.activeIndicatorHeight,
+      initialIndicators.activeHeight,
+      "hovering an inactive member must not change the active tab indicator",
+    );
     const closeControlState = await canvasTab.locator(".tab__close").evaluate((element) => {
       const style = getComputedStyle(element);
       return { opacity: style.opacity, pointerEvents: style.pointerEvents };
