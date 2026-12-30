@@ -564,6 +564,14 @@ try {
       "Settings navigation remains visible beside the settings content on desktop");
     const securityNavItem = settingsNavigation.getByRole("button", { name: "Security", exact: true });
     await securityNavItem.click();
+    const selectedNavAppearance = await securityNavItem.evaluate((element) => ({
+      background: getComputedStyle(element).backgroundColor,
+      indicator: getComputedStyle(element.closest(".security-settings__toc")?.querySelector(".note-toc__indicator")).display,
+    }));
+    assert.notEqual(selectedNavAppearance.background, "rgba(0, 0, 0, 0)",
+      "The selected settings destination uses a filled row like the reference layout");
+    assert.equal(selectedNavAppearance.indicator, "none",
+      "The shortened settings navigation does not need the old vertical indicator");
     const activeSettingsSection = settings.locator(".security-settings__body > .security-settings__section");
     assert.equal(await activeSettingsSection.count(), 1,
       "Switching navigation replaces the previous section instead of appending content");
