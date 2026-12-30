@@ -618,6 +618,26 @@ try {
     await appearanceNavItem.click();
     const theme = settings.locator('[data-testid="settings-theme"]');
     assert.equal(await theme.inputValue(), "dark");
+    const appearanceSection = settings.locator('[data-testid="settings-section-appearance"]');
+    const sectionChrome = await appearanceSection.evaluate((section) => ({
+      paddingBottom: getComputedStyle(section).paddingBottom,
+      borderBottomWidth: getComputedStyle(section).borderBottomWidth,
+    }));
+    assert.equal(sectionChrome.paddingBottom, "0px",
+      "Top-level settings sections do not reserve unused bottom padding");
+    assert.equal(sectionChrome.borderBottomWidth, "0px",
+      "Top-level settings sections do not draw a bottom divider");
+    const controlCorners = await settings.locator('[data-testid="settings-theme"]').evaluate((element) => ({
+      radius: getComputedStyle(element).borderRadius,
+      height: element.getBoundingClientRect().height,
+      background: getComputedStyle(element).backgroundColor,
+    }));
+    assert.equal(controlCorners.radius, "8px",
+      "Appearance selects use the shared soft-corner radius");
+    assert.ok(controlCorners.height >= 40,
+      "Appearance selects have a comfortable interaction height");
+    assert.notEqual(controlCorners.background, "rgba(0, 0, 0, 0)",
+      "Appearance selects have a defined themed surface");
     const accentColor = settings.locator('[data-testid="settings-accent-color"]');
     assert.equal(await accentColor.inputValue(), "#8bc99d",
       "The workspace starts with the preferred sage-green accent");

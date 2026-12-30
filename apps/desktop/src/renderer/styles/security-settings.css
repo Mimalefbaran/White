@@ -769,7 +769,8 @@
 }
 .security-settings__body > .security-settings__section {
   flex: 0 0 auto;
-  padding: 0 0 24px;
+  padding: 0;
+  border-bottom: 0;
 }
 .security-settings__section h2 {
   font-size: 28px;
@@ -1195,4 +1196,191 @@
     min-width: 0;
   }
   .security-settings__accent-control { justify-content: flex-start; }
+}
+
+
+/* Refined settings controls: soft corners, clear states and consistent sizing. */
+.security-settings .security-settings__toc .note-toc__link {
+  border-radius: 8px;
+}
+
+.security-settings__body > .security-settings__section {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.security-settings .security-settings__language select,
+.security-settings .security-settings__appearance select,
+.security-settings .security-settings__accessibility-option select,
+.security-settings .security-settings__restore-fields select,
+.security-settings .security-settings__restore-fields input,
+.security-settings .security-settings__form input:not([type="checkbox"]),
+.security-settings .security-settings__body > .security-settings__section > select,
+.security-settings .security-settings__security-group > select,
+.security-settings input[type="search"],
+.security-settings textarea {
+  min-height: 42px;
+  padding: 0 13px;
+  border: 1px solid var(--input-border);
+  border-radius: 8px;
+  color: var(--fg);
+  background-color: var(--input-bg);
+  font: 13px var(--font);
+  line-height: 1.45;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    box-shadow 140ms ease;
+  box-sizing: border-box;
+}
+
+.security-settings textarea {
+  min-height: 96px;
+  padding-block: 10px;
+  resize: vertical;
+}
+
+.security-settings select {
+  appearance: none;
+  padding-inline-end: 36px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--fg-muted) 50%),
+    linear-gradient(135deg, var(--fg-muted) 50%, transparent 50%);
+  background-position:
+    right 15px center,
+    right 10px center;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.security-settings[dir="rtl"] select {
+  background-position:
+    left 15px center,
+    left 10px center;
+}
+
+.security-settings .security-settings__language select,
+.security-settings .security-settings__appearance select,
+.security-settings .security-settings__accessibility-option select,
+.security-settings .security-settings__restore-fields select {
+  width: 100%;
+  max-width: 280px;
+}
+
+.security-settings input:not([type="checkbox"]):not([type="range"]):not([type="color"]):hover:not(:disabled),
+.security-settings select:hover:not(:disabled),
+.security-settings textarea:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background-color: var(--surface-hover);
+}
+
+.security-settings input:not([type="checkbox"]):not([type="range"]):not([type="color"]):focus-visible,
+.security-settings select:focus-visible,
+.security-settings textarea:focus-visible {
+  border-color: var(--focus-ring);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  background-color: var(--surface);
+  box-shadow: 0 0 0 3px var(--focus-glow);
+}
+
+.security-settings input:disabled,
+.security-settings select:disabled,
+.security-settings textarea:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.security-settings__primary,
+.security-settings__secondary,
+.security-settings__lock {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 8px;
+}
+
+.security-settings__primary:focus-visible,
+.security-settings__secondary:focus-visible,
+.security-settings__lock:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--focus-glow);
+}
+
+.security-settings__primary:hover:not(:disabled) {
+  filter: brightness(0.96);
+}
+
+.security-settings__secondary:hover:not(:disabled),
+.security-settings__lock:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.security-settings__accessibility-option select {
+  border-radius: 8px;
+}
+
+.security-settings__accessibility-toggle input[type="checkbox"]:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.security-settings__accessibility-toggle input[type="checkbox"]:checked::before {
+  background: var(--accent-text);
+}
+
+.security-settings__checkbox input {
+  accent-color: var(--accent);
+}
+
+.security-settings__range-control input[type="range"] {
+  accent-color: var(--accent);
+}
+
+.security-settings__accent-control input[type="color"] {
+  width: 52px;
+  height: 42px;
+  padding: 4px;
+  border-radius: 8px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.security-settings__accent-control input[type="color"]:hover:not(:disabled) {
+  border-color: var(--line-strong);
+}
+
+.security-settings__accent-control input[type="color"]:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--focus-glow);
+}
+
+.security-settings__accent-control input[type="color"]::-webkit-color-swatch {
+  border-radius: 5px;
+}
+
+.security-settings__hotkeys-key kbd {
+  min-height: 28px;
+  min-width: 28px;
+  padding-inline: 7px;
+  border-radius: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .security-settings input,
+  .security-settings select,
+  .security-settings textarea,
+  .security-settings button,
+  .security-settings__accent-control input[type="color"] {
+    transition: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .security-settings .security-settings__language select,
+  .security-settings .security-settings__appearance select,
+  .security-settings .security-settings__accessibility-option select,
+  .security-settings .security-settings__restore-fields select {
+    max-width: none;
+  }
 }
