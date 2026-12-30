@@ -12,15 +12,11 @@ export interface PageImageTextWrap {
   /** Stable identity for the one combined float per side. */
   id: string;
   side: "left" | "right";
-  /** Vertical offset from the ProseMirror root to the first image interval. */
-  top: number;
-  /** Document position at which the float starts; resolved by NoteEditor. */
+  /** Document position of the float; set by the flow layout (default: note start). */
   position?: number;
-  /** Additional local offset from the anchored line to the image interval. */
-  marginTop?: number;
   /** Width of the float box; shapeOutside describes its active vertical regions. */
   width: number;
-  /** Height from the first through the last image interval on this side. */
+  /** Height from the first ProseMirror line through the last image interval. */
   height: number;
   /** One continuous polygon combines every image exclusion on this side. */
   shapeOutside: string;
@@ -153,31 +149,16 @@ function makeWrap(
   side: "left" | "right",
   rectangles: readonly ExclusionRect[],
   width: number,
+  height: number,
 ): PageImageTextWrap | null {
-  const valid = rectangles.filter((rect) =>
-    rect.right > rect.left && rect.bottom > rect.top,
-  );
-  if (valid.length === 0 || width <= 0) return null;
-
-  // Floats are decoration widgets at the start of the ProseMirror root. Move
-  // each float to its first occupied interval and express its polygon locally.
-  // Otherwise an image below a table can alter that table's layout above it.
-  const top = Math.min(...valid.map((rect) => rect.top));
-  const bottom = Math.max(...valid.map((rect) => rect.bottom));
-  const localRectangles = valid.map((rect) => ({
-    ...rect,
-    top: rect.top - top,
-    bottom: rect.bottom - top,
-  }));
-  const shapeOutside = exclusionPolygon(localRectangles, width, side);
-  if (shapeOutside === "none") return null;
+  const shapeOutside = exclusionPolygon(rectangles, width, side);
+  if (shapeOutside === "none" || width <= 0) return null;
 
   return {
     id: `page-image-text-wrap:${side}`,
     side,
-    top,
     width,
-    height: bottom - top,
+    height,
     shapeOutside,
   };
 }
@@ -185,6 +166,7 @@ function makeWrap(
 function fullWidthBreak(
   intervals: readonly ExclusionRect[],
   textWidth: number,
+  height: number,
 ): PageImageTextWrap[] {
   const rectangles = intervals
     .filter((interval) => interval.bottom > interval.top)
@@ -194,7 +176,7 @@ function fullWidthBreak(
       left: 0,
       right: textWidth,
     }));
-  const wrap = makeWrap("left", rectangles, textWidth);
+  const wrap = makeWrap("left", rectangles, textWidth, height);
   return wrap ? [wrap] : [];
 }
 
@@ -227,6 +209,7 @@ export function calculatePageImageTextWraps(
   const leftImages: SideImageRect[] = [];
   const rightImages: SideImageRect[] = [];
   const breakIntervals: ExclusionRect[] = [];
+  let height = 0;
 
   for (const image of images) {
     const imageLeft = page.left + image.x;
@@ -252,6 +235,7 @@ export function calculatePageImageTextWraps(
     const top = Math.max(0, imageTop - text.top - block);
     const bottom = Math.max(0, imageBottom - text.top + block);
     if (bottom <= top) continue;
+    height = Math.max(height, bottom);
 
     // Centre-crossing and near-full-width images are editorial breaks. Both
     // side polygons will be filled over this interval, creating one clear row.
@@ -294,7 +278,7 @@ export function calculatePageImageTextWraps(
     }
   }
 
-  if (leftImages.length === 0 && rightImages.length === 0 && breakIntervals.length === 0) return [];
+  if (height <= 0) return [];
 
   const maxLeftBox = Math.max(0, ...leftImages.map((image) => image.boxWidth));
   const maxRightBox = Math.max(0, ...rightImages.map((image) => image.boxWidth));
@@ -341,7 +325,8 @@ export function calculatePageImageTextWraps(
           ...breakIntervals,
         ],
         text.width,
-        );
+        height,
+      );
     }
 
     const leftBoxWidth = Math.min(
@@ -380,8 +365,8 @@ export function calculatePageImageTextWraps(
     })));
 
     return [
-      makeWrap("left", leftShape, leftBoxWidth),
-      makeWrap("right", rightShape, rightBoxWidth),
+      makeWrap("left", leftShape, leftBoxWidth, height),
+      makeWrap("right", rightShape, rightBoxWidth, height),
     ].filter((wrap): wrap is PageImageTextWrap => wrap !== null);
   }
 
@@ -391,6 +376,7 @@ export function calculatePageImageTextWraps(
     return fullWidthBreak(
       [...leftImages, ...rightImages],
       text.width,
+      height,
     );
   }
 
@@ -398,6 +384,7 @@ export function calculatePageImageTextWraps(
     "left",
     leftImages.map(({ top, bottom, left, right }) => ({ top, bottom, left, right })),
     maxLeftBox,
+    height,
   );
   const rightWrap = makeWrap(
     "right",
@@ -408,6 +395,7 @@ export function calculatePageImageTextWraps(
       right: maxRightBox - image.rightInset,
     })),
     maxRightBox,
+    height,
   );
 
   return [leftWrap, rightWrap].filter((wrap): wrap is PageImageTextWrap => wrap !== null);

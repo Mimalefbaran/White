@@ -19,7 +19,8 @@ import { MathExpression } from "./MathExpression";
 import { MultiCursor } from "./MultiCursor";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { calculatePageImageTextWraps, type PageImageTextWrap } from "./page-image-text-flow";
+import { layoutPageImageFlow } from "./page-image-flow-layout";
+import { type PageImageTextWrap } from "./page-image-text-flow";
 import { getRenderedPageImageX } from "./page-image-bounds";
 import { splitListItem } from "@tiptap/pm/schema-list";
 import { goToNextCell, tableEditing } from "@tiptap/pm/tables";
@@ -39,82 +40,11 @@ function sameWraps(a: PageImageTextWrap[], b: PageImageTextWrap[]): boolean {
 
     return item.id === other.id &&
       item.side === other.side &&
-      item.top === other.top &&
       item.position === other.position &&
-      item.marginTop === other.marginTop &&
       item.width === other.width &&
       item.height === other.height &&
       item.shapeOutside === other.shapeOutside;
   });
-}
-
-function resolveImageFlowAnchor(
-  view: Editor["view"],
-  wrap: PageImageTextWrap,
-  textRect: DOMRect,
-  pairedAtSameY: boolean,
-): PageImageTextWrap {
-  const targetTop = textRect.top + wrap.top;
-  const laneOffset = Math.min(
-    Math.max(1, wrap.width + 2),
-    Math.max(1, textRect.width - 1),
-  );
-  const targetX = pairedAtSameY
-    ? textRect.left + textRect.width / 2
-    : wrap.side === "left"
-      ? textRect.left + laneOffset
-      : textRect.right - laneOffset;
-  const positionAtDropY = view.posAtCoords({
-    left: Math.min(textRect.right - 1, Math.max(textRect.left + 1, targetX)),
-    top: targetTop + 1,
-  });
-
-  let position = positionAtDropY?.pos ?? view.state.doc.content.size;
-  position = Math.max(0, Math.min(view.state.doc.content.size, position));
-
-  // A float must precede the entire text block, not a cursor position halfway
-  // through a line. Otherwise the text before the widget keeps its old line
-  // layout and is painted underneath the higher-layer image.
-  try {
-    const resolved = view.state.doc.resolve(position);
-    let isInsideTable = false;
-
-    // Tables are indivisible layout blocks. Never put the float inside a cell:
-    // anchor it after the table so the table itself is neither reflowed nor
-    // covered by an image dropped in the table's lower whitespace.
-    for (let depth = resolved.depth; depth > 0; depth -= 1) {
-      const role = (resolved.node(depth).type.spec as { tableRole?: string }).tableRole;
-      if (role === "table") {
-        position = resolved.after(depth);
-        isInsideTable = true;
-        break;
-      }
-    }
-
-    if (!isInsideTable) {
-      for (let depth = resolved.depth; depth > 0; depth -= 1) {
-        if (resolved.node(depth).isTextblock) {
-          position = resolved.before(depth);
-          break;
-        }
-      }
-    }
-  } catch {
-    // Keep the clamped position; the next document transaction remeasures it.
-  }
-
-  let anchorTop = targetTop;
-  try {
-    anchorTop = view.coordsAtPos(position).top;
-  } catch {
-    // If the browser cannot resolve a caret rectangle, keep the target position.
-  }
-
-  return {
-    ...wrap,
-    position,
-    marginTop: Math.max(0, targetTop - anchorTop),
-  };
 }
 
 function createImageFlowExtension(wrapsRef: { current: PageImageTextWrap[] }) {
@@ -137,7 +67,9 @@ function createImageFlowExtension(wrapsRef: { current: PageImageTextWrap[] }) {
                   spacer.style.width = `${wrap.width}px`;
                   spacer.style.height = `${wrap.height}px`;
                   spacer.style.margin = "0";
-                  spacer.style.marginTop = `${wrap.marginTop ?? wrap.top}px`;
+                  // Never beside an earlier section's float on the same side.
+                  spacer.style.clear = wrap.side;
+                  spacer.dataset.flowWrap = wrap.id;
                   spacer.style.shapeOutside = wrap.shapeOutside;
                   spacer.style.visibility = "hidden";
                   spacer.style.pointerEvents = "none";
@@ -147,9 +79,7 @@ function createImageFlowExtension(wrapsRef: { current: PageImageTextWrap[] }) {
                   key: [
                     wrap.id,
                     wrap.side,
-                    wrap.top,
                     wrap.position ?? 0,
-                    wrap.marginTop ?? wrap.top,
                     wrap.width,
                     wrap.height,
                     wrap.shapeOutside,
@@ -1163,23 +1093,15 @@ export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersi
         );
         return renderedX === image.x ? image : { ...image, x: renderedX };
       });
-      const textRect = textRoot.getBoundingClientRect();
-      const calculatedWraps = calculatePageImageTextWraps(
-        flowImages,
-        pageRect,
-        textRect,
-      );
-      const next = calculatedWraps.map((wrap) => {
-        const pairedAtSameY = calculatedWraps.some((other) =>
-          other.id !== wrap.id && Math.abs(other.top - wrap.top) < 1,
-        );
-        return resolveImageFlowAnchor(editor.view, wrap, textRect, pairedAtSameY);
-      });
-
-      if (!sameWraps(wrapsRef.current, next)) {
+      const apply = (next: PageImageTextWrap[]) => {
+        if (sameWraps(wrapsRef.current, next)) return;
         wrapsRef.current = next;
         editor.view.dispatch(editor.state.tr.setMeta(pluginKey, "refresh-image-wraps"));
-      }
+      };
+      // The layout steps temporarily shorten the note; keep the reader in place.
+      const scrollTop = main?.scrollTop;
+      layoutPageImageFlow(editor.view, flowImages, pageRect, apply);
+      if (main && scrollTop !== undefined) main.scrollTop = scrollTop;
     };
 
     measureRef.current = measure;

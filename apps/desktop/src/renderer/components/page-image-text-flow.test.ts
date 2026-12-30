@@ -30,10 +30,9 @@ describe("calculatePageImageTextWraps", () => {
     expect(wrap).toEqual({
       id: "page-image-text-wrap:left",
       side: "left",
-      top: 8,
       width: 162,
-      height: 304,
-      shapeOutside: "polygon(evenodd, 0px 0px, 162px 0px, 162px 304px, 0px 304px)",
+      height: 312,
+      shapeOutside: "polygon(evenodd, 0px 8px, 162px 8px, 162px 312px, 0px 312px)",
     });
   });
 
@@ -47,10 +46,9 @@ describe("calculatePageImageTextWraps", () => {
     expect(wrap).toEqual({
       id: "page-image-text-wrap:right",
       side: "right",
-      top: 198,
       width: 242,
-      height: 224,
-      shapeOutside: "polygon(evenodd, 0px 0px, 224px 0px, 224px 224px, 0px 224px)",
+      height: 422,
+      shapeOutside: "polygon(evenodd, 0px 198px, 224px 198px, 224px 422px, 0px 422px)",
     });
   });
 
@@ -67,10 +65,9 @@ describe("calculatePageImageTextWraps", () => {
     expect(wraps).toEqual([{
       id: "page-image-text-wrap:left",
       side: "left",
-      top: 8,
       width: 202,
-      height: 534,
-      shapeOutside: "polygon(evenodd, 0px 0px, 162px 0px, 162px 304px, 0px 304px, 0px 370px, 202px 370px, 202px 534px, 0px 534px, 0px 370px, 0px 304px)",
+      height: 542,
+      shapeOutside: "polygon(evenodd, 0px 8px, 162px 8px, 162px 312px, 0px 312px, 0px 378px, 202px 378px, 202px 542px, 0px 542px, 0px 378px, 0px 312px)",
     }]);
   });
 
@@ -89,8 +86,7 @@ describe("calculatePageImageTextWraps", () => {
     expect(wraps[0]?.side).toBe("left");
     expect(wraps[0]?.shapeOutside).toContain("polygon(");
     expect(wraps[0]?.shapeOutside.split("px").length).toBeGreaterThan(8);
-    expect(wraps[0]?.top).toBe(8);
-    expect(wraps[0]?.height).toBe(414);
+    expect(wraps[0]?.height).toBe(422);
   });
 
   it("uses a full-width break when a float would leave a narrow text lane", () => {
@@ -102,15 +98,13 @@ describe("calculatePageImageTextWraps", () => {
 
     expect(wraps).toHaveLength(2);
     expect(wraps[0]?.width).toBe(250);
-    expect(wraps[0]?.top).toBe(8);
-    expect(wraps[0]?.shapeOutside).toContain("polygon(evenodd, 0px 0px, 250px 0px");
+    expect(wraps[0]?.shapeOutside).toContain("polygon(evenodd, 0px 8px, 250px 8px");
     expect(wraps[1]).toEqual({
       id: "page-image-text-wrap:right",
       side: "right",
-      top: 8,
       width: 250,
-      height: 304,
-      shapeOutside: "polygon(evenodd, 0px 0px, 250px 0px, 250px 304px, 0px 304px)",
+      height: 312,
+      shapeOutside: "polygon(evenodd, 0px 8px, 250px 8px, 250px 312px, 0px 312px)",
     });
   });
 
@@ -122,10 +116,8 @@ describe("calculatePageImageTextWraps", () => {
     );
 
     expect(wrap?.side).toBe("left");
-    expect(wrap?.top).toBe(8);
     expect(wrap?.width).toBe(222);
-    expect(wrap?.height).toBe(304);
-    expect(wrap?.shapeOutside).toBe("polygon(evenodd, 0px 0px, 222px 0px, 222px 304px, 0px 304px)");
+    expect(wrap?.shapeOutside).toBe("polygon(evenodd, 0px 8px, 222px 8px, 222px 312px, 0px 312px)");
   });
 
   it("ignores images that do not intersect the text column", () => {
@@ -146,9 +138,9 @@ describe("calculatePageImageTextWraps", () => {
     );
 
     expect(wraps).toHaveLength(2);
-    expect(wraps.map((wrap) => [wrap.side, wrap.top, wrap.width, wrap.height])).toEqual([
-      ["left", 0, 320, 222],
-      ["right", 0, 320, 222],
+    expect(wraps.map((wrap) => [wrap.side, wrap.width, wrap.height])).toEqual([
+      ["left", 320, 222],
+      ["right", 320, 222],
     ]);
     expect(wraps.every((wrap) =>
       wrap.shapeOutside === "polygon(evenodd, 0px 0px, 320px 0px, 320px 222px, 0px 222px)",
@@ -169,18 +161,16 @@ describe("calculatePageImageTextWraps", () => {
       {
         id: "page-image-text-wrap:left",
         side: "left",
-        top: 8,
         width: 320,
-        height: 304,
-        shapeOutside: "polygon(evenodd, 0px 0px, 320px 0px, 320px 304px, 0px 304px)",
+        height: 312,
+        shapeOutside: "polygon(evenodd, 0px 8px, 320px 8px, 320px 312px, 0px 312px)",
       },
       {
         id: "page-image-text-wrap:right",
         side: "right",
-        top: 8,
         width: 320,
-        height: 304,
-        shapeOutside: "polygon(evenodd, 0px 0px, 320px 0px, 320px 304px, 0px 304px)",
+        height: 312,
+        shapeOutside: "polygon(evenodd, 0px 8px, 320px 8px, 320px 312px, 0px 312px)",
       },
     ]);
   });
@@ -199,9 +189,8 @@ describe("calculatePageImageTextWraps", () => {
     expect(wraps.map((wrap) => wrap.side)).toEqual(["left", "right"]);
     for (const wrap of wraps) {
       expect(wrap.shapeOutside).toMatch(/^polygon\(evenodd,/);
-      expect(wrap.top).toBe(8);
-      expect(wrap.shapeOutside).toContain("0px 304px");
-      expect(wrap.shapeOutside).toContain("0px 470px");
+      expect(wrap.shapeOutside).toContain("0px 312px");
+      expect(wrap.shapeOutside).toContain("0px 478px");
       expect(wrap.shapeOutside).not.toContain("path(");
     }
   });
@@ -218,18 +207,16 @@ describe("calculatePageImageTextWraps", () => {
       text,
     );
 
-    expect(singleLine?.top).toBe(8);
-    expect(singleLine?.height).toBe(331);
+    expect(singleLine?.height).toBe(339);
     expect(singleLine?.shapeOutside).toBe(
-      "polygon(evenodd, 0px 0px, 162px 0px, 162px 331px, 0px 331px)",
+      "polygon(evenodd, 0px 8px, 162px 8px, 162px 339px, 0px 339px)",
     );
-    expect(multipleLines?.height).toBe(369);
+    expect(multipleLines?.height).toBe(377);
   });
 
   it("does not reserve caption space when no caption is set", () => {
     const [wrap] = calculatePageImageTextWraps([image()], page, text);
-    expect(wrap?.top).toBe(8);
-    expect(wrap?.height).toBe(304);
+    expect(wrap?.height).toBe(312);
   });
 
   it("coordinates both sides for an image crossing the column centre", () => {
@@ -243,9 +230,9 @@ describe("calculatePageImageTextWraps", () => {
     );
 
     expect(wraps).toHaveLength(2);
-    expect(wraps.every((wrap) => wrap.top === 8 && wrap.height === 464)).toBe(true);
-    expect(wraps[0]?.shapeOutside).toContain("polygon(evenodd, 0px 0px, 320px 0px");
-    expect(wraps[1]?.shapeOutside).toBe("polygon(evenodd, 0px 0px, 320px 0px, 320px 464px, 0px 464px)");
+    expect(wraps.every((wrap) => wrap.height === 472)).toBe(true);
+    expect(wraps[0]?.shapeOutside).toContain("polygon(evenodd, 0px 8px, 320px 8px");
+    expect(wraps[1]?.shapeOutside).toBe("polygon(evenodd, 0px 8px, 320px 8px, 320px 472px, 0px 472px)");
   });
 
   it("keeps the full vertical offset for images below the current text", () => {
@@ -255,10 +242,9 @@ describe("calculatePageImageTextWraps", () => {
       { ...text, height: 20 },
     );
 
-    expect(wrap?.top).toBe(478);
-    expect(wrap?.height).toBe(304);
+    expect(wrap?.height).toBe(782);
     expect(wrap?.shapeOutside).toBe(
-      "polygon(evenodd, 0px 0px, 162px 0px, 162px 304px, 0px 304px)",
+      "polygon(evenodd, 0px 478px, 162px 478px, 162px 782px, 0px 782px)",
     );
   });
 
@@ -269,7 +255,6 @@ describe("calculatePageImageTextWraps", () => {
       text,
     );
 
-    expect(wrap?.top).toBe(0);
     expect(wrap?.width).toBe(162);
     expect(wrap?.height).toBe(162);
     expect(wrap?.shapeOutside).toBe(

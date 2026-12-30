@@ -1148,6 +1148,43 @@ try {
       document.querySelectorAll(".page-image").length === count,
     initialImages);
 
+    // An image dropped onto a table moves the table below it; nothing is covered.
+    const tableTop = () => win.evaluate(() => {
+      const tableElement = document.querySelector(".note-body table:last-of-type");
+      const pageElement = document.querySelector(".page");
+      return tableElement.getBoundingClientRect().top - pageElement.getBoundingClientRect().top;
+    });
+    const restingTableTop = await tableTop();
+    await dropOnePixelImage(win, placement.x, Math.round(restingTableTop + 10 + stacking.imageHeight / 2));
+    await win.waitForFunction((count) =>
+      document.querySelectorAll(".page-image").length === count + 1,
+    initialImages);
+    await win.waitForTimeout(300);
+    const covered = await win.evaluate(() => {
+      const images = document.querySelectorAll(".page-image");
+      const box = images[images.length - 1].getBoundingClientRect();
+      const noteBody = document.querySelector(".note-body");
+      const walker = document.createTreeWalker(noteBody, NodeFilter.SHOW_TEXT);
+      const rects = [...noteBody.querySelectorAll("table")].map((item) => item.getBoundingClientRect());
+      while (walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(walker.currentNode);
+        rects.push(...range.getClientRects());
+      }
+      return rects.filter((rect) => rect.width > 1 &&
+        rect.left < box.right - 1 && rect.right > box.left + 1 &&
+        rect.top < box.bottom - 1 && rect.bottom > box.top + 1).length;
+    });
+    assert.equal(covered, 0, "The image covers neither the table nor any text line");
+    assert.ok(await tableTop() > restingTableTop, "The table moves below an image dropped onto it");
+    await image.focus();
+    await image.press("Delete");
+    await win.waitForFunction((count) =>
+      document.querySelectorAll(".page-image").length === count,
+    initialImages);
+    await win.waitForTimeout(300);
+    assert.ok(Math.abs(await tableTop() - restingTableTop) < 2, "Removing the image restores the table");
+
     await table.locator("th").first().click({ button: "right" });
     const menu = win.getByRole("menu", { name: "Text actions" });
     await menu.waitFor({ state: "visible" });
