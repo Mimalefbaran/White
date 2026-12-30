@@ -498,7 +498,7 @@ try {
     assert.notEqual(resting.background, "rgba(0, 0, 0, 0)");
     assert.match(resting.transition, /transform/);
     const restingY = Number(resting.transform.split(",").at(-1)?.replace(")", "").trim());
-    assert.equal(restingY, 5, "the hidden indicator rests below its final position");
+    assert.equal(restingY, -5, "the hidden indicator rests above the tab edge so it exits upward");
 
     await inactiveTab.hover({ position: { x: 100, y: 24 } });
     await win.waitForFunction(() => {
@@ -521,6 +521,23 @@ try {
     assert.equal(hovered.opacity, "1");
     assert.ok(hoveredY < restingY, "the indicator moves upward as the tab is hovered");
     assert.notEqual(hovered.background, active.background, "the hovered indicator uses a muted grey distinct from the active line");
+
+    await activeTab.hover({ position: { x: 100, y: 24 } });
+    await win.waitForFunction(() => {
+      const element = document.querySelector('[data-tab-id="calendar"]');
+      if (!element) return false;
+      const indicator = getComputedStyle(element, "::before");
+      const transformParts = indicator.transform.split(",");
+      const translationY = Number(transformParts[transformParts.length - 1].replace(")", "").trim());
+      return indicator.opacity === "0" && translationY <= -4.9;
+    });
+    const exited = await inactiveTab.evaluate((element) => {
+      const indicator = getComputedStyle(element, "::before");
+      return { opacity: indicator.opacity, transform: indicator.transform };
+    });
+    const exitedY = Number(exited.transform.split(",").at(-1)?.replace(")", "").trim());
+    assert.equal(exited.opacity, "0");
+    assert.ok(exitedY < hoveredY, "the indicator exits upward when the pointer leaves");
   });
 
 
