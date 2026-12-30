@@ -1739,7 +1739,7 @@ try {
 
         measurements[theme] = await win.evaluate(() => {
           const toRgb = (value) => {
-            const channels = value.match(/[\\d.]+/g)?.slice(0, 3).map(Number);
+            const channels = value.match(/[0-9.]+/g)?.slice(0, 3).map(Number);
             if (!channels || channels.length !== 3) throw new Error("Unexpected computed color: " + value);
             return channels;
           };
