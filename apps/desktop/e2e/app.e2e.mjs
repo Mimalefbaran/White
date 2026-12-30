@@ -5228,20 +5228,33 @@ try {
       "Opening the comment composer must not reduce the note font size",
     );
 
-    // The composer auto-focuses its textarea. Return focus to the annotated
-    // text with a real pointer action, then collapse the existing selection
-    // toward its start using the editor's native selection-collapse command.
-    await boldText.click({ position: { x: 1, y: 7 } });
-    await win.keyboard.press("ArrowLeft");
-    assert.equal(
-      await win.evaluate(() => window.getSelection()?.toString() ?? ""),
-      "",
-      "The editor caret is collapsed before inserting text",
-    );
+    // The composer auto-focuses its textarea. Restore an exact caret at the
+    // start of the annotated text while leaving the separately saved comment
+    // range intact; type the character through the real keyboard below.
+    await boldText.evaluate((element) => {
+      const editor = element.closest<HTMLElement>(".note-body");
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      const firstText = walker.nextNode();
+      const selection = window.getSelection();
+      if (!editor || !(firstText instanceof Text) || !selection) {
+        throw new Error("The annotated text cannot receive an insertion caret");
+      }
+      editor.focus();
+      selection.collapse(firstText, 0);
+    });
+    await win.waitForFunction(() => {
+      const selected = window.getSelection();
+      const annotatedText = document.querySelector(".note-body strong");
+      return selected?.isCollapsed === true &&
+        selected.anchorOffset === 0 &&
+        selected.anchorNode instanceof Text &&
+        Boolean(annotatedText?.contains(selected.anchorNode));
+    });
     assert.equal(await boldText.textContent(), "Lorem Ipsum",
       "The original annotated text is intact before insertion");
     await win.keyboard.type("X");
-    assert.equal(await boldText.textContent(), "XLorem Ipsum");
+    assert.equal(await boldText.textContent(), "XLorem Ipsum",
+      "Typing at the collapsed start of the selection inserts before the annotated text");
 
     await win.locator("#new-comment-text").fill("Check this phrase.");
     await win.getByRole("button", { name: "Add comment" }).click();
