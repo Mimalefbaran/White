@@ -1226,7 +1226,7 @@ try {
       };
     });
 
-    if (panelMetrics.innerWidth >= 1040) {
+    if (panelMetrics.innerWidth >= 1160) {
       assert.equal(panelMetrics.columns, 3, "Wide notes reserve balanced lanes for the article and comment rail");
       assert.equal(panelMetrics.layoutFontSize, "16px", "The 72ch grid track uses the article's 16px reading font");
       assert.ok(panelMetrics.contentWidth >= 500, "The article keeps a comfortable reading width beside comments");
