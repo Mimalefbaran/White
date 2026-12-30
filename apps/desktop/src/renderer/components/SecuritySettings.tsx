@@ -4,8 +4,67 @@ import type { BackupCredentialType, SecurityPreferences } from "../../shared/ipc
 
 type SecurityLanguage = "en" | "fa";
 type SecurityTheme = "dark" | "light";
+type AccessibilityFont = "inter" | "system" | "arial";
+
+interface AccessibilityPreferences {
+  interfaceFont: AccessibilityFont;
+  fontSize: number;
+  highContrast: boolean;
+  underlineLinks: boolean;
+  reduceMotion: boolean;
+}
+
+const DEFAULT_ACCESSIBILITY_PREFERENCES: AccessibilityPreferences = {
+  interfaceFont: "inter",
+  fontSize: 16,
+  highContrast: false,
+  underlineLinks: true,
+  reduceMotion: false,
+};
+
+const ACCESSIBILITY_FONT_FAMILIES: Record<AccessibilityFont, string> = {
+  inter: '"Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif',
+  system: 'system-ui, -apple-system, "Segoe UI", sans-serif',
+  arial: 'Arial, "Helvetica Neue", sans-serif',
+};
+
+function readAccessibilityPreferences(): AccessibilityPreferences {
+  try {
+    const stored = window.localStorage.getItem("kos-accessibility");
+    if (!stored) return DEFAULT_ACCESSIBILITY_PREFERENCES;
+    const value: unknown = JSON.parse(stored);
+    if (!value || typeof value !== "object") return DEFAULT_ACCESSIBILITY_PREFERENCES;
+    const candidate = value as Record<string, unknown>;
+    const fontSize = typeof candidate.fontSize === "number" && Number.isFinite(candidate.fontSize)
+      ? Math.min(22, Math.max(14, Math.round(candidate.fontSize)))
+      : DEFAULT_ACCESSIBILITY_PREFERENCES.fontSize;
+    const interfaceFont = candidate.interfaceFont === "system" || candidate.interfaceFont === "arial"
+      ? candidate.interfaceFont
+      : "inter";
+    return {
+      interfaceFont,
+      fontSize,
+      highContrast: candidate.highContrast === true,
+      underlineLinks: candidate.underlineLinks !== false,
+      reduceMotion: candidate.reduceMotion === true,
+    };
+  } catch {
+    return DEFAULT_ACCESSIBILITY_PREFERENCES;
+  }
+}
+
+function applyAccessibilityPreferences(preferences: AccessibilityPreferences): void {
+  const root = document.documentElement;
+  root.dataset.highContrast = String(preferences.highContrast);
+  root.dataset.underlineLinks = String(preferences.underlineLinks);
+  root.dataset.reducedMotion = String(preferences.reduceMotion);
+  root.dataset.interfaceFont = preferences.interfaceFont;
+  root.style.setProperty("--font", ACCESSIBILITY_FONT_FAMILIES[preferences.interfaceFont]);
+  root.style.setProperty("--reading-font-size", `${preferences.fontSize}px`);
+}
 
 const SETTINGS_SECTION_IDS = [
+  { key: "accessibility", elementId: "settings-accessibility" },
   { key: "appearance", elementId: "settings-appearance" },
   { key: "language", elementId: "settings-language-section" },
   { key: "security", elementId: "settings-security" },
@@ -32,6 +91,23 @@ const COPY = {
     languageCopy: "Choose the language used by the Settings page and workspace controls.",
     securityTitle: "Security",
     securityCopy: "Protect your workspace, manage recovery, and control automatic locking.",
+    accessibilityTitle: "Accessibility",
+    accessibilityCopy: "Adjust the interface and reading experience to match your needs.",
+    interfaceFontTitle: "Interface font",
+    interfaceFontCopy: "Choose a typeface for workspace controls and note text.",
+    fontInter: "Inter (Default)",
+    fontSystem: "System UI",
+    fontArial: "Arial",
+    fontSizeTitle: "Reading font size",
+    fontSizeCopy: "Change the text size used in note reading and editing views.",
+    highContrastTitle: "High contrast mode",
+    highContrastCopy: "Strengthen text, borders, links and focus indicators throughout the workspace.",
+    underlineLinksTitle: "Underline links",
+    underlineLinksCopy: "Keep links distinguishable without relying on color alone.",
+    reduceMotionTitle: "Reduce motion",
+    reduceMotionCopy: "Minimize animations and transitions across the workspace.",
+    enabled: "On",
+    disabled: "Off",
     passwordTitle: "Master passphrase",
     passwordCopy: "Change the passphrase that protects this workspace. Your encrypted database does not need to be rewritten.",
     current: "Current passphrase",
@@ -86,6 +162,23 @@ const COPY = {
     languageCopy: "زبان مورد استفاده در صفحهٔ تنظیمات و کنترل‌های فضای کاری را انتخاب کنید.",
     securityTitle: "امنیت",
     securityCopy: "از فضای کاری محافظت کنید، بازیابی را مدیریت کنید و قفل خودکار را تنظیم کنید.",
+    accessibilityTitle: "دسترس‌پذیری",
+    accessibilityCopy: "ظاهر رابط و تجربهٔ خواندن را متناسب با نیاز خود تنظیم کنید.",
+    interfaceFontTitle: "فونت رابط",
+    interfaceFontCopy: "فونت مورد استفاده در کنترل‌های برنامه و متن یادداشت را انتخاب کنید.",
+    fontInter: "Inter (پیش‌فرض)",
+    fontSystem: "فونت سیستم",
+    fontArial: "Arial",
+    fontSizeTitle: "اندازهٔ متن",
+    fontSizeCopy: "اندازهٔ نوشته را در بخش خواندن و ویرایش یادداشت تغییر دهید.",
+    highContrastTitle: "حالت کنتراست بالا",
+    highContrastCopy: "کنتراست متن، جداکننده‌ها، لینک‌ها و نشانگر تمرکز را در سراسر برنامه افزایش دهید.",
+    underlineLinksTitle: "زیرخط‌دار کردن لینک‌ها",
+    underlineLinksCopy: "لینک‌ها را علاوه بر رنگ، با زیرخط نیز از متن معمولی متمایز کنید.",
+    reduceMotionTitle: "کاهش حرکت",
+    reduceMotionCopy: "انیمیشن‌ها و تغییرات حرکتی رابط را به حداقل برسانید.",
+    enabled: "روشن",
+    disabled: "خاموش",
     passwordTitle: "گذرواژهٔ اصلی",
     passwordCopy: "گذرواژهٔ محافظ فضای کاری را تغییر دهید. دیتابیس رمزنگاری‌شده نیازی به رمزنگاری مجدد ندارد.",
     current: "گذرواژهٔ فعلی",
@@ -141,15 +234,17 @@ export function SecuritySettings({
 }: SecuritySettingsProps) {
   const t = COPY[language];
   const isRTL = language === "fa";
-  const [activeSection, setActiveSection] = useState<string>("appearance");
+  const [activeSection, setActiveSection] = useState<string>("accessibility");
   const navigationSections = [
-    { ...SETTINGS_SECTION_IDS[0], label: t.appearanceTitle },
-    { ...SETTINGS_SECTION_IDS[1], label: t.languageTitle },
-    { ...SETTINGS_SECTION_IDS[2], label: t.securityTitle },
+    { ...SETTINGS_SECTION_IDS[0], label: t.accessibilityTitle },
+    { ...SETTINGS_SECTION_IDS[1], label: t.appearanceTitle },
+    { ...SETTINGS_SECTION_IDS[2], label: t.languageTitle },
+    { ...SETTINGS_SECTION_IDS[3], label: t.securityTitle },
   ];
   const [preferences, setPreferences] = useState<SecurityPreferences>({
     autoLockMinutes,
   });
+  const [accessibility, setAccessibility] = useState<AccessibilityPreferences>(readAccessibilityPreferences);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -166,6 +261,20 @@ export function SecuritySettings({
   const navigateToSection = (section: typeof navigationSections[number]) => {
     setActiveSection(section.key);
   };
+
+  const updateAccessibility = (patch: Partial<AccessibilityPreferences>) => {
+    setAccessibility((current) => {
+      const next = { ...current, ...patch };
+      window.localStorage.setItem("kos-accessibility", JSON.stringify(next));
+      applyAccessibilityPreferences(next);
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    applyAccessibilityPreferences(accessibility);
+    window.localStorage.setItem("kos-accessibility", JSON.stringify(accessibility));
+  }, [accessibility]);
 
   useEffect(() => {
     let cancelled = false;
@@ -294,6 +403,103 @@ export function SecuritySettings({
           </aside>
 
           <div className="security-settings__body" dir={isRTL ? "rtl" : "ltr"}>
+          {activeSection === "accessibility" && (
+            <section id="settings-accessibility" data-testid="settings-section-accessibility" className="security-settings__section security-settings__accessibility">
+              <div className="security-settings__section-heading">
+                <div>
+                  <h2>{t.accessibilityTitle}</h2>
+                  <p>{t.accessibilityCopy}</p>
+                </div>
+              </div>
+
+              <div className="security-settings__accessibility-options">
+                <div className="security-settings__accessibility-option">
+                  <div className="security-settings__accessibility-copy">
+                    <label htmlFor="accessibility-font">{t.interfaceFontTitle}</label>
+                    <p id="accessibility-font-description">{t.interfaceFontCopy}</p>
+                  </div>
+                  <select
+                    id="accessibility-font"
+                    data-testid="accessibility-font"
+                    aria-describedby="accessibility-font-description"
+                    value={accessibility.interfaceFont}
+                    disabled={busy}
+                    onChange={(event) => updateAccessibility({ interfaceFont: event.target.value as AccessibilityFont })}
+                  >
+                    <option value="inter">{t.fontInter}</option>
+                    <option value="system">{t.fontSystem}</option>
+                    <option value="arial">{t.fontArial}</option>
+                  </select>
+                </div>
+
+                <div className="security-settings__accessibility-option">
+                  <div className="security-settings__accessibility-copy">
+                    <label htmlFor="accessibility-font-size">{t.fontSizeTitle}</label>
+                    <p id="accessibility-font-size-description">{t.fontSizeCopy}</p>
+                  </div>
+                  <div className="security-settings__range-control">
+                    <input
+                      id="accessibility-font-size"
+                      data-testid="accessibility-font-size"
+                      type="range"
+                      min={14}
+                      max={22}
+                      step={1}
+                      value={accessibility.fontSize}
+                      aria-describedby="accessibility-font-size-description"
+                      onChange={(event) => updateAccessibility({ fontSize: Number(event.target.value) })}
+                    />
+                    <output htmlFor="accessibility-font-size" data-testid="accessibility-font-size-value">
+                      {accessibility.fontSize}px
+                    </output>
+                  </div>
+                </div>
+
+                <label className="security-settings__accessibility-option security-settings__accessibility-toggle" htmlFor="accessibility-high-contrast">
+                  <span className="security-settings__accessibility-copy">
+                    <span className="security-settings__accessibility-label">{t.highContrastTitle}</span>
+                    <span className="security-settings__accessibility-description">{t.highContrastCopy}</span>
+                  </span>
+                  <input
+                    id="accessibility-high-contrast"
+                    data-testid="accessibility-high-contrast"
+                    type="checkbox"
+                    checked={accessibility.highContrast}
+                    onChange={(event) => updateAccessibility({ highContrast: event.target.checked })}
+                  />
+                </label>
+
+                <label className="security-settings__accessibility-option security-settings__accessibility-toggle" htmlFor="accessibility-underline-links">
+                  <span className="security-settings__accessibility-copy">
+                    <span className="security-settings__accessibility-label">{t.underlineLinksTitle}</span>
+                    <span className="security-settings__accessibility-description">{t.underlineLinksCopy}</span>
+                  </span>
+                  <input
+                    id="accessibility-underline-links"
+                    data-testid="accessibility-underline-links"
+                    type="checkbox"
+                    checked={accessibility.underlineLinks}
+                    onChange={(event) => updateAccessibility({ underlineLinks: event.target.checked })}
+                  />
+                </label>
+
+                <label className="security-settings__accessibility-option security-settings__accessibility-toggle" htmlFor="accessibility-reduce-motion">
+                  <span className="security-settings__accessibility-copy">
+                    <span className="security-settings__accessibility-label">{t.reduceMotionTitle}</span>
+                    <span className="security-settings__accessibility-description">{t.reduceMotionCopy}</span>
+                  </span>
+                  <input
+                    id="accessibility-reduce-motion"
+                    data-testid="accessibility-reduce-motion"
+                    type="checkbox"
+                    checked={accessibility.reduceMotion}
+                    onChange={(event) => updateAccessibility({ reduceMotion: event.target.checked })}
+                  />
+                </label>
+              </div>
+            </section>
+          )}
+
           {activeSection === "appearance" && (
 <section id="settings-appearance" data-testid="settings-section-appearance" className="security-settings__section">
             <div className="security-settings__section-heading">
