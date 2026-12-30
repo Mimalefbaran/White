@@ -5225,22 +5225,11 @@ try {
       "Opening the comment composer must not reduce the note font size",
     );
 
-    // The composer auto-focuses its textarea. Restore editor focus and place
-    // a collapsed caret at the beginning of the exact annotated text node.
-    // This makes the insertion point deterministic across layout engines.
-    await win.locator(".note-body").evaluate((body) => {
-      body.focus();
-      const strong = body.querySelector("strong");
-      const walker = document.createTreeWalker(strong ?? body, NodeFilter.SHOW_TEXT);
-      const textNode = walker.nextNode();
-      if (!(textNode instanceof Text)) throw new Error("The annotated text node is missing");
-      const range = document.createRange();
-      range.setStart(textNode, 0);
-      range.collapse(true);
-      const selection = window.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-    });
+    // The composer auto-focuses its textarea. Return focus to the annotated
+    // text with a real pointer action, then collapse the caret to the start of
+    // its line using the editor's normal keyboard handling.
+    await boldText.click({ position: { x: 1, y: 7 } });
+    await win.keyboard.press("Home");
     assert.equal(
       await win.evaluate(() => window.getSelection()?.toString() ?? ""),
       "",
