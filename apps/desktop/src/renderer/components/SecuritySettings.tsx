@@ -341,8 +341,6 @@ export function SecuritySettings({
                 <option value="dark">{t.darkTheme}</option>
                 <option value="light">{t.lightTheme}</option>
               </select>
-              <p className="security-settings__detail">{t.appearanceDetails}</p>
-              <div className="security-settings__option-preview" aria-hidden="true"><span className="security-settings__preview-swatch security-settings__preview-swatch--dark" /><span className="security-settings__preview-swatch security-settings__preview-swatch--light" /><span>{theme === "dark" ? t.darkTheme : t.lightTheme}</span></div>
             </div>
           </section>
 )}
@@ -368,8 +366,6 @@ export function SecuritySettings({
                 <option value="en">English</option>
                 <option value="fa">فارسی</option>
               </select>
-              <p className="security-settings__detail">{t.languageDetails}</p>
-              <div className="security-settings__language-preview" lang={language} dir={isRTL ? "rtl" : "ltr"}><span>{language === "fa" ? "نمونهٔ متن فارسی" : "English interface preview"}</span><span className="security-settings__direction-tag">{isRTL ? "RTL" : "LTR"}</span></div>
             </div>
           </section>
 
@@ -430,7 +426,6 @@ export function SecuritySettings({
                 <span>{showPassphrases ? t.hidePassphrases : t.showPassphrases}</span>
               </label>
               <p className="security-settings__detail">{t.passwordPolicy}</p>
-              <p className="security-settings__password-length">{t.passwordLength}: {newPassword.length} {t.characters}</p>
               <button className="security-settings__primary" type="submit" disabled={busy || !currentPassword || !newPassword || !confirmPassword}>
                 {busyAction === "password" ? t.changing : t.updatePassword}
               </button>
@@ -492,8 +487,6 @@ export function SecuritySettings({
               <option value={15}>{t.fifteen}</option>
               <option value={30}>{t.thirty}</option>
             </select>
-            <p className="security-settings__detail">{t.lockDetails}</p>
-            <div className="security-settings__setting-row"><span>{t.autoTitle}</span><strong>{preferences.autoLockMinutes === 0 ? t.never : String(preferences.autoLockMinutes) + " min"}</strong></div>
           </section>
 
 )}
@@ -509,7 +502,6 @@ export function SecuritySettings({
                 {busyAction === "backup" ? t.backupCreating : t.createBackup}
               </button>
             </div>
-            <div className="security-settings__info-panel"><h4>{t.backupChecklistTitle}</h4><ul>{t.backupChecklist.map((item) => <li key={item}>{item}</li>)}</ul><div className="security-settings__setting-row"><span>{t.backupFormat}</span><strong>{t.backupFormatValue}</strong></div></div>
           </section>
 
 )}
@@ -522,7 +514,6 @@ export function SecuritySettings({
                   <p>{t.restoreCopy}</p>
                 </div>
               </div>
-              <div className="security-settings__info-panel"><h4>{t.restoreSafetyTitle}</h4><p>{t.restoreSafety}</p><ol>{t.restoreSteps.map((item) => <li key={item}>{item}</li>)}</ol></div>
               <div className="security-settings__restore-fields">
                 <label htmlFor="settings-restore-credential-type">{t.backupCredential}</label>
                 <select
