@@ -314,7 +314,9 @@ export function TableOfContents({ editor, direction }: TableOfContentsProps) {
       finishNavigationRef.current();
     }, 2000);
 
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reducedMotion =
+      document.documentElement.dataset.reducedMotion === "true" ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     element.scrollIntoView({
       behavior: reducedMotion ? "auto" : "smooth",
       block: "center",
