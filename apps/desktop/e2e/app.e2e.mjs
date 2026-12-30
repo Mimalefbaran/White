@@ -526,11 +526,53 @@ try {
     );
     assert.equal(await language.inputValue(), "fa");
     assert.equal(await win.evaluate(() => localStorage.getItem("kos-language")), "fa");
+    const rtlSettingsColumns = await win.evaluate(() => {
+      const navigation = document.querySelector(".security-settings__toc");
+      const content = document.querySelector(".security-settings__body");
+      if (!navigation || !content) throw new Error("The settings outline or content is missing");
+      const navigationRect = navigation.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      return {
+        navigationRight: navigationRect.right,
+        contentLeft: contentRect.left,
+        navigationDirection: getComputedStyle(navigation).direction,
+      };
+    });
+    assert.ok(
+      rtlSettingsColumns.navigationRight < rtlSettingsColumns.contentLeft,
+      "The settings outline remains physically on the left in RTL layouts",
+    );
+    assert.equal(rtlSettingsColumns.navigationDirection, "rtl");
     await language.selectOption("en");
     await win.waitForFunction(() =>
       document.querySelector(".security-settings")?.getAttribute("dir") === "ltr" &&
       document.querySelector('.tab[data-tab-id="settings"] .tab__label')?.textContent === "Settings",
     );
+
+    const settingsNavigation = settings.locator(".security-settings__toc");
+    assert.equal(await settingsNavigation.getByRole("button").count(), 6,
+      "The settings outline lists every settings section");
+    assert.ok(await settingsNavigation.isVisible(),
+      "Settings navigation remains visible beside the settings content on desktop");
+    const autoLockNavItem = settingsNavigation.getByRole("button", { name: "Automatic lock", exact: true });
+    await autoLockNavItem.click();
+    await win.waitForFunction(() => {
+      const target = document.getElementById("settings-auto-lock-section");
+      const main = document.querySelector(".main");
+      return target instanceof HTMLElement && main instanceof HTMLElement &&
+        target.getBoundingClientRect().top <= main.getBoundingClientRect().top + 180;
+    });
+    assert.equal(await autoLockNavItem.getAttribute("aria-current"), "location",
+      "The selected settings section is marked active in the outline");
+    const appearanceNavItem = settingsNavigation.getByRole("button", { name: "Appearance", exact: true });
+    await appearanceNavItem.click();
+    await win.waitForFunction(() => {
+      const target = document.getElementById("settings-appearance");
+      const main = document.querySelector(".main");
+      return target instanceof HTMLElement && main instanceof HTMLElement &&
+        target.getBoundingClientRect().top <= main.getBoundingClientRect().top + 180;
+    });
+    assert.equal(await appearanceNavItem.getAttribute("aria-current"), "location");
 
     const separators = await settings.locator(".security-settings__section").evaluateAll((sections) =>
       sections.map((section) => Number.parseFloat(getComputedStyle(section).borderBottomWidth)),
