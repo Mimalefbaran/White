@@ -513,6 +513,9 @@ try {
             throw new Error("Calendar contrast probes could not find their target elements");
           }
 
+          const studyProbe = document.createElement("div");
+          studyProbe.className = "month-event month-event--event month-event--study";
+          studyProbe.textContent = "Study event";
           const workProbe = document.createElement("div");
           workProbe.className = "month-event month-event--event month-event--work";
           workProbe.textContent = "Work event";
@@ -522,7 +525,10 @@ try {
           const taskProbe = document.createElement("div");
           taskProbe.className = "month-event month-event--task";
           taskProbe.textContent = "Task item";
-          hovered.append(workProbe, gameProbe, taskProbe);
+          const studyDotProbe = document.createElement("span");
+          studyDotProbe.className = "event-dot event-dot--study";
+          taskProbe.append(studyDotProbe);
+          hovered.append(studyProbe, workProbe, gameProbe, taskProbe);
 
           const rgb = (value) => {
             const channels = value.match(/[\d.]+/g)?.slice(0, 3).map(Number);
@@ -547,13 +553,23 @@ try {
           const hoveredStyle = style(hovered);
           const workStyle = style(workProbe);
           const gameStyle = style(gameProbe);
+          const studyStyle = style(studyProbe);
           const taskStyle = style(taskProbe);
+          const legendStudyDot = document.querySelector(".calendar-legend .study");
+          const calendarAdd = document.querySelector(".calendar-add");
+          if (!(legendStudyDot instanceof HTMLElement) || !(calendarAdd instanceof HTMLElement)) {
+            throw new Error("Calendar category or add controls are missing");
+          }
           const metrics = {
             weekday: contrast(style(weekday).color, mainBackground),
             outsideDate: contrast(style(outside.querySelector(".month-date")).color, outsideBackground),
             task: contrast(taskStyle.color, mainBackground),
+            studyEvent: contrast(studyStyle.color, studyStyle.backgroundColor),
             workEvent: contrast(workStyle.color, workStyle.backgroundColor),
             gameEvent: contrast(gameStyle.color, gameStyle.backgroundColor),
+            studyTaskDot: contrast(style(studyDotProbe).backgroundColor, mainBackground),
+            studyLegendDot: contrast(style(legendStudyDot).backgroundColor, mainBackground),
+            calendarAdd: contrast(style(calendarAdd).color, mainBackground),
             hoverAccent: contrast(hoveredStyle.borderLeftColor, hoveredStyle.backgroundColor),
             hoverBorderWidth: hoveredStyle.borderLeftWidth,
             hoverBorderColor: hoveredStyle.borderLeftColor,
@@ -561,6 +577,7 @@ try {
             baseBackground: mainBackground,
             outsideBackground,
           };
+          studyProbe.remove();
           workProbe.remove();
           gameProbe.remove();
           taskProbe.remove();
@@ -575,8 +592,12 @@ try {
       assert.ok(contrast.weekday >= 4.5, themeName + " weekday labels must meet WCAG AA: " + JSON.stringify(contrast));
       assert.ok(contrast.outsideDate >= 4.5, themeName + " dates outside the month must meet WCAG AA: " + JSON.stringify(contrast));
       assert.ok(contrast.task >= 4.5, themeName + " task labels must meet WCAG AA: " + JSON.stringify(contrast));
+      assert.ok(contrast.studyEvent >= 4.5, themeName + " study-event labels must meet WCAG AA: " + JSON.stringify(contrast));
       assert.ok(contrast.workEvent >= 4.5, themeName + " work-event labels must meet WCAG AA: " + JSON.stringify(contrast));
       assert.ok(contrast.gameEvent >= 4.5, themeName + " game-event labels must meet WCAG AA: " + JSON.stringify(contrast));
+      assert.ok(contrast.studyTaskDot >= 3, themeName + " study task dots must meet non-text contrast: " + JSON.stringify(contrast));
+      assert.ok(contrast.studyLegendDot >= 3, themeName + " study legend dots must meet non-text contrast: " + JSON.stringify(contrast));
+      assert.ok(contrast.calendarAdd >= 4.5, themeName + " Add Calendar text must meet WCAG AA: " + JSON.stringify(contrast));
       assert.ok(contrast.hoverAccent >= 3, themeName + " hover accent must meet non-text contrast: " + JSON.stringify(contrast));
       assert.equal(contrast.hoverBorderWidth, "2px", themeName + " hovered cells retain the 2px accent border");
       assert.notEqual(contrast.hoverBackground, contrast.baseBackground,
