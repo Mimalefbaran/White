@@ -6804,10 +6804,15 @@ Quisque rutrum.`;
   assert.equal(await win.locator(".security-screen").count(), 0,
     "A workspace without passphrase protection opens its note after restart");
 
-  await step("split view opens a second independent note, edits it and persists both panes", async () => {
+  await step("split view lives in the note tab menu and New Tab keeps its full layout", async () => {
     const originalNotes = await win.evaluate(() => window.kos.listNotes());
     assert.ok(originalNotes.length >= 1, "The workspace has its primary note");
-    await win.getByRole("button", { name: "Toggle split view" }).click();
+    const noteTab = win.locator('.tab[data-tab-id="note"]');
+    await noteTab.click({ button: "right" });
+    const tabMenu = win.getByRole("menu");
+    await tabMenu.waitFor({ state: "visible" });
+    assert.equal(await tabMenu.getByRole("menuitem", { name: "Split view" }).isEnabled(), true);
+    await tabMenu.getByRole("menuitem", { name: "Split view" }).click();
     await win.waitForSelector(".split-note-pane[data-split-note-id]");
     await win.waitForFunction(() => document.querySelectorAll(".note-body").length === 2);
 
@@ -6834,8 +6839,33 @@ Quisque rutrum.`;
     await secondEditor.click();
     await win.keyboard.press("ControlOrMeta+A");
     await win.keyboard.type("Independent content in the second pane.");
-    await splitPane.getByRole("button", { name: "Close split view" }).click();
+    await win.getByRole("button", { name: "New tab" }).click();
     await win.waitForSelector(".split-note-pane", { state: "detached" });
+    const newTabPage = win.locator(".new-tab-page");
+    await newTabPage.waitFor({ state: "visible" });
+    const newTabLayout = await newTabPage.evaluate((page) => {
+      const sections = page.querySelector(".new-tab__sections");
+      if (!sections) throw new Error("The New Tab sections are missing");
+      const pageRect = page.getBoundingClientRect();
+      const sectionRect = sections.getBoundingClientRect();
+      return {
+        display: getComputedStyle(page).display,
+        flex: getComputedStyle(page).flexGrow,
+        pageWidth: pageRect.width,
+        pageHeight: pageRect.height,
+        sectionWidth: sectionRect.width,
+        sectionCenter: sectionRect.left + sectionRect.width / 2,
+        pageCenter: pageRect.left + pageRect.width / 2,
+      };
+    });
+    assert.equal(newTabLayout.display, "flex", "New Tab retains its flex page layout");
+    assert.ok(newTabLayout.flex === "1", "New Tab expands to fill the main content area");
+    assert.ok(newTabLayout.pageWidth > 500, "New Tab is not constrained to the split pane width");
+    assert.ok(newTabLayout.pageHeight > 300, "New Tab retains the available vertical space");
+    assert.ok(newTabLayout.sectionWidth >= 390 && newTabLayout.sectionWidth <= 398,
+      "The New Tab sections keep their designed 398px maximum width");
+    assert.ok(Math.abs(newTabLayout.sectionCenter - newTabLayout.pageCenter) < 2,
+      "The New Tab sections remain horizontally centered");
 
     const saved = await win.evaluate((id) => window.kos.openNote(id), secondNoteId);
     assert.equal(saved.title, "Split view note", "The second pane title is persisted independently");
@@ -6844,8 +6874,18 @@ Quisque rutrum.`;
     assert.ok(savedText.includes("Independent content in the second pane."),
       "The second pane document is persisted independently");
     const afterNotes = await win.evaluate(() => window.kos.listNotes());
-    assert.equal(afterNotes.length, countBeforeCreate + 1, "Closing the split pane does not create or delete notes");
+    assert.equal(afterNotes.length, countBeforeCreate + 1, "Leaving split view does not create or delete notes");
     assert.ok(afterNotes.some((item) => item.id === secondNoteId && item.title === "Split view note"));
+
+    await noteTab.click();
+    await noteTab.click({ button: "right" });
+    const reopenMenu = win.getByRole("menu");
+    await reopenMenu.getByRole("menuitem", { name: "Split view" }).click();
+    await win.waitForSelector(".split-note-pane[data-split-note-id]");
+    await noteTab.click({ button: "right" });
+    const closeMenu = win.getByRole("menu");
+    await closeMenu.getByRole("menuitem", { name: "Close split view" }).click();
+    await win.waitForSelector(".split-note-pane", { state: "detached" });
   });
 
   await closeApp();
