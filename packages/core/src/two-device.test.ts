@@ -255,7 +255,8 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
 
     try {
       const note = source.core.capture.createNote({ title: "Before recovery", doc: doc("root") });
-      source.core.capture.saveNote(note.id, { title: "Recovered content", doc: doc("content to preserve") });
+      const longPreviewText = `content to preserve ${"x".repeat(420)}`;
+      source.core.capture.saveNote(note.id, { title: "Recovered content", doc: doc(longPreviewText) });
       const sourceEvents = source.storage.readEvents(0);
       const created = sourceEvents[0] as Extract<DomainEvent, { type: "item.created" }> | undefined;
       const sourceEdit = sourceEvents[1] as Extract<DomainEvent, { type: "item.version_added" }> | undefined;
@@ -354,9 +355,11 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
       expect(comparison).toHaveLength(3);
       expect(comparison.find((branch) => branch.recoveryEventId === recovery.eventId)).toMatchObject({
         title: "Recovered content",
-        preview: "content to preserve",
+        preview: longPreviewText.slice(0, 360),
         contentHash: sourceEdit.payload.version.contentHash,
       });
+      expect(comparison.find((branch) => branch.recoveryEventId === recovery.eventId)?.preview)
+        .toHaveLength(360);
       expect(comparison.find((branch) => branch.recoveryEventId === resolved.eventId)).toMatchObject({
         resolvesRecoveryEventId: recovery.eventId,
         isCurrentHead: true,
