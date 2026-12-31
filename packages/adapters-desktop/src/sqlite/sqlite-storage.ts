@@ -9,6 +9,7 @@ import {
   type DomainEvent,
   type NoteImageMediaType,
   type RawEvent,
+  type VersionPayload,
 } from "@kos/domain";
 import type {
   CommitResult,
@@ -197,10 +198,20 @@ export class SqliteStorage implements StoragePort {
         this.promoteHead(itemId, version.versionId, e.hlc);
         return;
       }
+      case "item.deleted": {
+        const { itemId } = e.payload;
+        const item = this.stmts.getItem.get(itemId) as ItemRow | undefined;
+        if (!item) throw new Error(`item.deleted for unknown item ${itemId}`);
+        if (item.workspace_id !== e.workspaceId) throw new Error("Cross-workspace event rejected");
+        if (item.deleted_hlc === null || compareHlc(e.hlc, item.deleted_hlc) > 0) {
+          this.stmts.setDeleted.run(e.hlc, itemId);
+        }
+        return;
+      }
     }
   }
 
-  private insertVersion(e: DomainEvent, itemId: string, v: DomainEvent["payload"]["version"]): void {
+  private insertVersion(e: DomainEvent, itemId: string, v: VersionPayload): void {
     this.stmts.insertVersion.run(
       v.versionId, itemId, e.workspaceId, v.contentHash, v.bodyRef, e.deviceId, e.hlc, v.parentVersionId,
     );
@@ -286,6 +297,7 @@ function prepare(db: Db) {
       "INSERT OR IGNORE INTO item_versions (id, item_id, workspace_id, content_hash, body_ref, author_device_id, hlc, parent_version_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     ),
     setHead: db.prepare("UPDATE items SET head_version_id = ? WHERE id = ?"),
+    setDeleted: db.prepare("UPDATE items SET deleted_hlc = ? WHERE id = ?"),
     getItem: db.prepare("SELECT * FROM items WHERE id = ?"),
     getVersion: db.prepare("SELECT * FROM item_versions WHERE id = ?"),
     listItems: db.prepare("SELECT * FROM items ORDER BY created_hlc ASC"),
