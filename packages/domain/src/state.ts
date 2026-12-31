@@ -1,5 +1,5 @@
 import { compareHlc } from "./hlc.js";
-import type { DomainEvent, ItemKind } from "./events.js";
+import type { DomainEvent, ItemKind, VersionPayload } from "./events.js";
 
 /**
  * State is a fold of events (Day-One Contract #5).
@@ -40,7 +40,7 @@ export function emptyState(): WorkspaceState {
   return { items: {} };
 }
 
-function addVersion(item: ItemState, e: DomainEvent, v: DomainEvent["payload"]["version"]): void {
+function addVersion(item: ItemState, e: DomainEvent, v: VersionPayload): void {
   if (item.versions[v.versionId]) return; // idempotent
   item.versions[v.versionId] = {
     id: v.versionId,
@@ -80,6 +80,13 @@ export function applyEvent(state: WorkspaceState, e: DomainEvent): void {
       const item = state.items[e.payload.itemId];
       if (!item) throw new Error(`item.version_added before item.created for ${e.payload.itemId}`);
       addVersion(item, e, e.payload.version);
+      return;
+    }
+    case "item.deleted": {
+      const item = state.items[e.payload.itemId];
+      if (!item) throw new Error(`item.deleted before item.created for ${e.payload.itemId}`);
+      if (item.workspaceId !== e.workspaceId) throw new Error("Cross-workspace event rejected");
+      if (item.deletedHlc === null || compareHlc(e.hlc, item.deletedHlc) > 0) item.deletedHlc = e.hlc;
       return;
     }
   }
