@@ -765,7 +765,7 @@
 
 .note-action-error {
   max-width: 220px;
-  color: var(--danger, #dc7777);
+  color: var(--fg-muted);
   font-size: 10px;
   line-height: 14px;
 }
