@@ -118,6 +118,8 @@ describe("SqliteStorage: content-addressed blobs", () => {
       scanned: 4,
       retained: 3,
       removed: 1,
+      versionBodiesScanned: 1,
+      remotePayloadsScanned: 2,
       distinctReferences: 3,
     });
     expect(Number.isFinite(report.durationMs)).toBe(true);
@@ -172,6 +174,24 @@ describe("SqliteStorage: content-addressed blobs", () => {
           Buffer.from(payload, "utf8"),
         );
       }
+      // A much larger image-free inbox should be discarded by SQLite's
+      // marker/JSON-validity predicate before payloads cross into JavaScript.
+      for (let index = 0; index < 10_000; index += 1) {
+        const payload = JSON.stringify({
+          itemId: ids(),
+          version: { bodyRef: JSON.stringify({ title: "text-only-" + index, doc: { type: "doc", content: [] } }) },
+        });
+        insert.run(
+          ids(),
+          workspaceId,
+          deviceId,
+          "0000000000002-" + String(index).padStart(6, "0") + "-device",
+          "user",
+          "item.version_added",
+          1,
+          Buffer.from(payload, "utf8"),
+        );
+      }
     });
     insertMany();
 
@@ -180,6 +200,8 @@ describe("SqliteStorage: content-addressed blobs", () => {
       scanned: 65,
       retained: 64,
       removed: 1,
+      versionBodiesScanned: 0,
+      remotePayloadsScanned: 1_500,
       distinctReferences: 64,
     });
     expect(Number.isFinite(report.durationMs)).toBe(true);
