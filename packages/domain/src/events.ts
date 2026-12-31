@@ -1,5 +1,5 @@
 import { canonicalJson } from "./canonical.js";
-import { isHlc } from "./hlc.js";
+import { isHlc, parseHlc } from "./hlc.js";
 import { isUuidV7 } from "./ids.js";
 
 /**
@@ -167,6 +167,12 @@ export function parseEvent(raw: RawEvent, registry: UpcasterRegistry = DEFAULT_U
   const e = upcastEvent(raw, registry);
   if (!isUuidV7(e.eventId) || !isUuidV7(e.workspaceId) || !isUuidV7(e.deviceId) || !isHlc(e.hlc) || !isStr(e.actor)) {
     throw new Error(`Malformed event envelope: ${raw.eventId}`);
+  }
+  // The device suffix participates in the HLC total order. It must identify
+  // the same replica as the immutable event envelope, or a malformed event
+  // could claim one author while sorting as another device.
+  if (parseHlc(e.hlc).deviceId !== e.deviceId) {
+    throw new Error(`Mismatched HLC device id in event envelope: ${raw.eventId}`);
   }
   const p = e.payload;
   switch (e.type) {
