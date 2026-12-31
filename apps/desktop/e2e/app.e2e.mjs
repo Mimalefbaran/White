@@ -168,26 +168,29 @@ try {
     assert.equal(await win.inputValue(".note-title"), "Untitled");
   });
 
-  await step("a note can be moved to Trash and restored without losing its content", async () => {
+  await step("right-click Delete moves a note to Settings Recycle Bin and Restore keeps its content", async () => {
     const originalTitle = await win.inputValue(".note-title");
-    await win.getByRole("button", { name: "Move to Trash" }).click();
-    await win.getByRole("heading", { name: "Trash" }).waitFor({ state: "visible" });
+    const paragraph = win.locator(".note-body p").first();
+    await paragraph.click({ button: "right" });
+
+    const menu = win.getByRole("menu", { name: "Text actions" });
+    await menu.getByRole("menuitem", { name: "Delete", exact: true }).click();
+    await win.getByRole("heading", { name: "Settings" }).waitFor({ state: "visible" });
+    await win.getByTestId("settings-nav-recycle-bin").click();
+    await win.getByRole("heading", { name: "Recycle Bin" }).waitFor({ state: "visible" });
 
     const trashed = win.locator(".trash-list__item");
     await trashed.first().waitFor({ state: "visible" });
-    assert.equal(await trashed.count(), 1, "The deleted note appears in Trash");
+    assert.equal(await trashed.count(), 1, "The deleted note appears in the Recycle Bin");
     assert.ok((await trashed.first().textContent() ?? "").includes(originalTitle),
-      "Trash shows the title of the deleted note");
+      "Recycle Bin shows the title of the deleted note");
 
     await trashed.first().getByRole("button", { name: "Restore" }).click();
     await win.locator(".note-body").waitFor({ state: "visible" });
     assert.equal(await win.inputValue(".note-title"), originalTitle,
       "Restoring returns the original note to the editor");
     assert.equal(await win.locator(".trash-list__item").count(), 0,
-      "The restored note is removed from Trash");
-
-    await win.locator('.tab[data-tab-id="trash"] .tab__close').click();
-    await win.waitForSelector('.tab[data-tab-id="trash"]', { state: "detached" });
+      "The restored note is removed from the Recycle Bin");
   });
 
   await step("passphrase protection can be enabled later from Settings", async () => {
@@ -269,7 +272,7 @@ try {
 
   await step("rail controls use 32px rounded hover and pressed targets", async () => {
     const buttons = win.locator(".rail__btn");
-    assert.equal(await buttons.count(), 7, "Both rails expose all seven controls, including Trash");
+    assert.equal(await buttons.count(), 6, "Both rails expose six controls; Recycle Bin lives in Settings");
 
     const dimensions = await buttons.evaluateAll((elements) => elements.map((element) => {
       const rect = element.getBoundingClientRect();
@@ -1366,7 +1369,7 @@ try {
 
     await paragraph.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    for (const name of ["Cut", "Copy", "Paste", "Paste as plain text", "Select all", "Insert horizontal divider"]) {
+    for (const name of ["Cut", "Copy", "Paste", "Paste as plain text", "Select all", "Insert horizontal divider", "Delete"]) {
       assert.equal(await menu.getByRole("menuitem", { name, exact: true }).count(), 1, name + " is available");
     }
 
