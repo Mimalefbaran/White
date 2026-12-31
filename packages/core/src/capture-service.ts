@@ -52,6 +52,12 @@ export interface TrashNoteSummary {
   deletedHlc: string;
 }
 
+export interface NoteSummary {
+  id: string;
+  title: string;
+  updatedHlc: string;
+}
+
 const MAX_TITLE_LENGTH = 1000;
 const ACTOR_USER = "user";
 const IMAGE_DATA_URL = /^data:(image\/(?:webp|png|jpeg));base64,([A-Za-z0-9+/]+={0,2})$/;
@@ -246,6 +252,20 @@ export class CaptureService {
       .listItems()
       .filter((i) => i.kind === "note" && !i.deletedHlc)
       .map((i) => i.id);
+  }
+
+  /** Lightweight live-note list for navigation; image blobs are not read. */
+  listNoteSummaries(): NoteSummary[] {
+    return this.ctx.storage.listItems().flatMap((item) => {
+      if (item.kind !== "note" || item.deletedHlc) return [];
+      const head = this.ctx.storage.getVersion(item.headVersionId);
+      if (!head) return [];
+      return [{
+        id: item.id,
+        title: parseNoteBody(head.bodyRef).title,
+        updatedHlc: head.hlc,
+      }];
+    });
   }
 
   /* ---------------------------------------------------------------- */
