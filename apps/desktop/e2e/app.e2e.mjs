@@ -527,7 +527,8 @@ try {
           const rgb = (value) => {
             const channels = value.match(/[\d.]+/g)?.slice(0, 3).map(Number);
             if (!channels || channels.length !== 3) throw new Error("Unexpected computed color: " + value);
-            return channels.map((channel) => channel / 255);
+            const scale = value.trim().startsWith("color(srgb") ? 1 : 255;
+            return channels.map((channel) => channel / scale);
           };
           const luminance = (value) => {
             const channels = rgb(value).map((channel) =>
