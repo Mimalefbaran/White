@@ -40,12 +40,19 @@ export interface ReplicationApplyResult extends CommitResult {
 
 type DrainPendingResult = CommitResult & { rejected: number };
 
+export interface RejectedRemoteEventReviewSummary {
+  reviewedAt: string;
+  reviewedByDeviceId: string;
+  note: string | null;
+}
+
 export interface RejectedRemoteEventSummary {
   eventId: string;
   eventType: DomainEvent["type"];
   hlc: string;
   reason: string;
   rejectedAt: string;
+  review: RejectedRemoteEventReviewSummary | null;
 }
 
 export interface ReplicationDiagnostics {
@@ -178,16 +185,43 @@ export class ReplicationService {
 
   /** Returns redacted diagnostics; event payloads and note content never leave the core. */
   getDiagnostics(): ReplicationDiagnostics {
+    const reviews = new Map(
+      this.ctx.storage.readRejectedRemoteEventReviews().map((review) => [review.eventId, review]),
+    );
     return {
       pendingCount: this.ctx.storage.readPendingRemoteEvents().length,
-      rejected: this.ctx.storage.readRejectedRemoteEvents().map(({ event, reason, rejectedAt }) => ({
-        eventId: event.eventId,
-        eventType: event.type,
-        hlc: event.hlc,
-        reason,
-        rejectedAt,
-      })),
+      rejected: this.ctx.storage.readRejectedRemoteEvents().map(({ event, reason, rejectedAt }) => {
+        const review = reviews.get(event.eventId);
+        return {
+          eventId: event.eventId,
+          eventType: event.type,
+          hlc: event.hlc,
+          reason,
+          rejectedAt,
+          review: review ? {
+            reviewedAt: review.reviewedAt,
+            reviewedByDeviceId: review.reviewedByDeviceId,
+            note: review.note,
+          } : null,
+        };
+      }),
     };
+  }
+
+  /** Record a one-time operator acknowledgement; never changes or replays the event. */
+  markRejectedReviewed(eventId: string, note?: string): void {
+    if (typeof eventId !== "string" || eventId.trim().length === 0 || eventId.length > 128) {
+      throw new Error("Invalid rejected event id");
+    }
+    const normalizedNote = note?.trim();
+    if (normalizedNote && normalizedNote.length > 512) {
+      throw new Error("A review note must not exceed 512 characters");
+    }
+    this.ctx.storage.recordRejectedRemoteEventReview(
+      eventId,
+      this.ctx.deviceId,
+      normalizedNote || undefined,
+    );
   }
 
   /** Returns preserved full records to trusted core-level repair and test code only. */
