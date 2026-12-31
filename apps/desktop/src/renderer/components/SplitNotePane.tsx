@@ -10,6 +10,7 @@ interface SplitNotePaneProps {
   currentNoteId: string;
   notes: NoteSummaryDto[];
   onSelectNote: (noteId: string) => void;
+  onCreateNote: () => void;
   onClose: () => void;
   onRegisterFlush: (flush: (() => Promise<void>) | null) => void;
 }
@@ -20,6 +21,7 @@ export function SplitNotePane({
   currentNoteId,
   notes,
   onSelectNote,
+  onCreateNote,
   onClose,
   onRegisterFlush,
 }: SplitNotePaneProps) {
@@ -64,6 +66,13 @@ export function SplitNotePane({
             </option>
           ))}
         </select>
+        <button
+          type="button"
+          className="split-note-pane__new"
+          onClick={onCreateNote}
+        >
+          + New note
+        </button>
         <button
           type="button"
           className="split-note-pane__close"
