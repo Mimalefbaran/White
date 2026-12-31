@@ -1645,7 +1645,7 @@
   top: 8px;
   width: 3px;
   border-radius: 9999px;
-  background: #fff;
+  background: var(--note-link);
 }
 
 /* Keep the active marker outside the label column without shifting labels. */
