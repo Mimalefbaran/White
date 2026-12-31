@@ -49,6 +49,23 @@ export interface RejectedRemoteEventReviewSummary {
   note: string | null;
 }
 
+export interface RejectedSourceVersionSummary {
+  versionId: string;
+  contentHash: string;
+  title: string;
+  preview: string;
+}
+
+export interface NoteContentDiffSummary {
+  addedWordCount: number;
+  removedWordCount: number;
+  addedPreview: string;
+  removedPreview: string;
+  titleChanged: boolean;
+  isIdentical: boolean;
+  truncated: boolean;
+}
+
 export interface RecoveredRemoteEventSummary {
   recoveryEventId: string;
   versionId: string;
@@ -60,6 +77,7 @@ export interface RecoveredRemoteEventSummary {
   isCurrentHead: boolean;
   resolvesRecoveryEventId: string | null;
   resolutionNote: string | null;
+  contentDiff: NoteContentDiffSummary | null;
 }
 
 export interface RecoveryParentCandidate {
@@ -74,6 +92,7 @@ export interface RejectedRemoteEventSummary {
   reason: string;
   rejectedAt: string;
   review: RejectedRemoteEventReviewSummary | null;
+  sourceVersion: RejectedSourceVersionSummary | null;
   recoveries: RecoveredRemoteEventSummary[];
   recoveryCandidates: RecoveryParentCandidate[];
 }
@@ -216,6 +235,17 @@ export class ReplicationService {
       rejected: this.ctx.storage.readRejectedRemoteEvents().map(({ event, reason, rejectedAt }) => {
         const review = reviews.get(event.eventId);
         const recoveries = this.ctx.storage.listRecoveredRemoteEvents(event.eventId);
+        const sourceVersionSummary = event.type === "item.version_added"
+          ? summarizeNoteVersion(event.payload.version.bodyRef)
+          : null;
+        const sourceVersion = event.type === "item.version_added" && sourceVersionSummary
+          ? {
+            versionId: event.payload.version.versionId,
+            contentHash: event.payload.version.contentHash,
+            title: sourceVersionSummary.title,
+            preview: sourceVersionSummary.preview,
+          }
+          : null;
         const itemId = event.type === "item.version_added" ? event.payload.itemId : undefined;
         const item = itemId ? this.ctx.storage.getItem(itemId) : undefined;
         const recoveryCandidates = item && item.kind === "note" &&
@@ -233,6 +263,7 @@ export class ReplicationService {
             reviewedByDeviceId: review.reviewedByDeviceId,
             note: review.note,
           } : null,
+          sourceVersion,
           recoveries: recoveries.map((recovery) => {
             const version = this.ctx.storage.getVersion(recovery.versionId);
             const summary = version ? summarizeNoteVersion(version.bodyRef) : null;
@@ -247,6 +278,9 @@ export class ReplicationService {
               isCurrentHead: item?.headVersionId === recovery.versionId,
               resolvesRecoveryEventId: recovery.resolvesRecoveryEventId,
               resolutionNote: recovery.resolutionNote,
+              contentDiff: sourceVersionSummary && summary
+                ? compareNoteContent(sourceVersionSummary, summary)
+                : null,
             };
           }),
           recoveryCandidates: recoveries.length > 0 ? [] : recoveryCandidates,
@@ -693,20 +727,118 @@ function findPermanentPendingFailures(
   return [...rejected].map(([eventId, reason]) => ({ eventId, reason }));
 }
 
-function summarizeNoteVersion(bodyRef: string): { title: string; preview: string } | null {
+interface NoteVersionTextSummary {
+  title: string;
+  preview: string;
+  comparisonText: string;
+  textTruncated: boolean;
+}
+
+const MAX_NOTE_COMPARISON_CHARS = 12_000;
+const MAX_NOTE_COMPARISON_WORDS = 400;
+const MAX_DIFF_PREVIEW_CHARS = 240;
+
+function summarizeNoteVersion(bodyRef: string): NoteVersionTextSummary | null {
   try {
     const body = parseNoteBody(bodyRef);
     const parts: string[] = [];
+    let charsWritten = 0;
+    let textTruncated = false;
     const visit = (node: PMNode): void => {
-      if (typeof node.text === "string") parts.push(node.text);
-      for (const child of node.content ?? []) visit(child);
+      if (textTruncated) return;
+      if (typeof node.text === "string" && node.text.length > 0) {
+        const raw = node.text.slice(0, MAX_NOTE_COMPARISON_CHARS + 1);
+        const normalized = raw.replace(/\\s+/gu, " ").trim();
+        if (raw.length < node.text.length) textTruncated = true;
+        if (normalized) {
+          const fragment = (charsWritten > 0 ? " " : "") + normalized;
+          const remaining = MAX_NOTE_COMPARISON_CHARS - charsWritten;
+          if (fragment.length > remaining) {
+            parts.push(fragment.slice(0, Math.max(0, remaining)));
+            charsWritten = MAX_NOTE_COMPARISON_CHARS;
+            textTruncated = true;
+          } else {
+            parts.push(fragment);
+            charsWritten += fragment.length;
+          }
+        }
+      }
+      for (const child of node.content ?? []) {
+        if (textTruncated) break;
+        visit(child);
+      }
     };
     visit(body.doc);
-    const preview = parts.join(" ").replace(/\\s+/g, " ").trim().slice(0, 360);
-    return { title: body.title, preview };
+    const comparisonText = parts.join("");
+    return {
+      title: body.title,
+      preview: comparisonText.slice(0, 360),
+      comparisonText,
+      textTruncated,
+    };
   } catch {
     return null;
   }
+}
+
+function compareNoteContent(
+  source: NoteVersionTextSummary,
+  target: NoteVersionTextSummary,
+): NoteContentDiffSummary {
+  const sourceWords = source.comparisonText.match(/\\S+/gu) ?? [];
+  const targetWords = target.comparisonText.match(/\\S+/gu) ?? [];
+  const left = sourceWords.slice(0, MAX_NOTE_COMPARISON_WORDS);
+  const right = targetWords.slice(0, MAX_NOTE_COMPARISON_WORDS);
+  const rows = Array.from({ length: left.length + 1 }, () => new Uint16Array(right.length + 1));
+
+  // A bounded LCS table gives stable word-level insertions/removals without
+  // allowing large notes to create unbounded CPU or memory work in diagnostics.
+  for (let i = left.length - 1; i >= 0; i -= 1) {
+    for (let j = right.length - 1; j >= 0; j -= 1) {
+      rows[i]![j] = left[i] === right[j]
+        ? 1 + rows[i + 1]![j + 1]!
+        : Math.max(rows[i + 1]![j]!, rows[i]![j + 1]!);
+    }
+  }
+
+  const removed: string[] = [];
+  const added: string[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < left.length && j < right.length) {
+    if (left[i] === right[j]) {
+      i += 1;
+      j += 1;
+    } else if (rows[i + 1]![j]! >= rows[i]![j + 1]!) {
+      removed.push(left[i]!);
+      i += 1;
+    } else {
+      added.push(right[j]!);
+      j += 1;
+    }
+  }
+  while (i < left.length) removed.push(left[i++]!);
+  while (j < right.length) added.push(right[j++]!);
+
+  const addedText = added.join(" ");
+  const removedText = removed.join(" ");
+  const truncated = source.textTruncated || target.textTruncated ||
+    sourceWords.length > MAX_NOTE_COMPARISON_WORDS ||
+    targetWords.length > MAX_NOTE_COMPARISON_WORDS ||
+    addedText.length > MAX_DIFF_PREVIEW_CHARS ||
+    removedText.length > MAX_DIFF_PREVIEW_CHARS;
+
+  return {
+    addedWordCount: added.length,
+    removedWordCount: removed.length,
+    addedPreview: addedText.slice(0, MAX_DIFF_PREVIEW_CHARS),
+    removedPreview: removedText.slice(0, MAX_DIFF_PREVIEW_CHARS),
+    titleChanged: source.title !== target.title,
+    isIdentical: !truncated &&
+      source.title === target.title &&
+      source.comparisonText === target.comparisonText,
+    truncated,
+  };
 }
 
 function collectReferencedBlobHashes(events: readonly DomainEvent[]): Set<string> {
