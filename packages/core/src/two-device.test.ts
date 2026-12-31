@@ -303,7 +303,7 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     expect(batch.blobs).toHaveLength(1);
     const expectedHash = batch.blobs[0]!.hash;
 
-    expect(b.core.replication.applyRemoteBatch(batch)).toEqual({ appended: 1, duplicates: 0, pending: 0 });
+    expect(b.core.replication.applyRemoteBatch(batch)).toEqual({ appended: 1, duplicates: 0, pending: 0, rejected: 0, rejectedDuplicates: 0 });
     const received = b.core.capture.getNote(created.id);
     expect(received?.title).toBe("Image note");
     expect(received?.images).toHaveLength(1);
@@ -311,7 +311,7 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     expect(b.storage.getBlob(expectedHash)).toEqual({ mediaType: "image/webp", bytes });
 
     // Re-delivery is safe and does not create another version or duplicate blob.
-    expect(b.core.replication.applyRemoteBatch(batch)).toEqual({ appended: 0, duplicates: 1, pending: 0 });
+    expect(b.core.replication.applyRemoteBatch(batch)).toEqual({ appended: 0, duplicates: 1, pending: 0, rejected: 0, rejectedDuplicates: 0 });
     expect(b.storage.listVersions(created.id)).toHaveLength(1);
   });
 
@@ -348,9 +348,9 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     const b = openReplica({ joinWorkspaceId: a.core.workspaceId });
     a.core.capture.createNote({ title: "x", doc: doc("x") });
     const batch = a.core.replication.exportEvents(0);
-    expect(b.core.replication.applyRemote(batch)).toEqual({ appended: 1, duplicates: 0, pending: 0 });
+    expect(b.core.replication.applyRemote(batch)).toEqual({ appended: 1, duplicates: 0, pending: 0, rejected: 0, rejectedDuplicates: 0 });
     const before = snapshotOf(b);
-    expect(b.core.replication.applyRemote(batch)).toEqual({ appended: 0, duplicates: 1, pending: 0 });
+    expect(b.core.replication.applyRemote(batch)).toEqual({ appended: 0, duplicates: 1, pending: 0, rejected: 0, rejectedDuplicates: 0 });
     expect(snapshotOf(b)).toEqual(before);
   });
 
