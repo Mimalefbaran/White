@@ -1394,6 +1394,17 @@
   background: #fff;
 }
 
+/* Keep the active marker outside the label column without shifting labels. */
+.security-settings__toc[dir="ltr"] .note-toc__indicator {
+  left: -14px;
+  right: auto;
+}
+
+.security-settings__toc[dir="rtl"] .note-toc__indicator {
+  left: auto;
+  right: -14px;
+}
+
 .security-settings .security-settings__toc .note-toc__link {
   border-radius: 9999px;
 }
@@ -1413,6 +1424,16 @@
 .security-settings__primary,
 .security-settings__secondary,
 .security-settings__lock {
+  border-radius: 9999px;
+}
+
+/* Match the specificity of the settings-specific select rules above. */
+.security-settings .security-settings__language select,
+.security-settings .security-settings__appearance select,
+.security-settings .security-settings__accessibility-option select,
+.security-settings .security-settings__restore-fields select,
+.security-settings .security-settings__body > .security-settings__section > select,
+.security-settings .security-settings__security-group > select {
   border-radius: 9999px;
 }
 
