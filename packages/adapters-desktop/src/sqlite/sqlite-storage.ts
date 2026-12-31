@@ -139,6 +139,10 @@ export class SqliteStorage implements StoragePort {
       db.close();
       throw err;
     }
+    if (!blobs) {
+      db.close();
+      throw new Error("Blob storage could not be initialised");
+    }
     return new SqliteStorage(db, blobs);
   }
 
