@@ -1,0 +1,27 @@
+/** A rebuildable, derived search document for the current live note head. */
+export interface SearchDocument {
+  itemId: string;
+  versionId: string;
+  updatedHlc: string;
+  /** Search-normalized title, body and extracted keyword text. */
+  title: string;
+  body: string;
+  keywords: string;
+}
+
+export interface SearchHit {
+  itemId: string;
+  versionId: string;
+  updatedHlc: string;
+  title: string;
+  /** Plain text excerpt; private-use markers delimit matched terms. */
+  snippet: string;
+}
+
+/** A local derived index; its contents are never appended to the source event log. */
+export interface SearchIndexPort {
+  replaceSearchDocument(document: SearchDocument): void;
+  removeSearchDocument(itemId: string): void;
+  rebuildSearchIndex(documents: readonly SearchDocument[]): void;
+  searchNotes(query: string, limit?: number): SearchHit[];
+}

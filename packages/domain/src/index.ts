@@ -6,3 +6,4 @@ export * from "./note.js";
 export * from "./page-image.js";
 export * from "./events.js";
 export * from "./state.js";
+export * from "./search.js";
