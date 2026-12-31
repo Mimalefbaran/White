@@ -27,7 +27,7 @@ import { goToNextCell, tableEditing } from "@tiptap/pm/tables";
 import { Fragment, Slice } from "@tiptap/pm/model";
 import { parseMarkdownDocumentWithTables } from "./markdown-table-paste";
 import { getNoteDirection } from "../note-direction";
-import { getExternalUrlForModifiedClick } from "../external-link";
+import { getExternalUrlForModifiedClick, isExternalLinkHref } from "../external-link";
 
 const newBlockId = createUuidV7Generator({
   nowMs: () => Date.now(),
@@ -1021,20 +1021,25 @@ export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersi
     editable,
     editorProps: {
       handleClick: (_view, _position, event) => {
-        if (!(event instanceof MouseEvent) || (!event.ctrlKey && !event.metaKey)) return false;
         const target = event.target;
         if (!(target instanceof Element)) return false;
         const anchor = target.closest<HTMLAnchorElement>("a[href]");
         if (!anchor) return false;
 
-        const externalUrl = getExternalUrlForModifiedClick(
-          anchor.getAttribute("href"),
-          true,
-          window.location.href,
-        );
-        if (!externalUrl) return false;
+        const href = anchor.getAttribute("href");
+        const currentUrl = window.location.href;
+        if (!isExternalLinkHref(href, currentUrl)) return false;
 
+        // A normal click must never navigate away from the note. A modified
+        // click is the only path that may ask the main process to open a link.
         event.preventDefault();
+        const externalUrl = getExternalUrlForModifiedClick(
+          href,
+          event.ctrlKey || event.metaKey,
+          currentUrl,
+        );
+        if (!externalUrl) return true;
+
         void window.kos.openExternalUrl(externalUrl).catch((error: unknown) => {
           console.error("[external-link] Could not open link:", error);
         });
