@@ -91,6 +91,7 @@ export interface RejectedRemoteEventSummaryDto {
     preview: string;
     isCurrentHead: boolean;
     resolvesRecoveryEventId: string | null;
+    resolutionNote: string | null;
   }>;
   recoveryCandidates: RecoveryParentCandidateDto[];
 }
@@ -159,6 +160,7 @@ export interface KosBridge {
     resolveRecoveryBranch(
       sourceRejectedEventId: string,
       chosenRecoveryEventId: string,
+      resolutionNote?: string,
     ): Promise<{ resolutionEventId: string; versionId: string }>;
   };
   security: {
