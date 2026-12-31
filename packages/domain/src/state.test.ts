@@ -29,6 +29,16 @@ const restoration: DomainEvent = {
   eventId: id(104), workspaceId: id(2), deviceId: id(3), hlc: h(5000, 3), actor: "user",
   type: "item.restored", schemaVersion: 1, payload: { itemId: id(10) },
 };
+const recovered: DomainEvent = {
+  eventId: id(109), workspaceId: id(2), deviceId: id(5), hlc: h(6000, 5), actor: "user",
+  type: "item.version_recovered", schemaVersion: 1,
+  payload: {
+    itemId: id(10),
+    sourceRejectedEventId: id(110),
+    sourceVersionId: id(111),
+    version: v(14, 12),
+  },
+};
 
 describe("fold", () => {
   it("picks the version with the greatest HLC as head", () => {
@@ -54,6 +64,19 @@ describe("fold", () => {
 
   it("keeps every version in history (concurrent edits are not lost)", () => {
     expect(Object.keys(fold([created, editA, editB]).items[id(10)]!.versions)).toHaveLength(3);
+  });
+
+  it("applies a recovered version as a new child without mutating rejected source history", () => {
+    const state = fold([created, editA, recovered]);
+    const item = state.items[id(10)]!;
+    expect(item.versions[id(14)]).toMatchObject({
+      id: id(14),
+      parentVersionId: id(12),
+      contentHash: "h14",
+      authorDeviceId: id(5),
+    });
+    expect(item.headVersionId).toBe(id(14));
+    expect(item.versions[id(12)]).toBeDefined();
   });
 
   it("replays tombstones deterministically and preserves the deletion HLC", () => {
