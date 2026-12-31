@@ -56,13 +56,20 @@ describe("event parsing", () => {
     }))).toThrow(/Malformed item.version_recovered payload/);
     expect(() => parseEvent(recovered({
       payload: {
-        itemId: id(4), sourceRejectedEventId: id(9), sourceVersionId: id(10), resolutionNote: " ".repeat(2),
+        itemId: id(4), sourceRejectedEventId: id(9), sourceVersionId: id(10), resolvesRecoveryEventId: id(12), resolutionNote: " ".repeat(2),
         version: { versionId: id(11), contentHash: "h", bodyRef: "{}", parentVersionId: id(5) },
       },
     }))).toThrow(/Malformed item.version_recovered payload/);
     expect(() => parseEvent(recovered({
       payload: {
-        itemId: id(4), sourceRejectedEventId: id(9), sourceVersionId: id(10), resolutionNote: "x".repeat(513),
+        itemId: id(4), sourceRejectedEventId: id(9), sourceVersionId: id(10), resolvesRecoveryEventId: id(12), resolutionNote: "x".repeat(513),
+        version: { versionId: id(11), contentHash: "h", bodyRef: "{}", parentVersionId: id(5) },
+      },
+    }))).toThrow(/Malformed item.version_recovered payload/);
+    expect(() => parseEvent(recovered({
+      payload: {
+        itemId: id(4), sourceRejectedEventId: id(9), sourceVersionId: id(10),
+        resolutionNote: "A note without a reconciliation target",
         version: { versionId: id(11), contentHash: "h", bodyRef: "{}", parentVersionId: id(5) },
       },
     }))).toThrow(/Malformed item.version_recovered payload/);
