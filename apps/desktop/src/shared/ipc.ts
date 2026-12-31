@@ -10,6 +10,7 @@ export const IPC = {
   replicationGetDiagnostics: "kos:replication:get-diagnostics",
   replicationRetryPending: "kos:replication:retry-pending",
   replicationReviewRejected: "kos:replication:review-rejected",
+  replicationRecoverRejected: "kos:replication:recover-rejected",
   paste: "kos:edit:paste",
   securityStatus: "kos:security:status",
   securityContinueWithoutPassphrase: "kos:security:continue-without-passphrase",
@@ -79,12 +80,12 @@ export interface RejectedRemoteEventSummaryDto {
     reviewedByDeviceId: string;
     note: string | null;
   } | null;
-  recovery: {
+  recoveries: Array<{
     recoveryEventId: string;
     versionId: string;
     parentVersionId: string;
     hlc: string;
-  } | null;
+  }>;
   recoveryCandidates: RecoveryParentCandidateDto[];
 }
 
