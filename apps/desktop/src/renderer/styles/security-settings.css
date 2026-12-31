@@ -1850,3 +1850,66 @@
     gap: 4px;
   }
 }
+
+
+.security-settings__replication-review-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px 14px;
+  margin-top: 16px;
+}
+
+.security-settings__replication-review-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+
+.security-settings__replication-review-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 9999px;
+  color: var(--fg);
+  background: var(--input-bg);
+  font: 12px var(--font);
+  box-sizing: border-box;
+}
+
+.security-settings__replication-review {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-inline-start: 2px solid var(--line-strong);
+  background: var(--surface-pressed);
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+
+.security-settings__replication-review strong {
+  color: var(--fg);
+  font-size: 12px;
+}
+
+.security-settings__replication-review time,
+.security-settings__replication-review code {
+  overflow-wrap: anywhere;
+  font-size: 10px;
+}
+
+.security-settings__replication-review p {
+  margin: 4px 0 0;
+  color: var(--fg);
+  line-height: 1.5;
+}
+
+@media (max-width: 560px) {
+  .security-settings__replication-review-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
