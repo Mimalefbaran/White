@@ -17,6 +17,7 @@ import type {
   ItemRecord,
   PendingRemoteEventRejection,
   RejectedRemoteEvent,
+  RejectedRemoteEventReview,
   StageRemoteEventsResult,
   StoragePort,
   StoredEvent,
@@ -79,6 +80,12 @@ interface RejectedEventRow extends PendingEventRow {
   rejection_reason: string;
   rejected_at: string;
 }
+interface RejectedEventReviewRow {
+  event_id: string;
+  reviewed_at: string;
+  reviewed_by_device_id: string;
+  review_note: string | null;
+}
 
 function rawEventFromRow(row: PendingEventRow): RawEvent {
   return {
@@ -120,6 +127,7 @@ export class SqliteStorage implements StoragePort {
   private readonly stageRemoteTx: (events: readonly DomainEvent[]) => StageRemoteEventsResult;
   private readonly commitPendingTx: (events: readonly DomainEvent[]) => CommitResult;
   private readonly rejectPendingTx: (rejections: readonly PendingRemoteEventRejection[]) => number;
+  private readonly reviewRejectedTx: (eventId: string, reviewedByDeviceId: string, note: string | null) => void;
 
   private constructor(
     private readonly db: Db,
@@ -131,6 +139,8 @@ export class SqliteStorage implements StoragePort {
     this.commitPendingTx = db.transaction((events: readonly DomainEvent[]) => this.commitPendingInTx(events));
     this.rejectPendingTx = db.transaction((rejections: readonly PendingRemoteEventRejection[]) =>
       this.rejectPendingInTx(rejections));
+    this.reviewRejectedTx = db.transaction((eventId: string, reviewedByDeviceId: string, note: string | null) =>
+      this.reviewRejectedInTx(eventId, reviewedByDeviceId, note));
   }
 
   static open(options: SqliteStorageOptions): SqliteStorage {
@@ -224,6 +234,38 @@ export class SqliteStorage implements StoragePort {
       reason: row.rejection_reason,
       rejectedAt: row.rejected_at,
     }));
+  }
+
+  recordRejectedRemoteEventReview(eventId: string, reviewedByDeviceId: string, note?: string): void {
+    const reviewer = reviewedByDeviceId.trim();
+    if (!reviewer || reviewer.length > 128) {
+      throw new Error("A review must identify a device using 1 to 128 characters");
+    }
+    const normalizedNote = note?.trim() || null;
+    if (normalizedNote !== null && normalizedNote.length > 512) {
+      throw new Error("A review note must not exceed 512 characters");
+    }
+    this.reviewRejectedTx(eventId, reviewer, normalizedNote);
+  }
+
+  readRejectedRemoteEventReviews(): RejectedRemoteEventReview[] {
+    const rows = this.stmts.readRejectedReviews.all() as RejectedEventReviewRow[];
+    return rows.map((row) => ({
+      eventId: row.event_id,
+      reviewedAt: row.reviewed_at,
+      reviewedByDeviceId: row.reviewed_by_device_id,
+      note: row.review_note,
+    }));
+  }
+
+  private reviewRejectedInTx(eventId: string, reviewedByDeviceId: string, note: string | null): void {
+    if (!this.stmts.getRejectedEventById.get(eventId)) {
+      throw new Error("Rejected remote event not found: " + eventId);
+    }
+    if (this.stmts.getRejectedReviewByEventId.get(eventId)) {
+      throw new Error("Rejected remote event was already reviewed: " + eventId);
+    }
+    this.stmts.insertRejectedReview.run(eventId, reviewedByDeviceId, note);
   }
 
   private stageRemoteInTx(events: readonly DomainEvent[]): StageRemoteEventsResult {
@@ -501,6 +543,13 @@ function prepare(db: Db) {
       "INSERT INTO rejected_remote_events (event_id, workspace_id, device_id, hlc, actor, type, schema_version, payload, rejection_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     ),
     readRejectedEvents: db.prepare("SELECT * FROM rejected_remote_events ORDER BY rejected_at ASC, event_id ASC"),
+    getRejectedReviewByEventId: db.prepare("SELECT * FROM rejected_remote_event_reviews WHERE event_id = ?"),
+    insertRejectedReview: db.prepare(
+      "INSERT INTO rejected_remote_event_reviews (event_id, reviewed_by_device_id, review_note) VALUES (?, ?, ?)",
+    ),
+    readRejectedReviews: db.prepare(
+      "SELECT * FROM rejected_remote_event_reviews ORDER BY reviewed_at ASC, event_id ASC",
+    ),
     maxHlc: db.prepare(`SELECT MAX(hlc) AS m FROM (
       SELECT hlc FROM events
       UNION ALL
