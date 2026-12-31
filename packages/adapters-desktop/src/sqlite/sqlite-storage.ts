@@ -108,12 +108,8 @@ export class SqliteStorage implements StoragePort {
     if (options.encryptionKey && options.path === ":memory:") {
       throw new Error("SQLite in-memory databases cannot provide encryption at rest.");
     }
-    const blobs = new ContentAddressedBlobStore(
-      options.path === ":memory:"
-        ? undefined
-        : options.blobDir ?? join(dirname(options.path), "blobs"),
-    );
     const db = new Database(options.path);
+    let blobs: ContentAddressedBlobStore | undefined;
     try {
       if (options.encryptionKey) {
         db.pragma("cipher = 'chacha20'");
@@ -132,7 +128,14 @@ export class SqliteStorage implements StoragePort {
       db.pragma("foreign_keys = ON");
       db.pragma("busy_timeout = 5000");
       migrate(db, options);
+      blobs = new ContentAddressedBlobStore(
+        options.path === ":memory:"
+          ? undefined
+          : options.blobDir ?? join(dirname(options.path), "blobs"),
+        options.encryptionKey,
+      );
     } catch (err) {
+      blobs?.close();
       db.close();
       throw err;
     }
@@ -272,7 +275,11 @@ export class SqliteStorage implements StoragePort {
   }
 
   close(): void {
-    this.db.close();
+    try {
+      this.db.close();
+    } finally {
+      this.blobs.close();
+    }
   }
 
   /** Test / diagnostics hook. */
