@@ -525,9 +525,6 @@ export const MultiCursor = Extension.create({
     let dragCleanup: (() => void) | null = null;
     let altKeyHeld = false;
 
-    const onAltKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Alt") altKeyHeld = true;
-    };
     const onAltKeyUp = (event: KeyboardEvent) => {
       if (event.key === "Alt") altKeyHeld = false;
     };
@@ -884,6 +881,13 @@ export const MultiCursor = Extension.create({
         view(view) {
           const ownerDocument = view.dom.ownerDocument;
           const ownerWindow = ownerDocument.defaultView;
+          const onAltKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== "Alt") return;
+            altKeyHeld = true;
+            // Keep Alt as an editor modifier rather than letting the browser
+            // move focus to a native menu before the following pointer drag.
+            if (view.hasFocus()) event.preventDefault();
+          };
           const onVisibilityChange = () => {
             if (ownerDocument.hidden) resetAltKey();
           };
