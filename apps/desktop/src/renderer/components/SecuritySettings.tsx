@@ -160,6 +160,11 @@ const COPY = {
     replicationEventId: "Event ID",
     replicationHlc: "HLC",
     replicationReason: "Reason",
+    replicationReviewNote: "Review note (optional)",
+    replicationMarkReviewed: "Mark reviewed",
+    replicationReviewed: "Reviewed",
+    replicationReviewedBy: "Reviewed by device",
+    replicationReviewRecorded: "Review receipt recorded. The event remains quarantined.",
     replicationSafetyNote: "Quarantined events remain preserved and are not rewritten or replayed automatically. Retry only rechecks events that are still waiting for dependencies.",
     accessibilityTitle: "Accessibility",
     accessibilityCopy: "Adjust the interface and reading experience to match your needs.",
@@ -272,6 +277,11 @@ const COPY = {
     replicationEventId: "شناسهٔ رویداد",
     replicationHlc: "زمان HLC",
     replicationReason: "علت",
+    replicationReviewNote: "یادداشت بررسی (اختیاری)",
+    replicationMarkReviewed: "ثبت بررسی",
+    replicationReviewed: "بررسی‌شده",
+    replicationReviewedBy: "دستگاه بررسی‌کننده",
+    replicationReviewRecorded: "رسید بررسی ثبت شد؛ رویداد همچنان در قرنطینه باقی می‌ماند.",
     replicationSafetyNote: "رویدادهای قرنطینه‌شده نگه‌داری می‌شوند و به‌صورت خودکار بازنویسی یا اجرا نمی‌شوند. تلاش دوباره فقط رویدادهای منتظر پیش‌نیاز را بررسی می‌کند.",
     accessibilityTitle: "دسترس‌پذیری",
     accessibilityCopy: "ظاهر رابط و تجربهٔ خواندن را متناسب با نیاز خود تنظیم کنید.",
@@ -435,6 +445,7 @@ export function SecuritySettings({
   const [replicationBusy, setReplicationBusy] = useState(false);
   const [replicationError, setReplicationError] = useState("");
   const [replicationMessage, setReplicationMessage] = useState("");
+  const [replicationReviewNotes, setReplicationReviewNotes] = useState<Record<string, string>>({});
 
   const refreshReplicationDiagnostics = async (): Promise<void> => {
     setReplicationBusy(true);
@@ -442,6 +453,23 @@ export function SecuritySettings({
     setReplicationMessage("");
     try {
       setReplicationDiagnostics(await window.kos.replication.getDiagnostics());
+    } catch (cause) {
+      setReplicationError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setReplicationBusy(false);
+    }
+  };
+
+  const markRejectedReviewed = async (eventId: string): Promise<void> => {
+    setReplicationBusy(true);
+    setReplicationError("");
+    setReplicationMessage("");
+    try {
+      const note = replicationReviewNotes[eventId]?.trim();
+      await window.kos.replication.markRejectedReviewed(eventId, note || undefined);
+      setReplicationDiagnostics(await window.kos.replication.getDiagnostics());
+      setReplicationReviewNotes((current) => ({ ...current, [eventId]: "" }));
+      setReplicationMessage(t.replicationReviewRecorded);
     } catch (cause) {
       setReplicationError(cause instanceof Error ? cause.message : t.error);
     } finally {
@@ -977,6 +1005,40 @@ export function SecuritySettings({
                               <dd>{item.reason}</dd>
                             </div>
                           </dl>
+                          {item.review ? (
+                            <div className="security-settings__replication-review" data-testid={`replication-review-receipt-${item.eventId}`}>
+                              <strong>{t.replicationReviewed}</strong>
+                              <span>{t.replicationReviewedBy}: <code>{item.review.reviewedByDeviceId}</code></span>
+                              <time dateTime={item.review.reviewedAt}>{item.review.reviewedAt}</time>
+                              {item.review.note && <p>{item.review.note}</p>}
+                            </div>
+                          ) : (
+                            <div className="security-settings__replication-review-form">
+                              <label>
+                                <span>{t.replicationReviewNote}</span>
+                                <input
+                                  type="text"
+                                  maxLength={512}
+                                  data-testid={`replication-review-note-${item.eventId}`}
+                                  value={replicationReviewNotes[item.eventId] ?? ""}
+                                  disabled={replicationBusy}
+                                  onChange={(event) => setReplicationReviewNotes((current) => ({
+                                    ...current,
+                                    [item.eventId]: event.target.value,
+                                  }))}
+                                />
+                              </label>
+                              <button
+                                type="button"
+                                className="security-settings__secondary"
+                                data-testid={`replication-mark-reviewed-${item.eventId}`}
+                                disabled={replicationBusy}
+                                onClick={() => void markRejectedReviewed(item.eventId)}
+                              >
+                                {t.replicationMarkReviewed}
+                              </button>
+                            </div>
+                          )}
                         </li>
                       ))}
                     </ol>
