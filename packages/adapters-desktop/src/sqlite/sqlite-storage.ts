@@ -18,6 +18,7 @@ import type {
   PendingRemoteEventRejection,
   RejectedRemoteEvent,
   RejectedRemoteEventReview,
+  RecoveredRemoteEvent,
   StageRemoteEventsResult,
   StoragePort,
   StoredEvent,
@@ -85,6 +86,15 @@ interface RejectedEventReviewRow {
   reviewed_at: string;
   reviewed_by_device_id: string;
   review_note: string | null;
+}
+interface RecoveredRemoteEventRow {
+  source_rejected_event_id: string;
+  recovery_event_id: string;
+  item_id: string;
+  source_version_id: string;
+  version_id: string;
+  parent_version_id: string;
+  hlc: string;
 }
 
 function rawEventFromRow(row: PendingEventRow): RawEvent {
@@ -258,6 +268,19 @@ export class SqliteStorage implements StoragePort {
     }));
   }
 
+  getRecoveredRemoteEvent(sourceRejectedEventId: string): RecoveredRemoteEvent | undefined {
+    const row = this.stmts.getRecoveredRemoteEvent.get(sourceRejectedEventId) as RecoveredRemoteEventRow | undefined;
+    return row ? {
+      sourceRejectedEventId: row.source_rejected_event_id,
+      recoveryEventId: row.recovery_event_id,
+      itemId: row.item_id,
+      sourceVersionId: row.source_version_id,
+      versionId: row.version_id,
+      parentVersionId: row.parent_version_id,
+      hlc: row.hlc,
+    } : undefined;
+  }
+
   private reviewRejectedInTx(eventId: string, reviewedByDeviceId: string, note: string | null): void {
     if (!this.stmts.getRejectedEventById.get(eventId)) {
       throw new Error("Rejected remote event not found: " + eventId);
@@ -404,21 +427,33 @@ export class SqliteStorage implements StoragePort {
         this.promoteHead(itemId, version.versionId, e.hlc);
         return;
       }
-      case "item.version_added": {
+      case "item.version_added":
+      case "item.version_recovered": {
         const { itemId, version } = e.payload;
         const item = this.stmts.getItem.get(itemId) as ItemRow | undefined;
-        if (!item) throw new Error(`item.version_added for unknown item ${itemId}`);
+        if (!item) throw new Error(`${e.type} for unknown item ${itemId}`);
         if (item.workspace_id !== e.workspaceId) throw new Error("Cross-workspace event rejected");
         if (version.parentVersionId === null) {
-          throw new Error("item.version_added must reference a parent version");
+          throw new Error(`${e.type} must reference a parent version`);
         }
         const parent = this.stmts.getVersion.get(version.parentVersionId) as VersionRow | undefined;
-        if (!parent) throw new Error(`item.version_added for missing parent version ${version.parentVersionId}`);
+        if (!parent) throw new Error(`${e.type} for missing parent version ${version.parentVersionId}`);
         if (parent.item_id !== itemId || parent.workspace_id !== e.workspaceId) {
           throw new Error(`Cross-item version parent rejected: ${version.parentVersionId}`);
         }
         this.insertVersion(e, itemId, version);
         this.promoteHead(itemId, version.versionId, e.hlc);
+        if (e.type === "item.version_recovered") {
+          this.stmts.insertRecoveredRemoteEvent.run(
+            e.payload.sourceRejectedEventId,
+            e.eventId,
+            itemId,
+            e.payload.sourceVersionId,
+            version.versionId,
+            version.parentVersionId,
+            e.hlc,
+          );
+        }
         return;
       }
       case "item.deleted":
@@ -549,6 +584,12 @@ function prepare(db: Db) {
     ),
     readRejectedReviews: db.prepare(
       "SELECT * FROM rejected_remote_event_reviews ORDER BY reviewed_at ASC, event_id ASC",
+    ),
+    getRecoveredRemoteEvent: db.prepare(
+      "SELECT * FROM recovered_remote_events WHERE source_rejected_event_id = ?",
+    ),
+    insertRecoveredRemoteEvent: db.prepare(
+      "INSERT INTO recovered_remote_events (source_rejected_event_id, recovery_event_id, item_id, source_version_id, version_id, parent_version_id, hlc) VALUES (?, ?, ?, ?, ?, ?, ?)",
     ),
     maxHlc: db.prepare(`SELECT MAX(hlc) AS m FROM (
       SELECT hlc FROM events
