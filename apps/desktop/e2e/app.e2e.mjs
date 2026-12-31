@@ -6807,6 +6807,8 @@ Quisque rutrum.`;
   await step("split view lives in the note tab menu and New Tab keeps its full layout", async () => {
     const originalNotes = await win.evaluate(() => window.kos.listNotes());
     assert.ok(originalNotes.length >= 1, "The workspace has its primary note");
+    assert.equal(await win.getByRole("button", { name: "Toggle split view" }).count(), 0,
+      "The split-view control is no longer present in the top bar");
     const noteTab = win.locator('.tab[data-tab-id="note"]');
     await noteTab.click({ button: "right" });
     const tabMenu = win.getByRole("menu");
