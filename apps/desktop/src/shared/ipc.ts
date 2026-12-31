@@ -15,6 +15,7 @@ export const IPC = {
   replicationRecoverRejected: "kos:replication:recover-rejected",
   replicationResolveRecovery: "kos:replication:resolve-recovery",
   paste: "kos:edit:paste",
+  openExternalUrl: "kos:external:open-url",
   securityStatus: "kos:security:status",
   securityContinueWithoutPassphrase: "kos:security:continue-without-passphrase",
   securitySetup: "kos:security:setup",
@@ -167,6 +168,8 @@ export interface BackupRestoreResponse {
 export interface KosBridge {
   /** Pastes into the focused field. The renderer is never granted clipboard access. */
   paste(plainText: boolean): Promise<void>;
+  /** Opens a validated external URL through the operating system. */
+  openExternalUrl(url: string): Promise<boolean>;
   openNote(noteId?: string): Promise<NoteDto>;
   createNote(): Promise<NoteSummaryDto>;
   listNotes(): Promise<NoteSummaryDto[]>;
