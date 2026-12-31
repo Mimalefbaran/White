@@ -788,6 +788,20 @@ function compareNoteContent(
   source: NoteVersionTextSummary,
   target: NoteVersionTextSummary,
 ): NoteContentDiffSummary {
+  const exactlyIdentical = !source.textTruncated && !target.textTruncated &&
+    source.title === target.title && source.comparisonText === target.comparisonText;
+  if (exactlyIdentical) {
+    return {
+      addedWordCount: 0,
+      removedWordCount: 0,
+      addedPreview: "",
+      removedPreview: "",
+      titleChanged: false,
+      isIdentical: true,
+      truncated: false,
+    };
+  }
+
   const sourceWords = source.comparisonText.match(/\S+/gu) ?? [];
   const targetWords = target.comparisonText.match(/\S+/gu) ?? [];
   const left = sourceWords.slice(0, MAX_NOTE_COMPARISON_WORDS);
@@ -837,9 +851,7 @@ function compareNoteContent(
     addedPreview: addedText.slice(0, MAX_DIFF_PREVIEW_CHARS),
     removedPreview: removedText.slice(0, MAX_DIFF_PREVIEW_CHARS),
     titleChanged: source.title !== target.title,
-    isIdentical: !truncated &&
-      source.title === target.title &&
-      source.comparisonText === target.comparisonText,
+    isIdentical: false,
     truncated,
   };
 }
