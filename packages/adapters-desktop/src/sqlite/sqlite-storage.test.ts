@@ -82,6 +82,46 @@ describe("SqliteStorage: database-level invariants (Day-One Contract #2)", () =>
   });
 });
 
+describe("SqliteStorage: quarantined-event review receipts", () => {
+  let dir: string;
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "kos-reviews-")); });
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+
+  it("persists immutable review receipts across reopening", () => {
+    const path = join(dir, "core.db");
+    const storage = SqliteStorage.open({ path, snapshotDir: dir });
+    storage.unsafeRawHandle().prepare(
+      "INSERT INTO rejected_remote_events (event_id, workspace_id, device_id, hlc, actor, type, schema_version, payload, rejection_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run("event-1", "workspace-1", "device-1", "0000000000001-000000-device-1", "user",
+      "item.created", 1, Buffer.from("{}"), "causal conflict");
+    storage.recordRejectedRemoteEventReview("event-1", "reviewer-device", "Investigated with source device.");
+    const before = storage.readRejectedRemoteEventReviews();
+    expect(before).toHaveLength(1);
+    expect(before[0]).toMatchObject({
+      eventId: "event-1",
+      reviewedByDeviceId: "reviewer-device",
+      note: "Investigated with source device.",
+    });
+    expect(() => storage.recordRejectedRemoteEventReview("event-1", "reviewer-device"))
+      .toThrow(/already reviewed/);
+    expect(() => storage.unsafeRawHandle().prepare(
+      "UPDATE rejected_remote_event_reviews SET review_note = 'tampered'",
+    ).run()).toThrow(/append-only/);
+    expect(() => storage.unsafeRawHandle().prepare(
+      "DELETE FROM rejected_remote_event_reviews",
+    ).run()).toThrow(/append-only/);
+    storage.close();
+
+    const reopened = SqliteStorage.open({ path, snapshotDir: dir });
+    expect(reopened.readRejectedRemoteEventReviews()).toEqual(before);
+    const retained = reopened.unsafeRawHandle().prepare(
+      "SELECT COUNT(*) AS count FROM rejected_remote_events WHERE event_id = ?",
+    ).get("event-1") as { count: number };
+    expect(retained.count).toBe(1);
+    reopened.close();
+  });
+});
+
 describe("SqliteStorage: encrypted file support", () => {
   let dir: string;
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "kos-encrypted-")); });
