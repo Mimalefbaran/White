@@ -260,6 +260,22 @@ describe("CaptureService", () => {
     expect(core.capture.getNote("nope")).toBeUndefined();
   });
 
+  it("records soft deletion as a replayable tombstone and makes repeated deletes idempotent", () => {
+    const { core, storage } = openReplica();
+    const note = core.capture.createNote({ title: "To delete", doc: doc("keep history") });
+
+    expect(core.capture.deleteNote(note.id)).toBe(true);
+    const deleted = storage.getItem(note.id)!;
+    expect(deleted.deletedHlc).toBe(storage.maxHlc());
+    expect(core.capture.getNote(note.id)).toBeUndefined();
+    expect(core.capture.listNoteIds()).toEqual([]);
+    expect(core.capture.deleteNote(note.id)).toBe(false);
+    expect(storage.readEvents(0).map((event) => event.type)).toEqual(["item.created", "item.deleted"]);
+    expect(storage.listVersions(note.id)).toHaveLength(1);
+    expect(fold(storage.readEvents(0)).items[note.id]!.deletedHlc).toBe(deleted.deletedHlc);
+    expect(() => core.capture.saveNote(note.id, { title: "resurrect", doc: doc("no") })).toThrow(/deleted/);
+  });
+
   it("lists live notes oldest first", () => {
     const clock = fakeClock();
     const { core } = openReplica({ clock });
