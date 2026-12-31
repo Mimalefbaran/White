@@ -7,6 +7,7 @@ export interface ItemRecord {
   kind: ItemKind;
   headVersionId: string;
   createdHlc: string;
+  lifecycleHlc: string;
   deletedHlc: string | null;
 }
 
