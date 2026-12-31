@@ -113,7 +113,15 @@ describe("SqliteStorage: content-addressed blobs", () => {
     // Simulates a process that had published a blob but exited before its event
     // could be committed or staged. Reclamation runs only on the next activation.
     const reopened = SqliteStorage.open({ path, blobDir });
-    expect(reopened.pruneUnreferencedBlobs()).toBe(1);
+    const report = reopened.pruneUnreferencedBlobs();
+    expect(report).toMatchObject({
+      scanned: 4,
+      retained: 3,
+      removed: 1,
+      distinctReferences: 3,
+    });
+    expect(Number.isFinite(report.durationMs)).toBe(true);
+    expect(report.durationMs).toBeGreaterThanOrEqual(0);
     expect(readdirSync(blobDir).sort()).toEqual(
       [committedHash, pendingHash, rejectedHash].sort(),
     );
@@ -122,6 +130,65 @@ describe("SqliteStorage: content-addressed blobs", () => {
     expect(reopened.getBlob(rejectedHash)?.bytes).toBeDefined();
     expect(reopened.getBlob(orphanHash)).toBeUndefined();
     reopened.close();
+  });
+
+  it("streams a large pending inbox and reports bounded reclamation statistics", () => {
+    const path = join(dir, "core.db");
+    const blobDir = join(dir, "blobs");
+    let now = 1_800_000_000_000;
+    const ids = createUuidV7Generator({ nowMs: () => now++, randomBytes });
+    const workspaceId = ids();
+    const deviceId = ids();
+    const storage = SqliteStorage.open({ path, blobDir });
+
+    const referencedHashes: string[] = [];
+    for (let index = 0; index < 64; index += 1) {
+      const bytes = new Uint8Array([82, 73, 70, 70, index, 0, 0, 0, 87, 69, 66, 80]);
+      referencedHashes.push(storage.putBlob(bytes, "image/webp"));
+    }
+    const orphanHash = storage.putBlob(
+      new Uint8Array([82, 73, 70, 70, 255, 0, 0, 0, 87, 69, 66, 80]),
+      "image/webp",
+    );
+
+    const insert = storage.unsafeRawHandle().prepare(
+      "INSERT INTO pending_remote_events (event_id, workspace_id, device_id, hlc, actor, type, schema_version, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    );
+    const insertMany = storage.unsafeRawHandle().transaction(() => {
+      for (let index = 0; index < 1_500; index += 1) {
+        const hash = referencedHashes[index % referencedHashes.length]!;
+        const payload = JSON.stringify({
+          itemId: ids(),
+          version: { bodyRef: JSON.stringify({ images: [{ src: "blob:" + hash }] }) },
+        });
+        insert.run(
+          ids(),
+          workspaceId,
+          deviceId,
+          "0000000000001-" + String(index).padStart(6, "0") + "-device",
+          "user",
+          "item.version_added",
+          1,
+          Buffer.from(payload, "utf8"),
+        );
+      }
+    });
+    insertMany();
+
+    const report = storage.pruneUnreferencedBlobs();
+    expect(report).toMatchObject({
+      scanned: 65,
+      retained: 64,
+      removed: 1,
+      distinctReferences: 64,
+    });
+    expect(Number.isFinite(report.durationMs)).toBe(true);
+    expect(report.durationMs).toBeGreaterThanOrEqual(0);
+    expect(storage.getBlob(orphanHash)).toBeUndefined();
+    for (const hash of referencedHashes) {
+      expect(storage.getBlob(hash)).toBeDefined();
+    }
+    storage.close();
   });
 
   it("fails closed when a quarantined payload cannot be decoded", () => {
