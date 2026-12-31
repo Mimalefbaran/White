@@ -65,6 +65,7 @@ export interface RecoveredRemoteEvent {
   parentVersionId: string;
   hlc: string;
   resolvesRecoveryEventId: string | null;
+  resolutionNote: string | null;
 }
 
 /**
