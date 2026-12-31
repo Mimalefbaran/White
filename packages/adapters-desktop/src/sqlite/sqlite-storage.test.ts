@@ -126,7 +126,7 @@ describe("SqliteStorage: encrypted file support", () => {
     expect(migrated.schemaVersion()).toBe(next.version);
     migrated.close();
 
-    const snapshotName = readdirSync(dir).find((file) => file.includes("pre-migration-v1"));
+    const snapshotName = readdirSync(dir).find((file) => file.includes(`pre-migration-v${LATEST_CORE_DB_VERSION}`));
     expect(snapshotName).toBeDefined();
     const snapshotPath = join(dir, snapshotName!);
     expect(() => SqliteStorage.open({ path: snapshotPath, snapshotDir: dir })).toThrow();
@@ -150,6 +150,28 @@ describe("SqliteStorage: migrations (Day-One Contract #6)", () => {
 
   const v2: Migration = { version: LATEST_CORE_DB_VERSION + 1, description: "test", up: "CREATE TABLE extra (x TEXT) STRICT;" };
 
+  it("backfills lifecycle HLC when upgrading an existing version-one workspace", () => {
+    const path = join(dir, "core.db");
+    const { CORE_DB_MIGRATIONS } = requireMigrations();
+    const versionOne = CORE_DB_MIGRATIONS.filter((migration) => migration.version === 1);
+    const old = SqliteStorage.open({ path, snapshotDir: dir, migrations: versionOne });
+    old.unsafeRawHandle().exec(`
+      BEGIN;
+      INSERT INTO items (id, workspace_id, kind, head_version_id, created_hlc)
+        VALUES ('item-1', 'workspace-1', 'note', 'version-1', 'created-hlc');
+      INSERT INTO item_versions (id, item_id, workspace_id, content_hash, body_ref, author_device_id, hlc)
+        VALUES ('version-1', 'item-1', 'workspace-1', 'hash', '{}', 'device-1', 'created-hlc');
+      COMMIT;
+    `);
+    old.close();
+
+    const upgraded = SqliteStorage.open({ path, snapshotDir: dir });
+    expect(upgraded.schemaVersion()).toBe(LATEST_CORE_DB_VERSION);
+    expect(upgraded.getItem("item-1")?.lifecycleHlc).toBe("created-hlc");
+    expect(upgraded.getItem("item-1")?.deletedHlc).toBeNull();
+    upgraded.close();
+  });
+
   it("creates the latest schema on a fresh database without a snapshot", () => {
     const path = join(dir, "core.db");
     const s = SqliteStorage.open({ path, snapshotDir: dir });
@@ -169,22 +191,22 @@ describe("SqliteStorage: migrations (Day-One Contract #6)", () => {
     expect(migrated.readMeta("hello")).toBe("world");
     migrated.close();
 
-    const snaps = readdirSync(dir).filter((f) => f.includes("pre-migration-v1"));
+    const snaps = readdirSync(dir).filter((f) => f.includes(`pre-migration-v${LATEST_CORE_DB_VERSION}`));
     expect(snaps).toHaveLength(1);
     const snap = SqliteStorage.open({ path: join(dir, snaps[0] as string), snapshotDir: dir });
     expect(snap.readMeta("hello")).toBe("world");
-    expect(snap.schemaVersion()).toBe(1);
+    expect(snap.schemaVersion()).toBe(LATEST_CORE_DB_VERSION);
     snap.close();
   });
 
   it("rolls a failed migration back and leaves the version unchanged", async () => {
     const path = join(dir, "core.db");
     SqliteStorage.open({ path, snapshotDir: dir }).close();
-    const bad: Migration = { version: 2, description: "bad", up: "CREATE TABLE ok (x TEXT) STRICT; THIS IS NOT SQL;" };
+    const bad: Migration = { version: LATEST_CORE_DB_VERSION + 1, description: "bad", up: "CREATE TABLE ok (x TEXT) STRICT; THIS IS NOT SQL;" };
     const { CORE_DB_MIGRATIONS } = await import("./migrations.js");
-    expect(() => SqliteStorage.open({ path, snapshotDir: dir, migrations: [...CORE_DB_MIGRATIONS, bad] })).toThrow(/Migration 2/);
+    expect(() => SqliteStorage.open({ path, snapshotDir: dir, migrations: [...CORE_DB_MIGRATIONS, bad] })).toThrow(new RegExp("Migration " + (LATEST_CORE_DB_VERSION + 1)));
     const again = SqliteStorage.open({ path, snapshotDir: dir });
-    expect(again.schemaVersion()).toBe(1);
+    expect(again.schemaVersion()).toBe(LATEST_CORE_DB_VERSION);
     expect(() => again.unsafeRawHandle().prepare("SELECT * FROM ok").all()).toThrow();
     again.close();
   });
