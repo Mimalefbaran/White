@@ -84,6 +84,78 @@
   height: var(--topbar-h);
 }
 
+/* Top-bar controls keep their 46px layout cells while showing a compact
+   32px interaction surface centered inside each cell. */
+.topbar__cell,
+.topbar__search,
+.topbar__tablist,
+.tab__close {
+  position: relative;
+  color: var(--fg-muted);
+}
+
+.topbar__cell::before,
+.topbar__search::before,
+.topbar__tablist::before,
+.tab__close::before {
+  position: absolute;
+  z-index: 0;
+  top: 50%;
+  left: 50%;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: transparent;
+  content: "";
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  transition: background-color 120ms ease;
+}
+
+.topbar__cell > svg,
+.topbar__search > svg,
+.topbar__tablist > svg,
+.tab__close > svg {
+  position: relative;
+  z-index: 1;
+}
+
+.topbar__cell:hover:not(:disabled),
+.topbar__search:hover:not(:disabled),
+.topbar__tablist:hover:not(:disabled),
+.tab__close:hover:not(:disabled),
+.topbar__cell:focus-visible,
+.topbar__search:focus-visible,
+.topbar__tablist:focus-visible,
+.tab__close:focus-visible {
+  color: var(--fg);
+}
+
+.topbar__cell:hover:not(:disabled)::before,
+.topbar__search:hover:not(:disabled)::before,
+.topbar__tablist:hover:not(:disabled)::before,
+.tab__close:hover:not(:disabled)::before,
+.topbar__cell:focus-visible::before,
+.topbar__search:focus-visible::before,
+.topbar__tablist:focus-visible::before,
+.tab__close:focus-visible::before {
+  background: var(--surface-hover);
+}
+
+.topbar__cell:active:not(:disabled),
+.topbar__search:active:not(:disabled),
+.topbar__tablist:active:not(:disabled),
+.tab__close:active:not(:disabled) {
+  color: var(--fg);
+}
+
+.topbar__cell:active:not(:disabled)::before,
+.topbar__search:active:not(:disabled)::before,
+.topbar__tablist:active:not(:disabled)::before,
+.tab__close:active:not(:disabled)::before {
+  background: var(--surface-pressed);
+}
+
 .tab {
   position: relative;
   flex: none;
@@ -266,6 +338,9 @@
 
 .tab__close {
   flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   color: var(--fg-muted);
 }
 
