@@ -5,7 +5,7 @@ import {
   type NoteImageMediaType,
   type RawEvent,
 } from "@kos/domain";
-import type { CommitResult, StoredEvent } from "@kos/ports";
+import type { CommitResult } from "@kos/ports";
 import type { ServiceContext } from "./context.js";
 
 /**
@@ -35,9 +35,13 @@ const IMAGE_MEDIA_TYPES = new Set<NoteImageMediaType>(["image/webp", "image/png"
 export class ReplicationService {
   constructor(private readonly ctx: ServiceContext) {}
 
-  /** Events appended locally after `afterSeq`, in append order. */
-  exportEvents(afterSeq = 0, limit?: number): StoredEvent[] {
-    return this.ctx.storage.readEvents(afterSeq, limit);
+  /**
+   * Exports transport-safe event envelopes after a local sequence cursor.
+   * The SQLite sequence is adapter-local metadata and never crosses replicas.
+   */
+  exportEvents(afterSeq = 0, limit?: number): RawEvent[] {
+    return this.ctx.storage.readEvents(afterSeq, limit)
+      .map(({ seq: _seq, ...event }) => event);
   }
 
   /**
