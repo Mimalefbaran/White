@@ -798,8 +798,8 @@ try {
       "Settings always resolve a responsive grid without overflowing");
 
     const settingsNavigation = settings.locator(".security-settings__toc");
-    assert.equal(await settingsNavigation.getByRole("button").count(), 5,
-      "The settings outline contains General, Accessibility, Hotkeys, Appearance and Security");
+    assert.equal(await settingsNavigation.getByRole("button").count(), 6,
+      "The settings outline contains General, Accessibility, Hotkeys, Appearance, Security and Recycle Bin");
     assert.equal(await settingsNavigation.locator('[data-testid="settings-nav-language"]').count(), 0,
       "Language is no longer a standalone settings destination");
 
