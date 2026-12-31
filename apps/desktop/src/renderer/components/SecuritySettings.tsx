@@ -175,6 +175,7 @@ const COPY = {
     replicationRecoverySafety: "Recovery copies the preserved content into a new version linked to the selected valid parent. It does not edit or replay the quarantined event; the new event can replicate normally.",
     replicationCompareTitle: "Compare recovered branches",
     replicationBranchPreview: "Content preview",
+    replicationNoPreview: "No text preview is available for this version.",
     replicationBranchHash: "Content hash",
     replicationCurrentHead: "Current head",
     replicationResolutionOf: "Reconciles branch",
@@ -309,6 +310,7 @@ const COPY = {
     replicationRecoverySafety: "محتوای نگه‌داری‌شده در قالب نسخه‌ای تازه و متصل به والد معتبر انتخابی ثبت می‌شود. رویداد قرنطینه‌شده ویرایش یا دوباره اجرا نمی‌شود؛ رویداد جدید قابلیت همگام‌سازی دارد.",
     replicationCompareTitle: "مقایسهٔ شاخه‌های بازیابی‌شده",
     replicationBranchPreview: "پیش‌نمایش محتوا",
+    replicationNoPreview: "برای این نسخه پیش‌نمایش متنی موجود نیست.",
     replicationBranchHash: "هش محتوا",
     replicationCurrentHead: "سرنسخهٔ فعلی",
     replicationResolutionOf: "آشتی‌سازی شاخه",
@@ -1103,7 +1105,7 @@ export function SecuritySettings({
                                       <strong>{recovery.title || t.replicationRecoveryReceipt}</strong>
                                       {recovery.isCurrentHead && <span>{t.replicationCurrentHead}</span>}
                                     </div>
-                                    <p>{recovery.preview || t.replicationNoRejected}</p>
+                                    <p>{recovery.preview || t.replicationNoPreview}</p>
                                     <dl>
                                       <div>
                                         <dt>{t.replicationRecoveryVersion}</dt>
