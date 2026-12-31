@@ -14,7 +14,8 @@ function exchange(a: ReturnType<typeof openReplica>, b: ReturnType<typeof openRe
 
 const snapshotOf = (r: ReturnType<typeof openReplica>) =>
   r.storage.listItems().map((i) => ({
-    id: i.id, head: i.headVersionId, created: i.createdHlc, deleted: i.deletedHlc,
+    id: i.id, head: i.headVersionId, created: i.createdHlc,
+    lifecycle: i.lifecycleHlc, deleted: i.deletedHlc,
     versions: r.storage.listVersions(i.id).map((v) => [v.id, v.contentHash, v.hlc, v.parentVersionId]),
   }));
 
@@ -64,6 +65,24 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     expect(a.core.capture.listNoteIds()).toEqual([]);
     expect(b.core.capture.listNoteIds()).toEqual([]);
     expect(a.storage.listVersions(note.id)).toHaveLength(2);
+  });
+
+  it("replicates note restoration and converges after exchanging lifecycle events", () => {
+    const a = openReplica({ clock: fakeClock(1_800_000_000_000) });
+    const b = openReplica({ clock: fakeClock(1_800_000_000_017), joinWorkspaceId: a.core.workspaceId });
+    const note = a.core.capture.createNote({ title: "Restorable note", doc: doc("kept") });
+    b.core.replication.applyRemote(a.core.replication.exportEvents(0) as unknown as RawEvent[]);
+
+    a.core.capture.deleteNote(note.id);
+    a.core.capture.restoreNote(note.id);
+    exchange(a, b);
+
+    expect(snapshotOf(a)).toEqual(snapshotOf(b));
+    expect(a.core.capture.getNote(note.id)?.title).toBe("Restorable note");
+    expect(b.core.capture.getNote(note.id)?.title).toBe("Restorable note");
+    expect(a.storage.getItem(note.id)?.deletedHlc).toBeNull();
+    expect(b.storage.getItem(note.id)?.deletedHlc).toBeNull();
+    expect(a.storage.getItem(note.id)?.lifecycleHlc).toBe(b.storage.getItem(note.id)?.lifecycleHlc);
   });
 
   it("transfers image blobs with note events so a second device can open image notes", () => {
