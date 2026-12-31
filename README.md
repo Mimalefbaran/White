@@ -82,7 +82,7 @@ Position, dimensions and crop state are part of the note's immutable version and
 | UUIDv7 ids and `workspace_id` on every record (Day-One #1) | `domain/ids.ts`, schema | `ids.test.ts`, `capture-service.test.ts` |
 | Source is append-only; edits are new versions; tombstones, never hard deletes (Day-One #2) | SQL triggers in `migrations.ts` | `sqlite-storage.test.ts` |
 | State is a fold of an event log with (device_id, HLC) (Day-One #5) | `domain/state.ts`, `hlc.ts` | contract suite "equals fold(events)", `state.test.ts`, `hlc.test.ts` |
-| Event identity is immutable: only byte-equivalent canonical duplicates are idempotent; conflicting `eventId` reuse is rejected atomically | `domain/state.ts`, `ports/storage.ts`, `sqlite-storage.ts` | `state.test.ts`, shared storage contract |
+| Event identity is immutable: only byte-equivalent canonical duplicates are idempotent; conflicting `eventId` reuse is rejected atomically. Replication exports exclude adapter-local sequence numbers | `domain/events.ts`, `domain/state.ts`, `core/replication-service.ts`, `ports/storage.ts`, `sqlite-storage.ts` | `state.test.ts`, shared storage contract, two-device suite |
 | Versioned payloads + upcasters; forward-only migrations with snapshot (Day-One #6) | `domain/events.ts`, `migrations.ts` | `events.test.ts`, migration tests |
 | Two-device convergence substrate | `core/replication-service.ts` | `two-device.test.ts` |
 | Stable block ids in notes; canonical JSON + BLAKE3 content hash | `domain/note.ts` | `note.test.ts` |
