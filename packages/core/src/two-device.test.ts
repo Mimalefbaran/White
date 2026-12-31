@@ -342,6 +342,11 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
 
       // Select one branch by appending a child version. Both original branches
       // remain immutable and visible as comparison evidence.
+      expect(() => receiver.core.replication.resolveRecoveryBranch(
+        quarantinedEdit.eventId,
+        recovery.eventId,
+        "x".repeat(513),
+      )).toThrow(/must not exceed 512 characters/);
       const resolutionNote = "Selected after comparing the retained content and hash.";
       const resolved = receiver.core.replication.resolveRecoveryBranch(
         quarantinedEdit.eventId,
