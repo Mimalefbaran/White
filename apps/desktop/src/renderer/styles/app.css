@@ -887,7 +887,7 @@
 }
 
 .search-dialog__error {
-  color: #d88c8c;
+  color: var(--fg-muted);
 }
 
 .search-dialog__footer {
