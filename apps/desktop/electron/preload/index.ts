@@ -4,6 +4,7 @@ import { IPC, type KosBridge } from "../../src/shared/ipc";
 /** The only surface the renderer gets: a small, typed, promise-based API. */
 const bridge: KosBridge = {
   paste: (plainText) => ipcRenderer.invoke(IPC.paste, plainText),
+  openExternalUrl: (url) => ipcRenderer.invoke(IPC.openExternalUrl, url),
   openNote: (noteId) => ipcRenderer.invoke(IPC.openNote, noteId),
   createNote: () => ipcRenderer.invoke(IPC.createNote),
   listNotes: () => ipcRenderer.invoke(IPC.listNotes),
