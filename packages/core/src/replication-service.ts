@@ -347,10 +347,10 @@ export class ReplicationService {
     if (!chosenRecoveryEventId || chosenRecoveryEventId.length > 128) {
       throw new Error("Invalid recovery event id");
     }
-    const normalizedResolutionNote = resolutionNote?.trim();
-    if (normalizedResolutionNote && normalizedResolutionNote.length > 512) {
+    if (resolutionNote !== undefined && (typeof resolutionNote !== "string" || resolutionNote.length > 512)) {
       throw new Error("A reconciliation note must not exceed 512 characters");
     }
+    const normalizedResolutionNote = resolutionNote?.trim();
 
     const source = this.ctx.storage.readRejectedRemoteEvents()
       .find((entry) => entry.event.eventId === sourceRejectedEventId)?.event;
