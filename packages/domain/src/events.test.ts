@@ -11,16 +11,25 @@ const created = (over: Partial<RawEvent> = {}): RawEvent => ({
   payload: { itemId: id(4), kind: "note", version: { versionId: id(5), contentHash: "h", bodyRef: "{}", parentVersionId: null } },
   ...over,
 });
+const deleted = (over: Partial<RawEvent> = {}): RawEvent => ({
+  eventId: id(6), workspaceId: id(2), deviceId: id(3), hlc, actor: "user",
+  type: "item.deleted", schemaVersion: 1, payload: { itemId: id(4) }, ...over,
+});
 
 describe("event parsing", () => {
   it("accepts a well-formed current event", () => {
     expect(parseEvent(created()).type).toBe("item.created");
   });
 
+  it("parses a well-formed item.deleted event", () => {
+    expect(parseEvent(deleted()).type).toBe("item.deleted");
+  });
+
   it("rejects malformed envelopes and payloads", () => {
     expect(() => parseEvent(created({ eventId: "x" }))).toThrow(/envelope/);
     expect(() => parseEvent(created({ hlc: "x" }))).toThrow(/envelope/);
     expect(() => parseEvent(created({ payload: {} }))).toThrow(/payload/);
+    expect(() => parseEvent(deleted({ payload: {} }))).toThrow(/Malformed item.deleted payload/);
     expect(() => parseEvent(created({ type: "item.exploded" }))).toThrow(/Unknown event type/);
   });
 
