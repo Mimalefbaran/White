@@ -1,4 +1,5 @@
 import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import Database from "better-sqlite3-multiple-ciphers";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -82,7 +83,23 @@ describe("workspace security management", () => {
         encryptionKey: setup.databaseKey,
       });
       const hash = storage.putBlob(blobBytes, "image/png");
+      storage.writeMeta("interrupted-removal", "encrypted db backup must be restored");
       storage.close();
+
+      // Simulate a crash after one or more database files were replaced by
+      // plaintext, while the active vault still advertises an encrypted DB.
+      const databaseBackup = databasePath + ".123.0123456789ab.disabled.tmp.encrypted";
+      copyFileSync(databasePath, databaseBackup);
+      const partlyDecrypted = new Database(databasePath);
+      const databaseKey = Buffer.from(setup.databaseKey);
+      try {
+        partlyDecrypted.pragma("cipher = 'chacha20'");
+        partlyDecrypted.key(databaseKey);
+        partlyDecrypted.rekey(Buffer.alloc(0));
+      } finally {
+        databaseKey.fill(0);
+        partlyDecrypted.close();
+      }
 
       const plaintextStage = blobDirectory + ".crash.decrypted.tmp";
       const encryptedBackup = blobDirectory + ".crash.encrypted.tmp";
@@ -101,12 +118,18 @@ describe("workspace security management", () => {
 
       expect(getWorkspaceSecurityStatus(workspaceDir).state).toBe("locked");
       expect(readFileSync(join(blobDirectory, hash)).includes(Buffer.from(blobBytes))).toBe(false);
+      expect(existsSync(databaseBackup)).toBe(false);
+      expect(() => SqliteStorage.open({
+        path: databasePath,
+        snapshotDir: join(workspaceDir, "snapshots"),
+      })).toThrow();
 
       const reopened = SqliteStorage.open({
         path: databasePath,
         snapshotDir: join(workspaceDir, "snapshots"),
         encryptionKey: setup.databaseKey,
       });
+      expect(reopened.readMeta("interrupted-removal")).toBe("encrypted db backup must be restored");
       expect(reopened.getBlob(hash)).toEqual({ mediaType: "image/png", bytes: blobBytes });
       reopened.close();
       expect(existsSync(encryptedBackup)).toBe(false);
