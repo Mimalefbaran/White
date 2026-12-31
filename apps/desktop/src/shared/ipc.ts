@@ -98,7 +98,7 @@ export interface KosBridge {
     startFreshWorkspace(): Promise<void>;
     lock(): Promise<void>;
     getPreferences(): Promise<SecurityPreferences>;
-    updatePreferences(preferences: SecurityPreferences): Promise<SecurityPreferences>;
+    updatePreferences(preferences: Pick<SecurityPreferences, "autoLockMinutes">): Promise<SecurityPreferences>;
     changeMasterPassword(currentPassword: string, newPassword: string): Promise<void>;
     rotateRecoveryKey(currentPassword: string): Promise<{ recoveryKey: string }>;
     createBackup(): Promise<BackupCreateResponse>;
