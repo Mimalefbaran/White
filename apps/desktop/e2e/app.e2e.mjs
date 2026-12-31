@@ -4864,6 +4864,30 @@ await step("page images remain visible and selectable when placed after a table"
       ["ore", "sum"],
     );
 
+    // Holding Alt before each pointer drag selects multiple independent ranges.
+    // Highlight must apply to every range, not only the primary ProseMirror range.
+    const multiHighlightButton = win.getByRole("button", { name: "Highlight", exact: true });
+    await multiHighlightButton.click();
+    await win.waitForFunction(() => {
+      const marks = Array.from(document.querySelectorAll(".note-body mark.note-highlight"));
+      return marks.length === 2 &&
+        marks.some((mark) => mark.textContent === "ore") &&
+        marks.some((mark) => mark.textContent === "sum");
+    });
+    assert.deepEqual(
+      await win.locator(".note-body mark.note-highlight").evaluateAll((marks) =>
+        marks.map((mark) => mark.textContent),
+      ),
+      ["ore", "sum"],
+    );
+    // Turn off continuous highlight mode, then toggle the mark off across all
+    // selected ranges while preserving the multi-cursor selection.
+    await multiHighlightButton.click();
+    await multiHighlightButton.click();
+    await win.waitForFunction(() =>
+      document.querySelectorAll(".note-body mark.note-highlight").length === 0,
+    );
+
     // A single edit replaces both independent selections and inserts at the
     // primary caret without collapsing or skipping either secondary range.
     await win.keyboard.type("Z");
