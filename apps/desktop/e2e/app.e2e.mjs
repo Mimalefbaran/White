@@ -480,6 +480,8 @@ try {
       return {
         gridWidth: grid.getBoundingClientRect().width,
         contentWidth: calendar.getBoundingClientRect().width,
+        breadcrumbHeight: route.closest(".calendar-breadcrumb")?.getBoundingClientRect().height,
+        navButtonWidth: route.closest(".calendar-breadcrumb")?.querySelector(".breadcrumb__nav")?.getBoundingClientRect().width,
         routeSegments: Array.from(route.querySelectorAll(".breadcrumb__crumb")).map((item) => item.textContent?.trim()),
       };
     });
@@ -488,6 +490,8 @@ try {
       "The month grid should fill the calendar content width rather than shrink to the viewport height",
     );
     assert.deepEqual(calendarLayout.routeSegments, ["Calendar", "Work", "Month View"]);
+    assert.equal(calendarLayout.breadcrumbHeight, 46, "The calendar breadcrumb matches the note toolbar height");
+    assert.equal(calendarLayout.navButtonWidth, 32, "Breadcrumb navigation targets match the note breadcrumb");
 
     const initialMonth = (await win.locator(".calendar-heading h1").textContent())?.trim();
     assert.ok(initialMonth);

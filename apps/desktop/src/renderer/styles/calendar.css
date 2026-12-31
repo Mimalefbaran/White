@@ -480,7 +480,7 @@
     display: none;
   }
 
-  .calendar-breadcrumb .breadcrumb__sep:first-of-type {
+  .calendar-breadcrumb .breadcrumb__sep:nth-child(2) {
     display: none;
   }
 
