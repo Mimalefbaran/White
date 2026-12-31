@@ -173,6 +173,15 @@ const COPY = {
     replicationRecoverySource: "Source version",
     replicationRecoveryVersion: "New version",
     replicationRecoverySafety: "Recovery copies the preserved content into a new version linked to the selected valid parent. It does not edit or replay the quarantined event; the new event can replicate normally.",
+    replicationCompareTitle: "Compare recovered branches",
+    replicationBranchPreview: "Content preview",
+    replicationBranchHash: "Content hash",
+    replicationCurrentHead: "Current head",
+    replicationResolutionOf: "Reconciles branch",
+    replicationResolveTitle: "Choose the preferred branch",
+    replicationResolveAction: "Append selected branch as current",
+    replicationResolvedMessage: "A new reconciliation version was appended. Every compared branch remains in history.",
+    replicationResolveSafety: "This creates a fresh child version containing the selected branch's content. It records your choice without deleting or rewriting any branch.",
     replicationSafetyNote: "Quarantined events remain preserved and are not rewritten or replayed automatically. Retry only rechecks events that are still waiting for dependencies.",
     accessibilityTitle: "Accessibility",
     accessibilityCopy: "Adjust the interface and reading experience to match your needs.",
@@ -298,6 +307,15 @@ const COPY = {
     replicationRecoverySource: "نسخهٔ مبدأ",
     replicationRecoveryVersion: "نسخهٔ جدید",
     replicationRecoverySafety: "محتوای نگه‌داری‌شده در قالب نسخه‌ای تازه و متصل به والد معتبر انتخابی ثبت می‌شود. رویداد قرنطینه‌شده ویرایش یا دوباره اجرا نمی‌شود؛ رویداد جدید قابلیت همگام‌سازی دارد.",
+    replicationCompareTitle: "مقایسهٔ شاخه‌های بازیابی‌شده",
+    replicationBranchPreview: "پیش‌نمایش محتوا",
+    replicationBranchHash: "هش محتوا",
+    replicationCurrentHead: "سرنسخهٔ فعلی",
+    replicationResolutionOf: "آشتی‌سازی شاخه",
+    replicationResolveTitle: "انتخاب شاخهٔ ترجیحی",
+    replicationResolveAction: "ثبت شاخه به‌عنوان نسخهٔ فعلی",
+    replicationResolvedMessage: "نسخهٔ آشتی‌دهندهٔ جدید ثبت شد؛ همهٔ شاخه‌های مقایسه‌شده در تاریخچه باقی می‌مانند.",
+    replicationResolveSafety: "یک نسخهٔ فرزند تازه با محتوای شاخهٔ انتخابی ساخته می‌شود. انتخاب شما ثبت می‌شود، بدون آنکه شاخه‌ای حذف یا بازنویسی شود.",
     replicationSafetyNote: "رویدادهای قرنطینه‌شده نگه‌داری می‌شوند و به‌صورت خودکار بازنویسی یا اجرا نمی‌شوند. تلاش دوباره فقط رویدادهای منتظر پیش‌نیاز را بررسی می‌کند.",
     accessibilityTitle: "دسترس‌پذیری",
     accessibilityCopy: "ظاهر رابط و تجربهٔ خواندن را متناسب با نیاز خود تنظیم کنید.",
@@ -463,6 +481,7 @@ export function SecuritySettings({
   const [replicationMessage, setReplicationMessage] = useState("");
   const [replicationReviewNotes, setReplicationReviewNotes] = useState<Record<string, string>>({});
   const [replicationRecoveryParents, setReplicationRecoveryParents] = useState<Record<string, string>>({});
+  const [replicationResolutionBranches, setReplicationResolutionBranches] = useState<Record<string, string>>({});
 
   const refreshReplicationDiagnostics = async (): Promise<void> => {
     setReplicationBusy(true);
@@ -513,6 +532,32 @@ export function SecuritySettings({
         delete next[sourceRejectedEventId];
         return next;
       });
+    } catch (cause) {
+      setReplicationError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setReplicationBusy(false);
+    }
+  };
+
+  const resolveRecoveryBranch = async (
+    sourceRejectedEventId: string,
+    chosenRecoveryEventId: string,
+  ): Promise<void> => {
+    setReplicationBusy(true);
+    setReplicationError("");
+    setReplicationMessage("");
+    try {
+      const result = await window.kos.replication.resolveRecoveryBranch(
+        sourceRejectedEventId,
+        chosenRecoveryEventId,
+      );
+      setReplicationDiagnostics(await window.kos.replication.getDiagnostics());
+      setReplicationResolutionBranches((current) => {
+        const next = { ...current };
+        delete next[sourceRejectedEventId];
+        return next;
+      });
+      setReplicationMessage(`${t.replicationResolvedMessage} (${result.versionId})`);
     } catch (cause) {
       setReplicationError(cause instanceof Error ? cause.message : t.error);
     } finally {
@@ -1049,16 +1094,94 @@ export function SecuritySettings({
                             </div>
                           </dl>
                           {item.recoveries.length > 0 ? (
-                            <div className="security-settings__replication-recoveries" data-testid={`replication-recovery-receipts-${item.eventId}`}>
-                              {item.recoveries.map((recovery) => (
-                                <div className="security-settings__replication-recovery" key={recovery.recoveryEventId}>
-                                  <strong>{t.replicationRecoveryReceipt}</strong>
-                                  <span>{t.replicationRecoveryVersion}: <code>{recovery.versionId}</code></span>
-                                  <span>{t.replicationRecoveryParent}: <code>{recovery.parentVersionId}</code></span>
-                                  <time dateTime={recovery.hlc}>{recovery.hlc}</time>
+                            <section className="security-settings__replication-branch-compare" data-testid={`replication-recovery-receipts-${item.eventId}`}>
+                              <h4>{t.replicationCompareTitle}</h4>
+                              <div className="security-settings__replication-recoveries">
+                                {item.recoveries.map((recovery) => (
+                                  <article className="security-settings__replication-recovery" key={recovery.recoveryEventId}>
+                                    <div className="security-settings__replication-branch-heading">
+                                      <strong>{recovery.title || t.replicationRecoveryReceipt}</strong>
+                                      {recovery.isCurrentHead && <span>{t.replicationCurrentHead}</span>}
+                                    </div>
+                                    <p>{recovery.preview || t.replicationNoRejected}</p>
+                                    <dl>
+                                      <div>
+                                        <dt>{t.replicationRecoveryVersion}</dt>
+                                        <dd><code>{recovery.versionId}</code></dd>
+                                      </div>
+                                      <div>
+                                        <dt>{t.replicationRecoveryParent}</dt>
+                                        <dd><code>{recovery.parentVersionId}</code></dd>
+                                      </div>
+                                      <div>
+                                        <dt>{t.replicationBranchHash}</dt>
+                                        <dd><code>{recovery.contentHash}</code></dd>
+                                      </div>
+                                      {recovery.resolvesRecoveryEventId && (
+                                        <div>
+                                          <dt>{t.replicationResolutionOf}</dt>
+                                          <dd><code>{recovery.resolvesRecoveryEventId}</code></dd>
+                                        </div>
+                                      )}
+                                    </dl>
+                                    <time dateTime={recovery.hlc}>{recovery.hlc}</time>
+                                  </article>
+                                ))}
+                              </div>
+                              {item.recoveries
+                                .filter((recovery) => recovery.resolvesRecoveryEventId === null)
+                                .filter((recovery) => !item.recoveries.some(
+                                  (entry) => entry.resolvesRecoveryEventId === recovery.recoveryEventId,
+                                )).length > 0 && (
+                                <div className="security-settings__replication-resolution-form">
+                                  <strong>{t.replicationResolveTitle}</strong>
+                                  <label>
+                                    <span>{t.replicationResolveTitle}</span>
+                                    <select
+                                      data-testid={`replication-resolution-choice-${item.eventId}`}
+                                      value={replicationResolutionBranches[item.eventId] ??
+                                        item.recoveries.filter((recovery) => recovery.resolvesRecoveryEventId === null)
+                                          .filter((recovery) => !item.recoveries.some(
+                                            (entry) => entry.resolvesRecoveryEventId === recovery.recoveryEventId,
+                                          ))[0]!.recoveryEventId}
+                                      disabled={replicationBusy}
+                                      onChange={(event) => setReplicationResolutionBranches((current) => ({
+                                        ...current,
+                                        [item.eventId]: event.target.value,
+                                      }))}
+                                    >
+                                      {item.recoveries
+                                        .filter((recovery) => recovery.resolvesRecoveryEventId === null)
+                                        .filter((recovery) => !item.recoveries.some(
+                                          (entry) => entry.resolvesRecoveryEventId === recovery.recoveryEventId,
+                                        ))
+                                        .map((recovery) => (
+                                          <option key={recovery.recoveryEventId} value={recovery.recoveryEventId}>
+                                            {recovery.title} — {recovery.hlc} — {recovery.versionId}
+                                          </option>
+                                        ))}
+                                    </select>
+                                  </label>
+                                  <button
+                                    type="button"
+                                    className="security-settings__secondary"
+                                    data-testid={`replication-resolve-${item.eventId}`}
+                                    disabled={replicationBusy}
+                                    onClick={() => void resolveRecoveryBranch(
+                                      item.eventId,
+                                      replicationResolutionBranches[item.eventId] ??
+                                        item.recoveries.filter((recovery) => recovery.resolvesRecoveryEventId === null)
+                                          .filter((recovery) => !item.recoveries.some(
+                                            (entry) => entry.resolvesRecoveryEventId === recovery.recoveryEventId,
+                                          ))[0]!.recoveryEventId,
+                                    )}
+                                  >
+                                    {t.replicationResolveAction}
+                                  </button>
+                                  <p>{t.replicationResolveSafety}</p>
                                 </div>
-                              ))}
-                            </div>
+                              )}
+                            </section>
                           ) : item.recoveryCandidates.length > 0 ? (
                             <div className="security-settings__replication-recovery-form">
                               <strong>{t.replicationRecoveryTitle}</strong>
