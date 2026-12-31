@@ -79,6 +79,14 @@ export const CORE_DB_MIGRATIONS: readonly Migration[] = [
         BEGIN SELECT RAISE(ABORT, 'item identity is immutable'); END;
     `,
   },
+  {
+    version: 2,
+    description: "track the latest item lifecycle decision for deterministic delete/restore replay",
+    up: `
+      ALTER TABLE items ADD COLUMN lifecycle_hlc TEXT NOT NULL DEFAULT '';
+      UPDATE items SET lifecycle_hlc = created_hlc WHERE lifecycle_hlc = '';
+    `,
+  },
 ];
 
 export const LATEST_CORE_DB_VERSION = CORE_DB_MIGRATIONS[CORE_DB_MIGRATIONS.length - 1]!.version;
