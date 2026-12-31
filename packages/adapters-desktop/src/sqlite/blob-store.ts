@@ -7,6 +7,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  readSync,
   readdirSync,
   renameSync,
   unlinkSync,
@@ -296,7 +297,22 @@ export class ContentAddressedBlobStore {
 
   private upgradeLegacyFiles(): void {
     for (const hash of this.listHashes()) {
-      // get() verifies the digest and atomically rewrites KOSBLOB1 as KOSBLOB2.
+      const path = join(this.directory as string, hash);
+      const fd = openSync(path, "r");
+      const magic = Buffer.alloc(PLAIN_MAGIC.length);
+      try {
+        readSync(fd, magic, 0, magic.length, 0);
+      } finally {
+        closeSync(fd);
+      }
+
+      // Already-encrypted files are left for lazy authenticated reads. A
+      // damaged image should remain isolated to that image, not prevent the
+      // rest of the workspace from opening.
+      if (magic.equals(ENCRYPTED_MAGIC)) continue;
+      if (!magic.equals(PLAIN_MAGIC)) throw new Error("Blob header is invalid: " + hash);
+      // Legacy plaintext must be verified and upgraded before the protected
+      // workspace is considered open, or image bytes would remain exposed.
       this.get(hash);
     }
   }
