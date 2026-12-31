@@ -127,6 +127,9 @@ export const DEFAULT_UPCASTERS: UpcasterRegistry = {
 };
 
 export function upcastEvent(raw: RawEvent, registry: UpcasterRegistry = DEFAULT_UPCASTERS): RawEvent {
+  if (!Number.isSafeInteger(raw.schemaVersion) || raw.schemaVersion < 1) {
+    throw new Error(`Invalid event schema version: ${String(raw.schemaVersion)}`);
+  }
   const target = registry.current[raw.type];
   if (target === undefined) throw new Error(`Unknown event type: ${raw.type}`);
   if (raw.schemaVersion > target) {
