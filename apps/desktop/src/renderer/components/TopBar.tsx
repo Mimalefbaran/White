@@ -16,6 +16,7 @@ import {
   Plus,
   Search,
   Settings,
+  Trash2,
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -131,7 +132,7 @@ function Tab({
   onDragEnd,
 }: TabProps) {
   const icon: LucideIcon =
-    kind === "calendar" ? Calendar : kind === "canvas" ? LayoutDashboard : kind === "new-tab" ? FilePlus2 : kind === "settings" ? Settings : File;
+    kind === "calendar" ? Calendar : kind === "canvas" ? LayoutDashboard : kind === "new-tab" ? FilePlus2 : kind === "settings" ? Settings : kind === "trash" ? Trash2 : File;
   const className = [
     "tab",
     active ? "tab--active" : "",
