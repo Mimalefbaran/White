@@ -173,6 +173,10 @@ try {
     const settings = win.locator(".security-settings");
     await settings.waitFor({ state: "visible" });
     await settings.locator('[data-testid="settings-nav-security"]').click();
+    assert.equal(await settings.locator('[data-testid="settings-current-password"]').count(), 0,
+      "A fresh workspace does not require a current passphrase");
+    assert.equal(await settings.locator('[data-testid="settings-security-backup"]').count(), 0,
+      "Encrypted backup controls stay hidden until passphrase protection is enabled");
 
     const password = settings.locator('[data-testid="settings-new-password"]');
     const reveal = settings.locator(".security-settings__show-password input");
@@ -204,6 +208,7 @@ try {
 
     await settings.locator(".security-settings__recovery input").check();
     await settings.locator(".security-settings__recovery button").click();
+    await settings.locator('[data-testid="settings-nav-general"]').click();
     await win.locator('[data-tab-id="note"]').click();
     await win.waitForSelector(".note-body", { timeout: 30_000 });
   });
@@ -6657,6 +6662,27 @@ Quisque rutrum.`;
     assert.equal(await fallbackFiles.locator(".new-tab__recent-file").count(), 0);
   });
 
+  await step("passphrase protection can be disabled without losing notes", async () => {
+    await win.getByRole("button", { name: "Settings" }).click();
+    const settings = win.locator(".security-settings");
+    await settings.waitFor({ state: "visible" });
+    await settings.locator('[data-testid="settings-nav-security"]').click();
+    await settings.locator('[data-testid="settings-current-password"]').fill(RECOVERED_MASTER_PASSWORD);
+    win.once("dialog", (dialog) => void dialog.accept());
+    await settings.getByRole("button", { name: "Turn off passphrase protection" }).click();
+    await win.waitForSelector(".note-body", { timeout: 30_000 });
+    assert.equal(existsSync(join(dataDir, "workspace", "security.json")), false,
+      "Disabling passphrase protection removes the active vault");
+    assert.equal(await win.locator(".security-screen").count(), 0,
+      "The workspace stays open after protection is disabled");
+  });
+
+  await closeApp();
+  app = await launch();
+  win = await app.firstWindow();
+  await win.waitForSelector(".note-body", { timeout: 30_000 });
+  assert.equal(await win.locator(".security-screen").count(), 0,
+    "A workspace without passphrase protection opens its note after restart");
   await closeApp();
   console.log(`\\n${steps.length} end-to-end checks passed`);
 } catch (error) {
