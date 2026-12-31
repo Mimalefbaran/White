@@ -210,6 +210,8 @@ try {
     await settings.locator(".security-settings__recovery button").click();
     await settings.locator('[data-testid="settings-nav-general"]').click();
     await win.locator('[data-tab-id="note"]').click();
+    await win.locator('.tab[data-tab-id="settings"] .tab__close').click();
+    await win.waitForSelector('.tab[data-tab-id="settings"]', { state: "detached" });
     await win.waitForSelector(".note-body", { timeout: 30_000 });
   });
 
