@@ -1,3 +1,4 @@
+import { canonicalJson } from "./canonical.js";
 import { compareHlc } from "./hlc.js";
 import type { DomainEvent, ItemKind, VersionPayload } from "./events.js";
 
@@ -99,14 +100,26 @@ export function applyEvent(state: WorkspaceState, e: DomainEvent): void {
   }
 }
 
-/** Folds events (any order within causal constraints; duplicates ignored). */
+/**
+ * Folds events (any order within causal constraints). Re-delivery is
+ * idempotent only when an eventId carries the same canonical event; reusing an
+ * identity for different content is corruption and must never be silently
+ * discarded.
+ */
 export function fold(events: Iterable<DomainEvent>): WorkspaceState {
   const state = emptyState();
-  const seen = new Set<string>();
+  const seen = new Map<string, string>();
   const list = [...events].sort((a, b) => compareHlc(a.hlc, b.hlc));
   for (const e of list) {
-    if (seen.has(e.eventId)) continue;
-    seen.add(e.eventId);
+    const fingerprint = canonicalJson(e);
+    const previous = seen.get(e.eventId);
+    if (previous !== undefined) {
+      if (previous !== fingerprint) {
+        throw new Error(`Conflicting eventId: ${e.eventId}`);
+      }
+      continue;
+    }
+    seen.set(e.eventId, fingerprint);
     applyEvent(state, e);
   }
   return state;
