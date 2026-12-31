@@ -6799,9 +6799,21 @@ Quisque rutrum.`;
     await win.waitForFunction(() => document.querySelectorAll(".note-body").length === 2);
 
     const splitPane = win.locator(".split-note-pane");
+    const initialSplitId = await splitPane.getAttribute("data-split-note-id");
+    assert.ok(initialSplitId, "The split pane is bound to a note id");
+    const countBeforeCreate = await win.evaluate(() => window.kos.listNotes().then((items) => items.length));
+    await splitPane.getByRole("button", { name: /New note/ }).click();
+    await win.waitForFunction((previousId) => {
+      const pane = document.querySelector(".split-note-pane");
+      return pane?.getAttribute("data-split-note-id") !== previousId;
+    }, initialSplitId);
     const secondNoteId = await splitPane.getAttribute("data-split-note-id");
-    assert.ok(secondNoteId, "The split pane is bound to a distinct note id");
-    assert.notEqual(secondNoteId, originalNotes[0]?.id, "The split pane never aliases the primary note");
+    assert.ok(secondNoteId, "A newly-created note is mounted in the split pane");
+    assert.equal(
+      await win.evaluate(() => window.kos.listNotes().then((items) => items.length)),
+      countBeforeCreate + 1,
+      "Creating the second pane appends exactly one live note",
+    );
     assert.equal(await splitPane.locator(".note-body").count(), 1, "The second pane owns a separate editor");
 
     await splitPane.getByRole("textbox", { name: "Second note title" }).fill("Split view note");
@@ -6819,7 +6831,7 @@ Quisque rutrum.`;
     assert.ok(savedText.includes("Independent content in the second pane."),
       "The second pane document is persisted independently");
     const afterNotes = await win.evaluate(() => window.kos.listNotes());
-    assert.equal(afterNotes.length, originalNotes.length + 1, "Creating a split note appends one live note");
+    assert.equal(afterNotes.length, countBeforeCreate + 1, "Closing the split pane does not create or delete notes");
     assert.ok(afterNotes.some((item) => item.id === secondNoteId && item.title === "Split view note"));
   });
 
