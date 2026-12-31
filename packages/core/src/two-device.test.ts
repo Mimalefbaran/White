@@ -342,13 +342,16 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
 
       // Select one branch by appending a child version. Both original branches
       // remain immutable and visible as comparison evidence.
+      const resolutionNote = "Selected after comparing the retained content and hash.";
       const resolved = receiver.core.replication.resolveRecoveryBranch(
         quarantinedEdit.eventId,
         recovery.eventId,
+        resolutionNote,
       );
       expect(resolved.type).toBe("item.version_recovered");
       if (resolved.type !== "item.version_recovered") throw new Error("Expected a resolution event");
       expect(resolved.payload.resolvesRecoveryEventId).toBe(recovery.eventId);
+      expect(resolved.payload.resolutionNote).toBe(resolutionNote);
       expect(receiver.storage.getVersion(resolved.payload.version.versionId)?.parentVersionId)
         .toBe(recovery.payload.version.versionId);
       const comparison = receiver.core.replication.getDiagnostics().rejected[0]?.recoveries ?? [];
@@ -362,6 +365,7 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
         .toHaveLength(360);
       expect(comparison.find((branch) => branch.recoveryEventId === resolved.eventId)).toMatchObject({
         resolvesRecoveryEventId: recovery.eventId,
+        resolutionNote,
         isCurrentHead: true,
       });
 
@@ -376,11 +380,17 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
       expect(destination.storage.getVersion(resolved.payload.version.versionId)?.parentVersionId)
         .toBe(recovery.payload.version.versionId);
       expect(destination.storage.listRecoveredRemoteEvents(quarantinedEdit.eventId)).toHaveLength(3);
+      expect(destination.storage.listRecoveredRemoteEvents(quarantinedEdit.eventId).find(
+        (entry) => entry.recoveryEventId === resolved.eventId,
+      )?.resolutionNote).toBe(resolutionNote);
       expect(destination.storage.listVersions(note.id)).toHaveLength(4);
       expect(destination.core.capture.getNote(note.id)?.title).toBe("Recovered content");
 
       // The other independent source device reaches the same version graph.
       competingReceiver.core.replication.applyRemote(receiver.core.replication.exportEvents(0));
+      expect(competingReceiver.core.replication.getDiagnostics().rejected[0]?.recoveries.find(
+        (entry) => entry.recoveryEventId === resolved.eventId,
+      )?.resolutionNote).toBe(resolutionNote);
       expect(snapshotOf(competingReceiver)).toEqual(snapshotOf(receiver));
     } finally {
       source.storage.close();
