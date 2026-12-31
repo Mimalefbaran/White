@@ -1614,12 +1614,14 @@ export function PageImageElement({
               setContextMenu(null);
               setCoverSubmenuOpen(false);
               setVerticalSubmenuOpen(false);
-              replaceInputRef.current?.click();
+              if (cropping) onCropToggle();
+              onChange({ ...image, locked: !image.locked });
+              rootRef.current?.focus();
             }}
           >
             <span className="page-image-context-menu__item-main">
-              <Glyph icon={RefreshCw} size={18} />
-              <span>Replace image</span>
+              <Glyph icon={image.locked ? Unlock : Lock} size={18} />
+              <span>{image.locked ? "Unlock image" : "Lock image"}</span>
             </span>
           </button>
           <button
@@ -1629,14 +1631,12 @@ export function PageImageElement({
               setContextMenu(null);
               setCoverSubmenuOpen(false);
               setVerticalSubmenuOpen(false);
-              if (cropping) onCropToggle();
-              onChange({ ...image, locked: !image.locked });
-              rootRef.current?.focus();
+              replaceInputRef.current?.click();
             }}
           >
             <span className="page-image-context-menu__item-main">
-              <Glyph icon={image.locked ? Unlock : Lock} size={18} />
-              <span>{image.locked ? "Unlock image" : "Lock image"}</span>
+              <Glyph icon={RefreshCw} size={18} />
+              <span>Replace image</span>
             </span>
           </button>
 
