@@ -472,6 +472,23 @@ try {
     assert.equal(await monthGrid.locator(".month-cell").count(), 42);
     assert.equal(await monthGrid.locator(".month-weekdays .month-weekday").count(), 7);
 
+    const calendarLayout = await win.evaluate(() => {
+      const grid = document.querySelector(".month-grid");
+      const calendar = document.querySelector(".calendar-main--embedded");
+      const route = document.querySelector(".calendar-breadcrumb .breadcrumb__path");
+      if (!grid || !calendar || !route) throw new Error("Calendar layout or breadcrumb is missing");
+      return {
+        gridWidth: grid.getBoundingClientRect().width,
+        contentWidth: calendar.getBoundingClientRect().width,
+        routeSegments: Array.from(route.querySelectorAll(".breadcrumb__crumb")).map((item) => item.textContent?.trim()),
+      };
+    });
+    assert.ok(
+      calendarLayout.gridWidth / calendarLayout.contentWidth >= 0.85,
+      "The month grid should fill the calendar content width rather than shrink to the viewport height",
+    );
+    assert.deepEqual(calendarLayout.routeSegments, ["Calendar", "Work", "Month View"]);
+
     const initialMonth = (await win.locator(".calendar-heading h1").textContent())?.trim();
     assert.ok(initialMonth);
     await win.getByRole("button", { name: "Previous month" }).click();

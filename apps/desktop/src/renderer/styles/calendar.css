@@ -296,20 +296,18 @@
   opacity:.78;
 }
 
-/* Preserve near-square day cells by centering the month grid and reserving
-   equal negative space on both sides. The 38px weekday header is accounted
-   for separately so the six week rows retain the same height as each day
-   column is wide. */
+/* Let the month view use the full content width and all available height. */
 .calendar-main--embedded {
-  --calendar-square-width: min(100%, max(0px, calc((100vh - 324px) * 1.1666667)));
+  padding: 0 18px 10px;
 }
 
 .month-grid {
-  width: var(--calendar-square-width);
-  height: calc(var(--calendar-square-width) * 0.857142857 + 38px);
-  flex: 0 0 auto;
-  align-self: center;
-  margin-inline: auto;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  flex: 1 1 0;
+  align-self: stretch;
+  margin-inline: 0;
 }
 
 
@@ -381,4 +379,112 @@
 }
 .main--calendar {
   min-width: 0;
+}
+
+
+/* Calendar route follows the note breadcrumb's 46px height, 32px navigation
+   targets and exact crumb/separator spacing. Month navigation stays trailing. */
+.calendar-crumb {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 46px;
+  min-height: 46px;
+  gap: 0;
+  padding: 0;
+  color: var(--fg-muted);
+  font-size: 14px;
+}
+
+.calendar-crumb .calendar-breadcrumb {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  height: 46px;
+  padding: 0 8px;
+  overflow: hidden;
+}
+
+.calendar-breadcrumb .breadcrumb__nav {
+  flex: 0 0 32px;
+  width: 32px;
+  min-width: 32px;
+  height: 46px;
+}
+
+.calendar-breadcrumb .breadcrumb__path {
+  position: static;
+  z-index: auto;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  width: auto;
+  min-width: 0;
+  height: 46px;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.calendar-breadcrumb .breadcrumb__crumb {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calendar-breadcrumb .breadcrumb__crumb:first-child {
+  flex: 0 0 auto;
+}
+
+.calendar-breadcrumb .breadcrumb__sep {
+  flex: none;
+}
+
+.calendar-crumb__month-controls {
+  flex: none;
+  margin-left: auto;
+  margin-right: 0;
+  padding-right: 8px;
+}
+
+.calendar-crumb .calendar-month-step {
+  width: 32px;
+  min-width: 32px;
+  height: 46px;
+}
+
+.calendar-crumb .calendar-month-step svg {
+  width: 19px;
+  height: 19px;
+}
+
+.calendar-crumb .calendar-crumb__today {
+  min-width: 44px;
+  height: 46px;
+  padding: 0 8px;
+  color: var(--fg);
+}
+
+@media (max-width: 700px) {
+  .calendar-main--embedded {
+    padding: 0 8px 8px;
+  }
+
+  .calendar-breadcrumb .breadcrumb__crumb:first-child {
+    display: none;
+  }
+
+  .calendar-breadcrumb .breadcrumb__sep:first-of-type {
+    display: none;
+  }
+
+  .calendar-crumb__month-controls {
+    gap: 2px;
+  }
 }

@@ -315,16 +315,17 @@ export function CalendarView() {
         {persistenceStatus === "loading" && <p className="calendar-persistence-message" role="status">Loading calendar…</p>}
         {persistenceError && <p className="calendar-persistence-message" role="alert">{persistenceError}</p>}
         <div className="calendar-crumb">
-          <div className="calendar-crumb__history">
-            <button type="button" aria-label="Back"><ArrowLeft /></button>
-            <button type="button" aria-label="Forward"><ArrowRight /></button>
+          <div className="breadcrumb calendar-breadcrumb">
+            <button type="button" className="icon-btn breadcrumb__nav" aria-label="Back"><ArrowLeft size={19} /></button>
+            <button type="button" className="icon-btn breadcrumb__nav" aria-label="Forward"><ArrowRight size={19} /></button>
+            <div className="breadcrumb__path" aria-label="Calendar location">
+              <span className="breadcrumb__crumb">Calendar</span>
+              <span className="breadcrumb__sep"><ChevronRight size={20} /></span>
+              <span className="breadcrumb__crumb">Work</span>
+              <span className="breadcrumb__sep"><ChevronRight size={20} /></span>
+              <span className="breadcrumb__crumb">Month View</span>
+            </div>
           </div>
-          <span>Calendar</span>
-          <ChevronRight />
-          <span>Work</span>
-          <ChevronRight />
-          <span>Month View</span>
-          <div className="calendar-crumb__spacer" />
           <div className="calendar-crumb__month-controls">
             <button
               type="button"
