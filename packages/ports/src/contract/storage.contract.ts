@@ -374,6 +374,7 @@ export function storageContract(name: string, make: () => StoragePort): void {
         payload: {
           ...recovered.payload,
           resolvesRecoveryEventId: recovered.eventId,
+          resolutionNote: "Selected after comparing both offline edits",
           version: {
             ...recovered.payload.version,
             versionId: b.newId(),
@@ -385,7 +386,7 @@ export function storageContract(name: string, make: () => StoragePort): void {
       expect(s.listRecoveredRemoteEvents(sourceRejectedEventId)).toMatchObject([
         {},
         {},
-        { recoveryEventId: resolution.eventId, resolvesRecoveryEventId: recovered.eventId },
+        { recoveryEventId: resolution.eventId, resolvesRecoveryEventId: recovered.eventId, resolutionNote: "Selected after comparing both offline edits" },
       ]);
       expect(s.getVersion(resolution.payload.version.versionId)?.parentVersionId)
         .toBe(recovered.payload.version.versionId);
