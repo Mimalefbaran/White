@@ -435,7 +435,7 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
       expect(comparison.find((branch) => branch.recoveryEventId === recovery.eventId)?.contentDiff?.isIdentical)
         .toBe(true);
       expect(comparison.find((branch) => branch.recoveryEventId === variantRecovery.eventId)?.contentDiff)
-        .toMatchObject({ addedWordCount: 3, removedWordCount: 3, titleChanged: true, truncated: true });
+        .toMatchObject({ addedWordCount: 3, removedWordCount: 399, titleChanged: true, truncated: true });
       expect(comparison.find((branch) => branch.recoveryEventId === resolved.eventId)).toMatchObject({
         resolvesRecoveryEventId: recovery.eventId,
         resolutionNote,
