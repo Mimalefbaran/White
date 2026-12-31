@@ -6,7 +6,12 @@ import {
   type NoteImageMediaType,
   type RawEvent,
 } from "@kos/domain";
-import type { CommitResult } from "@kos/ports";
+import type {
+  CommitResult,
+  PendingRemoteEventRejection,
+  RejectedRemoteEvent,
+  StoragePort,
+} from "@kos/ports";
 import type { ServiceContext } from "./context.js";
 
 /**
@@ -27,7 +32,13 @@ export interface ReplicationBatch {
 export interface ReplicationApplyResult extends CommitResult {
   /** Validated events still waiting for an item or parent-version prerequisite. */
   pending: number;
+  /** Events moved out of the retryable inbox because they can never be projected safely. */
+  rejected: number;
+  /** Redeliveries of events that were already quarantined. */
+  rejectedDuplicates: number;
 }
+
+type DrainPendingResult = CommitResult & { rejected: number };
 
 const BLOB_REFERENCE = /blob:([0-9a-f]{64})/g;
 const BLOB_HASH = /^[0-9a-f]{64}$/;
@@ -145,7 +156,16 @@ export class ReplicationService {
   /** Retry the durable inbox, for example after startup or a repair operation. */
   retryPending(): ReplicationApplyResult {
     const result = this.drainPendingEvents();
-    return { ...result, pending: this.ctx.storage.readPendingRemoteEvents().length };
+    return {
+      ...result,
+      pending: this.ctx.storage.readPendingRemoteEvents().length,
+      rejectedDuplicates: 0,
+    };
+  }
+
+  /** Returns preserved, permanently rejected remote events for diagnostics. */
+  listRejected(): RejectedRemoteEvent[] {
+    return this.ctx.storage.readRejectedRemoteEvents();
   }
 
   private acceptRemoteEvents(events: readonly DomainEvent[]): ReplicationApplyResult {
@@ -156,16 +176,25 @@ export class ReplicationService {
       appended: result.appended,
       duplicates: staged.committedDuplicates + result.duplicates,
       pending: this.ctx.storage.readPendingRemoteEvents().length,
+      rejected: result.rejected,
+      rejectedDuplicates: staged.rejectedDuplicates,
     };
   }
 
-  private drainPendingEvents(): CommitResult {
+  private drainPendingEvents(): DrainPendingResult {
     let appended = 0;
     let duplicates = 0;
+    let rejected = 0;
 
     for (;;) {
       const pending = this.ctx.storage.readPendingRemoteEvents();
       if (pending.length === 0) break;
+
+      const permanentFailures = findPermanentPendingFailures(pending, this.ctx.storage);
+      if (permanentFailures.length > 0) {
+        rejected += this.ctx.storage.rejectPendingRemoteEvents(permanentFailures);
+        continue;
+      }
 
       const availableItems = new Set(this.ctx.storage.listItems().map((item) => item.id));
       const availableVersions = new Set<string>();
@@ -227,16 +256,148 @@ export class ReplicationService {
       }
 
       if (ready.length === 0) break;
-      // Preserve deterministic HLC ordering for independent events. Causal
-      // dependencies are already placed before their dependants by the scan.
-      ready.sort((a, b) => compareHlc(a.hlc, b.hlc) || a.eventId.localeCompare(b.eventId));
+      // Keep the topological order produced by the dependency scan. Sorting
+      // this list again by HLC could move a parent behind its child when clocks
+      // are malformed or imported from a divergent source.
       const result = this.ctx.storage.commitPendingEvents(ready);
       appended += result.appended;
       duplicates += result.duplicates;
     }
 
-    return { appended, duplicates };
+    return { appended, duplicates, rejected };
   }
+}
+
+function findPermanentPendingFailures(
+  pending: readonly DomainEvent[],
+  storage: StoragePort,
+): PendingRemoteEventRejection[] {
+  const rejected = new Map<string, string>();
+  const reject = (event: DomainEvent, reason: string) => {
+    if (!rejected.has(event.eventId)) rejected.set(event.eventId, reason);
+  };
+  const createsByItem = new Map<string, DomainEvent[]>();
+  const producersByVersion = new Map<string, DomainEvent[]>();
+
+  for (const event of pending) {
+    if (event.type === "item.created" || event.type === "item.version_added") {
+      const version = event.payload.version;
+      const producers = producersByVersion.get(version.versionId) ?? [];
+      producers.push(event);
+      producersByVersion.set(version.versionId, producers);
+    }
+    if (event.type === "item.created") {
+      const creates = createsByItem.get(event.payload.itemId) ?? [];
+      creates.push(event);
+      createsByItem.set(event.payload.itemId, creates);
+      if (storage.getItem(event.payload.itemId)) {
+        reject(event, `item.created reuses an existing itemId: ${event.payload.itemId}`);
+      }
+      if (event.payload.version.parentVersionId !== null) {
+        reject(event, "item.created must establish a root version without a parent");
+      }
+    } else if (event.type === "item.version_added") {
+      const { itemId, version } = event.payload;
+      if (storage.getVersion(version.versionId)) {
+        reject(event, `versionId is already committed: ${version.versionId}`);
+      }
+      if (version.parentVersionId === null) {
+        reject(event, "item.version_added must reference a parent version");
+      } else {
+        const parent = storage.getVersion(version.parentVersionId);
+        if (parent && (parent.itemId !== itemId || parent.workspaceId !== event.workspaceId)) {
+          reject(event, `version parent belongs to a different item: ${version.parentVersionId}`);
+        }
+      }
+    } else {
+      const item = storage.getItem(event.payload.itemId);
+      if (item && item.workspaceId !== event.workspaceId) {
+        reject(event, `${event.type} targets an item in another workspace`);
+      }
+    }
+  }
+
+  const ambiguousItemIds = new Set<string>();
+  for (const [itemId, creates] of createsByItem) {
+    if (creates.length > 1) {
+      ambiguousItemIds.add(itemId);
+      for (const event of creates) {
+        reject(event, `multiple pending item.created events claim itemId ${itemId}`);
+      }
+    }
+  }
+
+  for (const [versionId, producers] of producersByVersion) {
+    if (producers.length > 1) {
+      for (const event of producers) {
+        reject(event, `multiple pending events claim versionId ${versionId}`);
+      }
+    }
+  }
+
+  // A parent may arrive in a later delivery, so an absent external dependency
+  // remains pending. A closed cycle entirely inside this inbox is different:
+  // no member can ever be the root required to release the others.
+  const uniqueProducer = new Map<string, DomainEvent>();
+  for (const [versionId, producers] of producersByVersion) {
+    if (producers.length === 1 && !rejected.has(producers[0]!.eventId)) {
+      uniqueProducer.set(versionId, producers[0]!);
+    }
+  }
+  const visited = new Set<string>();
+  for (const start of uniqueProducer.keys()) {
+    if (visited.has(start)) continue;
+    const path: string[] = [];
+    const position = new Map<string, number>();
+    let current: string | undefined = start;
+    while (current && uniqueProducer.has(current) && !visited.has(current)) {
+      const cycleStart = position.get(current);
+      if (cycleStart !== undefined) {
+        for (const versionId of path.slice(cycleStart)) {
+          const event = uniqueProducer.get(versionId)!;
+          reject(event, `causal parent cycle includes versionId ${versionId}`);
+        }
+        break;
+      }
+      position.set(current, path.length);
+      path.push(current);
+      const event = uniqueProducer.get(current)!;
+      current = event.type === "item.version_added"
+        ? event.payload.version.parentVersionId ?? undefined
+        : undefined;
+    }
+    for (const versionId of path) visited.add(versionId);
+  }
+
+  // Dependants of a quarantined producer cannot become valid through a later
+  // retry: version identities are immutable and the rejected payload is kept.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const event of pending) {
+      if (event.type !== "item.version_added" || rejected.has(event.eventId)) continue;
+      const parentId = event.payload.version.parentVersionId;
+      if (parentId) {
+        const parentProducer = producersByVersion.get(parentId);
+        if (parentProducer?.some((producer) => rejected.has(producer.eventId))) {
+          reject(event, `parent version ${parentId} was quarantined`);
+          changed = true;
+        }
+      }
+      if (ambiguousItemIds.has(event.payload.itemId)) {
+        reject(event, `itemId ${event.payload.itemId} has conflicting create events`);
+        changed = true;
+      }
+    }
+    for (const event of pending) {
+      if (event.type !== "item.deleted" && event.type !== "item.restored") continue;
+      if (rejected.has(event.eventId) || !ambiguousItemIds.has(event.payload.itemId)) continue;
+      reject(event, `itemId ${event.payload.itemId} has conflicting create events`);
+      changed = true;
+    }
+  }
+
+  return [...rejected].map(([eventId, reason]) => ({ eventId, reason }));
 }
 
 function collectReferencedBlobHashes(events: readonly DomainEvent[]): Set<string> {

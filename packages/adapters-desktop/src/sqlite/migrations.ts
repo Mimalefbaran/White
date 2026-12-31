@@ -105,6 +105,26 @@ export const CORE_DB_MIGRATIONS: readonly Migration[] = [
         ON pending_remote_events (hlc, event_id);
     `,
   },
+  {
+    version: 4,
+    description: "retain permanently unprojectable remote events outside the retryable inbox",
+    up: `
+      CREATE TABLE rejected_remote_events (
+        event_id        TEXT PRIMARY KEY,
+        workspace_id    TEXT NOT NULL,
+        device_id       TEXT NOT NULL,
+        hlc             TEXT NOT NULL,
+        actor           TEXT NOT NULL,
+        type            TEXT NOT NULL,
+        schema_version  INTEGER NOT NULL,
+        payload         BLOB NOT NULL,
+        rejection_reason TEXT NOT NULL CHECK (length(rejection_reason) BETWEEN 1 AND 512),
+        rejected_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      ) STRICT;
+      CREATE INDEX rejected_remote_events_order
+        ON rejected_remote_events (rejected_at, event_id);
+    `,
+  },
 ];
 
 export const LATEST_CORE_DB_VERSION = CORE_DB_MIGRATIONS[CORE_DB_MIGRATIONS.length - 1]!.version;

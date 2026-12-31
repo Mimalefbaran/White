@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { NotePageImage, PMNode } from "@kos/domain";
+import type { DomainEvent, NotePageImage, PMNode } from "@kos/domain";
 import { fakeClock, openReplica } from "./test-helpers.js";
 
 const doc = (text: string): PMNode => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
@@ -81,6 +81,8 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
         appended: 0,
         duplicates: 0,
         pending: 3,
+      rejected: 0,
+      rejectedDuplicates: 0,
       });
       expect(receiver.storage.readPendingRemoteEvents().map((event) => event.eventId))
         .toEqual(deferred.map((event) => event.eventId));
@@ -91,6 +93,8 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
         appended: 0,
         duplicates: 0,
         pending: 3,
+      rejected: 0,
+      rejectedDuplicates: 0,
       });
 
       receiver.storage.close();
@@ -105,12 +109,16 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
         appended: 0,
         duplicates: 0,
         pending: 3,
+      rejected: 0,
+      rejectedDuplicates: 0,
       });
 
       expect(receiver.core.replication.applyRemote([events[0]!])).toEqual({
         appended: 4,
         duplicates: 0,
         pending: 0,
+      rejected: 0,
+      rejectedDuplicates: 0,
       });
       expect(receiver.storage.readPendingRemoteEvents()).toEqual([]);
       expect(snapshotOf(receiver)).toEqual(snapshotOf(a));
@@ -122,6 +130,71 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
       a.storage.close();
       rmSync(directory, { recursive: true, force: true });
     }
+  });
+
+  it("quarantines closed causal cycles without blocking unrelated events", () => {
+    const source = openReplica({ clock: fakeClock(1_800_000_000_000) });
+    const receiver = openReplica({
+      clock: fakeClock(1_800_000_000_017),
+      joinWorkspaceId: source.core.workspaceId,
+    });
+    const note = source.core.capture.createNote({ title: "Cycle", doc: doc("root") });
+    source.core.capture.createNote({ title: "Independent", doc: doc("safe") });
+    source.core.capture.saveNote(note.id, { title: "Cycle A", doc: doc("a") });
+    source.core.capture.saveNote(note.id, { title: "Cycle B", doc: doc("b") });
+
+    const stored = source.storage.readEvents(0);
+    const created = stored[0] as Extract<DomainEvent, { type: "item.created" }>;
+    const firstEdit = stored[2] as Extract<DomainEvent, { type: "item.version_added" }>;
+    const secondEdit = stored[3] as Extract<DomainEvent, { type: "item.version_added" }>;
+    const cyclicFirst: DomainEvent = {
+      ...firstEdit,
+      payload: {
+        ...firstEdit.payload,
+        version: {
+          ...firstEdit.payload.version,
+          parentVersionId: secondEdit.payload.version.versionId,
+        },
+      },
+    };
+    const cyclicSecond: DomainEvent = {
+      ...secondEdit,
+      payload: {
+        ...secondEdit.payload,
+        version: {
+          ...secondEdit.payload.version,
+          parentVersionId: firstEdit.payload.version.versionId,
+        },
+      },
+    };
+
+    expect(receiver.core.replication.applyRemote([
+      cyclicSecond,
+      created,
+      stored[1] as DomainEvent,
+      cyclicFirst,
+    ])).toEqual({
+      appended: 2,
+      duplicates: 0,
+      pending: 0,
+      rejected: 2,
+      rejectedDuplicates: 0,
+    });
+    expect(receiver.core.replication.listRejected()).toHaveLength(2);
+    expect(receiver.core.replication.listRejected().every((entry) =>
+      /causal parent cycle/.test(entry.reason),
+    )).toBe(true);
+    expect(receiver.core.capture.getNote(note.id)?.title).toBe("Cycle");
+    expect(receiver.core.capture.listNoteIds()).toHaveLength(2);
+    expect(receiver.storage.readPendingRemoteEvents()).toEqual([]);
+
+    expect(receiver.core.replication.applyRemote([cyclicFirst, cyclicSecond])).toEqual({
+      appended: 0,
+      duplicates: 0,
+      pending: 0,
+      rejected: 0,
+      rejectedDuplicates: 2,
+    });
   });
 
   it("reorders a reversed remote batch into causal order before projection", () => {
@@ -141,6 +214,8 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
       appended: 4,
       duplicates: 0,
       pending: 0,
+    rejected: 0,
+    rejectedDuplicates: 0,
     });
     expect(snapshotOf(b)).toEqual(snapshotOf(a));
     expect(b.core.capture.getNote(note.id)?.title).toBe("After");

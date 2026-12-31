@@ -256,7 +256,7 @@ export function storageContract(name: string, make: () => StoragePort): void {
       const event = b.created("Inbox");
       const collision: DomainEvent = { ...event, actor: "different-actor" };
 
-      expect(s.stageRemoteEvents([event])).toEqual({ committedDuplicates: 0 });
+      expect(s.stageRemoteEvents([event])).toEqual({ committedDuplicates: 0, rejectedDuplicates: 0 });
       expect(s.stageRemoteEvents([event])).toEqual({ committedDuplicates: 0 });
       expect(s.readPendingRemoteEvents()).toEqual([event]);
       expect(() => s.stageRemoteEvents([collision])).toThrow(/Conflicting pending eventId/);
@@ -265,7 +265,33 @@ export function storageContract(name: string, make: () => StoragePort): void {
       expect(s.commitPendingEvents([event])).toEqual({ appended: 1, duplicates: 0 });
       expect(s.readPendingRemoteEvents()).toEqual([]);
       expect(s.readEvents(0).map((stored) => stored.eventId)).toEqual([event.eventId]);
-      expect(s.stageRemoteEvents([event])).toEqual({ committedDuplicates: 1 });
+      expect(s.stageRemoteEvents([event])).toEqual({ committedDuplicates: 1, rejectedDuplicates: 0 });
+      s.close();
+    });
+
+    it("quarantines staged events durably without allowing them back into the inbox", () => {
+      const s = make(); const b = builder();
+      const event = b.created("Rejected");
+      const reason = "causal parent cycle";
+      s.stageRemoteEvents([event]);
+
+      expect(s.rejectPendingRemoteEvents([{ eventId: event.eventId, reason }])).toBe(1);
+      expect(s.readPendingRemoteEvents()).toEqual([]);
+      const rejected = s.readRejectedRemoteEvents();
+      expect(rejected).toHaveLength(1);
+      expect(rejected[0]?.event).toEqual(event);
+      expect(rejected[0]?.reason).toBe(reason);
+      expect(rejected[0]?.rejectedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+      expect(s.maxHlc()).toBe(event.hlc);
+
+      expect(s.stageRemoteEvents([event])).toEqual({
+        committedDuplicates: 0,
+        rejectedDuplicates: 1,
+      });
+      expect(s.readPendingRemoteEvents()).toEqual([]);
+      expect(s.readRejectedRemoteEvents()).toHaveLength(1);
+      expect(() => s.rejectPendingRemoteEvents([{ eventId: b.newId(), reason }]))
+        .toThrow(/not staged/);
       s.close();
     });
 

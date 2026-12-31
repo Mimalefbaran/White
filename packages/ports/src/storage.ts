@@ -30,6 +30,21 @@ export interface CommitResult {
 /** Exact remote events already present in the committed event log. */
 export interface StageRemoteEventsResult {
   committedDuplicates: number;
+  /** Deliveries whose identical event was previously quarantined. */
+  rejectedDuplicates: number;
+}
+
+/** A permanently unprojectable remote event retained for diagnostics. */
+export interface RejectedRemoteEvent {
+  event: DomainEvent;
+  reason: string;
+  rejectedAt: string;
+}
+
+/** Request to move a staged event from the inbox to the diagnostic quarantine. */
+export interface PendingRemoteEventRejection {
+  eventId: string;
+  reason: string;
 }
 
 /**
@@ -67,6 +82,10 @@ export interface StoragePort {
    * inbox. A failure leaves both the event log and inbox unchanged.
    */
   commitPendingEvents(events: readonly DomainEvent[]): CommitResult;
+  /** Atomically preserve rejected payloads and remove them from the retryable inbox. */
+  rejectPendingRemoteEvents(rejections: readonly PendingRemoteEventRejection[]): number;
+  /** Rejected events remain available for inspection and are never silently discarded. */
+  readRejectedRemoteEvents(): RejectedRemoteEvent[];
 
   readEvents(afterSeq: number, limit?: number): StoredEvent[];
   /** Highest HLC in the event log or pending inbox, used to seed the local clock. */

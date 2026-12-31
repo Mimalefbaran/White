@@ -88,7 +88,10 @@ export function applyEvent(state: WorkspaceState, e: DomainEvent): void {
       if (!item) throw new Error(`item.version_added before item.created for ${e.payload.itemId}`);
       if (item.workspaceId !== e.workspaceId) throw new Error("Cross-workspace event rejected");
       const { version } = e.payload;
-      if (version.parentVersionId !== null && !item.versions[version.parentVersionId]) {
+      if (version.parentVersionId === null) {
+        throw new Error("item.version_added must reference a parent version");
+      }
+      if (!item.versions[version.parentVersionId]) {
         throw new Error(`item.version_added has a missing or cross-item parent version: ${version.parentVersionId}`);
       }
       addVersion(item, e, version);

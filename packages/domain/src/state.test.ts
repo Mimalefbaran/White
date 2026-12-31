@@ -98,6 +98,15 @@ describe("fold", () => {
     expect(() => fold([invalidRoot])).toThrow(/root version/);
   });
 
+  it("rejects a non-root version without a parent", () => {
+    const invalid: DomainEvent = {
+      ...editA,
+      eventId: id(108),
+      payload: { ...editA.payload, version: { ...editA.payload.version, parentVersionId: null } },
+    };
+    expect(() => fold([created, invalid])).toThrow(/must reference a parent version/);
+  });
+
   it("rejects a version ID reused by a different event", () => {
     const collision: DomainEvent = {
       ...editB,

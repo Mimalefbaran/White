@@ -15,6 +15,9 @@ import {
 import type {
   CommitResult,
   ItemRecord,
+  PendingRemoteEventRejection,
+  RejectedRemoteEvent,
+  StageRemoteEventsResult,
   StoragePort,
   StoredEvent,
   VersionRecord,
@@ -72,6 +75,10 @@ interface EventRow {
   payload: Buffer;
 }
 type PendingEventRow = Omit<EventRow, "seq">;
+interface RejectedEventRow extends PendingEventRow {
+  rejection_reason: string;
+  rejected_at: string;
+}
 
 function rawEventFromRow(row: PendingEventRow): RawEvent {
   return {
@@ -110,8 +117,9 @@ const toVersion = (r: VersionRow): VersionRecord => ({
 export class SqliteStorage implements StoragePort {
   private readonly stmts: ReturnType<typeof prepare>;
   private readonly commitTx: (events: readonly DomainEvent[]) => CommitResult;
-  private readonly stageRemoteTx: (events: readonly DomainEvent[]) => { committedDuplicates: number };
+  private readonly stageRemoteTx: (events: readonly DomainEvent[]) => StageRemoteEventsResult;
   private readonly commitPendingTx: (events: readonly DomainEvent[]) => CommitResult;
+  private readonly rejectPendingTx: (rejections: readonly PendingRemoteEventRejection[]) => number;
 
   private constructor(
     private readonly db: Db,
@@ -121,6 +129,8 @@ export class SqliteStorage implements StoragePort {
     this.commitTx = db.transaction((events: readonly DomainEvent[]) => this.commitInTx(events));
     this.stageRemoteTx = db.transaction((events: readonly DomainEvent[]) => this.stageRemoteInTx(events));
     this.commitPendingTx = db.transaction((events: readonly DomainEvent[]) => this.commitPendingInTx(events));
+    this.rejectPendingTx = db.transaction((rejections: readonly PendingRemoteEventRejection[]) =>
+      this.rejectPendingInTx(rejections));
   }
 
   static open(options: SqliteStorageOptions): SqliteStorage {
@@ -190,7 +200,7 @@ export class SqliteStorage implements StoragePort {
     return this.commitTx(events);
   }
 
-  stageRemoteEvents(events: readonly DomainEvent[]): { committedDuplicates: number } {
+  stageRemoteEvents(events: readonly DomainEvent[]): StageRemoteEventsResult {
     return this.stageRemoteTx(events);
   }
 
@@ -203,9 +213,33 @@ export class SqliteStorage implements StoragePort {
     return this.commitPendingTx(events);
   }
 
-  private stageRemoteInTx(events: readonly DomainEvent[]): { committedDuplicates: number } {
+  rejectPendingRemoteEvents(rejections: readonly PendingRemoteEventRejection[]): number {
+    return this.rejectPendingTx(rejections);
+  }
+
+  readRejectedRemoteEvents(): RejectedRemoteEvent[] {
+    const rows = this.stmts.readRejectedEvents.all() as RejectedEventRow[];
+    return rows.map((row) => ({
+      event: parseEvent(rawEventFromRow(row)),
+      reason: row.rejection_reason,
+      rejectedAt: row.rejected_at,
+    }));
+  }
+
+  private stageRemoteInTx(events: readonly DomainEvent[]): StageRemoteEventsResult {
     let committedDuplicates = 0;
+    let rejectedDuplicates = 0;
     for (const event of events) {
+      const rejected = this.stmts.getRejectedEventById.get(event.eventId) as RejectedEventRow | undefined;
+      if (rejected) {
+        const previous = parseEvent(rawEventFromRow(rejected));
+        if (canonicalEventJson(previous) !== canonicalEventJson(event)) {
+          throw new Error(`Conflicting rejected eventId: ${event.eventId}`);
+        }
+        rejectedDuplicates += 1;
+        continue;
+      }
+
       const committed = this.stmts.getEventById.get(event.eventId) as EventRow | undefined;
       if (committed) {
         const previous = parseEvent(rawEventFromRow(committed));
@@ -230,7 +264,31 @@ export class SqliteStorage implements StoragePort {
         event.type, event.schemaVersion, Buffer.from(canonicalJson(event.payload), "utf8"),
       );
     }
-    return { committedDuplicates };
+    return { committedDuplicates, rejectedDuplicates };
+  }
+
+  private rejectPendingInTx(rejections: readonly PendingRemoteEventRejection[]): number {
+    let moved = 0;
+    for (const rejection of rejections) {
+      const reason = rejection.reason.trim();
+      if (!reason || reason.length > 512) {
+        throw new Error("A rejection reason must contain between 1 and 512 characters");
+      }
+      const pending = this.stmts.getPendingEventById.get(rejection.eventId) as PendingEventRow | undefined;
+      if (!pending) {
+        // Repeated quarantine is idempotent, but a missing identity is not.
+        const rejected = this.stmts.getRejectedEventById.get(rejection.eventId) as RejectedEventRow | undefined;
+        if (rejected) continue;
+        throw new Error(`Remote event is not staged: ${rejection.eventId}`);
+      }
+      this.stmts.insertRejectedEvent.run(
+        pending.event_id, pending.workspace_id, pending.device_id, pending.hlc,
+        pending.actor, pending.type, pending.schema_version, pending.payload, reason,
+      );
+      this.stmts.deletePendingEvent.run(rejection.eventId);
+      moved += 1;
+    }
+    return moved;
   }
 
   private commitPendingInTx(events: readonly DomainEvent[]): CommitResult {
@@ -306,12 +364,13 @@ export class SqliteStorage implements StoragePort {
         const item = this.stmts.getItem.get(itemId) as ItemRow | undefined;
         if (!item) throw new Error(`item.version_added for unknown item ${itemId}`);
         if (item.workspace_id !== e.workspaceId) throw new Error("Cross-workspace event rejected");
-        if (version.parentVersionId !== null) {
-          const parent = this.stmts.getVersion.get(version.parentVersionId) as VersionRow | undefined;
-          if (!parent) throw new Error(`item.version_added for missing parent version ${version.parentVersionId}`);
-          if (parent.item_id !== itemId || parent.workspace_id !== e.workspaceId) {
-            throw new Error(`Cross-item version parent rejected: ${version.parentVersionId}`);
-          }
+        if (version.parentVersionId === null) {
+          throw new Error("item.version_added must reference a parent version");
+        }
+        const parent = this.stmts.getVersion.get(version.parentVersionId) as VersionRow | undefined;
+        if (!parent) throw new Error(`item.version_added for missing parent version ${version.parentVersionId}`);
+        if (parent.item_id !== itemId || parent.workspace_id !== e.workspaceId) {
+          throw new Error(`Cross-item version parent rejected: ${version.parentVersionId}`);
         }
         this.insertVersion(e, itemId, version);
         this.promoteHead(itemId, version.versionId, e.hlc);
@@ -434,10 +493,17 @@ function prepare(db: Db) {
     getPendingEventById: db.prepare("SELECT * FROM pending_remote_events WHERE event_id = ?"),
     readPendingEvents: db.prepare("SELECT * FROM pending_remote_events ORDER BY hlc ASC, event_id ASC"),
     deletePendingEvent: db.prepare("DELETE FROM pending_remote_events WHERE event_id = ?"),
+    getRejectedEventById: db.prepare("SELECT * FROM rejected_remote_events WHERE event_id = ?"),
+    insertRejectedEvent: db.prepare(
+      "INSERT INTO rejected_remote_events (event_id, workspace_id, device_id, hlc, actor, type, schema_version, payload, rejection_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ),
+    readRejectedEvents: db.prepare("SELECT * FROM rejected_remote_events ORDER BY rejected_at ASC, event_id ASC"),
     maxHlc: db.prepare(`SELECT MAX(hlc) AS m FROM (
       SELECT hlc FROM events
       UNION ALL
       SELECT hlc FROM pending_remote_events
+      UNION ALL
+      SELECT hlc FROM rejected_remote_events
     )`),
   };
 }
