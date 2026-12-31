@@ -2356,12 +2356,17 @@ await step("page images remain visible and selectable when placed after a table"
   });
 
   await step("a Windows-style image drop creates an independent page image", async () => {
+    const previousImageCount = await win.locator(".page-image").count();
     await dropOnePixelImage(win);
-    await win.locator(".page-image, .page-image-error").first().waitFor({ timeout: 10_000 });
+    await win.waitForFunction((count) =>
+      document.querySelectorAll(".page-image").length === count + 1 ||
+      document.querySelector(".page-image-error") !== null,
+    previousImageCount, { timeout: 10_000 });
     const importError = await win.locator(".page-image-error").textContent().catch(() => null);
     assert.equal(importError, null, importError ?? "The dropped image was not imported");
-    await win.waitForSelector(".page-image", { timeout: 10_000 });
-    const image = win.locator(".page-image");
+    await win.waitForFunction((count) => document.querySelectorAll(".page-image").length === count + 1,
+      previousImageCount, { timeout: 10_000 });
+    const image = win.locator(".page-image").last();
     await image.waitFor();
     assert.equal(await image.getAttribute("aria-roledescription"), "movable image");
     const inheritedVisibility = await image.locator(".page-image__content").evaluate((content) => {
