@@ -488,3 +488,109 @@
     gap: 2px;
   }
 }
+
+/* Theme-aware calendar contrast. Keep month cells, labels and event chips
+   readable in both themes while preserving the selected accent on hover. */
+:root {
+  --calendar-category-event-text: var(--accent-text);
+}
+:root[data-theme="light"] {
+  --calendar-category-event-text: #ffffff;
+}
+
+.month-grid {
+  border-top-color: var(--line);
+  border-left-color: var(--line);
+}
+.month-week {
+  border-bottom-color: var(--line);
+}
+.month-weekday {
+  color: var(--fg-muted);
+  border-color: var(--line);
+}
+.month-cell {
+  color: var(--fg);
+  border-color: var(--line);
+  border-left: 2px solid transparent;
+}
+.month-cell:hover,
+.month-cell--outside:hover,
+.month-cell--today:hover {
+  background: var(--surface-hover);
+  border-left: 2px solid color-mix(in srgb, var(--accent) 60%, var(--fg) 40%);
+}
+.month-cell--today {
+  background: var(--accent-soft);
+  border-right: 2px solid color-mix(in srgb, var(--accent) 60%, var(--fg) 40%);
+}
+.month-cell--outside {
+  color: var(--fg-subtle);
+  background: var(--surface-muted);
+}
+.month-cell--outside .month-date {
+  color: var(--fg-subtle);
+}
+.month-date {
+  color: inherit;
+}
+.month-date:hover {
+  color: var(--fg);
+  background: var(--surface-hover);
+}
+.month-cell--today .month-date {
+  color: var(--fg);
+  background: transparent;
+}
+
+.month-event--task {
+  color: var(--fg);
+}
+.month-event--task.is-completed .month-event__title {
+  color: var(--fg-subtle);
+}
+.month-event--task.is-completed .month-event__time {
+  color: var(--fg-muted);
+}
+.month-event--event.month-event--work,
+.month-event--event.month-event--game,
+.month-span-event--work,
+.month-span-event--game {
+  color: var(--calendar-category-event-text);
+}
+.month-event:hover,
+.month-span-event:hover {
+  filter: brightness(1.05);
+  outline: 1px solid var(--line-strong);
+}
+.task-checkbox {
+  color: var(--fg-muted);
+}
+.task-checkbox[aria-pressed="true"] {
+  background: var(--surface-pressed);
+}
+.task-checkbox:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.calendar-breadcrumb .breadcrumb__nav {
+  color: var(--fg-muted);
+}
+.calendar-add:hover {
+  color: var(--fg);
+  background: var(--surface-hover);
+}
+.calendar-all-day,
+.calendar-add-menu > strong,
+.calendar-add-menu > button > small,
+.calendar-cell-context-menu__label {
+  color: var(--fg-muted);
+}
+.calendar-add-menu > button,
+.calendar-cell-context-menu > button {
+  color: var(--fg);
+}
+.calendar-cell-context-menu > button svg {
+  color: var(--fg-muted);
+}
