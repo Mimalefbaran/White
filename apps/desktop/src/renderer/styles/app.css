@@ -492,8 +492,32 @@
 
 .rail__btn {
   flex: none;
-  width: 100%;
-  height: 46px;
+  width: 32px;
+  height: 32px;
+  margin: 7px auto;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.rail__btn:hover:not(:disabled),
+.rail__btn:focus-visible {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+
+.rail__btn:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+
+.rail__btn:active:not(:disabled) {
+  background: var(--surface-pressed);
+  color: var(--fg);
 }
 
 /* ---------- Main ---------- */
