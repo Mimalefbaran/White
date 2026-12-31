@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   collectNonEmptySelectionRanges,
+  shouldPreventAltMenuShortcut,
   shouldStartMultiCursorGesture,
 } from "./MultiCursor";
 
@@ -63,5 +64,19 @@ describe("Alt-first multi-cursor gesture", () => {
   it("does not start for an ordinary click or a non-primary mouse button", () => {
     expect(shouldStartMultiCursorGesture(0, false, false)).toBe(false);
     expect(shouldStartMultiCursorGesture(2, true, true)).toBe(false);
+  });
+});
+
+describe("Alt menu suppression for the first editor drag", () => {
+  it("suppresses the native menu when the editor is hovered but not yet focused", () => {
+    expect(shouldPreventAltMenuShortcut(false, true)).toBe(true);
+  });
+
+  it("suppresses the native menu when the editor already has focus", () => {
+    expect(shouldPreventAltMenuShortcut(true, false)).toBe(true);
+  });
+
+  it("does not suppress Alt outside the focused or hovered editor", () => {
+    expect(shouldPreventAltMenuShortcut(false, false)).toBe(false);
   });
 });
