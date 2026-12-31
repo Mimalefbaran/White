@@ -173,6 +173,40 @@ export function storageContract(name: string, make: () => StoragePort): void {
       s.close();
     });
 
+    it("stages remote events idempotently and acknowledges them atomically with projection", () => {
+      const s = make(); const b = builder();
+      const event = b.created("Inbox");
+      const collision: DomainEvent = { ...event, actor: "different-actor" };
+
+      expect(s.stageRemoteEvents([event])).toEqual({ committedDuplicates: 0 });
+      expect(s.stageRemoteEvents([event])).toEqual({ committedDuplicates: 0 });
+      expect(s.readPendingRemoteEvents()).toEqual([event]);
+      expect(() => s.stageRemoteEvents([collision])).toThrow(/Conflicting pending eventId/);
+      expect(s.readPendingRemoteEvents()).toEqual([event]);
+
+      expect(s.commitPendingEvents([event])).toEqual({ appended: 1, duplicates: 0 });
+      expect(s.readPendingRemoteEvents()).toEqual([]);
+      expect(s.readEvents(0).map((stored) => stored.eventId)).toEqual([event.eventId]);
+      expect(s.stageRemoteEvents([event])).toEqual({ committedDuplicates: 1 });
+      s.close();
+    });
+
+    it("keeps staged events when a pending commit fails atomically", () => {
+      const s = make(); const b = builder();
+      const good = b.created("Good");
+      const orphan = b.added(b.newId(), b.newId(), "Orphan");
+      s.stageRemoteEvents([good, orphan]);
+
+      expect(() => s.commitPendingEvents([good, orphan])).toThrow();
+      expect(s.readEvents(0)).toHaveLength(0);
+      expect(s.listItems()).toHaveLength(0);
+      expect(s.readPendingRemoteEvents()).toHaveLength(2);
+
+      expect(s.commitPendingEvents([good])).toEqual({ appended: 1, duplicates: 0 });
+      expect(s.readPendingRemoteEvents()).toEqual([orphan]);
+      s.close();
+    });
+
     it("is atomic: a failing batch leaves nothing behind", () => {
       const s = make(); const b = builder();
       const good = b.created();

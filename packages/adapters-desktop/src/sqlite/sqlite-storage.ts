@@ -71,6 +71,20 @@ interface EventRow {
   schema_version: number;
   payload: Buffer;
 }
+type PendingEventRow = Omit<EventRow, "seq">;
+
+function rawEventFromRow(row: PendingEventRow): RawEvent {
+  return {
+    eventId: row.event_id,
+    workspaceId: row.workspace_id,
+    deviceId: row.device_id,
+    hlc: row.hlc,
+    actor: row.actor,
+    type: row.type,
+    schemaVersion: row.schema_version,
+    payload: JSON.parse(row.payload.toString("utf8")) as unknown,
+  };
+}
 
 const toItem = (r: ItemRow): ItemRecord => ({
   id: r.id,
@@ -96,6 +110,8 @@ const toVersion = (r: VersionRow): VersionRecord => ({
 export class SqliteStorage implements StoragePort {
   private readonly stmts: ReturnType<typeof prepare>;
   private readonly commitTx: (events: readonly DomainEvent[]) => CommitResult;
+  private readonly stageRemoteTx: (events: readonly DomainEvent[]) => { committedDuplicates: number };
+  private readonly commitPendingTx: (events: readonly DomainEvent[]) => CommitResult;
 
   private constructor(
     private readonly db: Db,
@@ -103,6 +119,8 @@ export class SqliteStorage implements StoragePort {
   ) {
     this.stmts = prepare(db);
     this.commitTx = db.transaction((events: readonly DomainEvent[]) => this.commitInTx(events));
+    this.stageRemoteTx = db.transaction((events: readonly DomainEvent[]) => this.stageRemoteInTx(events));
+    this.commitPendingTx = db.transaction((events: readonly DomainEvent[]) => this.commitPendingInTx(events));
   }
 
   static open(options: SqliteStorageOptions): SqliteStorage {
@@ -170,6 +188,68 @@ export class SqliteStorage implements StoragePort {
 
   commit(events: readonly DomainEvent[]): CommitResult {
     return this.commitTx(events);
+  }
+
+  stageRemoteEvents(events: readonly DomainEvent[]): { committedDuplicates: number } {
+    return this.stageRemoteTx(events);
+  }
+
+  readPendingRemoteEvents(): DomainEvent[] {
+    const rows = this.stmts.readPendingEvents.all() as PendingEventRow[];
+    return rows.map((row) => parseEvent(rawEventFromRow(row)));
+  }
+
+  commitPendingEvents(events: readonly DomainEvent[]): CommitResult {
+    return this.commitPendingTx(events);
+  }
+
+  private stageRemoteInTx(events: readonly DomainEvent[]): { committedDuplicates: number } {
+    let committedDuplicates = 0;
+    for (const event of events) {
+      const committed = this.stmts.getEventById.get(event.eventId) as EventRow | undefined;
+      if (committed) {
+        const previous = parseEvent(rawEventFromRow(committed));
+        if (canonicalEventJson(previous) !== canonicalEventJson(event)) {
+          throw new Error(`Conflicting eventId: ${event.eventId}`);
+        }
+        committedDuplicates += 1;
+        continue;
+      }
+
+      const pending = this.stmts.getPendingEventById.get(event.eventId) as PendingEventRow | undefined;
+      if (pending) {
+        const previous = parseEvent(rawEventFromRow(pending));
+        if (canonicalEventJson(previous) !== canonicalEventJson(event)) {
+          throw new Error(`Conflicting pending eventId: ${event.eventId}`);
+        }
+        continue;
+      }
+
+      this.stmts.insertPendingEvent.run(
+        event.eventId, event.workspaceId, event.deviceId, event.hlc, event.actor,
+        event.type, event.schemaVersion, Buffer.from(canonicalJson(event.payload), "utf8"),
+      );
+    }
+    return { committedDuplicates };
+  }
+
+  private commitPendingInTx(events: readonly DomainEvent[]): CommitResult {
+    // Verify the inbox copy before touching the append-only log. The enclosing
+    // transaction makes projection and inbox acknowledgement one atomic step.
+    for (const event of events) {
+      const pending = this.stmts.getPendingEventById.get(event.eventId) as PendingEventRow | undefined;
+      const committed = this.stmts.getEventById.get(event.eventId) as EventRow | undefined;
+      const previousRow = pending ?? committed;
+      if (!previousRow) throw new Error(`Remote event is not staged: ${event.eventId}`);
+      const previous = parseEvent(rawEventFromRow(previousRow));
+      if (canonicalEventJson(previous) !== canonicalEventJson(event)) {
+        throw new Error(`Conflicting staged eventId: ${event.eventId}`);
+      }
+    }
+
+    const result = this.commitInTx(events);
+    for (const event of events) this.stmts.deletePendingEvent.run(event.eventId);
+    return result;
   }
 
   private commitInTx(events: readonly DomainEvent[]): CommitResult {
@@ -338,7 +418,17 @@ function prepare(db: Db) {
     listItems: db.prepare("SELECT * FROM items ORDER BY created_hlc ASC"),
     listVersions: db.prepare("SELECT * FROM item_versions WHERE item_id = ? ORDER BY hlc ASC"),
     readEvents: db.prepare("SELECT * FROM events WHERE seq > ? ORDER BY seq ASC LIMIT ?"),
-    maxHlc: db.prepare("SELECT MAX(hlc) AS m FROM events"),
+    insertPendingEvent: db.prepare(
+      "INSERT INTO pending_remote_events (event_id, workspace_id, device_id, hlc, actor, type, schema_version, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ),
+    getPendingEventById: db.prepare("SELECT * FROM pending_remote_events WHERE event_id = ?"),
+    readPendingEvents: db.prepare("SELECT * FROM pending_remote_events ORDER BY hlc ASC, event_id ASC"),
+    deletePendingEvent: db.prepare("DELETE FROM pending_remote_events WHERE event_id = ?"),
+    maxHlc: db.prepare(`SELECT MAX(hlc) AS m FROM (
+      SELECT hlc FROM events
+      UNION ALL
+      SELECT hlc FROM pending_remote_events
+    )`),
   };
 }
 

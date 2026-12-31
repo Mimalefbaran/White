@@ -84,7 +84,7 @@ Position, dimensions and crop state are part of the note's immutable version and
 | State is a fold of an event log with (device_id, HLC) (Day-One #5) | `domain/state.ts`, `hlc.ts` | contract suite "equals fold(events)", `state.test.ts`, `hlc.test.ts` |
 | Event identity is immutable: only byte-equivalent canonical duplicates are idempotent; conflicting `eventId` reuse is rejected atomically. Replication exports exclude adapter-local sequence numbers | `domain/events.ts`, `domain/state.ts`, `core/replication-service.ts`, `ports/storage.ts`, `sqlite-storage.ts` | `state.test.ts`, shared storage contract, two-device suite |
 | Versioned payloads + upcasters; forward-only migrations with snapshot (Day-One #6) | `domain/events.ts`, `migrations.ts` | `events.test.ts`, migration tests |
-| Two-device convergence substrate; validated remote batches replay in deterministic HLC order to preserve causal prerequisites | `core/replication-service.ts` | `two-device.test.ts` (including reversed-batch convergence) |
+| Two-device convergence; remote events with missing item/version prerequisites remain in an encrypted, durable SQLite inbox and replay atomically when dependencies arrive | `core/replication-service.ts`, `storage.ts`, `migrations.ts` | storage inbox contract, `two-device.test.ts` (split delivery, restart and reversed batch) |
 | Stable block ids in notes; canonical JSON + BLAKE3 content hash | `domain/note.ts` | `note.test.ts` |
 | Default-deny egress, audit-logged (Day-One #9) | `PolicyPort`, `AllowlistPolicy`, `egress-gateway.ts`, CSP | `system.test.ts`, `egress-gateway.test.ts`, E2E |
 | Contract tests every adapter must pass (§3.1) | `ports/contract/storage.contract.ts` | run by `SqliteStorage` |

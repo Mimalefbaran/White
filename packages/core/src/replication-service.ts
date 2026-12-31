@@ -24,6 +24,11 @@ export interface ReplicationBatch {
   blobs: ReplicatedBlob[];
 }
 
+export interface ReplicationApplyResult extends CommitResult {
+  /** Validated events still waiting for an item or parent-version prerequisite. */
+  pending: number;
+}
+
 const BLOB_REFERENCE = /blob:([0-9a-f]{64})/g;
 const BLOB_HASH = /^[0-9a-f]{64}$/;
 const IMAGE_MEDIA_TYPES = new Set<NoteImageMediaType>(["image/webp", "image/png", "image/jpeg"]);
@@ -71,7 +76,7 @@ export class ReplicationService {
    * is verified before any event is committed, so a receiver never stores a
    * note version pointing at bytes that failed transport integrity validation.
    */
-  applyRemoteBatch(batch: ReplicationBatch): CommitResult {
+  applyRemoteBatch(batch: ReplicationBatch): ReplicationApplyResult {
     if (!batch || !Array.isArray(batch.events) || !Array.isArray(batch.blobs)) {
       throw new Error("Invalid replication batch");
     }
@@ -108,8 +113,7 @@ export class ReplicationService {
         throw new Error("Image blob hash changed while importing: " + blob.hash);
       }
     }
-    for (const event of parsed) this.ctx.hlc.observe(event.hlc);
-    return this.ctx.storage.commit(parsed);
+    return this.acceptRemoteEvents(parsed);
   }
 
   private parseRemoteEvents(events: readonly RawEvent[]): DomainEvent[] {
@@ -134,10 +138,104 @@ export class ReplicationService {
    * Applies a batch received from another replica. Events are upcast and
    * validated, must belong to this workspace, and are applied idempotently.
    */
-  applyRemote(events: readonly RawEvent[]): CommitResult {
-    const parsed = this.parseRemoteEvents(events);
-    for (const event of parsed) this.ctx.hlc.observe(event.hlc);
-    return this.ctx.storage.commit(parsed);
+  applyRemote(events: readonly RawEvent[]): ReplicationApplyResult {
+    return this.acceptRemoteEvents(this.parseRemoteEvents(events));
+  }
+
+  /** Retry the durable inbox, for example after startup or a repair operation. */
+  retryPending(): ReplicationApplyResult {
+    const result = this.drainPendingEvents();
+    return { ...result, pending: this.ctx.storage.readPendingRemoteEvents().length };
+  }
+
+  private acceptRemoteEvents(events: readonly DomainEvent[]): ReplicationApplyResult {
+    const staged = this.ctx.storage.stageRemoteEvents(events);
+    for (const event of events) this.ctx.hlc.observe(event.hlc);
+    const result = this.drainPendingEvents();
+    return {
+      appended: result.appended,
+      duplicates: staged.committedDuplicates + result.duplicates,
+      pending: this.ctx.storage.readPendingRemoteEvents().length,
+    };
+  }
+
+  private drainPendingEvents(): CommitResult {
+    let appended = 0;
+    let duplicates = 0;
+
+    for (;;) {
+      const pending = this.ctx.storage.readPendingRemoteEvents();
+      if (pending.length === 0) break;
+
+      const availableItems = new Set(this.ctx.storage.listItems().map((item) => item.id));
+      const availableVersions = new Set<string>();
+
+      // Parent versions already committed on this replica are immediately
+      // eligible dependencies. Pending creates/versions are added as the
+      // topological scan makes progress.
+      for (const event of pending) {
+        if (event.type === "item.version_added") {
+          const parentId = event.payload.version.parentVersionId;
+          if (parentId && this.ctx.storage.getVersion(parentId)) availableVersions.add(parentId);
+        } else if (event.type === "item.created") {
+          const versionId = event.payload.version.versionId;
+          if (this.ctx.storage.getVersion(versionId)) availableVersions.add(versionId);
+        }
+      }
+
+      const remaining = [...pending];
+      const ready: DomainEvent[] = [];
+      let progressed = true;
+      while (progressed) {
+        progressed = false;
+        for (let index = 0; index < remaining.length;) {
+          const event = remaining[index]!;
+          let canApply = false;
+
+          switch (event.type) {
+            case "item.created": {
+              const { itemId, version } = event.payload;
+              if (availableItems.has(itemId)) {
+                throw new Error(`Conflicting pending item.created for existing item ${itemId}`);
+              }
+              canApply = true;
+              availableItems.add(itemId);
+              availableVersions.add(version.versionId);
+              break;
+            }
+            case "item.version_added": {
+              const { itemId, version } = event.payload;
+              canApply = availableItems.has(itemId) &&
+                (version.parentVersionId === null || availableVersions.has(version.parentVersionId));
+              if (canApply) availableVersions.add(version.versionId);
+              break;
+            }
+            case "item.deleted":
+            case "item.restored":
+              canApply = availableItems.has(event.payload.itemId);
+              break;
+          }
+
+          if (canApply) {
+            ready.push(event);
+            remaining.splice(index, 1);
+            progressed = true;
+          } else {
+            index += 1;
+          }
+        }
+      }
+
+      if (ready.length === 0) break;
+      // Preserve deterministic HLC ordering for independent events. Causal
+      // dependencies are already placed before their dependants by the scan.
+      ready.sort((a, b) => compareHlc(a.hlc, b.hlc) || a.eventId.localeCompare(b.eventId));
+      const result = this.ctx.storage.commitPendingEvents(ready);
+      appended += result.appended;
+      duplicates += result.duplicates;
+    }
+
+    return { appended, duplicates };
   }
 }
 

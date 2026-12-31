@@ -27,6 +27,11 @@ export interface CommitResult {
   duplicates: number;
 }
 
+/** Exact remote events already present in the committed event log. */
+export interface StageRemoteEventsResult {
+  committedDuplicates: number;
+}
+
 /**
  * StoragePort: the system of record for source (S) and decisions (D).
  *
@@ -48,8 +53,23 @@ export interface StoragePort {
   getBlob(hash: string): StoredBlob | undefined;
 
   commit(events: readonly DomainEvent[]): CommitResult;
+
+  /**
+   * Persist validated remote events until their item/version prerequisites
+   * exist. Exact deliveries already in the committed log are counted;
+   * duplicates already in the inbox are silently retained.
+   */
+  stageRemoteEvents(events: readonly DomainEvent[]): StageRemoteEventsResult;
+  /** Pending remote events ordered by HLC and event identity. */
+  readPendingRemoteEvents(): DomainEvent[];
+  /**
+   * Atomically append/project these staged events and remove them from the
+   * inbox. A failure leaves both the event log and inbox unchanged.
+   */
+  commitPendingEvents(events: readonly DomainEvent[]): CommitResult;
+
   readEvents(afterSeq: number, limit?: number): StoredEvent[];
-  /** Highest HLC present in the event log, used to seed the local clock. */
+  /** Highest HLC in the event log or pending inbox, used to seed the local clock. */
   maxHlc(): string | undefined;
 
   getItem(itemId: string): ItemRecord | undefined;

@@ -87,6 +87,24 @@ export const CORE_DB_MIGRATIONS: readonly Migration[] = [
       UPDATE items SET lifecycle_hlc = created_hlc WHERE lifecycle_hlc = '';
     `,
   },
+  {
+    version: 3,
+    description: "persist remote events while causal item or version prerequisites are unavailable",
+    up: `
+      CREATE TABLE pending_remote_events (
+        event_id       TEXT PRIMARY KEY,
+        workspace_id   TEXT NOT NULL,
+        device_id      TEXT NOT NULL,
+        hlc            TEXT NOT NULL,
+        actor          TEXT NOT NULL,
+        type           TEXT NOT NULL,
+        schema_version INTEGER NOT NULL,
+        payload        BLOB NOT NULL
+      ) STRICT;
+      CREATE INDEX pending_remote_events_order
+        ON pending_remote_events (hlc, event_id);
+    `,
+  },
 ];
 
 export const LATEST_CORE_DB_VERSION = CORE_DB_MIGRATIONS[CORE_DB_MIGRATIONS.length - 1]!.version;

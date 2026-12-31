@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { NotePageImage, PMNode } from "@kos/domain";
 import { fakeClock, openReplica } from "./test-helpers.js";
@@ -54,6 +57,73 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     expect(event).not.toHaveProperty("seq");
   });
 
+  it("persists out-of-order dependencies in the inbox and replays them after restart", () => {
+    const directory = mkdtempSync(join(tmpdir(), "kos-replication-inbox-"));
+    const databasePath = join(directory, "replica.db");
+    const a = openReplica({ clock: fakeClock(1_800_000_000_000) });
+    let receiver: ReturnType<typeof openReplica> | undefined;
+
+    try {
+      const note = a.core.capture.createNote({ title: "Before", doc: doc("initial") });
+      a.core.capture.saveNote(note.id, { title: "After", doc: doc("edited") });
+      a.core.capture.deleteNote(note.id);
+      a.core.capture.restoreNote(note.id);
+      const events = a.core.replication.exportEvents(0);
+      const deferred = events.slice(1);
+
+      receiver = openReplica({
+        path: databasePath,
+        snapshotDir: directory,
+        clock: fakeClock(1_800_000_000_017),
+        joinWorkspaceId: a.core.workspaceId,
+      });
+      expect(receiver.core.replication.applyRemote([...deferred].reverse())).toEqual({
+        appended: 0,
+        duplicates: 0,
+        pending: 3,
+      });
+      expect(receiver.storage.readPendingRemoteEvents().map((event) => event.eventId))
+        .toEqual(deferred.map((event) => event.eventId));
+      expect(receiver.storage.maxHlc()).toBe(events[events.length - 1]!.hlc);
+
+      // A repeated delivery while the dependency is still missing is harmless.
+      expect(receiver.core.replication.applyRemote(deferred)).toEqual({
+        appended: 0,
+        duplicates: 0,
+        pending: 3,
+      });
+
+      receiver.storage.close();
+      receiver = openReplica({
+        path: databasePath,
+        snapshotDir: directory,
+        clock: fakeClock(1_800_000_000_031),
+        joinWorkspaceId: a.core.workspaceId,
+      });
+      expect(receiver.storage.readPendingRemoteEvents()).toHaveLength(3);
+      expect(receiver.core.replication.retryPending()).toEqual({
+        appended: 0,
+        duplicates: 0,
+        pending: 3,
+      });
+
+      expect(receiver.core.replication.applyRemote([events[0]!])).toEqual({
+        appended: 4,
+        duplicates: 0,
+        pending: 0,
+      });
+      expect(receiver.storage.readPendingRemoteEvents()).toEqual([]);
+      expect(snapshotOf(receiver)).toEqual(snapshotOf(a));
+      expect(receiver.core.capture.getNote(note.id)?.title).toBe("After");
+      expect(receiver.storage.getItem(note.id)?.deletedHlc).toBeNull();
+      expect(receiver.storage.listVersions(note.id)).toHaveLength(2);
+    } finally {
+      receiver?.storage.close();
+      a.storage.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("reorders a reversed remote batch into causal order before projection", () => {
     const a = openReplica({ clock: fakeClock(1_800_000_000_000) });
     const b = openReplica({ clock: fakeClock(1_800_000_000_017), joinWorkspaceId: a.core.workspaceId });
@@ -70,6 +140,7 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     expect(b.core.replication.applyRemote([...events].reverse())).toEqual({
       appended: 4,
       duplicates: 0,
+      pending: 0,
     });
     expect(snapshotOf(b)).toEqual(snapshotOf(a));
     expect(b.core.capture.getNote(note.id)?.title).toBe("After");
@@ -141,7 +212,7 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     expect(batch.blobs).toHaveLength(1);
     const expectedHash = batch.blobs[0]!.hash;
 
-    expect(b.core.replication.applyRemoteBatch(batch)).toEqual({ appended: 1, duplicates: 0 });
+    expect(b.core.replication.applyRemoteBatch(batch)).toEqual({ appended: 1, duplicates: 0, pending: 0 });
     const received = b.core.capture.getNote(created.id);
     expect(received?.title).toBe("Image note");
     expect(received?.images).toHaveLength(1);
@@ -149,7 +220,7 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     expect(b.storage.getBlob(expectedHash)).toEqual({ mediaType: "image/webp", bytes });
 
     // Re-delivery is safe and does not create another version or duplicate blob.
-    expect(b.core.replication.applyRemoteBatch(batch)).toEqual({ appended: 0, duplicates: 1 });
+    expect(b.core.replication.applyRemoteBatch(batch)).toEqual({ appended: 0, duplicates: 1, pending: 0 });
     expect(b.storage.listVersions(created.id)).toHaveLength(1);
   });
 
@@ -186,9 +257,9 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     const b = openReplica({ joinWorkspaceId: a.core.workspaceId });
     a.core.capture.createNote({ title: "x", doc: doc("x") });
     const batch = a.core.replication.exportEvents(0);
-    expect(b.core.replication.applyRemote(batch)).toEqual({ appended: 1, duplicates: 0 });
+    expect(b.core.replication.applyRemote(batch)).toEqual({ appended: 1, duplicates: 0, pending: 0 });
     const before = snapshotOf(b);
-    expect(b.core.replication.applyRemote(batch)).toEqual({ appended: 0, duplicates: 1 });
+    expect(b.core.replication.applyRemote(batch)).toEqual({ appended: 0, duplicates: 1, pending: 0 });
     expect(snapshotOf(b)).toEqual(before);
   });
 

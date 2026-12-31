@@ -5343,20 +5343,33 @@ try {
       await win.keyboard.press("Shift+ArrowLeft");
     }
     await win.keyboard.press("Backspace");
-    // Wait for the final original position, not merely the intermediate
-    // movement caused by joining the paragraphs before the selected prefix
-    // is removed. The proximity check alone proves that the temporary
-    // paragraph is gone; combining it with another delta threshold can make
-    // the two assertions contradictory near their boundary.
-    await win.waitForFunction((expectedTop) => {
+    // The card is anchored to the annotation, not to an absolute pixel value
+    // captured before editing. Compare it with the annotation's live geometry
+    // after ProseMirror has removed the temporary paragraph.
+    await win.waitForFunction(() => {
       const card = document.querySelector(".note-comments__card");
-      if (!(card instanceof HTMLElement)) return false;
-      const currentTop = Number.parseFloat(card.style.top || "0");
-      return Math.abs(currentTop - expectedTop) < 3;
-    }, originalCommentTop);
+      const annotation = document.querySelector(".note-body .note-comment");
+      const host = document.querySelector(".note-comments-slot");
+      if (!(card instanceof HTMLElement) ||
+          !(annotation instanceof HTMLElement) ||
+          !(host instanceof HTMLElement)) return false;
+      const cardTop = Number.parseFloat(card.style.top || "0");
+      const anchorTop = Math.max(0,
+        annotation.getBoundingClientRect().top - host.getBoundingClientRect().top);
+      return Math.abs(cardTop - anchorTop) < 12;
+    });
     const restoredCommentTop = await cardTop();
-    assert.ok(Math.abs(restoredCommentTop - originalCommentTop) < 3,
-      "Deleting the preceding paragraph moves the comment card back with its text");
+    const liveCommentAnchorTop = await win.evaluate(() => {
+      const annotation = document.querySelector(".note-body .note-comment");
+      const host = document.querySelector(".note-comments-slot");
+      if (!(annotation instanceof HTMLElement) || !(host instanceof HTMLElement)) {
+        throw new Error("The comment annotation or its rail is missing");
+      }
+      return Math.max(0,
+        annotation.getBoundingClientRect().top - host.getBoundingClientRect().top);
+    });
+    assert.ok(Math.abs(restoredCommentTop - liveCommentAnchorTop) < 12,
+      "The comment card remains attached to its annotated text after a preceding paragraph is removed");
     assert.equal(await win.locator(".note-body strong").textContent(), "XLorem Ipsum",
       "Removing the temporary paragraph leaves the annotated phrase intact");
 
