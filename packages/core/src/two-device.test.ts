@@ -14,7 +14,7 @@ function exchange(a: ReturnType<typeof openReplica>, b: ReturnType<typeof openRe
 
 const snapshotOf = (r: ReturnType<typeof openReplica>) =>
   r.storage.listItems().map((i) => ({
-    id: i.id, head: i.headVersionId, created: i.createdHlc,
+    id: i.id, head: i.headVersionId, created: i.createdHlc, deleted: i.deletedHlc,
     versions: r.storage.listVersions(i.id).map((v) => [v.id, v.contentHash, v.hlc, v.parentVersionId]),
   }));
 
@@ -43,6 +43,27 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     // Concurrent edits resolve to one head, and no version is lost.
     expect(a.core.capture.getNote(shared.id)!.versionId).toBe(b.core.capture.getNote(shared.id)!.versionId);
     expect(a.storage.listVersions(shared.id)).toHaveLength(3);
+  });
+
+  it("replicates tombstones and converges when deletion races with an offline edit", () => {
+    const a = openReplica({ clock: fakeClock(1_800_000_000_000) });
+    const b = openReplica({ clock: fakeClock(1_800_000_000_017), joinWorkspaceId: a.core.workspaceId });
+    const note = a.core.capture.createNote({ title: "Shared note", doc: doc("original") });
+
+    b.core.replication.applyRemote(a.core.replication.exportEvents(0) as unknown as RawEvent[]);
+    a.core.capture.deleteNote(note.id);
+    b.core.capture.saveNote(note.id, { title: "Concurrent edit", doc: doc("edited offline") });
+
+    exchange(a, b);
+
+    expect(snapshotOf(a)).toEqual(snapshotOf(b));
+    expect(a.storage.getItem(note.id)?.deletedHlc).not.toBeNull();
+    expect(a.storage.getItem(note.id)?.deletedHlc).toBe(b.storage.getItem(note.id)?.deletedHlc);
+    expect(a.core.capture.getNote(note.id)).toBeUndefined();
+    expect(b.core.capture.getNote(note.id)).toBeUndefined();
+    expect(a.core.capture.listNoteIds()).toEqual([]);
+    expect(b.core.capture.listNoteIds()).toEqual([]);
+    expect(a.storage.listVersions(note.id)).toHaveLength(2);
   });
 
   it("transfers image blobs with note events so a second device can open image notes", () => {
