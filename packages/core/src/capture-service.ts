@@ -1,4 +1,5 @@
 import {
+  compareHlc,
   ensureBlockIds,
   hashNoteBody,
   isNoteBanner,
@@ -43,6 +44,12 @@ export interface SaveResult {
   note: NoteView;
   /** False when the content equals the head version (no new version written). */
   changed: boolean;
+}
+
+export interface TrashNoteSummary {
+  id: string;
+  title: string;
+  deletedHlc: string;
 }
 
 const MAX_TITLE_LENGTH = 1000;
@@ -142,6 +149,27 @@ export class CaptureService {
     if (item.deletedHlc) return false;
     this.append({ type: "item.deleted", payload: { itemId } });
     return true;
+  }
+
+  /** Restores a tombstoned note by appending a lifecycle event. */
+  restoreNote(itemId: string): boolean {
+    const item = this.ctx.storage.getItem(itemId);
+    if (!item || item.kind !== "note") throw new Error("Note not found: " + itemId);
+    if (!item.deletedHlc) return false;
+    this.append({ type: "item.restored", payload: { itemId } });
+    return true;
+  }
+
+  /** Deleted note titles for the Trash view, newest deletion first. */
+  listTrashNotes(): TrashNoteSummary[] {
+    return this.ctx.storage.listItems()
+      .filter((item) => item.kind === "note" && item.deletedHlc !== null)
+      .sort((a, b) => compareHlc(b.deletedHlc as string, a.deletedHlc as string))
+      .flatMap((item) => {
+        const version = this.ctx.storage.getVersion(item.headVersionId);
+        if (!version) return [];
+        return [{ id: item.id, title: parseNoteBody(version.bodyRef).title, deletedHlc: item.deletedHlc as string }];
+      });
   }
 
   getNote(itemId: string): NoteView | undefined {
@@ -334,6 +362,9 @@ export class CaptureService {
   private append(
     e: Pick<Extract<DomainEvent, { type: "item.deleted" }>, "type" | "payload">,
   ): Extract<DomainEvent, { type: "item.deleted" }>;
+  private append(
+    e: Pick<Extract<DomainEvent, { type: "item.restored" }>, "type" | "payload">,
+  ): Extract<DomainEvent, { type: "item.restored" }>;
   private append(e: Pick<DomainEvent, "type" | "payload">): DomainEvent {
     const event = {
       eventId: this.ctx.ids.newId(),
