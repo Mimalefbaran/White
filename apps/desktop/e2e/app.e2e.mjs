@@ -735,12 +735,27 @@ try {
       height: element.getBoundingClientRect().height,
       background: getComputedStyle(element).backgroundColor,
     }));
-    assert.equal(controlCorners.radius, "8px",
-      "Appearance selects use the shared soft-corner radius");
+    assert.equal(controlCorners.radius, "9999px",
+      "Appearance selects use the full capsule radius");
     const navigationRadius = await settings.locator(".security-settings__toc .note-toc__link").first()
       .evaluate((element) => getComputedStyle(element).borderRadius);
-    assert.equal(navigationRadius, "8px",
-      "Settings navigation follows the same soft-corner system");
+    assert.equal(navigationRadius, "9999px",
+      "Settings navigation uses the full capsule radius");
+    const activeMarker = await settings.locator(".security-settings__toc .note-toc__indicator")
+      .evaluate((element) => ({
+        display: getComputedStyle(element).display,
+        width: getComputedStyle(element).width,
+        radius: getComputedStyle(element).borderRadius,
+        background: getComputedStyle(element).backgroundColor,
+      }));
+    assert.equal(activeMarker.display, "block",
+      "The active settings marker remains visible");
+    assert.equal(activeMarker.width, "3px",
+      "The active settings marker keeps its compact width");
+    assert.equal(activeMarker.radius, "9999px",
+      "The active settings marker has fully rounded ends");
+    assert.equal(activeMarker.background, "rgb(255, 255, 255)",
+      "The active settings marker remains white");
     assert.ok(controlCorners.height >= 40,
       "Appearance selects have a comfortable interaction height");
     assert.notEqual(controlCorners.background, "rgba(0, 0, 0, 0)",
