@@ -1729,3 +1729,124 @@
 .security-settings .security-settings__toc-nav .note-toc__link {
   border-radius: 9999px !important;
 }
+
+
+/* Replication diagnostics: show technical metadata without rendering event payloads. */
+.security-settings__replication-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 20px 0 18px;
+}
+
+.security-settings__replication-counts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0;
+}
+
+.security-settings__replication-counts > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 56px;
+  padding: 12px 16px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
+.security-settings__replication-counts strong {
+  color: var(--fg);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.security-settings__replication-note,
+.security-settings__replication-empty {
+  margin: 18px 0;
+  color: var(--fg-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.security-settings__replication-list {
+  display: grid;
+  gap: 12px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.security-settings__replication-item {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.security-settings__replication-item-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.security-settings__replication-item-heading strong {
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.security-settings__replication-item-heading time {
+  color: var(--fg-subtle);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.security-settings__replication-item dl {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.security-settings__replication-item dl > div {
+  display: grid;
+  grid-template-columns: minmax(90px, 120px) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.security-settings__replication-item dt {
+  color: var(--fg-subtle);
+  font-size: 11px;
+}
+
+.security-settings__replication-item dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--fg);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.security-settings__replication-item code {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+}
+
+@media (max-width: 560px) {
+  .security-settings__replication-counts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .security-settings__replication-item dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}

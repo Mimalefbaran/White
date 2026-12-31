@@ -9,6 +9,10 @@ const bridge: KosBridge = {
   deleteNote: (noteId) => ipcRenderer.invoke(IPC.deleteNote, noteId),
   listTrash: () => ipcRenderer.invoke(IPC.listTrash),
   restoreNote: (noteId) => ipcRenderer.invoke(IPC.restoreNote, noteId),
+  replication: {
+    getDiagnostics: () => ipcRenderer.invoke(IPC.replicationGetDiagnostics),
+    retryPending: () => ipcRenderer.invoke(IPC.replicationRetryPending),
+  },
   security: {
     getStatus: () => ipcRenderer.invoke(IPC.securityStatus),
     continueWithoutPassphrase: () => ipcRenderer.invoke(IPC.securityContinueWithoutPassphrase),

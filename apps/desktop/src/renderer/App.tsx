@@ -62,7 +62,7 @@ export function App() {
   const [editorBinding, setEditorBinding] = useState<{ noteId: string | null; editor: Editor | null }>({ noteId: null, editor: null });
   const [commentSidebar, setCommentSidebar] = useState<{ noteId: string | null; visible: boolean }>({ noteId: null, visible: false });
   const [autoLockMinutes, setAutoLockMinutes] = useState(0);
-  const [settingsInitialSection, setSettingsInitialSection] = useState<"general" | "recycle-bin">("general");
+  const [settingsInitialSection, setSettingsInitialSection] = useState<"general" | "recycle-bin" | "replication">("general");
   const [isDeletingNote, setIsDeletingNote] = useState(false);
   const [noteActionError, setNoteActionError] = useState<string | null>(null);
   const [uiLanguage, setUiLanguage] = useState<"en" | "fa">(() =>
@@ -247,7 +247,7 @@ export function App() {
     setUiAccentColor(normalized);
   };
 
-  const openSettingsTab = (section: "general" | "recycle-bin" = "general") => {
+  const openSettingsTab = (section: "general" | "recycle-bin" | "replication" = "general") => {
     setSettingsInitialSection(section);
     setTabState((current) => ({
       ...current,

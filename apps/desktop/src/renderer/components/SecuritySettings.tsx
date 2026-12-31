@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import type { BackupCredentialType, SecurityPreferences } from "../../shared/ipc";
+import type {
+  BackupCredentialType,
+  ReplicationDiagnosticsDto,
+  ReplicationRetryResultDto,
+  SecurityPreferences,
+} from "../../shared/ipc";
 import { DEFAULT_ACCENT_COLOR } from "../accent-color";
 import { TrashPage } from "./TrashPage";
 
@@ -104,10 +109,11 @@ const SETTINGS_SECTION_IDS = [
   { key: "appearance", elementId: "settings-appearance" },
   { key: "security", elementId: "settings-security" },
   { key: "recycle-bin", elementId: "settings-recycle-bin" },
+  { key: "replication", elementId: "settings-replication" },
 ] as const;
 
 interface SecuritySettingsProps {
-  initialSection: "general" | "recycle-bin";
+  initialSection: "general" | "recycle-bin" | "replication";
   onOpenRestored: (noteId: string) => Promise<void>;
   autoLockMinutes: number;
   onAutoLockChange: (minutes: number) => void;
@@ -142,6 +148,19 @@ const COPY = {
     securityCopy: "Protect your workspace, manage recovery, and control automatic locking.",
     recycleBinTitle: "Recycle Bin",
     recycleBinCopy: "Restore notes that you have deleted from the workspace.",
+    replicationTitle: "Replication diagnostics",
+    replicationCopy: "Inspect delayed and rejected remote events. Event payloads and note content are never shown here.",
+    replicationPending: "Waiting for dependencies",
+    replicationRejected: "Quarantined events",
+    replicationRefresh: "Refresh diagnostics",
+    replicationRetry: "Retry waiting events",
+    replicationNoRejected: "No rejected remote events.",
+    replicationLoading: "Loading diagnostics…",
+    replicationRetrySummary: "Added {appended} events; {pending} still waiting; {rejected} newly quarantined.",
+    replicationEventId: "Event ID",
+    replicationHlc: "HLC",
+    replicationReason: "Reason",
+    replicationSafetyNote: "Quarantined events remain preserved and are not rewritten or replayed automatically. Retry only rechecks events that are still waiting for dependencies.",
     accessibilityTitle: "Accessibility",
     accessibilityCopy: "Adjust the interface and reading experience to match your needs.",
     hotkeysTitle: "Hotkeys",
@@ -241,6 +260,19 @@ const COPY = {
     securityCopy: "از فضای کاری محافظت کنید، بازیابی را مدیریت کنید و قفل خودکار را تنظیم کنید.",
     recycleBinTitle: "سطل بازیافت",
     recycleBinCopy: "یادداشت‌هایی را که از فضای کاری حذف کرده‌اید بازگردانید.",
+    replicationTitle: "گزارش همگام‌سازی",
+    replicationCopy: "رویدادهای دریافتیِ منتظر یا ردشده را بررسی کنید. محتوای رویداد و متن یادداشت‌ها در این صفحه نمایش داده نمی‌شود.",
+    replicationPending: "در انتظار پیش‌نیاز",
+    replicationRejected: "رویدادهای قرنطینه‌شده",
+    replicationRefresh: "به‌روزرسانی گزارش",
+    replicationRetry: "تلاش دوباره برای رویدادهای منتظر",
+    replicationNoRejected: "رویداد ردشده‌ای وجود ندارد.",
+    replicationLoading: "در حال بارگذاری گزارش…",
+    replicationRetrySummary: "{appended} رویداد ثبت شد؛ {pending} رویداد همچنان منتظر است؛ {rejected} رویداد تازه قرنطینه شد.",
+    replicationEventId: "شناسهٔ رویداد",
+    replicationHlc: "زمان HLC",
+    replicationReason: "علت",
+    replicationSafetyNote: "رویدادهای قرنطینه‌شده نگه‌داری می‌شوند و به‌صورت خودکار بازنویسی یا اجرا نمی‌شوند. تلاش دوباره فقط رویدادهای منتظر پیش‌نیاز را بررسی می‌کند.",
     accessibilityTitle: "دسترس‌پذیری",
     accessibilityCopy: "ظاهر رابط و تجربهٔ خواندن را متناسب با نیاز خود تنظیم کنید.",
     hotkeysTitle: "میان‌برها",
@@ -344,6 +376,7 @@ export function SecuritySettings({
     { ...SETTINGS_SECTION_IDS[3], label: t.appearanceTitle },
     { ...SETTINGS_SECTION_IDS[4], label: t.securityTitle },
     { ...SETTINGS_SECTION_IDS[5], label: t.recycleBinTitle },
+    { ...SETTINGS_SECTION_IDS[6], label: t.replicationTitle },
   ];
   const hotkeyCategories: Array<{ key: HotkeyCategory; label: string }> = [
     { key: "editing", label: t.hotkeysEditing },
@@ -398,6 +431,56 @@ export function SecuritySettings({
   const [busyAction, setBusyAction] = useState<"password" | "enable" | "remove" | "recovery" | "backup" | "restore" | "lock" | "preferences" | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [replicationDiagnostics, setReplicationDiagnostics] = useState<ReplicationDiagnosticsDto | null>(null);
+  const [replicationBusy, setReplicationBusy] = useState(false);
+  const [replicationError, setReplicationError] = useState("");
+  const [replicationMessage, setReplicationMessage] = useState("");
+
+  const refreshReplicationDiagnostics = async (): Promise<void> => {
+    setReplicationBusy(true);
+    setReplicationError("");
+    setReplicationMessage("");
+    try {
+      setReplicationDiagnostics(await window.kos.replication.getDiagnostics());
+    } catch (cause) {
+      setReplicationError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setReplicationBusy(false);
+    }
+  };
+
+  const retryWaitingEvents = async (): Promise<void> => {
+    setReplicationBusy(true);
+    setReplicationError("");
+    setReplicationMessage("");
+    try {
+      const result: ReplicationRetryResultDto = await window.kos.replication.retryPending();
+      setReplicationDiagnostics(await window.kos.replication.getDiagnostics());
+      setReplicationMessage(t.replicationRetrySummary
+        .replace("{appended}", String(result.appended))
+        .replace("{pending}", String(result.pending))
+        .replace("{rejected}", String(result.rejected)));
+    } catch (cause) {
+      setReplicationError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setReplicationBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeSection !== "replication") return;
+    let cancelled = false;
+    setReplicationBusy(true);
+    setReplicationError("");
+    window.kos.replication.getDiagnostics().then((result) => {
+      if (!cancelled) setReplicationDiagnostics(result);
+    }).catch((cause: unknown) => {
+      if (!cancelled) setReplicationError(cause instanceof Error ? cause.message : t.error);
+    }).finally(() => {
+      if (!cancelled) setReplicationBusy(false);
+    });
+    return () => { cancelled = true; };
+  }, [activeSection, t.error]);
 
   const navigateToSection = (section: typeof navigationSections[number]) => {
     setActiveSection(section.key);
@@ -812,6 +895,94 @@ export function SecuritySettings({
               className="security-settings__section security-settings__recycle-bin"
             >
               <TrashPage onOpenRestored={onOpenRestored} language={language} />
+            </section>
+          )}
+
+          {activeSection === "replication" && (
+            <section
+              id="settings-replication"
+              data-testid="settings-section-replication"
+              className="security-settings__section security-settings__replication"
+            >
+              <div className="security-settings__section-heading">
+                <div>
+                  <h2>{t.replicationTitle}</h2>
+                  <p>{t.replicationCopy}</p>
+                </div>
+              </div>
+
+              <div className="security-settings__replication-actions">
+                <button
+                  type="button"
+                  className="security-settings__secondary"
+                  data-testid="replication-refresh"
+                  disabled={replicationBusy}
+                  onClick={() => void refreshReplicationDiagnostics()}
+                >
+                  {t.replicationRefresh}
+                </button>
+                <button
+                  type="button"
+                  className="security-settings__primary"
+                  data-testid="replication-retry-pending"
+                  disabled={replicationBusy || !replicationDiagnostics || replicationDiagnostics.pendingCount === 0}
+                  onClick={() => void retryWaitingEvents()}
+                >
+                  {t.replicationRetry}
+                </button>
+              </div>
+
+              {replicationBusy && <p className="security-settings__message" role="status">{t.replicationLoading}</p>}
+              {replicationError && <p className="security-settings__error" role="alert">{replicationError}</p>}
+              {replicationMessage && <p className="security-settings__message" role="status">{replicationMessage}</p>}
+
+              {replicationDiagnostics && (
+                <>
+                  <div className="security-settings__replication-counts">
+                    <div>
+                      <span>{t.replicationPending}</span>
+                      <strong data-testid="replication-pending-count">{replicationDiagnostics.pendingCount}</strong>
+                    </div>
+                    <div>
+                      <span>{t.replicationRejected}</span>
+                      <strong data-testid="replication-rejected-count">{replicationDiagnostics.rejected.length}</strong>
+                    </div>
+                  </div>
+
+                  <p className="security-settings__replication-note">{t.replicationSafetyNote}</p>
+
+                  {replicationDiagnostics.rejected.length === 0 ? (
+                    <p className="security-settings__replication-empty" data-testid="replication-empty">
+                      {t.replicationNoRejected}
+                    </p>
+                  ) : (
+                    <ol className="security-settings__replication-list" data-testid="replication-rejected-list">
+                      {replicationDiagnostics.rejected.map((item) => (
+                        <li className="security-settings__replication-item" key={item.eventId}>
+                          <div className="security-settings__replication-item-heading">
+                            <strong>{item.eventType}</strong>
+                            <time dateTime={item.rejectedAt}>{item.rejectedAt}</time>
+                          </div>
+                          <dl>
+                            <div>
+                              <dt>{t.replicationEventId}</dt>
+                              <dd><code>{item.eventId}</code></dd>
+                            </div>
+                            <div>
+                              <dt>{t.replicationHlc}</dt>
+                              <dd><code>{item.hlc}</code></dd>
+                            </div>
+                            <div>
+                              <dt>{t.replicationReason}</dt>
+                              <dd>{item.reason}</dd>
+                            </div>
+                          </dl>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </>
+              )}
             </section>
           )}
 

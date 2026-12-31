@@ -7,6 +7,8 @@ export const IPC = {
   deleteNote: "kos:note:delete",
   listTrash: "kos:trash:list",
   restoreNote: "kos:trash:restore",
+  replicationGetDiagnostics: "kos:replication:get-diagnostics",
+  replicationRetryPending: "kos:replication:retry-pending",
   paste: "kos:edit:paste",
   securityStatus: "kos:security:status",
   securityContinueWithoutPassphrase: "kos:security:continue-without-passphrase",
@@ -60,6 +62,27 @@ export interface TrashNoteDto {
   deletedHlc: string;
 }
 
+export interface RejectedRemoteEventSummaryDto {
+  eventId: string;
+  eventType: string;
+  hlc: string;
+  reason: string;
+  rejectedAt: string;
+}
+
+export interface ReplicationDiagnosticsDto {
+  pendingCount: number;
+  rejected: RejectedRemoteEventSummaryDto[];
+}
+
+export interface ReplicationRetryResultDto {
+  appended: number;
+  duplicates: number;
+  pending: number;
+  rejected: number;
+  rejectedDuplicates: number;
+}
+
 export type SecurityStatus =
   | { state: "unprotected"; hasExistingWorkspace: boolean }
   | { state: "setup-required"; hasExistingWorkspace: boolean }
@@ -100,6 +123,10 @@ export interface KosBridge {
   deleteNote(noteId: string): Promise<boolean>;
   listTrash(): Promise<TrashNoteDto[]>;
   restoreNote(noteId: string): Promise<boolean>;
+  replication: {
+    getDiagnostics(): Promise<ReplicationDiagnosticsDto>;
+    retryPending(): Promise<ReplicationRetryResultDto>;
+  };
   security: {
     getStatus(): Promise<SecurityStatus>;
     continueWithoutPassphrase(): Promise<void>;

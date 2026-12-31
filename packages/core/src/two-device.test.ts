@@ -186,6 +186,12 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     expect(receiver.core.replication.listRejected().every((entry) =>
       /causal parent cycle/.test(entry.reason),
     )).toBe(true);
+    const diagnostics = receiver.core.replication.getDiagnostics();
+    expect(diagnostics.pendingCount).toBe(0);
+    expect(diagnostics.rejected).toHaveLength(2);
+    expect(diagnostics.rejected[0]).toHaveProperty("eventType", "item.version_added");
+    expect(diagnostics.rejected[0]).not.toHaveProperty("payload");
+    expect(diagnostics.rejected[0]).not.toHaveProperty("event");
     expect(receiver.core.capture.getNote(note.id)?.title).toBe("Cycle");
     expect(receiver.core.capture.listNoteIds()).toHaveLength(2);
     expect(receiver.storage.readPendingRemoteEvents()).toEqual([]);

@@ -798,10 +798,23 @@ try {
       "Settings always resolve a responsive grid without overflowing");
 
     const settingsNavigation = settings.locator(".security-settings__toc");
-    assert.equal(await settingsNavigation.getByRole("button").count(), 6,
-      "The settings outline contains General, Accessibility, Hotkeys, Appearance, Security and Recycle Bin");
+    assert.equal(await settingsNavigation.getByRole("button").count(), 7,
+      "The settings outline contains General, Accessibility, Hotkeys, Appearance, Security, Recycle Bin and Replication");
     assert.equal(await settingsNavigation.locator('[data-testid="settings-nav-language"]').count(), 0,
       "Language is no longer a standalone settings destination");
+
+    const replicationNavItem = settings.locator('[data-testid="settings-nav-replication"]');
+    await replicationNavItem.click();
+    const replicationSection = settings.locator('[data-testid="settings-section-replication"]');
+    assert.equal(await replicationSection.count(), 1,
+      "Replication diagnostics opens as a dedicated settings section");
+    await replicationSection.locator('[data-testid="replication-pending-count"]').waitFor({ state: "visible" });
+    assert.equal(await replicationSection.locator('[data-testid="replication-pending-count"]').textContent(), "0");
+    assert.equal(await replicationSection.locator('[data-testid="replication-rejected-count"]').textContent(), "0");
+    assert.equal(await replicationSection.locator('[data-testid="replication-empty"]').count(), 1,
+      "A clean workspace reports that no remote events are quarantined");
+    assert.equal(await replicationSection.locator('[data-testid="replication-retry-pending"]').isDisabled(), true,
+      "Retry is disabled when there are no waiting events");
 
     const hotkeysNavItem = settings.locator('[data-testid="settings-nav-hotkeys"]');
     await hotkeysNavItem.click();

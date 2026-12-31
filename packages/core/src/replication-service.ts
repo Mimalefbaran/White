@@ -40,6 +40,19 @@ export interface ReplicationApplyResult extends CommitResult {
 
 type DrainPendingResult = CommitResult & { rejected: number };
 
+export interface RejectedRemoteEventSummary {
+  eventId: string;
+  eventType: DomainEvent["type"];
+  hlc: string;
+  reason: string;
+  rejectedAt: string;
+}
+
+export interface ReplicationDiagnostics {
+  pendingCount: number;
+  rejected: RejectedRemoteEventSummary[];
+}
+
 const BLOB_REFERENCE = /blob:([0-9a-f]{64})/g;
 const BLOB_HASH = /^[0-9a-f]{64}$/;
 const IMAGE_MEDIA_TYPES = new Set<NoteImageMediaType>(["image/webp", "image/png", "image/jpeg"]);
@@ -163,7 +176,21 @@ export class ReplicationService {
     };
   }
 
-  /** Returns preserved, permanently rejected remote events for diagnostics. */
+  /** Returns redacted diagnostics; event payloads and note content never leave the core. */
+  getDiagnostics(): ReplicationDiagnostics {
+    return {
+      pendingCount: this.ctx.storage.readPendingRemoteEvents().length,
+      rejected: this.ctx.storage.readRejectedRemoteEvents().map(({ event, reason, rejectedAt }) => ({
+        eventId: event.eventId,
+        eventType: event.type,
+        hlc: event.hlc,
+        reason,
+        rejectedAt,
+      })),
+    };
+  }
+
+  /** Returns preserved full records to trusted core-level repair and test code only. */
   listRejected(): RejectedRemoteEvent[] {
     return this.ctx.storage.readRejectedRemoteEvents();
   }

@@ -61,6 +61,16 @@ export function registerNoteIpc(core: Core, trustedContents: () => WebContents |
     return core.capture.restoreNote(noteId);
   });
 
+  ipcMain.handle(IPC.replicationGetDiagnostics, (e) => {
+    if (!trusted(e)) throw new Error("Untrusted sender");
+    return core.replication.getDiagnostics();
+  });
+
+  ipcMain.handle(IPC.replicationRetryPending, (e) => {
+    if (!trusted(e)) throw new Error("Untrusted sender");
+    return core.replication.retryPending();
+  });
+
   ipcMain.handle(IPC.saveNote, (e, raw: unknown): SaveNoteResponse => {
     if (!trusted(e)) throw new Error("Untrusted sender");
     const req = parseSaveRequest(raw);
