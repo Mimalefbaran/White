@@ -493,6 +493,97 @@ try {
     assert.equal(calendarLayout.breadcrumbHeight, 46, "The calendar breadcrumb matches the note toolbar height");
     assert.equal(calendarLayout.navButtonWidth, 32, "Breadcrumb navigation targets match the note breadcrumb");
 
+    const hoveredCell = monthGrid.locator(".month-cell").nth(16);
+    await hoveredCell.hover();
+    await win.waitForTimeout(150);
+    const originalCalendarTheme = await win.evaluate(() => document.documentElement.dataset.theme || "dark");
+    const calendarThemeContrast = {};
+    try {
+      for (const themeName of ["dark", "light"]) {
+        await win.evaluate((name) => { document.documentElement.dataset.theme = name; }, themeName);
+        await win.waitForTimeout(150);
+        calendarThemeContrast[themeName] = await win.evaluate(() => {
+          const root = document.documentElement;
+          const hovered = document.querySelector(".month-cell:hover");
+          const outside = document.querySelector(".month-cell--outside");
+          const weekday = document.querySelector(".month-weekday");
+          const calendar = document.querySelector(".calendar-main--embedded");
+          if (!(hovered instanceof HTMLElement) || !(outside instanceof HTMLElement) ||
+              !(weekday instanceof HTMLElement) || !(calendar instanceof HTMLElement)) {
+            throw new Error("Calendar contrast probes could not find their target elements");
+          }
+
+          const workProbe = document.createElement("div");
+          workProbe.className = "month-event month-event--event month-event--work";
+          workProbe.textContent = "Work event";
+          const gameProbe = document.createElement("div");
+          gameProbe.className = "month-event month-event--event month-event--game";
+          gameProbe.textContent = "Game event";
+          const taskProbe = document.createElement("div");
+          taskProbe.className = "month-event month-event--task";
+          taskProbe.textContent = "Task item";
+          hovered.append(workProbe, gameProbe, taskProbe);
+
+          const rgb = (value) => {
+            const channels = value.match(/[\\d.]+/g)?.slice(0, 3).map(Number);
+            if (!channels || channels.length !== 3) throw new Error("Unexpected computed color: " + value);
+            return channels.map((channel) => channel / 255);
+          };
+          const luminance = (value) => {
+            const channels = rgb(value).map((channel) =>
+              channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
+            );
+            return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+          };
+          const contrast = (foreground, background) => {
+            const first = luminance(foreground);
+            const second = luminance(background);
+            return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+          };
+          const style = (element) => getComputedStyle(element);
+          const mainBackground = style(calendar).backgroundColor;
+          const outsideBackground = style(outside).backgroundColor;
+          const hoveredStyle = style(hovered);
+          const workStyle = style(workProbe);
+          const gameStyle = style(gameProbe);
+          const taskStyle = style(taskProbe);
+          const metrics = {
+            weekday: contrast(style(weekday).color, mainBackground),
+            outsideDate: contrast(style(outside.querySelector(".month-date")).color, outsideBackground),
+            task: contrast(taskStyle.color, mainBackground),
+            workEvent: contrast(workStyle.color, workStyle.backgroundColor),
+            gameEvent: contrast(gameStyle.color, gameStyle.backgroundColor),
+            hoverAccent: contrast(hoveredStyle.borderLeftColor, hoveredStyle.backgroundColor),
+            hoverBorderWidth: hoveredStyle.borderLeftWidth,
+            hoverBorderColor: hoveredStyle.borderLeftColor,
+            hoverBackground: hoveredStyle.backgroundColor,
+            baseBackground: mainBackground,
+            outsideBackground,
+          };
+          workProbe.remove();
+          gameProbe.remove();
+          taskProbe.remove();
+          return metrics;
+        });
+      }
+    } finally {
+      await win.evaluate((name) => { document.documentElement.dataset.theme = name; }, originalCalendarTheme);
+      await win.waitForTimeout(150);
+    }
+    for (const [themeName, contrast] of Object.entries(calendarThemeContrast)) {
+      assert.ok(contrast.weekday >= 4.5, themeName + " weekday labels must meet WCAG AA: " + JSON.stringify(contrast));
+      assert.ok(contrast.outsideDate >= 4.5, themeName + " dates outside the month must meet WCAG AA: " + JSON.stringify(contrast));
+      assert.ok(contrast.task >= 4.5, themeName + " task labels must meet WCAG AA: " + JSON.stringify(contrast));
+      assert.ok(contrast.workEvent >= 4.5, themeName + " work-event labels must meet WCAG AA: " + JSON.stringify(contrast));
+      assert.ok(contrast.gameEvent >= 4.5, themeName + " game-event labels must meet WCAG AA: " + JSON.stringify(contrast));
+      assert.ok(contrast.hoverAccent >= 3, themeName + " hover accent must meet non-text contrast: " + JSON.stringify(contrast));
+      assert.equal(contrast.hoverBorderWidth, "2px", themeName + " hovered cells retain the 2px accent border");
+      assert.notEqual(contrast.hoverBackground, contrast.baseBackground,
+        themeName + " hover surface must be distinct from the calendar background");
+      assert.notEqual(contrast.outsideBackground, contrast.baseBackground,
+        themeName + " outside-month cells must remain visually distinct");
+    }
+
     const initialMonth = (await win.locator(".calendar-heading h1").textContent())?.trim();
     assert.ok(initialMonth);
     await win.getByRole("button", { name: "Previous month" }).click();
