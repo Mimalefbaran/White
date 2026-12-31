@@ -310,6 +310,61 @@ export function storageContract(name: string, make: () => StoragePort): void {
       s.close();
     });
 
+    it("commits corrective versions as new immutable events with one recovery per rejected source", () => {
+      const s = make(); const b = builder();
+      const created = b.created("Original") as Extract<DomainEvent, { type: "item.created" }>;
+      s.commit([created]);
+      const sourceRejectedEventId = b.newId();
+      const sourceVersionId = b.newId();
+      const recovered: DomainEvent = {
+        eventId: b.newId(),
+        workspaceId: b.workspaceId,
+        deviceId: b.deviceId,
+        hlc: b.clock.tick(),
+        actor: "user",
+        type: "item.version_recovered",
+        schemaVersion: 1,
+        payload: {
+          itemId: created.payload.itemId,
+          sourceRejectedEventId,
+          sourceVersionId,
+          version: {
+            versionId: b.newId(),
+            contentHash: "recovered-hash",
+            bodyRef: "{}",
+            parentVersionId: created.payload.version.versionId,
+          },
+        },
+      };
+
+      expect(s.commit([recovered])).toEqual({ appended: 1, duplicates: 0 });
+      expect(s.getRecoveredRemoteEvent(sourceRejectedEventId)).toMatchObject({
+        sourceRejectedEventId,
+        recoveryEventId: recovered.eventId,
+        itemId: created.payload.itemId,
+        sourceVersionId,
+        versionId: recovered.payload.version.versionId,
+        parentVersionId: created.payload.version.versionId,
+        hlc: recovered.hlc,
+      });
+      expect(s.listVersions(created.payload.itemId)).toHaveLength(2);
+      expect(s.commit([recovered])).toEqual({ appended: 0, duplicates: 1 });
+
+      const conflictingRecovery: DomainEvent = {
+        ...recovered,
+        eventId: b.newId(),
+        hlc: b.clock.tick(),
+        payload: {
+          ...recovered.payload,
+          version: { ...recovered.payload.version, versionId: b.newId() },
+        },
+      };
+      expect(() => s.commit([conflictingRecovery])).toThrow();
+      expect(s.readEvents(0).map((stored) => stored.eventId)).toEqual([created.eventId, recovered.eventId]);
+      expect(s.getRecoveredRemoteEvent(sourceRejectedEventId)?.recoveryEventId).toBe(recovered.eventId);
+      s.close();
+    });
+
     it("keeps staged events when a pending commit fails atomically", () => {
       const s = make(); const b = builder();
       const good = b.created("Good");
