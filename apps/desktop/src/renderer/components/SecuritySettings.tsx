@@ -811,12 +811,6 @@ export function SecuritySettings({
               data-testid="settings-section-recycle-bin"
               className="security-settings__section security-settings__recycle-bin"
             >
-              <div className="security-settings__section-heading">
-                <div>
-                  <h2>{t.recycleBinTitle}</h2>
-                  <p>{t.recycleBinCopy}</p>
-                </div>
-              </div>
               <TrashPage onOpenRestored={onOpenRestored} language={language} />
             </section>
           )}
