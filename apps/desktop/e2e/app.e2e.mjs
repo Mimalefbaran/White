@@ -1496,7 +1496,8 @@ try {
     });
     await chooser.setFiles({ name: "replacement.png", mimeType: "image/png", buffer: Buffer.from(replacement, "base64") });
     await win.waitForFunction(() => {
-      const element = document.querySelector(".page-image:last-of-type");
+      const elements = document.querySelectorAll(".page-image");
+      const element = elements.item(elements.length - 1);
       const image = element?.querySelector("img.page-image__content");
       return image instanceof HTMLImageElement && image.complete && image.naturalWidth === 64 && element?.getAttribute("aria-label") === "replacement.png";
     });
