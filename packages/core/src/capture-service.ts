@@ -325,7 +325,9 @@ export class CaptureService {
     }
   }
 
-  private append(e: Pick<Extract<DomainEvent, { type: "item.created" | "item.version_added" | "item.deleted" }>, "type" | "payload">): DomainEvent {
+  private append<T extends DomainEvent["type"]>(
+    e: Pick<Extract<DomainEvent, { type: T }>, "type" | "payload">,
+  ): Extract<DomainEvent, { type: T }> {
     const event = {
       eventId: this.ctx.ids.newId(),
       workspaceId: this.ctx.workspaceId,
@@ -334,7 +336,7 @@ export class CaptureService {
       actor: ACTOR_USER,
       schemaVersion: 1,
       ...e,
-    } as DomainEvent;
+    } as Extract<DomainEvent, { type: T }>;
     this.ctx.storage.commit([event]);
     return event;
   }
