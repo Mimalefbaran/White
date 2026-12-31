@@ -1593,21 +1593,6 @@ export function PageImageElement({
           <button
             type="button"
             role="menuitem"
-            onClick={() => {
-              setContextMenu(null);
-              setCoverSubmenuOpen(false);
-              setVerticalSubmenuOpen(false);
-              replaceInputRef.current?.click();
-            }}
-          >
-            <span className="page-image-context-menu__item-main">
-              <Glyph icon={RefreshCw} size={18} />
-              <span>Replace image</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
             disabled={Boolean(image.locked)}
             onClick={() => {
               setContextMenu(null);
@@ -1620,6 +1605,21 @@ export function PageImageElement({
             <span className="page-image-context-menu__item-main">
               <Glyph icon={Crop} size={18} />
               <span>{cropping ? "Exit crop mode" : "Edit image"}</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setContextMenu(null);
+              setCoverSubmenuOpen(false);
+              setVerticalSubmenuOpen(false);
+              replaceInputRef.current?.click();
+            }}
+          >
+            <span className="page-image-context-menu__item-main">
+              <Glyph icon={RefreshCw} size={18} />
+              <span>Replace image</span>
             </span>
           </button>
           <button
