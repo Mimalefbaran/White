@@ -82,6 +82,7 @@ export function storageContract(name: string, make: () => StoragePort): void {
       expect(item.headVersionId).toBe(payload.version.versionId);
       expect(item.workspaceId).toBe(b.workspaceId);
       expect(item.deletedHlc).toBeNull();
+      expect(item.lifecycleHlc).toBe(e.hlc);
       expect(s.getVersion(payload.version.versionId)?.contentHash).toBe(payload.version.contentHash);
       expect(s.listItems().map((i) => i.id)).toEqual([payload.itemId]);
       s.close();
@@ -105,7 +106,28 @@ export function storageContract(name: string, make: () => StoragePort): void {
       expect(s.commit([deleted])).toEqual({ appended: 1, duplicates: 0 });
       expect(s.getItem(created.payload.itemId)?.deletedHlc).toBe(deleted.hlc);
       expect(s.listVersions(created.payload.itemId)).toHaveLength(1);
-      expect(s.readEvents(0).map((event) => event.type)).toEqual(["item.created", "item.deleted"]);
+
+      const restored: DomainEvent = {
+        eventId: b.newId(),
+        workspaceId: b.workspaceId,
+        deviceId: b.deviceId,
+        hlc: b.clock.tick(),
+        actor: "user",
+        type: "item.restored",
+        schemaVersion: 1,
+        payload: { itemId: created.payload.itemId },
+      };
+      expect(s.commit([restored])).toEqual({ appended: 1, duplicates: 0 });
+
+      // A newly-delivered event carrying the older delete HLC must not undo restore.
+      const staleDelete: DomainEvent = { ...deleted, eventId: b.newId() };
+      expect(s.commit([staleDelete])).toEqual({ appended: 1, duplicates: 0 });
+      expect(s.getItem(created.payload.itemId)?.deletedHlc).toBeNull();
+      expect(s.getItem(created.payload.itemId)?.lifecycleHlc).toBe(restored.hlc);
+      expect(s.listVersions(created.payload.itemId)).toHaveLength(1);
+      expect(s.readEvents(0).map((event) => event.type)).toEqual([
+        "item.created", "item.deleted", "item.restored", "item.deleted",
+      ]);
       expect(s.commit([deleted])).toEqual({ appended: 0, duplicates: 1 });
       s.close();
     });
