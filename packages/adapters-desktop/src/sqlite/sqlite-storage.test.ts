@@ -141,6 +141,7 @@ describe("SqliteStorage: content-addressed blobs", () => {
     const ids = createUuidV7Generator({ nowMs: () => now++, randomBytes });
     const workspaceId = ids();
     const deviceId = ids();
+    const clock = createHlcClock(deviceId, () => now++);
     const storage = SqliteStorage.open({ path, blobDir });
 
     const referencedHashes: string[] = [];
