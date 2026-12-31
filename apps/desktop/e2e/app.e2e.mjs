@@ -168,6 +168,25 @@ try {
     assert.equal(await win.inputValue(".note-title"), "Untitled");
   });
 
+  await step("a note can be moved to Trash and restored without losing its content", async () => {
+    const originalTitle = await win.inputValue(".note-title");
+    await win.getByRole("button", { name: "Move to Trash" }).click();
+    await win.getByRole("heading", { name: "Trash" }).waitFor({ state: "visible" });
+
+    const trashed = win.locator(".trash-list__item");
+    await trashed.first().waitFor({ state: "visible" });
+    assert.equal(await trashed.count(), 1, "The deleted note appears in Trash");
+    assert.ok((await trashed.first().textContent() ?? "").includes(originalTitle),
+      "Trash shows the title of the deleted note");
+
+    await trashed.first().getByRole("button", { name: "Restore" }).click();
+    await win.locator(".note-body").waitFor({ state: "visible" });
+    assert.equal(await win.inputValue(".note-title"), originalTitle,
+      "Restoring returns the original note to the editor");
+    assert.equal(await win.locator(".trash-list__item").count(), 0,
+      "The restored note is removed from Trash");
+  });
+
   await step("passphrase protection can be enabled later from Settings", async () => {
     await win.getByRole("button", { name: "Settings" }).click();
     const settings = win.locator(".security-settings");
