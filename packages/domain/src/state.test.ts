@@ -21,6 +21,10 @@ const editB: DomainEvent = {
   eventId: id(102), workspaceId: id(2), deviceId: id(4), hlc: h(3000, 4), actor: "user",
   type: "item.version_added", schemaVersion: 1, payload: { itemId: id(10), version: v(13, 11) },
 };
+const deletion: DomainEvent = {
+  eventId: id(103), workspaceId: id(2), deviceId: id(3), hlc: h(4000, 3), actor: "user",
+  type: "item.deleted", schemaVersion: 1, payload: { itemId: id(10) },
+};
 
 describe("fold", () => {
   it("picks the version with the greatest HLC as head", () => {
@@ -37,7 +41,16 @@ describe("fold", () => {
     expect(Object.keys(fold([created, editA, editB]).items[id(10)]!.versions)).toHaveLength(3);
   });
 
-  it("rejects a version for an item that was never created", () => {
+  it("replays tombstones deterministically and preserves the deletion HLC", () => {
+    const x = fold([created, editA, editB, deletion]);
+    const y = fold([deletion, editB, created, editA, deletion]);
+    expect(y).toEqual(x);
+    expect(x.items[id(10)]!.deletedHlc).toBe(deletion.hlc);
+    expect(Object.keys(x.items[id(10)]!.versions)).toHaveLength(3);
+  });
+
+  it("rejects a version or deletion for an item that was never created", () => {
     expect(() => fold([editA])).toThrow(/before item.created/);
+    expect(() => fold([deletion])).toThrow(/before item.created/);
   });
 });
