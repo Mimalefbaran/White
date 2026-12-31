@@ -749,6 +749,20 @@ export function App() {
     }
   };
 
+  const createSplitNote = async () => {
+    try {
+      await splitNoteFlushRef.current?.();
+      const created = await window.kos.createNote();
+      setNoteSummaries((current) => [
+        ...current.filter((item) => item.id !== created.id),
+        created,
+      ]);
+      setSplitNoteId(created.id);
+    } catch (error) {
+      setNoteActionError(error instanceof Error ? error.message : "Could not create the second note.");
+    }
+  };
+
   const toggleSplitView = () => {
     if (splitNoteId) {
       void closeSplitView();
@@ -756,6 +770,7 @@ export function App() {
     }
     const candidate = noteSummaries.find((item) => item.id !== note.id);
     if (candidate) setSplitNoteId(candidate.id);
+    else void createSplitNote();
   };
 
   const currentMainContent = isSettingsActive ? (
@@ -933,7 +948,7 @@ export function App() {
         onCloseTab={closeTab}
         onNewTab={openNewTab}
         splitViewActive={splitNoteId !== null}
-        splitViewAvailable={noteSummaries.some((item) => item.id !== note.id)}
+        splitViewAvailable={tabState.activeTab === "note"}
         onToggleSplitView={toggleSplitView}
       />
       <RightSidebarToggle />
@@ -953,6 +968,7 @@ export function App() {
               currentNoteId={note.id}
               notes={noteSummaries}
               onSelectNote={(nextId) => { void selectSplitNote(nextId); }}
+              onCreateNote={() => { void createSplitNote(); }}
               onClose={() => { void closeSplitView(); }}
               onRegisterFlush={registerSplitFlush}
             />
