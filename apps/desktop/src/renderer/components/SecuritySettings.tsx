@@ -164,6 +164,14 @@ const COPY = {
     reduceMotionCopy: "Minimize animations and transitions across the workspace.",
     passwordTitle: "Master passphrase",
     passwordCopy: "Change the passphrase that protects this workspace. Your encrypted database does not need to be rewritten.",
+    passphraseEnabledTitle: "Passphrase protection",
+    passphraseEnabledCopy: "Encrypt this workspace and ask for your master passphrase when the app opens.",
+    enablePassphrase: "Enable passphrase protection",
+    passphraseEnabledMessage: "Passphrase protection is enabled. Save your Recovery Key before dismissing it.",
+    disablePassphrase: "Turn off passphrase protection",
+    passphraseDisabledMessage: "Passphrase protection is turned off. Your notes remain on this device.",
+    disablePassphraseWarning: "The workspace database and encrypted snapshots will be decrypted. Anyone with access to this device may be able to read your notes. Continue?",
+    passphraseRequiredForBackup: "Encrypted backups and Recovery Key management are available when passphrase protection is enabled.",
     current: "Current passphrase",
     next: "New passphrase",
     confirm: "Confirm new passphrase",
@@ -253,6 +261,14 @@ const COPY = {
     reduceMotionCopy: "انیمیشن‌ها و تغییرات حرکتی رابط را به حداقل برسانید.",
     passwordTitle: "گذرواژهٔ اصلی",
     passwordCopy: "گذرواژهٔ محافظ فضای کاری را تغییر دهید. دیتابیس رمزنگاری‌شده نیازی به رمزنگاری مجدد ندارد.",
+    passphraseEnabledTitle: "محافظت با عبارت عبور",
+    passphraseEnabledCopy: "فضای کاری را رمزنگاری کنید تا برنامه هنگام اجرا عبارت عبور اصلی را درخواست کند.",
+    enablePassphrase: "فعال‌کردن محافظت با عبارت عبور",
+    passphraseEnabledMessage: "محافظت با عبارت عبور فعال شد. پیش از بستن این پیام، کلید بازیابی را ذخیره کنید.",
+    disablePassphrase: "غیرفعال‌کردن محافظت با عبارت عبور",
+    passphraseDisabledMessage: "محافظت با عبارت عبور غیرفعال شد. یادداشت‌های شما روی همین دستگاه باقی می‌مانند.",
+    disablePassphraseWarning: "پایگاه دادهٔ فضای کاری و snapshotهای رمزنگاری‌شده رمزگشایی می‌شوند. هر فردی که به این دستگاه دسترسی داشته باشد ممکن است بتواند یادداشت‌ها را بخواند. ادامه می‌دهید؟",
+    passphraseRequiredForBackup: "پشتیبان رمزنگاری‌شده و مدیریت کلید بازیابی، پس از فعال‌کردن محافظت با عبارت عبور در دسترس هستند.",
     current: "گذرواژهٔ فعلی",
     next: "گذرواژهٔ جدید",
     confirm: "تکرار گذرواژهٔ جدید",
@@ -355,6 +371,7 @@ export function SecuritySettings({
     }))
     .filter((category) => category.items.length > 0);
   const [preferences, setPreferences] = useState<SecurityPreferences>({
+    passphraseEnabled: false,
     autoLockMinutes,
   });
   const [accessibility, setAccessibility] = useState<AccessibilityPreferences>(readAccessibilityPreferences);
@@ -367,7 +384,7 @@ export function SecuritySettings({
   const [restoreCredentialType, setRestoreCredentialType] = useState<BackupCredentialType>("password");
   const [restoreCredential, setRestoreCredential] = useState("");
   const [busy, setBusy] = useState(false);
-  const [busyAction, setBusyAction] = useState<"password" | "recovery" | "backup" | "restore" | "lock" | "preferences" | null>(null);
+  const [busyAction, setBusyAction] = useState<"password" | "enable" | "remove" | "recovery" | "backup" | "restore" | "lock" | "preferences" | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -426,6 +443,37 @@ export function SecuritySettings({
       setNewPassword("");
       setConfirmPassword("");
       setMessage(t.savedPassword);
+    });
+  };
+
+  const handleEnablePassphrase = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (newPassword !== confirmPassword) {
+      setError(t.mismatch);
+      return;
+    }
+    await run("enable", async () => {
+      const result = await window.kos.security.setup(newPassword);
+      setRecoveryKey(result.recoveryKey);
+      setRecoverySaved(false);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      const next = await window.kos.security.getPreferences();
+      setPreferences(next);
+      onAutoLockChange(next.autoLockMinutes);
+      setMessage(t.passphraseEnabledMessage);
+    });
+  };
+
+  const handleDisablePassphrase = async () => {
+    if (!currentPassword || !window.confirm(t.disablePassphraseWarning)) return;
+    await run("remove", async () => {
+      await window.kos.security.removePassphrase(currentPassword);
+      setCurrentPassword("");
+      setPreferences({ passphraseEnabled: false, autoLockMinutes: 0 });
+      onAutoLockChange(0);
+      setMessage(t.passphraseDisabledMessage);
     });
   };
 
@@ -755,66 +803,114 @@ export function SecuritySettings({
               <section id="settings-password" data-testid="settings-security-password" className="security-settings__security-group">
                 <div className="security-settings__section-heading">
                   <div>
-                    <h3>{t.passwordTitle}</h3>
-                    <p>{t.passwordCopy}</p>
+                    <h3>{preferences.passphraseEnabled ? t.passwordTitle : t.passphraseEnabledTitle}</h3>
+                    <p>{preferences.passphraseEnabled ? t.passwordCopy : t.passphraseEnabledCopy}</p>
                   </div>
                 </div>
-                <form className="security-settings__form" onSubmit={(event) => void handlePasswordChange(event)}>
-                  <label htmlFor="settings-current-password">{t.current}</label>
-                  <input
-                    id="settings-current-password"
-                    data-testid="settings-current-password"
-                    type={showPassphrases ? "text" : "password"}
-                    autoComplete="current-password"
-                    required
-                    maxLength={1024}
-                    value={currentPassword}
-                    onChange={(event) => setCurrentPassword(event.target.value)}
-                  />
-                  <div className="security-settings__form-grid">
-                    <div>
-                      <label htmlFor="settings-new-password">{t.next}</label>
+                {preferences.passphraseEnabled ? (
+                  <>
+                    <form className="security-settings__form" onSubmit={(event) => void handlePasswordChange(event)}>
+                      <label htmlFor="settings-current-password">{t.current}</label>
                       <input
-                        id="settings-new-password"
-                        data-testid="settings-new-password"
+                        id="settings-current-password"
+                        data-testid="settings-current-password"
                         type={showPassphrases ? "text" : "password"}
-                        autoComplete="new-password"
-                        minLength={12}
-                        maxLength={1024}
+                        autoComplete="current-password"
                         required
-                        value={newPassword}
-                        onChange={(event) => setNewPassword(event.target.value)}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="settings-confirm-password">{t.confirm}</label>
-                      <input
-                        id="settings-confirm-password"
-                        data-testid="settings-confirm-password"
-                        type={showPassphrases ? "text" : "password"}
-                        autoComplete="new-password"
-                        minLength={12}
                         maxLength={1024}
-                        required
-                        value={confirmPassword}
-                        onChange={(event) => setConfirmPassword(event.target.value)}
+                        value={currentPassword}
+                        onChange={(event) => setCurrentPassword(event.target.value)}
                       />
+                      <div className="security-settings__form-grid">
+                        <div>
+                          <label htmlFor="settings-new-password">{t.next}</label>
+                          <input
+                            id="settings-new-password"
+                            data-testid="settings-new-password"
+                            type={showPassphrases ? "text" : "password"}
+                            autoComplete="new-password"
+                            minLength={12}
+                            maxLength={1024}
+                            required
+                            value={newPassword}
+                            onChange={(event) => setNewPassword(event.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="settings-confirm-password">{t.confirm}</label>
+                          <input
+                            id="settings-confirm-password"
+                            data-testid="settings-confirm-password"
+                            type={showPassphrases ? "text" : "password"}
+                            autoComplete="new-password"
+                            minLength={12}
+                            maxLength={1024}
+                            required
+                            value={confirmPassword}
+                            onChange={(event) => setConfirmPassword(event.target.value)}
+                          />
+                        </div>
+                      </div>
+                      <label className="security-settings__checkbox security-settings__show-password">
+                        <input type="checkbox" checked={showPassphrases} onChange={(event) => setShowPassphrases(event.target.checked)} />
+                        <span>{showPassphrases ? t.hidePassphrases : t.showPassphrases}</span>
+                      </label>
+                      <p className="security-settings__detail">{t.passwordPolicy}</p>
+                      <button className="security-settings__primary" type="submit" disabled={busy || !currentPassword || !newPassword || !confirmPassword}>
+                        {busyAction === "password" ? t.changing : t.updatePassword}
+                      </button>
+                    </form>
+                    <div className="security-settings__inline-action">
+                      <button type="button" className="security-settings__secondary" onClick={() => void handleRecoveryRotation()} disabled={busy || !currentPassword}>
+                        {busyAction === "recovery" ? t.rotating : t.rotate}
+                      </button>
+                      <button type="button" className="security-settings__secondary" onClick={() => void handleDisablePassphrase()} disabled={busy || !currentPassword}>
+                        {busyAction === "remove" ? t.working : t.disablePassphrase}
+                      </button>
                     </div>
-                  </div>
-                  <label className="security-settings__checkbox security-settings__show-password">
-                    <input type="checkbox" checked={showPassphrases} onChange={(event) => setShowPassphrases(event.target.checked)} />
-                    <span>{showPassphrases ? t.hidePassphrases : t.showPassphrases}</span>
-                  </label>
-                  <p className="security-settings__detail">{t.passwordPolicy}</p>
-                  <button className="security-settings__primary" type="submit" disabled={busy || !currentPassword || !newPassword || !confirmPassword}>
-                    {busyAction === "password" ? t.changing : t.updatePassword}
-                  </button>
-                </form>
-                <div className="security-settings__inline-action">
-                  <button type="button" className="security-settings__secondary" onClick={() => void handleRecoveryRotation()} disabled={busy || !currentPassword}>
-                    {busyAction === "recovery" ? t.rotating : t.rotate}
-                  </button>
-                </div>
+                  </>
+                ) : (
+                  <form className="security-settings__form" onSubmit={(event) => void handleEnablePassphrase(event)}>
+                    <div className="security-settings__form-grid">
+                      <div>
+                        <label htmlFor="settings-new-password">{t.next}</label>
+                        <input
+                          id="settings-new-password"
+                          data-testid="settings-new-password"
+                          type={showPassphrases ? "text" : "password"}
+                          autoComplete="new-password"
+                          minLength={12}
+                          maxLength={1024}
+                          required
+                          value={newPassword}
+                          onChange={(event) => setNewPassword(event.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="settings-confirm-password">{t.confirm}</label>
+                        <input
+                          id="settings-confirm-password"
+                          data-testid="settings-confirm-password"
+                          type={showPassphrases ? "text" : "password"}
+                          autoComplete="new-password"
+                          minLength={12}
+                          maxLength={1024}
+                          required
+                          value={confirmPassword}
+                          onChange={(event) => setConfirmPassword(event.target.value)}
+                        />
+                      </div>
+                    </div>
+                    <label className="security-settings__checkbox security-settings__show-password">
+                      <input type="checkbox" checked={showPassphrases} onChange={(event) => setShowPassphrases(event.target.checked)} />
+                      <span>{showPassphrases ? t.hidePassphrases : t.showPassphrases}</span>
+                    </label>
+                    <p className="security-settings__detail">{t.passwordPolicy}</p>
+                    <button className="security-settings__primary" type="submit" disabled={busy || !newPassword || !confirmPassword}>
+                      {busyAction === "enable" ? t.changing : t.enablePassphrase}
+                    </button>
+                  </form>
+                )}
                 {recoveryKey && (
                   <div className="security-settings__recovery">
                     <p>{t.recoveryTitle}</p>
@@ -853,7 +949,7 @@ export function SecuritySettings({
                   aria-label={t.autoTitle}
                   data-testid="settings-auto-lock"
                   value={preferences.autoLockMinutes}
-                  disabled={busy}
+                  disabled={busy || !preferences.passphraseEnabled}
                   onChange={(event) => void handlePreferencesChange(Number(event.target.value))}
                 >
                   <option value={0}>{t.never}</option>
@@ -864,6 +960,8 @@ export function SecuritySettings({
                   <option value={30}>{t.thirty}</option>
                 </select>
               </section>
+              {preferences.passphraseEnabled ? (
+                <>
               <section id="settings-backup" data-testid="settings-security-backup" className="security-settings__security-group">
                 <div className="security-settings__section-heading">
                   <div>
@@ -914,6 +1012,10 @@ export function SecuritySettings({
                   {busyAction === "lock" ? t.working : t.lock}
                 </button>
               </footer>
+                </>
+              ) : (
+                <p className="security-settings__detail">{t.passphraseRequiredForBackup}</p>
+              )}
             </section>
           )}
 

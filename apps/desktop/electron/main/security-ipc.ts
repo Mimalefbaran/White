@@ -16,6 +16,7 @@ import {
   getWorkspaceSecurityPreferences,
   getWorkspaceSecurityStatus,
   recoverWorkspace,
+  removeWorkspacePassphrase,
   rotateRecoveryKey,
   setupWorkspace,
   startFreshWorkspace,
@@ -32,7 +33,7 @@ export interface SecurityIpcOptions {
   workspaceDir: string;
   trustedContents: () => WebContents | undefined;
   isWorkspaceUnlocked: () => boolean;
-  onWorkspaceUnlocked: (databaseKey: Buffer) => void;
+  onWorkspaceUnlocked: (databaseKey: Buffer | undefined) => void;
   flushWorkspace: () => Promise<void>;
   deactivateWorkspace: () => void;
   copyDatabaseKey: () => Buffer | undefined;
@@ -65,18 +66,44 @@ export function registerSecurityIpc(options: SecurityIpcOptions): void {
     return getWorkspaceSecurityStatus(options.workspaceDir, options.isWorkspaceUnlocked());
   });
 
+  ipcMain.handle(IPC.securityContinueWithoutPassphrase, (event): void => {
+    if (!trusted(event)) throw new Error("Untrusted sender");
+    if (options.isWorkspaceUnlocked()) return;
+    const status = getWorkspaceSecurityStatus(options.workspaceDir);
+    if (status.state !== "unprotected") {
+      throw new Error("This workspace already has passphrase protection configured.");
+    }
+    options.onWorkspaceUnlocked(undefined);
+  });
+
   ipcMain.handle(IPC.securitySetup, async (event, rawPassword: unknown): Promise<SecuritySetupResponse> => {
     if (!trusted(event)) throw new Error("Untrusted sender");
-    if (options.isWorkspaceUnlocked()) throw new Error("The workspace is already unlocked.");
     if (typeof rawPassword !== "string") throw new Error("Enter a master passphrase.");
+    const alreadyUnlocked = options.isWorkspaceUnlocked();
+    if (getWorkspaceSecurityStatus(options.workspaceDir).state !== "unprotected") {
+      throw new Error("Workspace security is already configured. Unlock or recover it instead.");
+    }
 
     return withOperation(async () => {
-      const result = await setupWorkspace(options.workspaceDir, rawPassword);
+      let workspaceClosed = false;
+      if (alreadyUnlocked) {
+        await options.flushWorkspace();
+        options.deactivateWorkspace();
+        workspaceClosed = true;
+      }
       try {
-        options.onWorkspaceUnlocked(result.databaseKey);
-        return { recoveryKey: result.recoveryKey };
-      } finally {
-        result.databaseKey.fill(0);
+        const result = await setupWorkspace(options.workspaceDir, rawPassword);
+        try {
+          options.onWorkspaceUnlocked(result.databaseKey);
+          return { recoveryKey: result.recoveryKey };
+        } finally {
+          result.databaseKey.fill(0);
+        }
+      } catch (error) {
+        if (workspaceClosed && getWorkspaceSecurityStatus(options.workspaceDir).state === "unprotected") {
+          options.onWorkspaceUnlocked(undefined);
+        }
+        throw error;
       }
     });
   });
@@ -133,6 +160,28 @@ export function registerSecurityIpc(options: SecurityIpcOptions): void {
     },
   );
 
+  ipcMain.handle(IPC.securityRemovePassphrase, async (event, rawPassword: unknown): Promise<void> => {
+    if (!trusted(event)) throw new Error("Untrusted sender");
+    requireUnlocked();
+    if (typeof rawPassword !== "string") throw new Error("Enter your current master passphrase.");
+
+    await withOperation(async () => {
+      await options.flushWorkspace();
+      const activeKey = options.copyDatabaseKey();
+      options.deactivateWorkspace();
+      try {
+        await removeWorkspacePassphrase(options.workspaceDir, rawPassword);
+        options.onWorkspaceUnlocked(undefined);
+        options.notifyWorkspaceReload();
+      } catch (error) {
+        if (activeKey) options.onWorkspaceUnlocked(activeKey);
+        throw error;
+      } finally {
+        activeKey?.fill(0);
+      }
+    });
+  });
+
   ipcMain.handle(IPC.securityGetPreferences, (event): SecurityPreferences => {
     if (!trusted(event)) throw new Error("Untrusted sender");
     requireUnlocked();
@@ -154,7 +203,7 @@ export function registerSecurityIpc(options: SecurityIpcOptions): void {
       }
       const preferences = { autoLockMinutes: rawPreferences.autoLockMinutes };
       updateWorkspaceSecurityPreferences(options.workspaceDir, preferences);
-      return preferences;
+      return { ...preferences, passphraseEnabled: true };
     },
   );
 

@@ -8,7 +8,9 @@ const bridge: KosBridge = {
   saveNote: (request) => ipcRenderer.invoke(IPC.saveNote, request),
   security: {
     getStatus: () => ipcRenderer.invoke(IPC.securityStatus),
+    continueWithoutPassphrase: () => ipcRenderer.invoke(IPC.securityContinueWithoutPassphrase),
     setup: (masterPassword) => ipcRenderer.invoke(IPC.securitySetup, masterPassword),
+    removePassphrase: (currentPassword) => ipcRenderer.invoke(IPC.securityRemovePassphrase, currentPassword),
     unlock: (masterPassword) => ipcRenderer.invoke(IPC.securityUnlock, masterPassword),
     recover: (recoveryKey, newMasterPassword) =>
       ipcRenderer.invoke(IPC.securityRecover, recoveryKey, newMasterPassword),

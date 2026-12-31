@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -6,7 +6,9 @@ import { SqliteStorage } from "@kos/adapters-desktop";
 import {
   changeMasterPassword,
   getWorkspaceSecurityPreferences,
+  getWorkspaceSecurityStatus,
   recoverWorkspace,
+  removeWorkspacePassphrase,
   rotateRecoveryKey,
   setupWorkspace,
   unlockWorkspace,
@@ -95,15 +97,58 @@ describe("workspace security management", () => {
     }
   }, 15_000);
 
+  it("removes passphrase protection while preserving the workspace and encrypted snapshots", async () => {
+    const setup = await setupWorkspace(workspaceDir, MASTER);
+    try {
+      const databasePath = join(workspaceDir, "core.db");
+      const snapshotPath = join(workspaceDir, "snapshots", "before-disable.db");
+      const storage = SqliteStorage.open({
+        path: databasePath,
+        snapshotDir: join(workspaceDir, "snapshots"),
+        encryptionKey: setup.databaseKey,
+      });
+      storage.writeMeta("passphrase-removal", "notes survive without the passphrase");
+      storage.close();
+      copyFileSync(databasePath, snapshotPath);
+
+      await expect(removeWorkspacePassphrase(workspaceDir, "incorrect current passphrase"))
+        .rejects.toThrow(/incorrect/);
+      expect(getWorkspaceSecurityStatus(workspaceDir).state).toBe("locked");
+
+      await removeWorkspacePassphrase(workspaceDir, MASTER);
+      expect(getWorkspaceSecurityStatus(workspaceDir).state).toBe("unprotected");
+      expect(getWorkspaceSecurityPreferences(workspaceDir)).toEqual({
+        passphraseEnabled: false,
+        autoLockMinutes: 0,
+      });
+
+      const plaintext = SqliteStorage.open({
+        path: databasePath,
+        snapshotDir: join(workspaceDir, "snapshots"),
+      });
+      expect(plaintext.readMeta("passphrase-removal")).toBe("notes survive without the passphrase");
+      plaintext.close();
+
+      const snapshot = SqliteStorage.open({
+        path: snapshotPath,
+        snapshotDir: join(workspaceDir, "snapshots"),
+      });
+      expect(snapshot.readMeta("passphrase-removal")).toBe("notes survive without the passphrase");
+      snapshot.close();
+    } finally {
+      setup.databaseKey.fill(0);
+    }
+  }, 15_000);
+
   it("persists only supported automatic-lock intervals", async () => {
     const setup = await setupWorkspace(workspaceDir, MASTER);
     try {
-      expect(getWorkspaceSecurityPreferences(workspaceDir)).toEqual({ autoLockMinutes: 5 });
+      expect(getWorkspaceSecurityPreferences(workspaceDir)).toEqual({ passphraseEnabled: true, autoLockMinutes: 5 });
       updateWorkspaceSecurityPreferences(workspaceDir, { autoLockMinutes: 15 });
-      expect(getWorkspaceSecurityPreferences(workspaceDir)).toEqual({ autoLockMinutes: 15 });
+      expect(getWorkspaceSecurityPreferences(workspaceDir)).toEqual({ passphraseEnabled: true, autoLockMinutes: 15 });
       expect(() => updateWorkspaceSecurityPreferences(workspaceDir, { autoLockMinutes: 2 }))
         .toThrow(/interval/);
-      expect(getWorkspaceSecurityPreferences(workspaceDir)).toEqual({ autoLockMinutes: 15 });
+      expect(getWorkspaceSecurityPreferences(workspaceDir)).toEqual({ passphraseEnabled: true, autoLockMinutes: 15 });
     } finally {
       setup.databaseKey.fill(0);
     }

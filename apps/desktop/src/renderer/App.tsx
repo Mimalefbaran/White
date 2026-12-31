@@ -58,7 +58,7 @@ export function App() {
   });
   const [editorBinding, setEditorBinding] = useState<{ noteId: string | null; editor: Editor | null }>({ noteId: null, editor: null });
   const [commentSidebar, setCommentSidebar] = useState<{ noteId: string | null; visible: boolean }>({ noteId: null, visible: false });
-  const [autoLockMinutes, setAutoLockMinutes] = useState(5);
+  const [autoLockMinutes, setAutoLockMinutes] = useState(0);
   const [uiLanguage, setUiLanguage] = useState<"en" | "fa">(() =>
     window.localStorage.getItem("kos-language") === "fa" ? "fa" : "en",
   );

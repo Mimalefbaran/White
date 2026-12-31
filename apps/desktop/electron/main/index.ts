@@ -40,13 +40,13 @@ let activeDatabaseKey: Buffer | undefined;
 
 const workspaceDir = join(app.getPath("userData"), "workspace");
 
-function activateWorkspace(rawDatabaseKey: Buffer): void {
+function activateWorkspace(rawDatabaseKey?: Buffer): void {
   if (core) return;
   mkdirSync(join(workspaceDir, "snapshots"), { recursive: true, mode: 0o700 });
   const nextStorage = SqliteStorage.open({
     path: join(workspaceDir, "core.db"),
     snapshotDir: join(workspaceDir, "snapshots"),
-    encryptionKey: rawDatabaseKey,
+    ...(rawDatabaseKey ? { encryptionKey: rawDatabaseKey } : {}),
   });
   try {
     const nextCore = createCore({
@@ -58,7 +58,7 @@ function activateWorkspace(rawDatabaseKey: Buffer): void {
     storage = nextStorage;
     core = nextCore;
     activeDatabaseKey?.fill(0);
-    activeDatabaseKey = Buffer.from(rawDatabaseKey);
+    activeDatabaseKey = rawDatabaseKey ? Buffer.from(rawDatabaseKey) : undefined;
   } catch (error) {
     nextStorage.close();
     throw error;
