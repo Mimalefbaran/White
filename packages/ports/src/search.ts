@@ -3,6 +3,8 @@ export interface SearchDocument {
   itemId: string;
   versionId: string;
   updatedHlc: string;
+  /** Original title shown to the user. */
+  displayTitle: string;
   /** Search-normalized title, body and extracted keyword text. */
   title: string;
   body: string;

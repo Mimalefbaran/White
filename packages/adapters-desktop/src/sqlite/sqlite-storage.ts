@@ -190,12 +190,12 @@ export class SqliteStorage implements StoragePort, SearchIndexPort {
       this.reviewRejectedInTx(eventId, reviewedByDeviceId, note));
     this.replaceSearchDocumentTx = db.transaction((document: SearchDocument) => {
       this.stmts.deleteSearchDocument.run(document.itemId);
-      this.stmts.insertSearchDocument.run(document.itemId, document.versionId, document.updatedHlc, document.title, document.keywords, document.body);
+      this.stmts.insertSearchDocument.run(document.itemId, document.versionId, document.updatedHlc, document.displayTitle, document.title, document.keywords, document.body);
     });
     this.rebuildSearchIndexTx = db.transaction((documents: readonly SearchDocument[]) => {
       this.stmts.clearSearchIndex.run();
       for (const document of documents) {
-        this.stmts.insertSearchDocument.run(document.itemId, document.versionId, document.updatedHlc, document.title, document.keywords, document.body);
+        this.stmts.insertSearchDocument.run(document.itemId, document.versionId, document.updatedHlc, document.displayTitle, document.title, document.keywords, document.body);
       }
     });
   }
@@ -734,8 +734,8 @@ function prepare(db: Db) {
     listVersions: db.prepare("SELECT * FROM item_versions WHERE item_id = ? ORDER BY hlc ASC"),
     deleteSearchDocument: db.prepare("DELETE FROM note_search WHERE item_id = ?"),
     clearSearchIndex: db.prepare("DELETE FROM note_search"),
-    insertSearchDocument: db.prepare("INSERT INTO note_search (item_id, version_id, updated_hlc, title, keywords, body) VALUES (?, ?, ?, ?, ?, ?)"),
-    searchNotes: db.prepare("SELECT item_id AS itemId, version_id AS versionId, updated_hlc AS updatedHlc, title, snippet(note_search, 5, char(57344), char(57345), ' … ', 18) AS snippet FROM note_search WHERE note_search MATCH ? ORDER BY bm25(note_search, 0.0, 0.0, 0.0, 6.0, 2.5, 1.0) ASC, updated_hlc DESC LIMIT ?"),
+    insertSearchDocument: db.prepare("INSERT INTO note_search (item_id, version_id, updated_hlc, display_title, title, keywords, body) VALUES (?, ?, ?, ?, ?, ?, ?)"),
+    searchNotes: db.prepare("SELECT item_id AS itemId, version_id AS versionId, updated_hlc AS updatedHlc, display_title AS title, snippet(note_search, -1, char(57344), char(57345), ' … ', 18) AS snippet FROM note_search WHERE note_search MATCH ? ORDER BY bm25(note_search, 0.0, 0.0, 0.0, 0.0, 6.0, 2.5, 1.0) ASC, updated_hlc DESC LIMIT ?"),
     readEvents: db.prepare("SELECT * FROM events WHERE seq > ? ORDER BY seq ASC LIMIT ?"),
     insertPendingEvent: db.prepare(
       "INSERT INTO pending_remote_events (event_id, workspace_id, device_id, hlc, actor, type, schema_version, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",

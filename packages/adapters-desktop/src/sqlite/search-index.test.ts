@@ -10,17 +10,18 @@ describe("SqliteStorage: rebuildable FTS5 note index", () => {
     storage.replaceSearchDocument({
       itemId: "note-1", versionId: "version-1",
       updatedHlc: "00000000000000000001:000000:test",
-      title: "مدیریت پروژه", keywords: "مدیریت پروژه برنامهریزی",
+      displayTitle: "مدیریت پروژه", title: "مدیریت پروژه", keywords: "مدیریت پروژه برنامهریزی",
       body: "برنامهریزی هفتگی و زمانبندی کارها",
     });
     expect(storage.searchNotes("مديريت")).toHaveLength(1);
     expect(storage.searchNotes("زمانبندی")).toHaveLength(1);
     expect(storage.searchNotes("برنامه‌ری")).toHaveLength(1);
+    expect(storage.searchNotes("مديريت")[0]?.title).toBe("مدیریت پروژه");
 
     storage.replaceSearchDocument({
       itemId: "note-1", versionId: "version-2",
       updatedHlc: "00000000000000000002:000000:test",
-      title: "بودجه", keywords: "بودجه مالی", body: "هزینه‌های عملیاتی",
+      displayTitle: "بودجه", title: "بودجه", keywords: "بودجه مالی", body: "هزینه‌های عملیاتی",
     });
     expect(storage.searchNotes("مديريت")).toHaveLength(0);
     expect(storage.searchNotes("بودجه")).toMatchObject([{ itemId: "note-1", versionId: "version-2" }]);
@@ -32,11 +33,11 @@ describe("SqliteStorage: rebuildable FTS5 note index", () => {
     storage = SqliteStorage.open({ path: ":memory:" });
     storage.replaceSearchDocument({
       itemId: "old", versionId: "old-v1", updatedHlc: "1",
-      title: "قدیمی", keywords: "قدیمی", body: "یادداشت قبلی",
+      displayTitle: "قدیمی", title: "قدیمی", keywords: "قدیمی", body: "یادداشت قبلی",
     });
     storage.rebuildSearchIndex([{
       itemId: "new", versionId: "new-v1", updatedHlc: "2",
-      title: "جدید", keywords: "جدید", body: "یادداشت تازه",
+      displayTitle: "جدید", title: "جدید", keywords: "جدید", body: "یادداشت تازه",
     }]);
     expect(storage.searchNotes("قبلی")).toHaveLength(0);
     expect(storage.searchNotes("تازه")).toMatchObject([{ itemId: "new" }]);

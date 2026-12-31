@@ -65,6 +65,7 @@ export class SearchService {
       itemId: item.id,
       versionId: version.id,
       updatedHlc: version.hlc,
+      displayTitle: body.title,
       title: normalizeSearchText(body.title),
       body: normalizeSearchText(bodyText),
       keywords: extractSearchKeywords(body.title, bodyText).join(" "),
