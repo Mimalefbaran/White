@@ -191,6 +191,112 @@ describe("SqliteStorage: content-addressed blobs", () => {
     storage.close();
   });
 
+  it("reclaims only unreachable encrypted blobs after reopening an encrypted workspace", () => {
+    const path = join(dir, "encrypted-core.db");
+    const blobDir = join(dir, "encrypted-blobs");
+    const key = randomBytes(32);
+    let now = 1_800_000_000_000;
+    const ids = createUuidV7Generator({ nowMs: () => now++, randomBytes });
+    const workspaceId = ids();
+    const deviceId = ids();
+    const clock = createHlcClock(deviceId, () => now++);
+    const storage = SqliteStorage.open({ path, blobDir, encryptionKey: key });
+
+    const put = (value: number) => storage.putBlob(
+      new Uint8Array([82, 73, 70, 70, value, 0, 0, 0, 87, 69, 66, 80]),
+      "image/webp",
+    );
+    const committedHash = put(11);
+    const pendingHash = put(12);
+    const rejectedHash = put(13);
+    const orphanHash = put(14);
+    for (const hash of [committedHash, pendingHash, rejectedHash, orphanHash]) {
+      expect(readFileSync(join(blobDir, hash)).subarray(0, 8).toString("ascii")).toBe("KOSBLOB2");
+    }
+
+    const bodyRef = (hash: string, title: string) => JSON.stringify({
+      title,
+      doc: { type: "doc", content: [] },
+      images: [{ id: title, src: "blob:" + hash }],
+    });
+    const committedBody = bodyRef(committedHash, "encrypted-committed");
+    const itemId = ids();
+    const created: DomainEvent = {
+      eventId: ids(),
+      workspaceId,
+      deviceId,
+      hlc: clock.tick(),
+      actor: "user",
+      type: "item.created",
+      schemaVersion: 1,
+      payload: {
+        itemId,
+        kind: "note",
+        version: {
+          versionId: ids(),
+          contentHash: blake3Hex(committedBody),
+          bodyRef: committedBody,
+          parentVersionId: null,
+        },
+      },
+    };
+    storage.commit([created]);
+
+    const makeRemoteVersion = (hash: string, title: string): DomainEvent => {
+      const body = bodyRef(hash, title);
+      return {
+        eventId: ids(),
+        workspaceId,
+        deviceId,
+        hlc: clock.tick(),
+        actor: "user",
+        type: "item.version_added",
+        schemaVersion: 1,
+        payload: {
+          itemId: ids(),
+          version: {
+            versionId: ids(),
+            contentHash: blake3Hex(body),
+            bodyRef: body,
+            parentVersionId: ids(),
+          },
+        },
+      };
+    };
+    const pending = makeRemoteVersion(pendingHash, "encrypted-pending");
+    const rejected = makeRemoteVersion(rejectedHash, "encrypted-rejected");
+    storage.stageRemoteEvents([pending, rejected]);
+    storage.rejectPendingRemoteEvents([{
+      eventId: rejected.eventId,
+      reason: "preserve encrypted recovery source",
+    }]);
+    storage.close();
+
+    try {
+      const reopened = SqliteStorage.open({ path, blobDir, encryptionKey: key });
+      try {
+        const report = reopened.pruneUnreferencedBlobs();
+        expect(report).toMatchObject({
+          scanned: 4,
+          retained: 3,
+          removed: 1,
+          distinctReferences: 3,
+        });
+        expect(reopened.getBlob(committedHash)).toBeDefined();
+        expect(reopened.getBlob(pendingHash)).toBeDefined();
+        expect(reopened.getBlob(rejectedHash)).toBeDefined();
+        expect(reopened.getBlob(orphanHash)).toBeUndefined();
+        expect(readdirSync(blobDir).sort()).toEqual(
+          [committedHash, pendingHash, rejectedHash].sort(),
+        );
+      } finally {
+        reopened.close();
+      }
+    } finally {
+      key.fill(0);
+    }
+  });
+
   it("fails closed when a quarantined payload cannot be decoded", () => {
     const path = join(dir, "core.db");
     const blobDir = join(dir, "blobs");
