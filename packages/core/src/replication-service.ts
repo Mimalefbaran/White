@@ -50,7 +50,7 @@ export class ReplicationService {
    * note events can still sync and render their per-image unavailable state.
    */
   exportBatch(afterSeq = 0, limit?: number): ReplicationBatch {
-    const stored = this.exportEvents(afterSeq, limit);
+    const stored = this.ctx.storage.readEvents(afterSeq, limit);
     const events: RawEvent[] = stored.map(({ seq: _seq, ...event }) => event);
     const hashes = collectReferencedBlobHashes(stored);
     const blobs: ReplicatedBlob[] = [];
