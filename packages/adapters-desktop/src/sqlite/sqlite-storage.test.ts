@@ -142,6 +142,24 @@ describe("SqliteStorage: recovered remote event projections", () => {
   });
 });
 
+
+  it("adds the optional reconciliation note when upgrading a version-seven workspace", () => {
+    const path = join(dir, "core.db");
+    const versionSeven = SqliteStorage.open({
+      path,
+      snapshotDir: dir,
+      migrations: CORE_DB_MIGRATIONS.slice(0, 7),
+    });
+    expect(versionSeven.schemaVersion()).toBe(7);
+    versionSeven.close();
+
+    const upgraded = SqliteStorage.open({ path, snapshotDir: dir });
+    expect(upgraded.schemaVersion()).toBe(LATEST_CORE_DB_VERSION);
+    const columns = upgraded.unsafeRawHandle().pragma("table_info(recovered_remote_events)") as Array<{ name: string }>;
+    expect(columns.some((column) => column.name === "resolution_note")).toBe(true);
+    upgraded.close();
+  });
+
 describe("SqliteStorage: encrypted file support", () => {
   let dir: string;
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "kos-encrypted-")); });
