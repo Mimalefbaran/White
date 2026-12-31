@@ -270,6 +270,28 @@ export class SqliteStorage implements StoragePort {
     }));
   }
 
+  getEventById(eventId: string): DomainEvent | undefined {
+    const row = this.stmts.getEventById.get(eventId) as EventRow | undefined;
+    return row ? parseEvent(rawEventFromRow(row)) : undefined;
+  }
+
+  getRecoveredRemoteEvent(recoveryEventId: string): RecoveredRemoteEvent | undefined {
+    const row = this.db.prepare(
+      "SELECT * FROM recovered_remote_events WHERE recovery_event_id = ?",
+    ).get(recoveryEventId) as RecoveredRemoteEventRow | undefined;
+    return row ? {
+      sourceRejectedEventId: row.source_rejected_event_id,
+      recoveryEventId: row.recovery_event_id,
+      itemId: row.item_id,
+      sourceVersionId: row.source_version_id,
+      versionId: row.version_id,
+      parentVersionId: row.parent_version_id,
+      hlc: row.hlc,
+      resolvesRecoveryEventId: row.resolves_recovery_event_id,
+      resolutionNote: row.resolution_note,
+    } : undefined;
+  }
+
   listRecoveredRemoteEvents(sourceRejectedEventId: string): RecoveredRemoteEvent[] {
     const rows = this.stmts.listRecoveredRemoteEvents.all(sourceRejectedEventId) as RecoveredRemoteEventRow[];
     return rows.map((row) => ({
