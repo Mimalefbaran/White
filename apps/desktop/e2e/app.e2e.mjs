@@ -1511,6 +1511,12 @@ try {
     assert.equal(after.height, before.height, "The existing frame height is preserved");
     assert.equal(after.x, before.x, "The existing horizontal position is preserved");
     assert.equal(after.y, before.y, "The existing vertical position is preserved");
+
+    // Keep this E2E step isolated: the next image-flow scenario expects a
+    // clean page and owns its own image lifecycle assertions.
+    await image.focus();
+    await image.press("Delete");
+    await win.waitForFunction((count) => document.querySelectorAll(".page-image").length === count, beforeCount);
   });
 
 await step("page images remain visible and selectable when placed after a table", async () => {
