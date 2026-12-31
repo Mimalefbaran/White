@@ -143,6 +143,11 @@ describe("SqliteStorage: recovered remote event projections", () => {
 });
 
 
+describe("SqliteStorage: reconciliation note migration", () => {
+  let dir: string;
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "kos-reconcile-migration-")); });
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+
   it("adds the optional reconciliation note when upgrading a version-seven workspace", () => {
     const path = join(dir, "core.db");
     const versionSeven = new Database(path);
@@ -168,6 +173,7 @@ describe("SqliteStorage: recovered remote event projections", () => {
     expect(columns.some((column) => column.name === "resolution_note")).toBe(true);
     upgraded.close();
   });
+});
 
 describe("SqliteStorage: encrypted file support", () => {
   let dir: string;
