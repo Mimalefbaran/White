@@ -182,6 +182,7 @@ const COPY = {
     replicationResolutionOf: "Reconciles branch",
     replicationResolveTitle: "Choose the preferred branch",
     replicationResolveAction: "Append selected branch as current",
+    replicationResolutionNote: "Decision note (optional, shared with replicas)",
     replicationResolvedMessage: "A new reconciliation version was appended. Every compared branch remains in history.",
     replicationResolveSafety: "This creates a fresh child version containing the selected branch's content. It records your choice without deleting or rewriting any branch.",
     replicationSafetyNote: "Quarantined events remain preserved and are not rewritten or replayed automatically. Retry only rechecks events that are still waiting for dependencies.",
@@ -318,6 +319,7 @@ const COPY = {
     replicationResolutionOf: "آشتی‌سازی شاخه",
     replicationResolveTitle: "انتخاب شاخهٔ ترجیحی",
     replicationResolveAction: "ثبت شاخه به‌عنوان نسخهٔ فعلی",
+    replicationResolutionNote: "توضیح انتخاب (اختیاری و همگام‌شونده با دستگاه‌ها)",
     replicationResolvedMessage: "نسخهٔ آشتی‌دهندهٔ جدید ثبت شد؛ همهٔ شاخه‌های مقایسه‌شده در تاریخچه باقی می‌مانند.",
     replicationResolveSafety: "یک نسخهٔ فرزند تازه با محتوای شاخهٔ انتخابی ساخته می‌شود. انتخاب شما ثبت می‌شود، بدون آنکه شاخه‌ای حذف یا بازنویسی شود.",
     replicationSafetyNote: "رویدادهای قرنطینه‌شده نگه‌داری می‌شوند و به‌صورت خودکار بازنویسی یا اجرا نمی‌شوند. تلاش دوباره فقط رویدادهای منتظر پیش‌نیاز را بررسی می‌کند.",
@@ -486,6 +488,7 @@ export function SecuritySettings({
   const [replicationReviewNotes, setReplicationReviewNotes] = useState<Record<string, string>>({});
   const [replicationRecoveryParents, setReplicationRecoveryParents] = useState<Record<string, string>>({});
   const [replicationResolutionBranches, setReplicationResolutionBranches] = useState<Record<string, string>>({});
+  const [replicationResolutionNotes, setReplicationResolutionNotes] = useState<Record<string, string>>({});
 
   const refreshReplicationDiagnostics = async (): Promise<void> => {
     setReplicationBusy(true);
@@ -554,9 +557,15 @@ export function SecuritySettings({
       const result = await window.kos.replication.resolveRecoveryBranch(
         sourceRejectedEventId,
         chosenRecoveryEventId,
+        replicationResolutionNotes[sourceRejectedEventId] ?? "",
       );
       setReplicationDiagnostics(await window.kos.replication.getDiagnostics());
       setReplicationResolutionBranches((current) => {
+        const next = { ...current };
+        delete next[sourceRejectedEventId];
+        return next;
+      });
+      setReplicationResolutionNotes((current) => {
         const next = { ...current };
         delete next[sourceRejectedEventId];
         return next;
@@ -1109,6 +1118,11 @@ export function SecuritySettings({
                                       {recovery.isCurrentHead && <span>{t.replicationCurrentHead}</span>}
                                     </div>
                                     <p>{recovery.preview || t.replicationNoPreview}</p>
+                                    {recovery.resolutionNote && (
+                                      <p className="security-settings__replication-resolution-note">
+                                        <strong>{t.replicationResolutionNote}:</strong> {recovery.resolutionNote}
+                                      </p>
+                                    )}
                                     <dl>
                                       <div>
                                         <dt>{t.replicationRecoveryVersion}</dt>
@@ -1166,6 +1180,20 @@ export function SecuritySettings({
                                           </option>
                                         ))}
                                     </select>
+                                  </label>
+                                  <label className="security-settings__replication-resolution-note-field">
+                                    <span>{t.replicationResolutionNote}</span>
+                                    <textarea
+                                      data-testid={`replication-resolution-note-${item.eventId}`}
+                                      value={replicationResolutionNotes[item.eventId] ?? ""}
+                                      maxLength={512}
+                                      rows={3}
+                                      disabled={replicationBusy}
+                                      onChange={(event) => setReplicationResolutionNotes((current) => ({
+                                        ...current,
+                                        [item.eventId]: event.target.value,
+                                      }))}
+                                    />
                                   </label>
                                   <button
                                     type="button"
