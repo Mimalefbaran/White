@@ -54,7 +54,15 @@ function copyPlainText(value: string) {
 }
 
 /** Right-click actions that are specific to selected text or the clicked link. */
-export function EditorContextMenu({ editor }: { editor: Editor | null }) {
+export function EditorContextMenu({
+  editor,
+  onDeleteNote,
+  deleteDisabled = false,
+}: {
+  editor: Editor | null;
+  onDeleteNote?: () => void | Promise<void>;
+  deleteDisabled?: boolean;
+}) {
   const [anchor, setAnchor] = useState<{
     x: number;
     y: number;
@@ -252,6 +260,12 @@ export function EditorContextMenu({ editor }: { editor: Editor | null }) {
           <div className="editor-context-menu__heading">LINK</div>
           {command("Open link", ExternalLink, "", () => openExternalLink(anchor.linkHref!))}
           {command("Copy link address", Link2, "", () => copyPlainText(anchor.linkHref!))}
+        </>
+      ) : null}
+      {onDeleteNote ? (
+        <>
+          <div className="editor-context-menu__separator" role="separator" />
+          {command("Delete", Trash2, "", onDeleteNote, deleteDisabled)}
         </>
       ) : null}
     </div>,
