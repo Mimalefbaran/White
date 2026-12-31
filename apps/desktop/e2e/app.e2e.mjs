@@ -973,20 +973,29 @@ try {
     assert.equal(navigationRadius, "9999px",
       "Settings navigation uses the full capsule radius");
     const activeMarker = await settings.locator(".security-settings__toc .note-toc__indicator")
-      .evaluate((element) => ({
-        display: getComputedStyle(element).display,
-        width: getComputedStyle(element).width,
-        radius: getComputedStyle(element).borderRadius,
-        background: getComputedStyle(element).backgroundColor,
-      }));
+      .evaluate((element) => {
+        const token = getComputedStyle(document.documentElement).getPropertyValue("--note-link").trim();
+        const probe = document.createElement("span");
+        probe.style.backgroundColor = token;
+        document.body.append(probe);
+        const expectedBackground = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return {
+          display: getComputedStyle(element).display,
+          width: getComputedStyle(element).width,
+          radius: getComputedStyle(element).borderRadius,
+          background: getComputedStyle(element).backgroundColor,
+          expectedBackground,
+        };
+      });
     assert.equal(activeMarker.display, "block",
       "The active settings marker remains visible");
     assert.equal(activeMarker.width, "3px",
       "The active settings marker keeps its compact width");
     assert.equal(activeMarker.radius, "9999px",
       "The active settings marker has fully rounded ends");
-    assert.equal(activeMarker.background, "rgb(255, 255, 255)",
-      "The active settings marker remains white");
+    assert.equal(activeMarker.background, activeMarker.expectedBackground,
+      "The active settings marker uses the theme-aware accent-link token");
     assert.ok(controlCorners.height >= 40,
       "Appearance selects have a comfortable interaction height");
     assert.notEqual(controlCorners.background, "rgba(0, 0, 0, 0)",
@@ -1205,7 +1214,7 @@ try {
       "Settings navigation remains visible beside the settings content on desktop");
     const securityNavItem = settingsNavigation.getByRole("button", { name: "Security", exact: true });
     await securityNavItem.click();
-    // The selected section is identified by the compact white marker rather
+    // The selected section is identified by the compact accent marker rather
     // than a filled navigation row. Wait for the marker itself to be painted
     // and contained by the navigation scrollport before checking its geometry.
     await win.waitForFunction(() => {
@@ -1219,8 +1228,14 @@ try {
       const markerStyle = getComputedStyle(marker);
       const markerRect = marker.getBoundingClientRect();
       const scrollportRect = scrollport.getBoundingClientRect();
+      const token = getComputedStyle(document.documentElement).getPropertyValue("--note-link").trim();
+      const probe = document.createElement("span");
+      probe.style.backgroundColor = token;
+      document.body.append(probe);
+      const expectedBackground = getComputedStyle(probe).backgroundColor;
+      probe.remove();
       return markerStyle.display === "block" &&
-        markerStyle.backgroundColor === "rgb(255, 255, 255)" &&
+        markerStyle.backgroundColor === expectedBackground &&
         Math.round(markerRect.width) === 3 &&
         Math.round(markerRect.height) === 22 &&
         markerRect.left >= scrollportRect.left - 0.5 &&
@@ -1243,17 +1258,72 @@ try {
       };
     });
     assert.equal(selectedNavAppearance.background, "rgba(0, 0, 0, 0)",
-      "The active settings destination stays unfilled because the white marker carries the active state");
+      "The active settings destination stays unfilled because the accent marker carries the active state");
+    assert.equal(selectedNavAppearance.indicatorBackground,
+      await win.evaluate(() => {
+        const probe = document.createElement("span");
+        probe.style.backgroundColor = getComputedStyle(document.documentElement).getPropertyValue("--note-link").trim();
+        document.body.append(probe);
+        const value = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return value;
+      }),
+      "The active settings marker follows the selected theme's accent-link color");
     assert.equal(selectedNavAppearance.indicator, "block",
       "The active settings navigation marker is visible");
-    assert.equal(selectedNavAppearance.indicatorBackground, "rgb(255, 255, 255)",
-      "The active settings navigation marker is white");
+    assert.notEqual(selectedNavAppearance.indicatorBackground, "rgba(0, 0, 0, 0)",
+      "The active settings navigation marker has a visible color");
     assert.equal(selectedNavAppearance.indicatorWidth, 3,
       "The active settings navigation marker is 3px wide");
     assert.equal(selectedNavAppearance.indicatorHeight, 22,
       "The active settings navigation marker is 22px high");
     assert.equal(selectedNavAppearance.markerInsideScrollport, true,
       "The outward-offset active marker remains inside the navigation scrollport");
+    const verifySecurityMarkerTheme = async (themeName) => {
+      await appearanceNavItem.click();
+      await theme.selectOption(themeName);
+      await win.waitForFunction((name) => document.documentElement.dataset.theme === name, themeName);
+      await securityNavItem.click();
+      await win.waitForFunction(() => {
+        const marker = document.querySelector(".security-settings__toc .note-toc__indicator");
+        const selected = document.querySelector('[data-testid="settings-nav-security"]');
+        if (!(marker instanceof HTMLElement) || selected?.getAttribute("aria-current") !== "location") return false;
+        const token = getComputedStyle(document.documentElement).getPropertyValue("--note-link").trim();
+        const probe = document.createElement("span");
+        probe.style.backgroundColor = token;
+        document.body.append(probe);
+        const expectedBackground = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return getComputedStyle(marker).display === "block" &&
+          getComputedStyle(marker).backgroundColor === expectedBackground;
+      });
+      const markerContrast = await securityNavItem.evaluate((element) => {
+        const marker = element.closest(".security-settings__toc")?.querySelector(".note-toc__indicator");
+        if (!(marker instanceof HTMLElement)) throw new Error("The security navigation marker is missing");
+        const rgb = (value) => {
+          const channels = value.match(/[\\d.]+/g)?.slice(0, 3).map(Number);
+          if (!channels || channels.length !== 3) throw new Error("Unexpected computed marker color: " + value);
+          return channels.map((channel) => channel / 255);
+        };
+        const luminance = (value) => rgb(value).map((channel) =>
+          channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
+        ).reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+        const markerColor = getComputedStyle(marker).backgroundColor;
+        const bgProbe = document.createElement("span");
+        bgProbe.style.backgroundColor = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+        document.body.append(bgProbe);
+        const background = getComputedStyle(bgProbe).backgroundColor;
+        bgProbe.remove();
+        const first = luminance(markerColor);
+        const second = luminance(background);
+        return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+      });
+      assert.ok(markerContrast >= 4.5,
+        themeName + " security TOC marker must meet WCAG AA contrast: " + markerContrast);
+    };
+    await verifySecurityMarkerTheme("light");
+    await verifySecurityMarkerTheme("dark");
+
     const activeSettingsSection = settings.locator(".security-settings__body > .security-settings__section");
     assert.equal(await activeSettingsSection.count(), 1,
       "Switching navigation replaces the previous section instead of appending content");
