@@ -366,6 +366,29 @@ export function storageContract(name: string, make: () => StoragePort): void {
         .toEqual([created.eventId, recovered.eventId, concurrentRecovery.eventId]);
       expect(s.listRecoveredRemoteEvents(sourceRejectedEventId)).toHaveLength(2);
       expect(s.listVersions(created.payload.itemId)).toHaveLength(3);
+
+      const resolution: DomainEvent = {
+        ...recovered,
+        eventId: b.newId(),
+        hlc: b.clock.tick(),
+        payload: {
+          ...recovered.payload,
+          resolvesRecoveryEventId: recovered.eventId,
+          version: {
+            ...recovered.payload.version,
+            versionId: b.newId(),
+            parentVersionId: recovered.payload.version.versionId,
+          },
+        },
+      };
+      expect(s.commit([resolution])).toEqual({ appended: 1, duplicates: 0 });
+      expect(s.listRecoveredRemoteEvents(sourceRejectedEventId)).toMatchObject([
+        {},
+        {},
+        { recoveryEventId: resolution.eventId, resolvesRecoveryEventId: recovered.eventId },
+      ]);
+      expect(s.getVersion(resolution.payload.version.versionId)?.parentVersionId)
+        .toBe(recovered.payload.version.versionId);
       s.close();
     });
 
