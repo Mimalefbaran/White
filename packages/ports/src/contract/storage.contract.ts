@@ -156,6 +156,42 @@ export function storageContract(name: string, make: () => StoragePort): void {
       s.close();
     });
 
+    it("rejects a version whose parent belongs to another item atomically", () => {
+      const s = make(); const b = builder();
+      const first = b.created("First") as Extract<DomainEvent, { type: "item.created" }>;
+      const second = b.created("Second") as Extract<DomainEvent, { type: "item.created" }>;
+      const crossItemChild = b.added(
+        first.payload.itemId,
+        second.payload.version.versionId,
+        "Invalid child",
+      );
+
+      expect(() => s.commit([first, second, crossItemChild])).toThrow(/Cross-item version parent/);
+      expect(s.readEvents(0)).toHaveLength(0);
+      expect(s.listItems()).toHaveLength(0);
+
+      expect(s.commit([first, second])).toEqual({ appended: 2, duplicates: 0 });
+      s.close();
+    });
+
+    it("rejects a created root version that declares a parent", () => {
+      const s = make(); const b = builder();
+      const root = b.created("Root") as Extract<DomainEvent, { type: "item.created" }>;
+      const invalid: DomainEvent = {
+        ...root,
+        payload: {
+          ...root.payload,
+          version: { ...root.payload.version, parentVersionId: b.newId() },
+        },
+      };
+
+      expect(() => s.commit([invalid])).toThrow(/root version/);
+      expect(s.readEvents(0)).toHaveLength(0);
+      expect(s.listItems()).toHaveLength(0);
+      expect(s.commit([root])).toEqual({ appended: 1, duplicates: 0 });
+      s.close();
+    });
+
     it("is idempotent only for an identical eventId and rejects conflicting reuse atomically", () => {
       const s = make(); const b = builder();
       const e = b.created();
