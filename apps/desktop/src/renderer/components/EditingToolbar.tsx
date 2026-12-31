@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Focu
 import { createPortal } from "react-dom";
 import type { Editor, JSONContent } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
-import { NodeSelection, type Transaction } from "@tiptap/pm/state";
+import { NodeSelection, TextSelection, type Transaction } from "@tiptap/pm/state";
 import {
   AlignCenter,
   AlignJustify,
@@ -799,7 +799,11 @@ export function EditingToolbar({
       replies: [],
       resolved: false,
     });
-    view.dispatch(state.tr.addMark(activeRange.from, activeRange.to, mark));
+    const transaction = state.tr.addMark(activeRange.from, activeRange.to, mark);
+    const caret = TextSelection.create(transaction.doc, activeRange.from);
+    transaction.setSelection(caret);
+    transaction.setStoredMarks(caret.$from.marks().filter((activeMark) => activeMark.type !== markType));
+    view.dispatch(transaction.scrollIntoView());
     view.focus();
     setSelectedCommentKey("id:" + commentId);
     setCommentDraft("");
@@ -1013,27 +1017,48 @@ export function EditingToolbar({
       setCommentRailHeight((current) => Math.abs(current - nextHeight) < 1 ? current : nextHeight);
     };
 
-    const observer = new ResizeObserver(updatePositions);
-    observer.observe(host);
+    let pendingFrame: number | null = null;
+    const scheduleUpdatePositions = () => {
+      if (pendingFrame !== null) return;
+      pendingFrame = window.requestAnimationFrame(() => {
+        pendingFrame = null;
+        updatePositions();
+      });
+    };
+
+    const resizeObserver = new ResizeObserver(scheduleUpdatePositions);
+    const mutationObserver = new MutationObserver(scheduleUpdatePositions);
+    resizeObserver.observe(host);
 
     const observeEditorView = () => {
       const view = getReadyEditorView(editor);
       if (!view) return;
       try {
-        observer.observe(view.dom);
+        resizeObserver.observe(view.dom);
+        // Deleting text can move later blocks while .note-body keeps its
+        // min-height, so ResizeObserver alone does not report the new anchors.
+        mutationObserver.observe(view.dom, {
+          subtree: true,
+          childList: true,
+          characterData: true,
+        });
       } catch {
         // The editor view may be detached while a note is being replaced.
       }
-      updatePositions();
+      scheduleUpdatePositions();
     };
 
     editor.on("create", observeEditorView);
+    editor.on("transaction", scheduleUpdatePositions);
     observeEditorView();
-    window.addEventListener("resize", updatePositions);
+    window.addEventListener("resize", scheduleUpdatePositions);
     return () => {
       editor.off("create", observeEditorView);
-      observer.disconnect();
-      window.removeEventListener("resize", updatePositions);
+      editor.off("transaction", scheduleUpdatePositions);
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+      if (pendingFrame !== null) window.cancelAnimationFrame(pendingFrame);
+      window.removeEventListener("resize", scheduleUpdatePositions);
     };
   }, [
     editor,

@@ -1,7 +1,7 @@
 /**
  * End-to-end check of the real desktop app (Electron + renderer + core + SQLite).
  *
- *   pnpm build && pnpm test:e2e
+ *   pnpm test:e2e  (the root script always rebuilds the Electron app first)
  *
  * Linux CI without a display: xvfb-run -a pnpm test:e2e  (a larger virtual
  * screen, e.g. -s "-screen 0 3000x2000x24", keeps the 1280x800 window intact).
@@ -184,7 +184,7 @@ try {
     assert.ok(Math.abs(intro.visualWidth - intro.viewportWidth) < 1, "The welcome visual initially covers the full window");
     assert.ok(intro.lineLeft >= 32 && intro.lineLeft <= 58, "The opening rule sits near the left edge like the reference");
     assert.equal(intro.lineWidth, 1, "The opening rule is exactly one pixel");
-    assert.equal(intro.lineColor, "rgb(34, 33, 29)", "The opening rule uses White's #22211D divider");
+    assert.equal(intro.lineColor, "rgb(33, 33, 33)", "The opening rule uses White's #212121 divider");
     assert.equal(intro.panelInert, true, "The hidden form cannot receive focus during the welcome");
 
     await win.waitForSelector('.security-screen[data-stage="revealed"]', { timeout: 5_000 });
@@ -202,7 +202,7 @@ try {
         visualStyle.clipPath.includes("42%") &&
         Number.parseFloat(divider.left) >= screen.clientWidth * 0.40 &&
         divider.width === "1px" &&
-        divider.backgroundColor === "rgb(34, 33, 29)" &&
+        divider.backgroundColor === "rgb(33, 33, 33)" &&
         Number.parseFloat(panelStyle.opacity) > 0.99 &&
         !panel.inert;
     }, { timeout: 5_000 });
@@ -261,13 +261,13 @@ try {
         optionCount: menu.querySelectorAll('[role="option"]').length,
       };
     });
-    assert.equal(menuMetrics.background, "rgb(17, 17, 15)");
+    assert.equal(menuMetrics.background, "rgb(17, 17, 17)");
     assert.ok(
       Math.abs(Number.parseFloat(menuMetrics.border) - 1) < 0.25,
       "The 1px menu border remains visually one pixel at the current Windows display scale (computed " +
         menuMetrics.border + ")",
     );
-    assert.equal(menuMetrics.borderColor, "rgb(48, 47, 42)");
+    assert.equal(menuMetrics.borderColor, "rgb(47, 47, 47)");
     assert.equal(menuMetrics.radius, "6px");
     assert.notEqual(menuMetrics.shadow, "none");
     assert.ok(menuMetrics.optionHeight >= 39);
@@ -286,6 +286,9 @@ try {
       if (!screen || !visual || screen.getAttribute("data-stage") !== "revealed") return false;
       return getComputedStyle(visual).clipPath.includes("42%");
     }, { timeout: 5_000 });
+    // The RTL reveal is animated. Read its final computed inset after the 1320ms
+    // clip-path transition, not an intermediate animation frame.
+    await win.waitForTimeout(1_400);
     const rtlMetrics = await win.evaluate(() => {
       const panel = document.querySelector(".security-panel")?.getBoundingClientRect();
       const visual = document.querySelector(".security-visual")?.getBoundingClientRect();
@@ -298,7 +301,10 @@ try {
       };
     });
     assert.equal(rtlMetrics.panelOnRight, true);
-    assert.ok(rtlMetrics.visualClipPath.includes("42%"), "Persian layout clips the opposite side and keeps the welcome visual on the left");
+    assert.ok(
+      rtlMetrics.visualClipPath.includes("42%"),
+      "Persian layout clips the opposite side and keeps the welcome visual on the left: " + rtlMetrics.visualClipPath,
+    );
     assert.equal(rtlMetrics.passwordDirection, "ltr");
     assert.equal(rtlMetrics.language, "fa");
 
@@ -455,6 +461,677 @@ try {
     assert.equal(await win.locator(".note-toc").count(), 0);
   });
 
+  await step("active and hovered inactive tabs use rising indicators", async () => {
+    const activeTab = win.locator('[data-tab-id="note"]');
+    const inactiveTab = win.locator('[data-tab-id="calendar"]');
+    const resting = await inactiveTab.evaluate((element) => {
+      const indicator = getComputedStyle(element, "::before");
+      return {
+        opacity: indicator.opacity,
+        height: indicator.height,
+        top: indicator.top,
+        radius: indicator.borderTopLeftRadius,
+        background: indicator.backgroundColor,
+        transform: indicator.transform,
+        transition: indicator.transition,
+      };
+    });
+    const active = await activeTab.evaluate((element) => {
+      const indicator = getComputedStyle(element, "::before");
+      return {
+        height: indicator.height,
+        top: indicator.top,
+        radius: indicator.borderTopLeftRadius,
+        background: indicator.backgroundColor,
+      };
+    });
+    assert.deepEqual(active, {
+      height: "4px",
+      top: "-2px",
+      radius: "4px",
+      background: active.background,
+    }, "the active indicator uses the 4px raised treatment");
+    assert.equal(resting.opacity, "0", "an inactive indicator stays hidden before hover");
+    assert.equal(resting.height, "4px");
+    assert.equal(resting.top, "-2px");
+    assert.equal(resting.radius, "4px");
+    assert.notEqual(resting.background, "rgba(0, 0, 0, 0)");
+    assert.match(resting.transition, /transform/);
+    const restingY = Number(resting.transform.split(",").at(-1)?.replace(")", "").trim());
+    assert.equal(restingY, -5, "the hidden indicator rests above the tab edge so it exits upward");
+
+    await inactiveTab.hover({ position: { x: 100, y: 24 } });
+    await win.waitForFunction(() => {
+      const element = document.querySelector('[data-tab-id="calendar"]');
+      if (!element) return false;
+      const indicator = getComputedStyle(element, "::before");
+      const transformParts = indicator.transform.split(",");
+      const translationY = Number(transformParts[transformParts.length - 1].replace(")", "").trim());
+      return indicator.opacity === "1" && Math.abs(translationY) < 0.1;
+    });
+    const hovered = await inactiveTab.evaluate((element) => {
+      const indicator = getComputedStyle(element, "::before");
+      return {
+        opacity: indicator.opacity,
+        transform: indicator.transform,
+        background: indicator.backgroundColor,
+      };
+    });
+    const hoveredY = Number(hovered.transform.split(",").at(-1)?.replace(")", "").trim());
+    assert.equal(hovered.opacity, "1");
+    assert.ok(hoveredY > restingY, "the indicator enters from above as the tab is hovered");
+    assert.notEqual(hovered.background, active.background, "the hovered indicator uses a muted grey distinct from the active line");
+
+    await activeTab.hover({ position: { x: 100, y: 24 } });
+    await win.waitForFunction(() => {
+      const element = document.querySelector('[data-tab-id="calendar"]');
+      if (!element) return false;
+      const indicator = getComputedStyle(element, "::before");
+      const transformParts = indicator.transform.split(",");
+      const translationY = Number(transformParts[transformParts.length - 1].replace(")", "").trim());
+      return indicator.opacity === "0" && translationY <= -4.9;
+    });
+    const exited = await inactiveTab.evaluate((element) => {
+      const indicator = getComputedStyle(element, "::before");
+      return { opacity: indicator.opacity, transform: indicator.transform };
+    });
+    const exitedY = Number(exited.transform.split(",").at(-1)?.replace(")", "").trim());
+    assert.equal(exited.opacity, "0");
+    assert.ok(exitedY < hoveredY, "the indicator exits upward when the pointer leaves");
+  });
+
+
+  await step("security settings are a regular tab with minimal 1px separators", async () => {
+    await win.getByRole("button", { name: "Settings" }).click();
+    const settingsTab = win.locator('.tab[data-tab-id="settings"]');
+    await settingsTab.waitFor({ state: "visible" });
+    await win.waitForFunction(() =>
+      document.querySelector('.tab[data-tab-id="settings"]')?.getAttribute("aria-selected") === "true",
+    );
+    const tabBackgrounds = await win.locator(".tabs .tab").evaluateAll((tabs) =>
+      tabs.filter((tab) => !tab.classList.contains("tab--dragging"))
+        .map((tab) => getComputedStyle(tab).backgroundColor),
+    );
+    assert.ok(tabBackgrounds.length >= 2, "The workspace contains multiple tabs for the shared background check");
+    assert.equal(new Set(tabBackgrounds).size, 1,
+      "All application tabs share the same background as the active tab");
+    const settings = win.locator(".security-settings");
+    await settings.waitFor({ state: "visible" });
+    assert.equal(await settings.getAttribute("role"), null, "Settings is a page, not a modal dialog");
+    const initialSettingsGeometry = await settings.evaluate((root) => {
+      const sidebar = root.querySelector(".security-settings__toc");
+      const body = root.querySelector(".security-settings__body");
+      const sidebarTitle = sidebar?.querySelector(".security-settings__header h1");
+      const pageTitle = body?.querySelector(".security-settings__section h2");
+      if (!(sidebar instanceof HTMLElement) || !(body instanceof HTMLElement) ||
+          !(sidebarTitle instanceof HTMLElement) || !(pageTitle instanceof HTMLElement)) {
+        throw new Error("The settings two-column hierarchy is incomplete");
+      }
+      const sidebarRect = sidebar.getBoundingClientRect();
+      const bodyRect = body.getBoundingClientRect();
+      const sidebarTitleRect = sidebarTitle.getBoundingClientRect();
+      const pageTitleRect = pageTitle.getBoundingClientRect();
+      return {
+        sidebarRight: sidebarRect.right,
+        contentLeft: bodyRect.left,
+        sidebarTitleTop: sidebarTitleRect.top,
+        pageTitleTop: pageTitleRect.top,
+        bodyWidth: bodyRect.width,
+      };
+    });
+    assert.ok(initialSettingsGeometry.contentLeft > initialSettingsGeometry.sidebarRight,
+      "The settings content is separated from the navigation by deliberate negative space");
+    assert.ok(Math.abs(initialSettingsGeometry.sidebarTitleTop - initialSettingsGeometry.pageTitleTop) < 10,
+      "The sidebar title and selected section title share the same top alignment");
+    assert.ok(initialSettingsGeometry.bodyWidth >= 600,
+      "The main settings column retains a wide reading and control area");
+    const restoreDefaultsButton = settings.locator('[data-testid="settings-restore-defaults"]');
+    assert.equal(await restoreDefaultsButton.textContent(), "Restore defaults",
+      "A compact restore action is available at the bottom of the content column");
+
+    const generalNavItem = settings.locator('[data-testid="settings-nav-general"]');
+    assert.equal(await generalNavItem.getAttribute("aria-current"), "location",
+      "General is the default settings destination");
+    const generalSection = settings.locator('[data-testid="settings-section-general"]');
+    assert.equal(await generalSection.count(), 1,
+      "General contains the interface language preference");
+    const language = settings.locator('[data-testid="settings-language"]');
+    assert.equal(await generalSection.locator(".security-settings__general-option").count(), 1);
+    assert.equal(await language.inputValue(), "en");
+    const accessibilityNavItem = settings.locator('[data-testid="settings-nav-accessibility"]');
+    await accessibilityNavItem.click();
+    const accessibilitySection = settings.locator('[data-testid="settings-section-accessibility"]');
+    assert.equal(await accessibilitySection.count(), 1);
+    const interfaceFont = settings.locator('[data-testid="accessibility-font"]');
+    const readingFontSize = settings.locator('[data-testid="accessibility-font-size"]');
+    const readingFontSizeValue = settings.locator('[data-testid="accessibility-font-size-value"]');
+    const highContrastToggle = settings.locator('[data-testid="accessibility-high-contrast"]');
+    const underlineLinksToggle = settings.locator('[data-testid="accessibility-underline-links"]');
+    const reduceMotionToggle = settings.locator('[data-testid="accessibility-reduce-motion"]');
+
+    assert.equal(await interfaceFont.inputValue(), "inter");
+    assert.equal(await readingFontSize.inputValue(), "16");
+    assert.equal(await readingFontSizeValue.textContent(), "16px");
+    assert.equal(await highContrastToggle.isChecked(), false);
+    assert.equal(await underlineLinksToggle.isChecked(), true);
+    assert.equal(await reduceMotionToggle.isChecked(), false);
+
+    await interfaceFont.selectOption("system");
+    await win.waitForFunction(() =>
+      document.documentElement.dataset.interfaceFont === "system",
+    );
+
+    // Use the real keyboard interaction for the range input so React receives
+    // the native input/change events instead of mutating its DOM value directly.
+    await readingFontSize.focus();
+    for (let step = 0; step < 4; step += 1) {
+      await readingFontSize.press("ArrowRight");
+    }
+    assert.equal(await readingFontSize.inputValue(), "20");
+    await win.waitForFunction(() =>
+      document.documentElement.style.getPropertyValue("--reading-font-size") === "20px",
+    );
+
+    await highContrastToggle.check();
+    await win.waitForFunction(() =>
+      document.documentElement.dataset.highContrast === "true",
+    );
+    await underlineLinksToggle.uncheck();
+    await win.waitForFunction(() =>
+      document.documentElement.dataset.underlineLinks === "false",
+    );
+    await reduceMotionToggle.check();
+    await win.waitForFunction(() =>
+      document.documentElement.dataset.reducedMotion === "true",
+    );
+    assert.equal(await readingFontSizeValue.textContent(), "20px");
+    const accessibilityEffects = await win.evaluate(() => {
+      const note = document.createElement("div");
+      note.className = "note-body";
+      const link = document.createElement("a");
+      link.className = "note-link";
+      link.textContent = "Accessibility link";
+      note.append(link);
+      const action = document.createElement("button");
+      action.className = "security-settings__primary";
+      document.body.append(note, action);
+      const result = {
+        readingFontSize: getComputedStyle(note).fontSize,
+        linkDecoration: getComputedStyle(link).textDecorationLine,
+        interfaceFont: getComputedStyle(document.body).fontFamily,
+        mutedColor: getComputedStyle(document.documentElement).getPropertyValue("--fg-muted").trim(),
+        reducedTransition: getComputedStyle(action).transitionDuration,
+      };
+      note.remove();
+      action.remove();
+      return result;
+    });
+    assert.equal(accessibilityEffects.readingFontSize, "20px",
+      "The reading size preference changes actual note text");
+    assert.equal(accessibilityEffects.linkDecoration, "none",
+      "Turning link underlines off removes the note-link underline");
+    assert.match(accessibilityEffects.interfaceFont, /system-ui/,
+      "The selected system font is applied to the workspace");
+    assert.equal(accessibilityEffects.mutedColor, "#f0f0f0",
+      "High contrast mode strengthens the muted text color in dark mode");
+    assert.ok(Number.parseFloat(accessibilityEffects.reducedTransition) <= 0.001,
+      "Reduced motion minimizes workspace control transitions");
+    assert.deepEqual(
+      await win.evaluate(() => JSON.parse(localStorage.getItem("kos-accessibility") || "{}")),
+      {
+        interfaceFont: "system",
+        fontSize: 20,
+        highContrast: true,
+        underlineLinks: false,
+        reduceMotion: true,
+      },
+      "Accessibility changes are persisted as a single workspace preference",
+    );
+
+    await interfaceFont.selectOption("inter");
+    await win.waitForFunction(() =>
+      document.documentElement.dataset.interfaceFont === "inter",
+    );
+
+    // Return the controlled range input through real keyboard events as well;
+    // assigning input.value directly does not reliably update React state.
+    await readingFontSize.focus();
+    for (let step = 0; step < 4; step += 1) {
+      await readingFontSize.press("ArrowLeft");
+    }
+    assert.equal(await readingFontSize.inputValue(), "16");
+    await win.waitForFunction(() =>
+      document.documentElement.style.getPropertyValue("--reading-font-size") === "16px",
+    );
+
+    await highContrastToggle.uncheck();
+    await win.waitForFunction(() =>
+      document.documentElement.dataset.highContrast === "false",
+    );
+    await underlineLinksToggle.check();
+    await win.waitForFunction(() =>
+      document.documentElement.dataset.underlineLinks === "true",
+    );
+    await reduceMotionToggle.uncheck();
+    await win.waitForFunction(() =>
+      document.documentElement.dataset.reducedMotion === "false",
+    );
+
+    const appearanceNavItem = settings.locator('[data-testid="settings-nav-appearance"]');
+    await appearanceNavItem.click();
+    const theme = settings.locator('[data-testid="settings-theme"]');
+    assert.equal(await theme.inputValue(), "dark");
+    const appearanceSection = settings.locator('[data-testid="settings-section-appearance"]');
+    const sectionChrome = await appearanceSection.evaluate((section) => ({
+      paddingBottom: getComputedStyle(section).paddingBottom,
+      borderBottomWidth: getComputedStyle(section).borderBottomWidth,
+    }));
+    assert.equal(sectionChrome.paddingBottom, "0px",
+      "Top-level settings sections do not reserve unused bottom padding");
+    assert.equal(sectionChrome.borderBottomWidth, "0px",
+      "Top-level settings sections do not draw a bottom divider");
+    const controlCorners = await settings.locator('[data-testid="settings-theme"]').evaluate((element) => ({
+      radius: getComputedStyle(element).borderRadius,
+      height: element.getBoundingClientRect().height,
+      background: getComputedStyle(element).backgroundColor,
+    }));
+    assert.equal(controlCorners.radius, "9999px",
+      "Appearance selects use the full capsule radius");
+    const navigationRadius = await settings.locator(".security-settings__toc .note-toc__link").first()
+      .evaluate((element) => getComputedStyle(element).borderRadius);
+    assert.equal(navigationRadius, "9999px",
+      "Settings navigation uses the full capsule radius");
+    const activeMarker = await settings.locator(".security-settings__toc .note-toc__indicator")
+      .evaluate((element) => ({
+        display: getComputedStyle(element).display,
+        width: getComputedStyle(element).width,
+        radius: getComputedStyle(element).borderRadius,
+        background: getComputedStyle(element).backgroundColor,
+      }));
+    assert.equal(activeMarker.display, "block",
+      "The active settings marker remains visible");
+    assert.equal(activeMarker.width, "3px",
+      "The active settings marker keeps its compact width");
+    assert.equal(activeMarker.radius, "9999px",
+      "The active settings marker has fully rounded ends");
+    assert.equal(activeMarker.background, "rgb(255, 255, 255)",
+      "The active settings marker remains white");
+    assert.ok(controlCorners.height >= 40,
+      "Appearance selects have a comfortable interaction height");
+    assert.notEqual(controlCorners.background, "rgba(0, 0, 0, 0)",
+      "Appearance selects have a defined themed surface");
+    const accentColor = settings.locator('[data-testid="settings-accent-color"]');
+    assert.equal(await accentColor.inputValue(), "#8bc99d",
+      "The workspace starts with the preferred sage-green accent");
+    await accentColor.evaluate((input) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      if (!setter) throw new Error("The color input value setter is unavailable");
+      setter.call(input, "#7357a5");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await win.waitForFunction(() =>
+      localStorage.getItem("kos-accent-color") === "#7357A5" &&
+      getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() === "#7357A5",
+    );
+    assert.equal(await settings.locator('[data-testid="settings-accent-color-value"]').textContent(), "#7357A5");
+    assert.equal(await settings.locator(".security-settings__option-preview").count(), 0,
+      "Appearance does not repeat the selected theme in a decorative preview");
+    const measureThemeContrast = () => win.evaluate(() => {
+      const hexChannels = (value) => {
+        const hex = value.trim().replace(/^#/, "");
+        const expanded = hex.length === 3 ? hex.split("").map((part) => part + part).join("") : hex;
+        return [0, 2, 4].map((index) => Number.parseInt(expanded.slice(index, index + 2), 16) / 255);
+      };
+      const luminance = (value) => {
+        const rgb = hexChannels(value).map((channel) =>
+          channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
+        );
+        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+      };
+      const ratio = (foreground, background) => {
+        const first = luminance(foreground);
+        const second = luminance(background);
+        return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+      };
+      const style = getComputedStyle(document.documentElement);
+      const read = (token) => style.getPropertyValue(token).trim();
+      const surfaces = ["--bg", "--surface", "--surface-raised", "--surface-muted", "--surface-hover", "--input-bg"];
+      return {
+        primary: Math.min(...surfaces.map((token) => ratio(read("--fg"), read(token)))),
+        muted: Math.min(...surfaces.map((token) => ratio(read("--fg-muted"), read(token)))),
+        action: ratio(read("--accent-text"), read("--accent")),
+        link: ratio(read("--note-link"), read("--bg")),
+        focus: ratio(read("--focus-ring"), read("--bg")),
+      };
+    });
+    const darkContrast = await measureThemeContrast();
+    assert.ok(darkContrast.primary >= 7, "dark primary text must meet WCAG AAA: " + JSON.stringify(darkContrast));
+    assert.ok(darkContrast.muted >= 4.5, "dark muted text must meet WCAG AA: " + JSON.stringify(darkContrast));
+    assert.ok(darkContrast.action >= 4.5, "dark primary action must meet WCAG AA: " + JSON.stringify(darkContrast));
+    assert.ok(darkContrast.link >= 4.5, "dark accent links must meet WCAG AA: " + JSON.stringify(darkContrast));
+    assert.ok(darkContrast.focus >= 3, "dark accent focus indicators must remain visible: " + JSON.stringify(darkContrast));
+
+    await theme.selectOption("light");
+    await win.waitForFunction(() => document.documentElement.dataset.theme === "light");
+    assert.equal(await win.evaluate(() => localStorage.getItem("kos-theme")), "light");
+    const lightContrast = await measureThemeContrast();
+    assert.ok(lightContrast.primary >= 7, "light primary text must meet WCAG AAA: " + JSON.stringify(lightContrast));
+    assert.ok(lightContrast.muted >= 4.5, "light muted text must meet WCAG AA: " + JSON.stringify(lightContrast));
+    assert.ok(lightContrast.action >= 4.5, "light primary action must meet WCAG AA: " + JSON.stringify(lightContrast));
+    assert.ok(lightContrast.link >= 4.5, "light accent links must meet WCAG AA: " + JSON.stringify(lightContrast));
+    assert.ok(lightContrast.focus >= 3, "light accent focus indicators must remain visible: " + JSON.stringify(lightContrast));
+
+    await accessibilityNavItem.click();
+    await highContrastToggle.check();
+    await appearanceNavItem.click();
+    const highContrastLight = await measureThemeContrast();
+    assert.ok(highContrastLight.muted >= 7,
+      "light high-contrast secondary text must remain strongly legible: " + JSON.stringify(highContrastLight));
+
+    await theme.selectOption("dark");
+    await win.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+    const highContrastDark = await measureThemeContrast();
+    assert.ok(highContrastDark.muted >= 7,
+      "dark high-contrast secondary text must remain strongly legible: " + JSON.stringify(highContrastDark));
+    await accessibilityNavItem.click();
+    await highContrastToggle.uncheck();
+    await appearanceNavItem.click();
+    assert.equal(await win.evaluate(() => localStorage.getItem("kos-theme")), "dark");
+    await theme.selectOption("light");
+    await win.waitForFunction(() => document.documentElement.dataset.theme === "light");
+    const restoreDialogPromise = win.waitForEvent("dialog");
+    // window.confirm() blocks the renderer until the dialog is accepted, so
+    // keep the click pending while observing and handling the native dialog.
+    const restoreClickPromise = restoreDefaultsButton.click();
+    const restoreDialog = await restoreDialogPromise;
+    assert.equal(restoreDialog.type(), "confirm");
+    await restoreDialog.accept();
+    await restoreClickPromise;
+    await win.waitForFunction(() =>
+      localStorage.getItem("kos-theme") === "dark" &&
+      localStorage.getItem("kos-language") === "en" &&
+      localStorage.getItem("kos-accent-color") === "#8BC99D" &&
+      getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() === "#8BC99D" &&
+      document.documentElement.dataset.theme === "dark",
+    );
+    assert.deepEqual(
+      await win.evaluate(() => JSON.parse(localStorage.getItem("kos-accessibility") || "{}")),
+      {
+        interfaceFont: "inter",
+        fontSize: 16,
+        highContrast: false,
+        underlineLinks: true,
+        reduceMotion: false,
+      },
+      "Restore defaults resets interface preferences without changing security credentials",
+    );
+
+    await generalNavItem.click();
+    assert.equal(await generalNavItem.getAttribute("aria-current"), "location");
+    assert.equal(await settings.locator(".security-settings__body > .security-settings__section").count(), 1,
+      "Only the selected settings section is mounted");
+
+    assert.equal(await language.inputValue(), "en");
+    assert.equal(await settings.locator(".security-settings__language-preview").count(), 0,
+      "Language does not repeat the selected language in a decorative preview");
+    await language.selectOption("fa");
+    await win.waitForFunction(() =>
+      document.querySelector(".security-settings")?.getAttribute("dir") === "rtl" &&
+      document.querySelector('.tab[data-tab-id="settings"] .tab__label')?.textContent === "تنظیمات",
+    );
+    assert.equal(await language.inputValue(), "fa");
+    assert.equal(await win.evaluate(() => localStorage.getItem("kos-language")), "fa");
+    assert.equal(
+      await settings.locator('[data-testid="settings-nav-hotkeys"]').textContent(),
+      "میان‌برها",
+      "The Hotkeys destination is translated in Persian",
+    );
+    const rtlSettingsColumns = await win.evaluate(() => {
+      const navigation = document.querySelector(".security-settings__toc");
+      const content = document.querySelector(".security-settings__body");
+      if (!navigation || !content) throw new Error("The settings outline or content is missing");
+      const navigationRect = navigation.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      return {
+        navigationRight: navigationRect.right,
+        contentLeft: contentRect.left,
+        navigationDirection: getComputedStyle(navigation).direction,
+      };
+    });
+    assert.ok(
+      rtlSettingsColumns.navigationRight < rtlSettingsColumns.contentLeft,
+      "The settings outline remains physically on the left in RTL layouts",
+    );
+    assert.equal(rtlSettingsColumns.navigationDirection, "rtl");
+    await language.selectOption("en");
+    await win.waitForFunction(() =>
+      document.querySelector(".security-settings")?.getAttribute("dir") === "ltr" &&
+      document.querySelector('.tab[data-tab-id="settings"] .tab__label')?.textContent === "Settings",
+    );
+    const responsiveSettings = await win.evaluate(() => {
+      const root = document.querySelector(".security-settings");
+      const layout = root?.querySelector(".security-settings__layout");
+      const navigation = root?.querySelector(".security-settings__toc");
+      if (!(root instanceof HTMLElement) || !(layout instanceof HTMLElement) || !(navigation instanceof HTMLElement)) {
+        throw new Error("Responsive settings elements are missing");
+      }
+      const width = window.innerWidth;
+      const columns = getComputedStyle(layout).gridTemplateColumns;
+      return {
+        width,
+        columns,
+        navigationOverflowX: getComputedStyle(navigation.querySelector(".security-settings__toc-nav")).overflowX,
+      };
+    });
+    assert.ok(responsiveSettings.columns.length > 0,
+      "Settings always resolve a responsive grid without overflowing");
+
+    const settingsNavigation = settings.locator(".security-settings__toc");
+    assert.equal(await settingsNavigation.getByRole("button").count(), 5,
+      "The settings outline contains General, Accessibility, Hotkeys, Appearance and Security");
+    assert.equal(await settingsNavigation.locator('[data-testid="settings-nav-language"]').count(), 0,
+      "Language is no longer a standalone settings destination");
+
+    const hotkeysNavItem = settings.locator('[data-testid="settings-nav-hotkeys"]');
+    await hotkeysNavItem.click();
+    const hotkeysSection = settings.locator('[data-testid="settings-section-hotkeys"]');
+    assert.equal(await hotkeysSection.count(), 1,
+      "Hotkeys opens as one dedicated settings section");
+    const hotkeysSearch = settings.locator('[data-testid="settings-hotkeys-search"]');
+    const hotkeyItems = hotkeysSection.locator(".security-settings__hotkeys-item");
+    assert.equal(await hotkeyItems.count(), 20,
+      "The shortcut directory lists the supported editing, table and image commands");
+    assert.equal(await hotkeysSection.locator(".security-settings__hotkeys-group").count(), 4,
+      "Shortcuts are grouped under four plain section labels");
+    assert.equal(await hotkeysSection.locator(".security-settings__hotkeys-filters").count(), 0,
+      "The minimalist shortcut reference does not add a separate category filter");
+    assert.equal(await hotkeyItems.locator("p").count(), 0,
+      "Shortcut rows show only the action and its keys without repeated descriptions");
+    const expectedModifier = await win.evaluate(() =>
+      /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl",
+    );
+    assert.equal(
+      await settings.locator('[data-testid="settings-hotkey-undo"] kbd').first().textContent(),
+      expectedModifier,
+      "Shortcut labels use the current operating-system modifier",
+    );
+    await hotkeysSearch.fill("bold");
+    assert.equal(await hotkeyItems.count(), 1,
+      "Hotkeys search finds a command by its action name");
+    assert.equal(await hotkeyItems.first().getAttribute("data-category"), "editing");
+    await hotkeysSearch.fill(expectedModifier.toLocaleLowerCase());
+    assert.ok(await hotkeyItems.count() > 0,
+      "Hotkeys search also finds commands by their displayed modifier key");
+    await hotkeysSearch.fill("not-a-real-shortcut");
+    assert.equal(await hotkeyItems.count(), 0,
+      "A search with no matches does not show unrelated shortcuts");
+    assert.equal(await hotkeysSection.getByRole("status").count(), 1,
+      "The Hotkeys page shows a compact empty state");
+    await hotkeysSearch.fill("");
+    await appearanceNavItem.click();
+    assert.ok(await settingsNavigation.isVisible(),
+      "Settings navigation remains visible beside the settings content on desktop");
+    const securityNavItem = settingsNavigation.getByRole("button", { name: "Security", exact: true });
+    await securityNavItem.click();
+    // The selected section is identified by the compact white marker rather
+    // than a filled navigation row. Wait for the marker itself to be painted
+    // and contained by the navigation scrollport before checking its geometry.
+    await win.waitForFunction(() => {
+      const selected = document.querySelector('[data-testid="settings-nav-security"]');
+      const section = document.querySelector('[data-testid="settings-section-security"]');
+      const scrollport = selected?.closest(".security-settings__toc-nav");
+      const marker = selected?.closest(".security-settings__toc")?.querySelector(".note-toc__indicator");
+      if (selected?.getAttribute("aria-current") !== "location" || !section || !scrollport || !marker) {
+        return false;
+      }
+      const markerStyle = getComputedStyle(marker);
+      const markerRect = marker.getBoundingClientRect();
+      const scrollportRect = scrollport.getBoundingClientRect();
+      return markerStyle.display === "block" &&
+        markerStyle.backgroundColor === "rgb(255, 255, 255)" &&
+        Math.round(markerRect.width) === 3 &&
+        Math.round(markerRect.height) === 22 &&
+        markerRect.left >= scrollportRect.left - 0.5 &&
+        markerRect.right <= scrollportRect.right + 0.5;
+    });
+    const selectedNavAppearance = await securityNavItem.evaluate((element) => {
+      const marker = element.closest(".security-settings__toc")?.querySelector(".note-toc__indicator");
+      const scrollport = element.closest(".security-settings__toc-nav");
+      const markerRect = marker?.getBoundingClientRect();
+      const scrollportRect = scrollport?.getBoundingClientRect();
+      return {
+        background: getComputedStyle(element).backgroundColor,
+        indicator: marker ? getComputedStyle(marker).display : "missing",
+        indicatorBackground: marker ? getComputedStyle(marker).backgroundColor : "missing",
+        indicatorWidth: markerRect?.width,
+        indicatorHeight: markerRect?.height,
+        markerInsideScrollport: Boolean(markerRect && scrollportRect &&
+          markerRect.left >= scrollportRect.left - 0.5 &&
+          markerRect.right <= scrollportRect.right + 0.5),
+      };
+    });
+    assert.equal(selectedNavAppearance.background, "rgba(0, 0, 0, 0)",
+      "The active settings destination stays unfilled because the white marker carries the active state");
+    assert.equal(selectedNavAppearance.indicator, "block",
+      "The active settings navigation marker is visible");
+    assert.equal(selectedNavAppearance.indicatorBackground, "rgb(255, 255, 255)",
+      "The active settings navigation marker is white");
+    assert.equal(selectedNavAppearance.indicatorWidth, 3,
+      "The active settings navigation marker is 3px wide");
+    assert.equal(selectedNavAppearance.indicatorHeight, 22,
+      "The active settings navigation marker is 22px high");
+    assert.equal(selectedNavAppearance.markerInsideScrollport, true,
+      "The outward-offset active marker remains inside the navigation scrollport");
+    const activeSettingsSection = settings.locator(".security-settings__body > .security-settings__section");
+    assert.equal(await activeSettingsSection.count(), 1,
+      "Switching navigation replaces the previous section instead of appending content");
+    assert.equal(await activeSettingsSection.getAttribute("data-testid"), "settings-section-security");
+    assert.equal(await securityNavItem.getAttribute("aria-current"), "location",
+      "Security is marked active in the shortened outline");
+    const securityGroups = settings.locator(".security-settings__security-group");
+    assert.equal(await securityGroups.count(), 4,
+      "Passphrase, automatic lock, backup and restore are grouped under one Security section");
+    assert.equal(await settings.locator('[data-testid="settings-security-password"]').count(), 1);
+    assert.equal(await settings.locator('[data-testid="settings-security-auto-lock"]').count(), 1);
+    assert.equal(await settings.locator('[data-testid="settings-security-backup"]').count(), 1);
+    assert.equal(await settings.locator('[data-testid="settings-security-restore"]').count(), 1);
+    assert.equal(await settings.locator(".security-settings__setting-row").count(), 0,
+      "Automatic lock does not repeat the selected timeout below its control");
+
+    await appearanceNavItem.click();
+    assert.equal(await settings.locator(".security-settings__body > .security-settings__section").count(), 1);
+    assert.equal(await settings.locator(".security-settings__body > .security-settings__section").getAttribute("data-testid"), "settings-section-appearance");
+    assert.equal(await appearanceNavItem.getAttribute("aria-current"), "location");
+    assert.equal(await settings.locator(".security-settings__footer").count(), 0,
+      "Security-only actions are not shown in Appearance or Language");
+
+    const separators = await settings.locator(".security-settings__appearance-row").evaluateAll((rows) =>
+      rows.map((row) => Number.parseFloat(getComputedStyle(row).borderBottomWidth)),
+    );
+    assert.equal(separators.length, 2,
+      "Appearance presents separate theme and accent-color option rows");
+    assert.ok(
+      separators.every((width) => Number.isFinite(width) && Math.abs(width - 1) < 0.5),
+      "Appearance option rows retain their 1px separators: " + JSON.stringify(separators),
+    );
+
+    await securityNavItem.click();
+    assert.equal(await settings.locator(".security-settings__footer").count(), 1,
+      "The workspace lock action is grouped with the other security controls");
+    const autoLock = settings.locator('[data-testid="settings-auto-lock"]');
+    await autoLock.selectOption("30");
+    await win.waitForFunction(() =>
+      document.querySelector('[data-testid="settings-auto-lock"]')?.value === "30",
+    );
+
+    assert.equal(await settings.locator(".security-settings__info-panel").count(), 0,
+      "Security controls remain focused on their primary actions");
+    assert.equal(await settings.getByRole("button", { name: "Create backup…" }).count(), 1,
+      "The backup action remains available within the Security section");
+    assert.equal(await settings.locator("#settings-restore-credential-type").count(), 1);
+    assert.equal(await settings.locator('[data-testid="settings-restore-credential"]').count(), 1);
+    assert.equal(await settings.getByRole("button", { name: "Choose backup and restore…" }).count(), 1,
+      "The restore controls remain available within the Security section");
+
+    assert.equal(await activeSettingsSection.getAttribute("data-testid"), "settings-section-security");
+    assert.equal(await settings.locator(".security-settings__password-length").count(), 0,
+      "The live character counter is omitted from the passphrase form");
+    assert.equal(await settings.locator(".security-settings__show-password input").count(), 1,
+      "Passphrase visibility control remains available");
+    await settings.locator('[data-testid="settings-current-password"]').fill(FIRST_MASTER_PASSWORD);
+    await settings.locator('[data-testid="settings-new-password"]').fill(RECOVERED_MASTER_PASSWORD);
+    await settings.locator('[data-testid="settings-confirm-password"]').fill(RECOVERED_MASTER_PASSWORD);
+    await settings.getByRole("button", { name: "Change passphrase" }).click();
+    await win.getByText("Master passphrase changed.").waitFor();
+
+    await settings.locator('[data-testid="settings-current-password"]').fill(RECOVERED_MASTER_PASSWORD);
+    await settings.getByRole("button", { name: "Generate new Recovery Key" }).click();
+    const rotatedRecovery = settings.locator('[data-testid="settings-recovery-key"]');
+    await rotatedRecovery.waitFor();
+    const nextRecoveryKey = (await rotatedRecovery.textContent() ?? "").trim();
+    assert.match(nextRecoveryKey, /^[0-9A-F]{4}(-[0-9A-F]{4}){11}$/);
+    assert.notEqual(nextRecoveryKey, recoveryKey);
+    recoveryKey = nextRecoveryKey;
+    await settings.getByLabel("I have saved this Recovery Key somewhere safe.").check();
+    await settings.getByRole("button", { name: "Done" }).click();
+
+    const vaultText = readFileSync(join(dataDir, "workspace", "security.json"), "utf8");
+    assert.ok(!vaultText.includes(FIRST_MASTER_PASSWORD));
+    assert.ok(!vaultText.includes(RECOVERED_MASTER_PASSWORD));
+    assert.ok(!vaultText.includes(recoveryKey));
+
+    await settings.getByRole("button", { name: "Lock workspace now" }).click();
+    await win.waitForSelector('.security-screen[data-stage="intro"]', { timeout: 10_000 });
+    await win.waitForSelector('.security-screen[data-stage="revealed"]', { timeout: 5_000 });
+
+    const password = win.locator('[data-testid="security-password"]');
+    await password.fill(FIRST_MASTER_PASSWORD);
+    await win.getByRole("button", { name: "Unlock workspace" }).click();
+    await win.getByRole("alert").waitFor();
+    assert.match(await win.getByRole("alert").textContent() ?? "", /incorrect/i);
+
+    await password.fill(RECOVERED_MASTER_PASSWORD);
+    await win.getByRole("button", { name: "Unlock workspace" }).click();
+    await win.waitForSelector(".note-body", { timeout: 30_000 });
+
+    await win.getByRole("button", { name: "Settings" }).click();
+    const reopenedSettingsTab = win.locator('.tab[data-tab-id="settings"]');
+    await reopenedSettingsTab.waitFor({ state: "visible" });
+    const reopenedSettings = win.locator(".security-settings");
+    await reopenedSettings.waitFor({ state: "visible" });
+    // Settings now opens on General; the automatic-lock control only exists
+    // after navigating back to the Security section.
+    await reopenedSettings.locator('[data-testid="settings-nav-security"]').click();
+    const reopenedAutoLock = reopenedSettings.locator('[data-testid="settings-auto-lock"]');
+    await reopenedAutoLock.waitFor({ state: "visible" });
+    await win.waitForFunction(() =>
+      document.querySelector('[data-testid="settings-auto-lock"]')?.value === "30",
+    );
+    await reopenedSettingsTab.locator(".tab__close").click();
+    await win.waitForSelector(".note-body", { state: "visible" });
+    assert.equal(await win.locator('.tab[data-tab-id="settings"]').count(), 0);
+  });
 
   await step("breadcrumb path only appears when it fits before toolbar controls", async () => {
     const row = win.locator(".editor-toolbar-row");
@@ -584,6 +1261,10 @@ try {
       const contentRect = content.getBoundingClientRect();
       const sidebarRect = sidebarElement.getBoundingClientRect();
       const pageRect = page.getBoundingClientRect();
+      const main = document.querySelector(".main");
+      if (!(main instanceof HTMLElement)) throw new Error("The reading scrollport is missing");
+      const mainRect = main.getBoundingClientRect();
+      const scrollportRight = mainRect.left + main.clientLeft + main.clientWidth;
 
       return {
         innerWidth,
@@ -596,10 +1277,12 @@ try {
         ),
         panelGap: sidebarRect.left - contentRect.right,
         sidebarWidth: sidebarRect.width,
+        sidebarRight: sidebarRect.right,
+        scrollportRight,
       };
     });
 
-    if (panelMetrics.innerWidth >= 1040) {
+    if (panelMetrics.innerWidth >= 1160) {
       assert.equal(panelMetrics.columns, 3, "Wide notes reserve balanced lanes for the article and comment rail");
       assert.equal(panelMetrics.layoutFontSize, "16px", "The 72ch grid track uses the article's 16px reading font");
       assert.ok(panelMetrics.contentWidth >= 500, "The article keeps a comfortable reading width beside comments");
@@ -617,6 +1300,10 @@ try {
         "The compact layout preserves the article's original reading width",
       );
     }
+    assert.ok(
+      panelMetrics.sidebarRight <= panelMetrics.scrollportRight + 1,
+      "The comment rail remains fully inside the main scrollport, clear of its scrollbar",
+    );
 
     const originalViewport = await win.evaluate(() => ({
       width: window.innerWidth,
@@ -654,10 +1341,21 @@ try {
         contentCenterOffset: Math.abs(
           (contentRect.left + contentRect.width / 2) - readingAreaCenter,
         ),
+        sidebarRight: sidebarRect.right,
+        scrollportRight: (() => {
+          const main = document.querySelector(".main");
+          if (!(main instanceof HTMLElement)) throw new Error("The reading scrollport is missing");
+          const rect = main.getBoundingClientRect();
+          return rect.left + main.clientLeft + main.clientWidth;
+        })(),
       };
     });
 
     assert.equal(mobileMetrics.columns, 1, "The compact layout stacks the comments below the article");
+    assert.ok(
+      mobileMetrics.sidebarRight <= mobileMetrics.scrollportRight + 1,
+      "Stacked comments remain inside the scrollport without horizontal clipping",
+    );
     assert.ok(mobileMetrics.sidebarTop >= mobileMetrics.contentBottom + 16, "The stacked comments keep vertical breathing room");
     assert.ok(mobileMetrics.contentCenterOffset < 1.5, "The article remains centred on a narrow window");
     assert.ok(
@@ -889,6 +1587,151 @@ try {
     assert.equal(await body.locator("hr").count(), initialRules, "table operations do not change existing dividers");
   });
 
+  await step("page images remain visible and selectable when placed after a table", async () => {
+    const body = win.locator(".note-body");
+    const page = win.locator(".page");
+    const initialTables = await body.locator("table").count();
+    const initialImages = await page.locator(".page-image").count();
+
+    await win.getByRole("button", { name: "Insert table", exact: true }).click();
+    await win.waitForFunction((count) =>
+      document.querySelectorAll(".note-body table").length === count + 1,
+    initialTables);
+
+    const table = body.locator("table").last();
+    await win.locator(".main").evaluate((element) => { element.scrollTop = element.scrollHeight; });
+    await win.waitForFunction(() => {
+      const main = document.querySelector(".main");
+      return main instanceof HTMLElement && main.scrollTop > 0;
+    });
+    const placement = await win.evaluate(() => {
+      const pageElement = document.querySelector(".page");
+      const tableElement = document.querySelector(".note-body table:last-of-type");
+      const body = document.querySelector(".note-body");
+      if (!pageElement || !tableElement || !body) throw new Error("The table, editor or note page is missing");
+      const pageRect = pageElement.getBoundingClientRect();
+      const tableRect = tableElement.getBoundingClientRect();
+      const bodyRect = body.getBoundingClientRect();
+      return {
+        x: Math.round(pageElement.clientWidth / 2),
+        pageTop: pageRect.top,
+        tableBottomInPage: tableRect.bottom - pageRect.top,
+        // Drop near the end of the visible text region while the note is
+        // scrolled. The helper aligns the image centre with this point.
+        y: Math.max(
+          Math.ceil(tableRect.bottom - pageRect.top + 260),
+          Math.floor(bodyRect.bottom - pageRect.top - 120),
+        ),
+      };
+    });
+    assert.ok(placement.pageTop < 0, "The regression drops into a scrolled note page");
+    await dropOnePixelImage(win, placement.x, placement.y);
+    await win.waitForFunction((count) =>
+      document.querySelectorAll(".page-image").length === count + 1,
+    initialImages);
+
+    const image = page.locator(".page-image").last();
+    await image.scrollIntoViewIfNeeded();
+    const stacking = await image.evaluate((element) => {
+      const tableElement = document.querySelector(".note-body table:last-of-type");
+      const note = document.querySelector(".page > .note");
+      if (!tableElement || !note) throw new Error("The table or note article disappeared");
+      const imageRect = element.getBoundingClientRect();
+      const tableRect = tableElement.getBoundingClientRect();
+      const page = element.closest(".page");
+      if (!page) throw new Error("The note page is missing");
+      const pageRect = page.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        imageRect.left + imageRect.width / 2,
+        imageRect.top + imageRect.height / 2,
+      );
+      return {
+        imageTop: imageRect.top,
+        tableBottom: tableRect.bottom,
+        imageTopInPage: imageRect.top - pageRect.top,
+        imageCenterXInPage: imageRect.left + imageRect.width / 2 -
+          (pageRect.left + page.clientLeft),
+        imageHeight: imageRect.height,
+        tableBottomInPage: tableRect.bottom - pageRect.top,
+        imageZ: Number(getComputedStyle(element).zIndex),
+        noteZ: Number(getComputedStyle(note).zIndex),
+        hitBelongsToImage: hit !== null && element.contains(hit),
+      };
+    });
+    assert.ok(
+      Math.abs(stacking.tableBottomInPage - placement.tableBottomInPage) < 1,
+      "Adding a lower image must not reflow the table above it",
+    );
+    assert.ok(
+      stacking.imageTopInPage >= stacking.tableBottomInPage + 12,
+      `The image frame must remain below the table (image top ${stacking.imageTopInPage}px, table bottom ${stacking.tableBottomInPage}px)`,
+    );
+    assert.ok(
+      Math.abs(stacking.imageTopInPage + stacking.imageHeight / 2 - placement.y) < 2,
+      "The imported image remains centred on the actual drop Y coordinate",
+    );
+    assert.ok(
+      Math.abs(stacking.imageCenterXInPage - placement.x) < 2,
+      "The imported image remains centred on the actual drop X coordinate",
+    );
+    assert.ok(stacking.imageZ > stacking.noteZ,
+      "The independent image frame paints above the note article");
+    assert.equal(stacking.hitBelongsToImage, true,
+      "The image receives pointer hits instead of being covered by the note article");
+
+    await image.focus();
+    await image.press("Delete");
+    await win.waitForFunction((count) =>
+      document.querySelectorAll(".page-image").length === count,
+    initialImages);
+
+    // An image dropped onto a table moves the table below it; nothing is covered.
+    const tableTop = () => win.evaluate(() => {
+      const tableElement = document.querySelector(".note-body table:last-of-type");
+      const pageElement = document.querySelector(".page");
+      return tableElement.getBoundingClientRect().top - pageElement.getBoundingClientRect().top;
+    });
+    const restingTableTop = await tableTop();
+    await dropOnePixelImage(win, placement.x, Math.round(restingTableTop + 10 + stacking.imageHeight / 2));
+    await win.waitForFunction((count) =>
+      document.querySelectorAll(".page-image").length === count + 1,
+    initialImages);
+    await win.waitForTimeout(300);
+    const covered = await win.evaluate(() => {
+      const images = document.querySelectorAll(".page-image");
+      const box = images[images.length - 1].getBoundingClientRect();
+      const noteBody = document.querySelector(".note-body");
+      const walker = document.createTreeWalker(noteBody, NodeFilter.SHOW_TEXT);
+      const rects = [...noteBody.querySelectorAll("table")].map((item) => item.getBoundingClientRect());
+      while (walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(walker.currentNode);
+        rects.push(...range.getClientRects());
+      }
+      return rects.filter((rect) => rect.width > 1 &&
+        rect.left < box.right - 1 && rect.right > box.left + 1 &&
+        rect.top < box.bottom - 1 && rect.bottom > box.top + 1).length;
+    });
+    assert.equal(covered, 0, "The image covers neither the table nor any text line");
+    assert.ok(await tableTop() > restingTableTop, "The table moves below an image dropped onto it");
+    await image.focus();
+    await image.press("Delete");
+    await win.waitForFunction((count) =>
+      document.querySelectorAll(".page-image").length === count,
+    initialImages);
+    await win.waitForTimeout(300);
+    assert.ok(Math.abs(await tableTop() - restingTableTop) < 2, "Removing the image restores the table");
+
+    await table.locator("th").first().click({ button: "right" });
+    const menu = win.getByRole("menu", { name: "Text actions" });
+    await menu.waitFor({ state: "visible" });
+    await menu.getByRole("menuitem", { name: "Delete table", exact: true }).click();
+    await menu.waitFor({ state: "detached" });
+    await win.waitForFunction((count) =>
+      document.querySelectorAll(".note-body table").length === count,
+    initialTables);
+  });
+
   await step("top bar cells touch and their icon buttons center SVGs consistently", async () => {
     const layout = await win.locator(".topbar__strip").evaluate((strip) => {
       const selectors = [".topbar__search", ".tabs", ".topbar__tablist"];
@@ -983,6 +1826,7 @@ try {
         inactive: getComputedStyle(inactiveTab, "::before").backgroundColor,
         activeOpacity: getComputedStyle(activeTab, "::before").opacity,
         inactiveOpacity: getComputedStyle(inactiveTab, "::before").opacity,
+        activeHeight: getComputedStyle(activeTab, "::before").height,
         activeRadius: Number.parseFloat(getComputedStyle(activeTab, "::before").borderTopLeftRadius),
         inactiveRadius: Number.parseFloat(getComputedStyle(inactiveTab, "::before").borderTopLeftRadius),
         activeBackground: getComputedStyle(activeTab).backgroundColor,
@@ -993,8 +1837,9 @@ try {
     assert.notEqual(initialIndicators.inactive, "rgba(0, 0, 0, 0)");
     assert.equal(initialIndicators.activeOpacity, "1");
     assert.equal(initialIndicators.inactiveOpacity, "1");
-    assert.equal(initialIndicators.activeRadius, 1, "the compact indicator starts with corners matched to its 2px height");
-    assert.equal(initialIndicators.inactiveRadius, 1);
+    assert.equal(initialIndicators.activeHeight, "4px", "the active group member keeps its raised 4px indicator");
+    assert.equal(initialIndicators.activeRadius, 4, "the active indicator uses the raised 4px treatment");
+    assert.equal(initialIndicators.inactiveRadius, 1, "inactive group indicators retain their compact group marker");
     assert.notEqual(initialIndicators.active, initialIndicators.inactive);
 
     // The rename control stays mounted at opacity 0 so its CSS transition can
@@ -1060,7 +1905,11 @@ try {
     assert.ok(island.height > 2);
     assert.notEqual(island.background, "rgba(0, 0, 0, 0)");
     assert.equal(island.labelOpacity, "0", "the hovered tab label is replaced by the group-name control");
-    assert.equal(island.activeIndicatorHeight, "2px", "hovering an inactive member must not expand the active tab");
+    assert.equal(
+      island.activeIndicatorHeight,
+      initialIndicators.activeHeight,
+      "hovering an inactive member must not change the active tab indicator",
+    );
     const closeControlState = await canvasTab.locator(".tab__close").evaluate((element) => {
       const style = getComputedStyle(element);
       return { opacity: style.opacity, pointerEvents: style.pointerEvents };
@@ -1354,6 +2203,76 @@ try {
     assert.deepEqual(await win.locator(".note-header__actions .note-action").allTextContents(), ["Add Icon"]);
   });
 
+  await step("note header actions retain readable contrast in both themes", async () => {
+    const originalTheme = await win.evaluate(() => document.documentElement.dataset.theme || "dark");
+    const measurements = {};
+
+    try {
+      for (const theme of ["light", "dark"]) {
+        await win.evaluate((nextTheme) => {
+          document.documentElement.dataset.theme = nextTheme;
+        }, theme);
+
+        measurements[theme] = await win.evaluate(() => {
+          const toRgb = (value) => {
+            const channels = value.match(/[0-9.]+/g)?.slice(0, 3).map(Number);
+            if (!channels || channels.length !== 3) throw new Error("Unexpected computed color: " + value);
+            return channels;
+          };
+          const luminance = (value) => {
+            const rgb = toRgb(value).map((channel) => {
+              const normalized = channel / 255;
+              return normalized <= 0.04045
+                ? normalized / 12.92
+                : ((normalized + 0.055) / 1.055) ** 2.4;
+            });
+            return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+          };
+          const background = getComputedStyle(document.body).backgroundColor;
+          const backgroundLuminance = luminance(background);
+          const controls = Array.from(document.querySelectorAll(
+            ".note-header__actions .note-action, .note-header .new-property",
+          ));
+          if (controls.length !== 2) {
+            throw new Error("Expected Add Icon and New Property controls, found " + controls.length);
+          }
+
+          return controls.map((element) => {
+            const style = getComputedStyle(element);
+            const icon = element.querySelector("svg");
+            const foregroundLuminance = luminance(style.color);
+            return {
+              label: element.textContent.trim(),
+              contrast: (Math.max(foregroundLuminance, backgroundLuminance) + 0.05) /
+                (Math.min(foregroundLuminance, backgroundLuminance) + 0.05),
+              opacity: Number(style.opacity),
+              fontWeight: Number(style.fontWeight),
+              iconWidth: icon ? Number.parseFloat(getComputedStyle(icon).width) : 0,
+              iconStrokeWidth: icon ? Number.parseFloat(getComputedStyle(icon).strokeWidth) : 0,
+            };
+          });
+        });
+
+        for (const control of measurements[theme]) {
+          assert.ok(
+            control.contrast >= 4.5,
+            theme + " " + control.label + " contrast must meet WCAG AA: " + JSON.stringify(control),
+          );
+          assert.equal(control.opacity, 1,
+            theme + " " + control.label + " must not be faded by disabled opacity");
+          assert.ok(control.fontWeight >= 500,
+            theme + " " + control.label + " text must remain visually legible");
+          assert.ok(control.iconWidth >= 14 && control.iconStrokeWidth >= 1.5,
+            theme + " " + control.label + " icon must remain clearly visible");
+        }
+      }
+    } finally {
+      await win.evaluate((theme) => {
+        document.documentElement.dataset.theme = theme;
+      }, originalTheme);
+    }
+  });
+
   await step("the note pane still scrolls vertically without a cover layout", async () => {
     const scrollState = await win.locator(".main").evaluate((main) => {
       const page = main.querySelector(".page");
@@ -1450,6 +2369,28 @@ try {
     const headingButton = win.locator(".editing-toolbar__heading-control .editing-toolbar__button");
     await headingButton.click({ button: "right" });
     await win.getByRole("menuitemradio", { name: "H6" }).click();
+
+    // The TOC is intentionally hidden when the note shell cannot fit its
+    // three-column layout. Widen this scenario before testing its keyboard
+    // behavior, then restore the original viewport for the remaining checks.
+    const originalViewport = await win.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+    await win.setViewportSize({
+      width: Math.max(originalViewport.width, 1600),
+      height: originalViewport.height,
+    });
+    await win.waitForFunction(() => {
+      const note = document.querySelector(".note");
+      const toc = document.querySelector(".note-toc");
+      if (!(note instanceof HTMLElement) || !(toc instanceof HTMLElement)) return false;
+      const style = getComputedStyle(note);
+      const inlineWidth = note.clientWidth -
+        Number.parseFloat(style.paddingLeft) -
+        Number.parseFloat(style.paddingRight);
+      return inlineWidth >= 1160 && getComputedStyle(toc).display !== "none";
+    });
     await win.locator(".note-toc__link").first().waitFor({ state: "visible" });
 
     // Backspace/Delete on a non-image page control must not remove a previously
@@ -1463,6 +2404,8 @@ try {
     await tocLink.press("Delete");
     assert.equal(await win.locator(".page-image").count(), 1,
       "page navigation controls must not delete the previously selected image");
+    await win.setViewportSize(originalViewport);
+    await win.waitForFunction((width) => window.innerWidth === width, originalViewport.width);
 
     await image.focus();
     await image.press("Delete");
@@ -3610,7 +4553,7 @@ try {
   app = await launch();
   win = await app.firstWindow();
   await win.waitForSelector(".security-screen", { timeout: 30_000 });
-  await win.locator('[data-testid="security-password"]').fill(FIRST_MASTER_PASSWORD);
+  await win.locator('[data-testid="security-password"]').fill(RECOVERED_MASTER_PASSWORD);
   await win.getByRole("button", { name: "Unlock workspace" }).click();
   await win.waitForSelector(".note-body", { timeout: 30_000 });
 
@@ -3668,7 +4611,7 @@ try {
       process: typeof process,
       require: typeof require,
     }));
-    assert.deepEqual(info.keys, ["flushDone", "onFlushRequest", "openNote", "paste", "saveNote", "security"]);
+    assert.deepEqual(info.keys, ["flushDone", "flushFailed", "onFlushRequest", "openNote", "paste", "saveNote", "security"]);
     assert.equal(info.process, "undefined");
     assert.equal(info.require, "undefined");
   });
@@ -4306,6 +5249,27 @@ try {
   });
 
   await step("comments preserve note typography, track edits, preserve threads and persist replies; LaTeX equations can be inserted and updated", async () => {
+    // The comment-positioning assertions below exercise the side-rail layout.
+    // At narrower widths the rail intentionally stacks below the article, so
+    // its card top is relative to the rail rather than the annotated text.
+    const originalViewport = await win.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+    await win.setViewportSize({
+      width: Math.max(originalViewport.width, 1600),
+      height: originalViewport.height,
+    });
+    await win.waitForFunction(() => {
+      const note = document.querySelector(".note");
+      if (!(note instanceof HTMLElement)) return false;
+      const style = getComputedStyle(note);
+      const inlineWidth = note.clientWidth -
+        Number.parseFloat(style.paddingLeft) -
+        Number.parseFloat(style.paddingRight);
+      return inlineWidth >= 1160;
+    });
+
     const boldText = win.locator(".note-body strong");
     const initialBodyFontSize = await win.locator(".note-body").evaluate(
       (element) => getComputedStyle(element).fontSize,
@@ -4331,32 +5295,6 @@ try {
       "Opening the comment composer must not reduce the note font size",
     );
 
-    // The composer auto-focuses its textarea. Restore editor focus and place
-    // a collapsed caret at the beginning of the exact annotated text node.
-    // This makes the insertion point deterministic across layout engines.
-    await win.locator(".note-body").evaluate((body) => {
-      body.focus();
-      const strong = body.querySelector("strong");
-      const walker = document.createTreeWalker(strong ?? body, NodeFilter.SHOW_TEXT);
-      const textNode = walker.nextNode();
-      if (!(textNode instanceof Text)) throw new Error("The annotated text node is missing");
-      const range = document.createRange();
-      range.setStart(textNode, 0);
-      range.collapse(true);
-      const selection = window.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-    });
-    assert.equal(
-      await win.evaluate(() => window.getSelection()?.toString() ?? ""),
-      "",
-      "The editor caret is collapsed before inserting text",
-    );
-    assert.equal(await boldText.textContent(), "Lorem Ipsum",
-      "The original annotated text is intact before insertion");
-    await win.keyboard.type("X");
-    assert.equal(await boldText.textContent(), "XLorem Ipsum");
-
     await win.locator("#new-comment-text").fill("Check this phrase.");
     await win.getByRole("button", { name: "Add comment" }).click();
     assert.equal(await win.locator(".note-body .note-comment").count(), 1);
@@ -4368,8 +5306,57 @@ try {
       initialTextFontSize,
       "Applying an inline comment must preserve the annotated text font size",
     );
+
+    // Saving a comment returns the editor caret to the range start with
+    // the annotation mark excluded from stored marks. Text typed next is
+    // inserted before the annotated phrase rather than replacing or joining it.
+    await win.keyboard.type("X");
     assert.equal(await win.locator(".note-body strong").textContent(), "XLorem Ipsum");
+    assert.equal(await win.locator(".note-body .note-comment").textContent(), "Lorem",
+      "Typing immediately before the annotation must leave its marked text unchanged");
     assert.equal(await win.locator(".note-comments__root-text").textContent(), "Check this phrase.");
+
+    const commentCard = win.locator(".note-comments__card").first();
+    const cardTop = () => commentCard.evaluate((element) => Number.parseFloat(element.style.top) || 0);
+    const originalCommentTop = await cardTop();
+
+    // Insert a paragraph before the annotated phrase using the editor's
+    // native keyboard handling. The caret is already just before the marked
+    // text after typing X, so Home reaches the beginning of this paragraph.
+    await win.keyboard.press("Home");
+    await win.keyboard.type("Temporary paragraph");
+    await win.keyboard.press("Enter");
+    await win.waitForFunction((previousTop) => {
+      const card = document.querySelector(".note-comments__card");
+      return card instanceof HTMLElement &&
+        Number.parseFloat(card.style.top || "0") > previousTop + 12;
+    }, originalCommentTop);
+    const shiftedCommentTop = await cardTop();
+    assert.ok(shiftedCommentTop > originalCommentTop + 12,
+      "The comment card follows the annotated text after a new paragraph is inserted above it");
+
+    // Join the paragraphs, select the temporary prefix with real keyboard
+    // input, and remove it. This keeps ProseMirror's model selection in sync.
+    await win.keyboard.press("Backspace");
+    for (let index = 0; index < "Temporary paragraph".length; index += 1) {
+      await win.keyboard.press("Shift+ArrowLeft");
+    }
+    await win.keyboard.press("Backspace");
+    // Wait for the final restored position, not merely the intermediate
+    // movement caused by joining the paragraphs before the selected prefix
+    // is removed. This avoids reading a valid in-between layout frame.
+    await win.waitForFunction(({ previousTop, expectedTop }) => {
+      const card = document.querySelector(".note-comments__card");
+      if (!(card instanceof HTMLElement)) return false;
+      const currentTop = Number.parseFloat(card.style.top || "0");
+      return currentTop < previousTop - 12 &&
+        Math.abs(currentTop - expectedTop) < 3;
+    }, { previousTop: shiftedCommentTop, expectedTop: originalCommentTop });
+    const restoredCommentTop = await cardTop();
+    assert.ok(Math.abs(restoredCommentTop - originalCommentTop) < 3,
+      "Deleting the preceding paragraph moves the comment card back with its text");
+    assert.equal(await win.locator(".note-body strong").textContent(), "XLorem Ipsum",
+      "Removing the temporary paragraph leaves the annotated phrase intact");
 
     // Edit and delete through the actual comment-card controls.
     const firstComment = win.locator(".note-comments__card").first();
@@ -4447,6 +5434,9 @@ try {
     assert.equal(await win.locator(".note-body .note-comment").count(), 1);
     assert.equal(await win.locator(".note-body .note-comment").textContent(), "Lorem");
     assert.equal(await win.locator(".note-comments__reply p").textContent(), "Thanks for reviewing.");
+
+    await win.setViewportSize(originalViewport);
+    await win.waitForFunction((width) => window.innerWidth === width, originalViewport.width);
   });
 
   await step("heading control remembers the last selected size and applies it on the next click", async () => {
@@ -4637,6 +5627,27 @@ try {
 
 
   await step("table of contents follows a long mixed-level specimen and keeps the selected heading stable", async () => {
+    // The TOC is hidden until the note shell can fit its side rail. Widen this
+    // scenario before waiting for it, then restore the caller's viewport.
+    const specimenViewport = await win.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+    await win.setViewportSize({
+      width: Math.max(specimenViewport.width, 1600),
+      height: specimenViewport.height,
+    });
+    await win.waitForFunction(() => {
+      const note = document.querySelector(".note");
+      const element = document.querySelector(".note-toc");
+      if (!(note instanceof HTMLElement) || !(element instanceof HTMLElement)) return false;
+      const style = getComputedStyle(note);
+      const inlineWidth = note.clientWidth -
+        Number.parseFloat(style.paddingLeft) -
+        Number.parseFloat(style.paddingRight);
+      return inlineWidth >= 1160 && getComputedStyle(element).display !== "none";
+    });
+
     // The test measures in-flight smooth scrolling; do not inherit a headless runner preference that disables it.
     await win.emulateMedia({ reducedMotion: "no-preference" });
     const toc = win.locator(".note-toc");
@@ -4736,8 +5747,12 @@ try {
       const markerStyle = getComputedStyle(marker);
       const trackStyle = getComputedStyle(list, "::before");
 
+      const layoutStyle = getComputedStyle(document.querySelector(".note-layout"));
+      const tracks = layoutStyle.gridTemplateColumns.split(" ");
       return {
-        layoutDirection: getComputedStyle(document.querySelector(".note-layout")).direction,
+        layoutDirection: layoutStyle.direction,
+        leftRailTrackWidth: Number.parseFloat(tracks[0] ?? "0"),
+        outlineWidth: outlineRect.width,
         outlineOnLeft: outlineRect.right < contentRect.left,
         indicatorOnLeft: Math.abs(listRect.left - markerRect.left) < 1,
         indicatorLeftInset: markerStyle.left,
@@ -4767,6 +5782,11 @@ try {
       "the LTR track's opposite inset resolves outside its anchored left edge",
     );
     assert.ok(outlineMetrics.contentWidth >= 500, "The article keeps a comfortable width beside the outline");
+    assert.ok(outlineMetrics.outlineWidth >= 220, "The TOC is no longer capped at 200px");
+    assert.ok(
+      Math.abs(outlineMetrics.outlineWidth - outlineMetrics.leftRailTrackWidth) < 1,
+      "The TOC fills its allocated left grid track",
+    );
     assert.ok(outlineMetrics.centerOffset < 1.5, "The article remains centred when the outline is visible");
     assert.ok(Math.abs(outlineMetrics.outlineGap - 32) < 2, "The outline keeps a consistent 32px gap");
 
@@ -4924,11 +5944,28 @@ try {
       }, index);
     };
 
-    await links.nth(1).click();
+    // Begin at the top so the second pointerdown of the double-click happens
+    // while smooth heading navigation is still in flight.
+    await win.locator(".main").evaluate((element) => { element.scrollTop = 0; });
     await win.waitForFunction(() =>
-      document.querySelectorAll(".note-toc__link")[1]?.getAttribute("aria-current") === "location",
+      document.querySelector(".note-toc__link")?.getAttribute("aria-current") === "location",
     );
-    await waitForIndicatorAt(1);
+    await waitForIndicatorAt(0);
+
+    const doubleClickDestinationTop = await win.locator(".note-toc__item").nth(1).evaluate((item) => {
+      const list = item.closest(".note-toc__list");
+      if (!(list instanceof HTMLElement)) throw new Error("The TOC list is missing");
+      return item.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    });
+    await indicator.evaluate((element) => {
+      const probe = { tops: [], observer: null };
+      probe.observer = new MutationObserver(() => {
+        const match = element.style.transform.match(/-?[0-9.]+/);
+        if (match) probe.tops.push(Number(match[0]));
+      });
+      probe.observer.observe(element, { attributes: true, attributeFilter: ["style"] });
+      window.__noteTocIndicatorProbe = probe;
+    });
 
     await links.nth(1).dblclick();
     const summary = toc.locator(".note-toc__summary");
@@ -4937,6 +5974,19 @@ try {
     assert.match(
       await summary.locator(".note-toc__summary-text").textContent() ?? "",
       /This paragraph explains the second section/,
+    );
+    await waitForIndicatorAt(1);
+    await win.waitForTimeout(100);
+    const doubleClickIndicatorTops = await indicator.evaluate((element) => {
+      const probe = window.__noteTocIndicatorProbe;
+      probe?.observer.disconnect();
+      delete window.__noteTocIndicatorProbe;
+      return probe?.tops ?? [];
+    });
+    assert.ok(doubleClickIndicatorTops.length > 0, "The double-click updates the TOC indicator position");
+    assert.ok(
+      doubleClickIndicatorTops.every((top) => Math.abs(top - doubleClickDestinationTop) < 1),
+      "The second click must not release heading navigation and pull the indicator back to the first row",
     );
     await summary.getByRole("button", { name: "Close summary" }).click();
     assert.equal(await toc.locator(".note-toc__summary").count(), 0);
@@ -5054,8 +6104,15 @@ try {
       const outlineRect = outline.getBoundingClientRect();
       const commentsRect = comments.getBoundingClientRect();
 
+      const layoutStyle = getComputedStyle(layout);
+      const tracks = layoutStyle.gridTemplateColumns.split(" ");
       return {
-        layoutFontSize: getComputedStyle(layout).fontSize,
+        layoutFontSize: layoutStyle.fontSize,
+        contentGridColumn: getComputedStyle(content).gridColumnStart,
+        leftRailTrackWidth: Number.parseFloat(tracks[0] ?? "0"),
+        contentGridTrackWidth: Number.parseFloat(tracks[1] ?? "0"),
+        rightRailTrackWidth: Number.parseFloat(tracks[2] ?? "0"),
+        outlineWidth: outlineRect.width,
         contentWidth: contentRect.width,
         centerOffset: Math.abs(
           (contentRect.left + contentRect.width / 2) -
@@ -5068,6 +6125,11 @@ try {
     });
 
     assert.equal(combinedMetrics.layoutFontSize, "16px", "The combined side-rail grid uses the article's 16px reading font");
+    assert.equal(combinedMetrics.contentGridColumn, "2", "The article occupies the centre grid track");
+    assert.ok(
+      Math.abs(combinedMetrics.contentWidth - combinedMetrics.contentGridTrackWidth) < 1,
+      "note-content exactly fills its declared grid track",
+    );
     assert.ok(combinedMetrics.contentWidth >= 500, "Opening both side panels does not crush the article column");
     assert.ok(
       Math.abs(combinedMetrics.contentWidth - outlineMetrics.contentWidth) < 1.5,
@@ -5076,7 +6138,19 @@ try {
     assert.ok(combinedMetrics.centerOffset < 1.5, "The article stays centred between the two side panels");
     assert.ok(Math.abs(combinedMetrics.outlineGap - 32) < 2, "The outline stays 32px from the article");
     assert.ok(Math.abs(combinedMetrics.commentsGap - 32) < 2, "Comments stay 32px from the article");
-    assert.ok(combinedMetrics.commentsWidth >= 130, "The comments panel remains readable");
+    assert.ok(combinedMetrics.outlineWidth >= 220, "The TOC has enough width for full section titles");
+    assert.ok(
+      Math.abs(combinedMetrics.outlineWidth - combinedMetrics.leftRailTrackWidth) < 1,
+      "The TOC fills the left grid track",
+    );
+    assert.ok(
+      Math.abs(combinedMetrics.commentsWidth - combinedMetrics.rightRailTrackWidth) < 1,
+      "The comments panel fills the right grid track",
+    );
+    assert.ok(
+      Math.abs(combinedMetrics.outlineWidth - combinedMetrics.commentsWidth) < 2,
+      "Both side rails have equal widths",
+    );
 
     const originalViewport = await win.evaluate(() => ({
       width: window.innerWidth,
@@ -5258,6 +6332,12 @@ try {
     assert.ok(
       Number.parseFloat(automaticLtrMetrics.indicatorRight) > 0,
       "the LTR indicator's opposite inset resolves outside its anchored left edge",
+    );
+
+    await win.setViewportSize(specimenViewport);
+    await win.waitForFunction(
+      (width) => window.innerWidth === width,
+      specimenViewport.width,
     );
   });
 

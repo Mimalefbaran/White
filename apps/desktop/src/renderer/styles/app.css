@@ -93,7 +93,7 @@
   width: 206px;
   /* 205 + 1px right border */
   padding: 0 13px;
-  background-color: var(--tab-bg);
+  background-color: var(--bg);
   border-inline: 1px solid transparent;
   color: var(--fg-muted);
   font-size: 12px;
@@ -126,7 +126,35 @@
 }
 
 .tab--active::before {
+  top: -2px;
+  height: 4px;
+  border-radius: 4px;
   background: var(--fg);
+}
+
+/* Independent tabs reveal a muted indicator that rises into the active-tab
+   position on hover, then settles back below the edge when the pointer leaves. */
+.tab:not(.tab--active):not(.tab--grouped)::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 0 12px auto;
+  top: -2px;
+  height: 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fg-muted) 58%, transparent);
+  opacity: 0;
+  transform: translateY(-5px);
+  pointer-events: none;
+  transition:
+    transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 180ms ease;
+}
+
+.tab:not(.tab--active):not(.tab--grouped):hover::before,
+.tab:not(.tab--active):not(.tab--grouped):focus-visible::before {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .tab--grouped::before {
@@ -137,7 +165,7 @@
 
 /* Keep the active member's compact indicator visually distinct before hover. */
 .tab--grouped.tab--active::before {
-  background: color-mix(in srgb, var(--group-color) 78%, white);
+  background: color-mix(in srgb, var(--group-color) 78%, var(--fg));
 }
 
 /* Expand the indicator on the exact tab that received the hover. */
@@ -266,7 +294,7 @@
   margin: 0 auto;
   border-radius: 8px;
   color: var(--fg-muted);
-  background: var(--tab-bg);
+  background: var(--bg);
   cursor: pointer;
 }
 
@@ -288,8 +316,8 @@
   bottom: 7px;
   width: 2px;
   border-radius: 2px;
-  background: #fff;
-  box-shadow: 0 0 5px rgba(255, 255, 255, 0.55);
+  background: var(--drop-indicator);
+  box-shadow: var(--drop-indicator-shadow);
   pointer-events: none;
 }
 
@@ -302,14 +330,14 @@
 }
 
 .tab--drop-group {
-  background: #202020;
-  outline: 1px solid rgba(255, 255, 255, 0.72);
+  background: var(--surface-hover);
+  outline: 1px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
 .tab-group--drop-target .tab-group__tabs,
 .tab-group--drop-target .tab-group__compact {
-  outline: 2px solid rgba(255, 255, 255, 0.88);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -328,10 +356,10 @@
   overflow: visible;
   overscroll-behavior: contain;
   padding: 7px;
-  border: 1px solid #303030;
+  border: 1px solid var(--menu-border);
   border-radius: 9px;
-  background: #101010;
-  box-shadow: 0 12px 34px rgb(0 0 0 / 58%), 0 2px 7px rgb(0 0 0 / 35%);
+  background: var(--menu-bg);
+  box-shadow: var(--shadow-menu);
   color: var(--fg);
   outline: none;
   animation: page-image-context-menu-enter 90ms ease-out;
@@ -345,8 +373,8 @@
   width: 4px;
   height: 28px;
   border-radius: 4px;
-  background: #fff;
-  box-shadow: 0 0 8px rgb(255 255 255 / 22%);
+  background: var(--drop-indicator);
+  box-shadow: var(--drop-indicator-shadow);
   content: "";
   pointer-events: none;
   transition:
@@ -386,13 +414,13 @@
 
 .tabs__context-menu button:hover:not(:disabled) {
   outline: none;
-  background: #262626;
+  background: var(--menu-hover);
 }
 
 .tabs__context-menu button:focus-visible {
-  outline: 1px solid #858585;
+  outline: 1px solid var(--focus-ring);
   outline-offset: -1px;
-  background: #292929;
+  background: var(--menu-hover);
 }
 
 .tabs__context-menu button:disabled {
@@ -439,8 +467,8 @@
 }
 
 .tabs--ungroup-target {
-  background: rgba(255, 255, 255, 0.035);
-  box-shadow: inset 0 -2px 0 rgba(255, 255, 255, 0.8);
+  background: var(--line-softer);
+  box-shadow: inset 0 -2px 0 var(--focus-ring);
 }
 
 
@@ -599,6 +627,7 @@
 @media (prefers-reduced-motion: reduce) {
   .tab--active::before,
   .tab--grouped::before,
+  .tab:not(.tab--active):not(.tab--grouped)::before,
   .tab--grouped.tab--group-indicator-hovered::before,
   .tab__group-name,
   .tab__group-name-input,

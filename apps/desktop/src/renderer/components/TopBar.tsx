@@ -15,6 +15,7 @@ import {
   PanelRight,
   Plus,
   Search,
+  Settings,
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -67,7 +68,7 @@ interface TabStripProps {
   noteLabel: string;
   otherTabs: readonly { kind: string; label: string }[];
   showNoteTab: boolean;
-  newTabs: readonly { id: string; label: string }[];
+  newTabs: readonly { id: string; label: string; kind?: string }[];
   activeTab: string;
   onSelectTab: (id: string) => void;
   onCloseTab: (id: string) => void;
@@ -130,7 +131,7 @@ function Tab({
   onDragEnd,
 }: TabProps) {
   const icon: LucideIcon =
-    kind === "calendar" ? Calendar : kind === "canvas" ? LayoutDashboard : kind === "new-tab" ? FilePlus2 : File;
+    kind === "calendar" ? Calendar : kind === "canvas" ? LayoutDashboard : kind === "new-tab" ? FilePlus2 : kind === "settings" ? Settings : File;
   const className = [
     "tab",
     active ? "tab--active" : "",
@@ -242,7 +243,7 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
   const [tabs, setTabs] = useState<TabItem[]>([
     ...(showNoteTab ? [{ id: "note", kind: "note", label: noteLabel, groupId: null }] : []),
     ...otherTabs.map((tab) => ({ id: tab.kind, kind: tab.kind, label: tab.label, groupId: null })),
-    ...newTabs.map((tab) => ({ id: tab.id, kind: "new-tab", label: tab.label, groupId: null })),
+    ...newTabs.map((tab) => ({ id: tab.id, kind: tab.kind ?? "new-tab", label: tab.label, groupId: null })),
   ]);
   const [contextMenu, setContextMenu] = useState<{
     tabId: string;
@@ -352,7 +353,7 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
     const incoming: TabItem[] = [
       ...(showNoteTab ? [{ id: "note", kind: "note", label: noteLabel, groupId: null }] : []),
       ...otherTabs.map((tab) => ({ id: tab.kind, kind: tab.kind, label: tab.label, groupId: null })),
-      ...newTabs.map((tab) => ({ id: tab.id, kind: "new-tab", label: tab.label, groupId: null })),
+      ...newTabs.map((tab) => ({ id: tab.id, kind: tab.kind ?? "new-tab", label: tab.label, groupId: null })),
     ];
     const incomingById = new Map(incoming.map((tab) => [tab.id, tab]));
 
@@ -739,8 +740,8 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
                 key={tab.id}
                 {...tab}
                 active={tab.id === activeTab}
-                onSelect={tab.kind === "note" || tab.kind === "new-tab" ? () => onSelectTab(tab.id) : undefined}
-                onClose={tab.kind === "note" || tab.kind === "new-tab" ? () => onCloseTab(tab.id) : undefined}
+                onSelect={tab.kind === "note" || tab.kind === "new-tab" || tab.kind === "settings" ? () => onSelectTab(tab.id) : undefined}
+                onClose={tab.kind === "note" || tab.kind === "new-tab" || tab.kind === "settings" ? () => onCloseTab(tab.id) : undefined}
                 contextMenuOpen={contextMenu?.tabId === tab.id}
                 dragged={draggedTabId === tab.id}
                 dropPosition={dropTarget?.id === tab.id ? dropTarget.position : null}
@@ -849,8 +850,8 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
                       key={tab.id}
                       {...tab}
                       active={tab.id === activeTab}
-                      onSelect={tab.kind === "note" || tab.kind === "new-tab" ? () => onSelectTab(tab.id) : undefined}
-                      onClose={tab.kind === "note" || tab.kind === "new-tab" ? () => onCloseTab(tab.id) : undefined}
+                      onSelect={tab.kind === "note" || tab.kind === "new-tab" || tab.kind === "settings" ? () => onSelectTab(tab.id) : undefined}
+                      onClose={tab.kind === "note" || tab.kind === "new-tab" || tab.kind === "settings" ? () => onCloseTab(tab.id) : undefined}
                       contextMenuOpen={contextMenu?.tabId === tab.id}
                       dragged={draggedTabId === tab.id}
                       dropPosition={dropTarget?.id === tab.id ? dropTarget.position : null}

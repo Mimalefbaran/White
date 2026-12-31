@@ -131,7 +131,7 @@ export function NoteHeader({
     <header ref={headerRef} className="note-header" style={headerStyle}>
       <div className="note-header__actions">
         <button type="button" className="note-action" disabled>
-          <Glyph icon={Smile} size={12} stroke={1} />
+          <Glyph icon={Smile} size={14} stroke={1.5} />
           <span>Add Icon</span>
         </button>
       </div>
@@ -161,7 +161,7 @@ export function NoteHeader({
       </div>
 
       <button type="button" className="new-property" disabled>
-        <Glyph icon={Plus} size={10} stroke={1} />
+        <Glyph icon={Plus} size={14} stroke={1.5} />
         <span>New Property</span>
       </button>
     </header>

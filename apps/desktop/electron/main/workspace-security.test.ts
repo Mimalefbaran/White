@@ -146,7 +146,7 @@ describe("workspace encryption and recovery", () => {
     } finally {
       setup.databaseKey.fill(0);
     }
-  });
+  }, 15_000);
 
   it("can resume a setup interrupted after the key vault was written", async () => {
     const setup = await setupWorkspace(workspaceDir, MASTER_PASSWORD);

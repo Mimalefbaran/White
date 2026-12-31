@@ -19,7 +19,8 @@ import { MathExpression } from "./MathExpression";
 import { MultiCursor } from "./MultiCursor";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { calculatePageImageTextWraps, type PageImageTextWrap } from "./page-image-text-flow";
+import { layoutPageImageFlow } from "./page-image-flow-layout";
+import { type PageImageTextWrap } from "./page-image-text-flow";
 import { getRenderedPageImageX } from "./page-image-bounds";
 import { splitListItem } from "@tiptap/pm/schema-list";
 import { goToNextCell, tableEditing } from "@tiptap/pm/tables";
@@ -39,6 +40,7 @@ function sameWraps(a: PageImageTextWrap[], b: PageImageTextWrap[]): boolean {
 
     return item.id === other.id &&
       item.side === other.side &&
+      item.position === other.position &&
       item.width === other.width &&
       item.height === other.height &&
       item.shapeOutside === other.shapeOutside;
@@ -56,7 +58,7 @@ function createImageFlowExtension(wrapsRef: { current: PageImageTextWrap[] }) {
           props: {
             decorations(state) {
               const decorations = wrapsRef.current.map((wrap) =>
-                Decoration.widget(0, () => {
+                Decoration.widget(wrap.position ?? 0, () => {
                   const spacer = document.createElement("span");
                   spacer.className = "note-body__image-exclusion";
                   spacer.setAttribute("aria-hidden", "true");
@@ -65,6 +67,9 @@ function createImageFlowExtension(wrapsRef: { current: PageImageTextWrap[] }) {
                   spacer.style.width = `${wrap.width}px`;
                   spacer.style.height = `${wrap.height}px`;
                   spacer.style.margin = "0";
+                  // Never beside an earlier section's float on the same side.
+                  spacer.style.clear = wrap.side;
+                  spacer.dataset.flowWrap = wrap.id;
                   spacer.style.shapeOutside = wrap.shapeOutside;
                   spacer.style.visibility = "hidden";
                   spacer.style.pointerEvents = "none";
@@ -74,6 +79,7 @@ function createImageFlowExtension(wrapsRef: { current: PageImageTextWrap[] }) {
                   key: [
                     wrap.id,
                     wrap.side,
+                    wrap.position ?? 0,
                     wrap.width,
                     wrap.height,
                     wrap.shapeOutside,
@@ -1087,33 +1093,47 @@ export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersi
         );
         return renderedX === image.x ? image : { ...image, x: renderedX };
       });
-      const next = calculatePageImageTextWraps(
-        flowImages,
-        pageRect,
-        textRoot.getBoundingClientRect(),
-      );
-
-      if (!sameWraps(wrapsRef.current, next)) {
+      const apply = (next: PageImageTextWrap[]) => {
+        if (sameWraps(wrapsRef.current, next)) return;
         wrapsRef.current = next;
         editor.view.dispatch(editor.state.tr.setMeta(pluginKey, "refresh-image-wraps"));
-      }
+      };
+      // The layout steps temporarily shorten the note; keep the reader in place.
+      const scrollTop = main?.scrollTop;
+      layoutPageImageFlow(editor.view, flowImages, pageRect, apply);
+      if (main && scrollTop !== undefined) main.scrollTop = scrollTop;
     };
 
     measureRef.current = measure;
     measure();
 
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    let pendingMeasureFrame: number | null = null;
+    const scheduleMeasure = () => {
+      if (pendingMeasureFrame !== null) return;
+      pendingMeasureFrame = window.requestAnimationFrame(() => {
+        pendingMeasureFrame = null;
+        measure();
+      });
+    };
+    const onTransaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+      if (transaction.docChanged) scheduleMeasure();
+    };
+    editor.on("transaction", onTransaction);
+
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(scheduleMeasure);
     if (observer && pageRef.current) {
       observer.observe(pageRef.current);
       const main = pageRef.current.closest<HTMLElement>(".main");
       if (main) observer.observe(main);
     }
     if (observer) observer.observe(editor.view.dom);
-    window.addEventListener("resize", measure);
+    window.addEventListener("resize", scheduleMeasure);
 
     return () => {
       observer?.disconnect();
-      window.removeEventListener("resize", measure);
+      editor.off("transaction", onTransaction);
+      if (pendingMeasureFrame !== null) window.cancelAnimationFrame(pendingMeasureFrame);
+      window.removeEventListener("resize", scheduleMeasure);
       measureRef.current = () => {};
     };
   }, [editor, pageRef, layoutVersion, pluginKey]);

@@ -19,14 +19,14 @@ pnpm dev            # development (hot reload)
 pnpm build && pnpm start   # production build, run locally
 pnpm typecheck      # all packages
 pnpm test           # unit + contract + architecture-boundary tests
-pnpm build && pnpm test:e2e   # the real app end to end (11 checks)
+pnpm build && pnpm test:e2e   # the real app end to end
 ```
 
 The Electron binary is downloaded by Electron's package installer during `pnpm install`; the desktop postinstall script verifies the installed runtime.
 Renderer network requests are blocked. Explicitly activated external links are validated by Electron and handed to the operating system.
 
 Unit, contract and architecture-boundary tests cover the domain, adapters, core and desktop packages, including page-image placement and editing.
-There are also 12 end-to-end checks on the real app, including checklist state/style persistence, highlight palette replacement, comment anchoring and preservation, math editing, page-image interactions, sandboxing, network lockdown, autosave, flush on close and restart persistence.
+The desktop end-to-end suite exercises the real Electron app, including workspace security, tab interactions, note editing, page-image operations, sandboxing, network lockdown, autosave, backup recovery and restart persistence.
 
 Data lives in the OS user-data folder under `workspace/core.db` and
 `workspace/blobs/<BLAKE3-hash>` (set `KOS_USER_DATA=<dir>` to use another folder,
@@ -57,7 +57,7 @@ On a fresh install the app opens on the note shown in the design.
 | **Editing** | Rich-text formatting (headings, bold, italic, underline, strike, highlight, quotes, alignment, lists, circular checklists with selectable marker styles, links, inline code), undo/redo, inline LaTeX equations rendered as MathML, and anchored comments with edit/delete. The tab label and breadcrumb follow the title. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
 | **Persistence** | `core.db` (SQLite, WAL, `synchronous=FULL`): append-only `events`, `items`, `item_versions`, forward-only migrations with a pre-migration snapshot. Immutable image blobs are stored separately under `workspace/blobs`; keep that directory with the database in backups. |
-| **Workspace security** | On first run, a master passphrase protects a random 256-bit database key; SQLite pages and WAL are encrypted with the ChaCha20-Poly1305 (Sqleet) cipher. A separately wrapped Recovery Key can replace a forgotten passphrase without re-encrypting the database. |
+| **Workspace security** | On first run, a master passphrase protects a random 256-bit database key; SQLite pages and WAL are encrypted with the ChaCha20-Poly1305 (Sqleet) cipher. A separately wrapped Recovery Key can replace a forgotten passphrase without re-encrypting the database. The Settings tab manages English/Persian interface language, a high-contrast dark/light appearance preference, passphrase changes, Recovery Key rotation, inactivity locking, encrypted backups and verified restore. |
 | **Privacy posture** | Renderer is sandboxed (`contextIsolation`, no Node, typed bridge only), strict CSP (`connect-src 'none'`), egress gateway with a default-deny policy and a local audit log, all permissions refused, downloads and renderer-created windows blocked. Renderer fetch/XHR traffic is denied; explicitly activated http, https, mailto and tel links are validated in Electron before being opened by the operating system. |
 
 

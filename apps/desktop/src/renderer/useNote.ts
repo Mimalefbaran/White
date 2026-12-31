@@ -167,9 +167,11 @@ export function useNote(): NoteState {
       void flush().then(() => {
         closePending.current = false;
         window.kos.flushDone();
-      }).catch(() => {
-        // Keep the close handshake pending until the user retries successfully.
+      }).catch((error: unknown) => {
+        // Locking must abort when pending edits cannot be committed.
         closePending.current = true;
+        const message = error instanceof Error ? error.message : "The pending note could not be saved.";
+        window.kos.flushFailed(message);
       });
     });
     const onHide = () => {

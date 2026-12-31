@@ -52,6 +52,7 @@ interface WorkspaceVault {
   cipher: typeof CIPHER;
   state: "pending" | "ready";
   databaseExpected: boolean;
+  autoLockMinutes?: number;
   password: KeyEnvelope;
   recovery: KeyEnvelope;
 }
@@ -265,6 +266,8 @@ function parseVault(text: string): WorkspaceVault {
     value["cipher"] !== CIPHER ||
     (value["state"] !== "pending" && value["state"] !== "ready") ||
     typeof value["databaseExpected"] !== "boolean" ||
+    (value["autoLockMinutes"] !== undefined &&
+      ![0, 1, 5, 10, 15, 30].includes(value["autoLockMinutes"] as number)) ||
     !isEnvelope(value["password"]) ||
     !isEnvelope(value["recovery"])
   ) {
@@ -570,6 +573,116 @@ export async function recoverWorkspace(
     // Validate and open the authoritative database before committing new credentials.
     ensureEncryptedWorkspace(workspaceDir, databaseKey, vault.state === "pending" && !vault.databaseExpected);
     writeVault(workspaceDir, { ...vault, state: "ready", databaseExpected: true, password: passwordEnvelope });
+    return databaseKey;
+  } catch (error) {
+    databaseKey.fill(0);
+    throw error;
+  }
+}
+
+
+export type BackupCredentialType = "password" | "recovery";
+
+export interface WorkspaceSecurityPreferences {
+  autoLockMinutes: number;
+}
+
+const AUTO_LOCK_CHOICES = [0, 1, 5, 10, 15, 30] as const;
+const DEFAULT_AUTO_LOCK_MINUTES = 5;
+
+export function getWorkspaceSecurityPreferences(
+  workspaceDir: string,
+): WorkspaceSecurityPreferences {
+  const vault = readVault(workspaceDir);
+  return { autoLockMinutes: vault.autoLockMinutes ?? DEFAULT_AUTO_LOCK_MINUTES };
+}
+
+export function updateWorkspaceSecurityPreferences(
+  workspaceDir: string,
+  preferences: WorkspaceSecurityPreferences,
+): void {
+  if (!AUTO_LOCK_CHOICES.includes(preferences.autoLockMinutes as (typeof AUTO_LOCK_CHOICES)[number])) {
+    throw new Error("Choose a supported automatic lock interval.");
+  }
+  const vault = readVault(workspaceDir);
+  writeVault(workspaceDir, { ...vault, autoLockMinutes: preferences.autoLockMinutes });
+}
+
+export async function changeMasterPassword(
+  workspaceDir: string,
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  if (
+    typeof currentPassword !== "string" ||
+    currentPassword.length === 0 ||
+    Buffer.byteLength(currentPassword, "utf8") > 1024
+  ) {
+    throw new Error("Enter your current master passphrase.");
+  }
+  validateMasterPassword(newPassword);
+  if (!hasDatabase(workspaceDir)) throw new Error("The encrypted workspace database is missing.");
+  const vault = readVault(workspaceDir);
+  const databaseKey = await unwrapDatabaseKey(currentPassword, vault.password, "password");
+  try {
+    verifyEncryptedDatabase(databasePath(workspaceDir), databaseKey);
+    const password = await wrapDatabaseKey(newPassword, databaseKey, "password");
+    writeVault(workspaceDir, { ...vault, password });
+  } finally {
+    databaseKey.fill(0);
+  }
+}
+
+export async function rotateRecoveryKey(
+  workspaceDir: string,
+  currentPassword: string,
+): Promise<string> {
+  if (
+    typeof currentPassword !== "string" ||
+    currentPassword.length === 0 ||
+    Buffer.byteLength(currentPassword, "utf8") > 1024
+  ) {
+    throw new Error("Enter your current master passphrase.");
+  }
+  if (!hasDatabase(workspaceDir)) throw new Error("The encrypted workspace database is missing.");
+  const vault = readVault(workspaceDir);
+  const databaseKey = await unwrapDatabaseKey(currentPassword, vault.password, "password");
+  const recoveryKey = formatRecoveryKey();
+  try {
+    verifyEncryptedDatabase(databasePath(workspaceDir), databaseKey);
+    const recovery = await wrapDatabaseKey(
+      normalizeRecoveryKey(recoveryKey),
+      databaseKey,
+      "recovery",
+    );
+    writeVault(workspaceDir, { ...vault, recovery });
+    return recoveryKey;
+  } finally {
+    databaseKey.fill(0);
+  }
+}
+
+/** Verify an encrypted backup using either credential without mutating its files. */
+export async function unlockBackupWorkspace(
+  workspaceDir: string,
+  credentialType: BackupCredentialType,
+  credential: string,
+): Promise<Buffer> {
+  if (typeof credential !== "string" || credential.length === 0 || Buffer.byteLength(credential, "utf8") > 1024) {
+    throw new Error("Enter the backup credential.");
+  }
+  const vault = readVault(workspaceDir);
+  const databaseKey = credentialType === "password"
+    ? await unwrapDatabaseKey(credential, vault.password, "password")
+    : await unwrapDatabaseKey(normalizeRecoveryKey(credential), vault.recovery, "recovery");
+  try {
+    if (!vault.databaseExpected || vault.state !== "ready") {
+      throw new Error("This backup does not contain a complete encrypted workspace.");
+    }
+    if (!hasDatabase(workspaceDir)) {
+      throw new Error("The encrypted database is missing from this backup.");
+    }
+    verifyEncryptedDatabase(databasePath(workspaceDir), databaseKey);
     return databaseKey;
   } catch (error) {
     databaseKey.fill(0);

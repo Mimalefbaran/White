@@ -7,6 +7,7 @@ import { Breadcrumb } from "./components/Breadcrumb";
 import { EditingToolbar } from "./components/EditingToolbar";
 import { NoteEditor } from "./components/NoteEditor";
 import { NewTabPage } from "./components/NewTabPage";
+import { SecuritySettings } from "./components/SecuritySettings";
 import { TableOfContents } from "./components/TableOfContents";
 import { NoteHeader } from "./components/NoteHeader";
 import { PageImageElement } from "./components/PageImageElement";
@@ -28,6 +29,12 @@ import { DESIGN_FIXTURE, UNTITLED } from "./design";
 import { useNote } from "./useNote";
 import { EditorContextMenu } from "./components/EditorContextMenu";
 import { PAGE_IMAGE_SPACE } from "./components/page-image-spacing";
+import { InactivityLock } from "./inactivity-lock";
+import {
+  ACCENT_COLOR_STORAGE_KEY,
+  applyAccentColor,
+  normalizeAccentColor,
+} from "./accent-color";
 
 const PAGE_IMAGE_DEFAULT_WIDTH = 480;
 
@@ -51,6 +58,71 @@ export function App() {
   });
   const [editorBinding, setEditorBinding] = useState<{ noteId: string | null; editor: Editor | null }>({ noteId: null, editor: null });
   const [commentSidebar, setCommentSidebar] = useState<{ noteId: string | null; visible: boolean }>({ noteId: null, visible: false });
+  const [autoLockMinutes, setAutoLockMinutes] = useState(5);
+  const [uiLanguage, setUiLanguage] = useState<"en" | "fa">(() =>
+    window.localStorage.getItem("kos-language") === "fa" ? "fa" : "en",
+  );
+  const [uiTheme, setUiTheme] = useState<"dark" | "light">(() =>
+    window.localStorage.getItem("kos-theme") === "light" ? "light" : "dark",
+  );
+  const [uiAccentColor, setUiAccentColor] = useState(() =>
+    normalizeAccentColor(window.localStorage.getItem(ACCENT_COLOR_STORAGE_KEY)),
+  );
+
+  useEffect(() => {
+    applyAccentColor(document.documentElement.style, uiAccentColor, uiTheme);
+  }, [uiAccentColor, uiTheme]);
+
+  useEffect(() => {
+    let cancelled = false;
+    window.kos.security.getPreferences().then((preferences) => {
+      if (!cancelled) setAutoLockMinutes(preferences.autoLockMinutes);
+    }).catch((error: unknown) => {
+      console.error("[security] Could not load workspace preferences:", error);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (autoLockMinutes <= 0) return;
+
+    const inactivityLock = new InactivityLock({
+      timeoutMs: autoLockMinutes * 60_000,
+      onLock: () => window.kos.security.lock(),
+      onError: (error) => console.error("[security] Automatic lock failed:", error),
+    });
+    let lastPointerMove = 0;
+    const onActivity = () => inactivityLock.activity();
+    const onPointerMove = () => {
+      const now = Date.now();
+      if (now - lastPointerMove < 900) return;
+      lastPointerMove = now;
+      inactivityLock.activity();
+    };
+    const onVisibilityChange = () => {
+      // Becoming visible is a chance to catch up if the OS throttled timers
+      // while the window was in the background. Hiding is not user activity.
+      inactivityLock.visibilityChanged(document.visibilityState === "visible");
+    };
+
+    window.addEventListener("pointerdown", onActivity);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("keydown", onActivity);
+    window.addEventListener("wheel", onActivity, { passive: true });
+    window.addEventListener("touchstart", onActivity, { passive: true });
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    inactivityLock.start();
+
+    return () => {
+      inactivityLock.stop();
+      window.removeEventListener("pointerdown", onActivity);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("keydown", onActivity);
+      window.removeEventListener("wheel", onActivity);
+      window.removeEventListener("touchstart", onActivity);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [autoLockMinutes]);
   const onEditorReady = useCallback((instance: Editor | null) => {
     setEditorBinding({ noteId: note?.id ?? null, editor: instance });
   }, [note?.id]);
@@ -116,15 +188,22 @@ export function App() {
   if (!note) return null;
 
   const label = title.trim() === "" ? UNTITLED : title;
-  const isNewTabActive = tabState.activeTab !== "note";
+  const isSettingsActive = tabState.activeTab === "settings";
+  const isNewTabActive = tabState.activeTab !== "note" && !isSettingsActive;
   const showNoteTab = tabState.openTabs.includes("note");
-  const newTabs = tabState.openTabs
-    .filter((id) => id !== "note")
-    .map((id, index) => ({
-      id,
-      label: index === 0 ? "New tab" : "New tab " + (index + 1),
-    }));
-  const otherTabs = tabState.openTabs.length === 1 && showNoteTab ? DESIGN_FIXTURE.otherTabs : [];
+  const settingsLabel = uiLanguage === "fa" ? "تنظیمات" : "Settings";
+  const nonNoteTabs = tabState.openTabs.filter((id) => id !== "note");
+  const newTabIds = nonNoteTabs.filter((id) => id !== "settings");
+  const newTabs = nonNoteTabs.map((id) => id === "settings"
+    ? { id, kind: "settings", label: settingsLabel }
+    : {
+        id,
+        kind: "new-tab",
+        label: newTabIds.indexOf(id) === 0 ? "New tab" : "New tab " + (newTabIds.indexOf(id) + 1),
+      });
+  const otherTabs = tabState.openTabs.every((id) => id === "note" || id === "settings") && showNoteTab
+    ? DESIGN_FIXTURE.otherTabs
+    : [];
 
   const selectTab = (tabId: string) => {
     setTabState((current) =>
@@ -141,6 +220,35 @@ export function App() {
         nextNewTabId: current.nextNewTabId + 1,
       };
     });
+  };
+
+  const changeUiLanguage = (language: "en" | "fa") => {
+    window.localStorage.setItem("kos-language", language);
+    setUiLanguage(language);
+  };
+
+  const changeUiTheme = (theme: "dark" | "light") => {
+    window.localStorage.setItem("kos-theme", theme);
+    document.documentElement.dataset.theme = theme;
+    applyAccentColor(document.documentElement.style, uiAccentColor, theme);
+    setUiTheme(theme);
+  };
+
+  const changeUiAccentColor = (value: string) => {
+    const normalized = normalizeAccentColor(value);
+    window.localStorage.setItem(ACCENT_COLOR_STORAGE_KEY, normalized);
+    applyAccentColor(document.documentElement.style, normalized, uiTheme);
+    setUiAccentColor(normalized);
+  };
+
+  const openSettingsTab = () => {
+    setTabState((current) => ({
+      ...current,
+      openTabs: current.openTabs.includes("settings")
+        ? current.openTabs
+        : [...current.openTabs, "settings"],
+      activeTab: "settings",
+    }));
   };
 
   const closeTab = (tabId: string) => {
@@ -545,12 +653,23 @@ export function App() {
       <RightSidebarToggle />
 
 
-      <LeftRail />
+      <LeftRail onSettings={openSettingsTab} />
       <main
         className={"main" + mainBannerClass}
         style={{ ...mainBannerStyle, "--page-image-space": `${PAGE_IMAGE_SPACE}px` } as CSSProperties}
       >
-        {isNewTabActive ? (
+        {isSettingsActive ? (
+          <SecuritySettings
+            autoLockMinutes={autoLockMinutes}
+            onAutoLockChange={setAutoLockMinutes}
+            language={uiLanguage}
+            onLanguageChange={changeUiLanguage}
+            theme={uiTheme}
+            onThemeChange={changeUiTheme}
+            accentColor={uiAccentColor}
+            onAccentColorChange={changeUiAccentColor}
+          />
+        ) : isNewTabActive ? (
           <NewTabPage />
         ) : (
           <>

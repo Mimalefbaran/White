@@ -12,6 +12,8 @@ export interface PageImageTextWrap {
   /** Stable identity for the one combined float per side. */
   id: string;
   side: "left" | "right";
+  /** Document position of the float; set by the flow layout (default: note start). */
+  position?: number;
   /** Width of the float box; shapeOutside describes its active vertical regions. */
   width: number;
   /** Height from the first ProseMirror line through the last image interval. */
