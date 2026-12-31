@@ -81,6 +81,12 @@ export interface RejectedRemoteEventSummaryDto {
     reviewedByDeviceId: string;
     note: string | null;
   } | null;
+  sourceVersion: {
+    versionId: string;
+    contentHash: string;
+    title: string;
+    preview: string;
+  } | null;
   recoveries: Array<{
     recoveryEventId: string;
     versionId: string;
@@ -92,6 +98,15 @@ export interface RejectedRemoteEventSummaryDto {
     isCurrentHead: boolean;
     resolvesRecoveryEventId: string | null;
     resolutionNote: string | null;
+    contentDiff: {
+      addedWordCount: number;
+      removedWordCount: number;
+      addedPreview: string;
+      removedPreview: string;
+      titleChanged: boolean;
+      isIdentical: boolean;
+      truncated: boolean;
+    } | null;
   }>;
   recoveryCandidates: RecoveryParentCandidateDto[];
 }
