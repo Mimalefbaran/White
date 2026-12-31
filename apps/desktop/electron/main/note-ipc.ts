@@ -58,6 +58,12 @@ export function registerNoteIpc(core: Core, trustedContents: () => WebContents |
     return core.capture.listNoteSummaries();
   });
 
+  ipcMain.handle(IPC.searchNotes, (e, rawQuery: unknown) => {
+    if (!trusted(e)) throw new Error("Untrusted sender");
+    if (typeof rawQuery !== "string" || rawQuery.length > 256) throw new Error("Invalid search query");
+    return core.search.searchNotes(rawQuery, 25);
+  });
+
   ipcMain.handle(IPC.deleteNote, (e, noteId: unknown): boolean => {
     if (!trusted(e)) throw new Error("Untrusted sender");
     if (typeof noteId !== "string" || noteId.length > 128) throw new Error("Invalid note id");

@@ -5,6 +5,7 @@ export const IPC = {
   openNote: "kos:note:open",
   createNote: "kos:note:create",
   listNotes: "kos:note:list",
+  searchNotes: "kos:note:search",
   saveNote: "kos:note:save",
   deleteNote: "kos:note:delete",
   listTrash: "kos:trash:list",
@@ -47,6 +48,14 @@ export interface NoteDto {
   images?: NotePageImage[];
   /** Legacy cover field returned only while old notes are being migrated. */
   banner?: NoteBanner;
+}
+
+export interface SearchResultDto {
+  itemId: string;
+  versionId: string;
+  updatedHlc: string;
+  title: string;
+  snippet: string;
 }
 
 export interface NoteSummaryDto {
@@ -173,6 +182,7 @@ export interface KosBridge {
   openNote(noteId?: string): Promise<NoteDto>;
   createNote(): Promise<NoteSummaryDto>;
   listNotes(): Promise<NoteSummaryDto[]>;
+  searchNotes(query: string): Promise<SearchResultDto[]>;
   saveNote(request: SaveNoteRequest): Promise<SaveNoteResponse>;
   deleteNote(noteId: string): Promise<boolean>;
   listTrash(): Promise<TrashNoteDto[]>;

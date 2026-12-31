@@ -61,6 +61,7 @@ function activateWorkspace(rawDatabaseKey?: Buffer): void {
     }
     const nextCore = createCore({
       storage: nextStorage,
+      searchIndex: nextStorage,
       clock: systemClock,
       ids: createSystemIdPort(systemClock),
     });
@@ -89,6 +90,7 @@ function deactivateWorkspace(): void {
   ipcMain.removeHandler(IPC.openNote);
   ipcMain.removeHandler(IPC.createNote);
   ipcMain.removeHandler(IPC.listNotes);
+  ipcMain.removeHandler(IPC.searchNotes);
   ipcMain.removeHandler(IPC.saveNote);
   ipcMain.removeHandler(IPC.deleteNote);
   ipcMain.removeHandler(IPC.listTrash);

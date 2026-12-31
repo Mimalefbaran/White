@@ -8,6 +8,7 @@ const bridge: KosBridge = {
   openNote: (noteId) => ipcRenderer.invoke(IPC.openNote, noteId),
   createNote: () => ipcRenderer.invoke(IPC.createNote),
   listNotes: () => ipcRenderer.invoke(IPC.listNotes),
+  searchNotes: (query) => ipcRenderer.invoke(IPC.searchNotes, query),
   saveNote: (request) => ipcRenderer.invoke(IPC.saveNote, request),
   deleteNote: (noteId) => ipcRenderer.invoke(IPC.deleteNote, noteId),
   listTrash: () => ipcRenderer.invoke(IPC.listTrash),
