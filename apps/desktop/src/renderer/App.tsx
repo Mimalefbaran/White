@@ -29,6 +29,7 @@ import { DESIGN_FIXTURE, UNTITLED } from "./design";
 import { useNote } from "./useNote";
 import { EditorContextMenu } from "./components/EditorContextMenu";
 import { SplitNotePane } from "./components/SplitNotePane";
+import { SearchDialog } from "./components/SearchDialog";
 import type { NoteSummaryDto } from "../shared/ipc";
 import { PAGE_IMAGE_SPACE } from "./components/page-image-spacing";
 import { InactivityLock } from "./inactivity-lock";
@@ -62,6 +63,7 @@ export function App() {
     nextNewTabId: 1,
   });
   const [noteSummaries, setNoteSummaries] = useState<NoteSummaryDto[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [splitNoteId, setSplitNoteId] = useState<string | null>(null);
   const splitNoteFlushRef = useRef<(() => Promise<void>) | null>(null);
   const [editorBinding, setEditorBinding] = useState<{ noteId: string | null; editor: Editor | null }>({ noteId: null, editor: null });
@@ -83,6 +85,17 @@ export function App() {
   useEffect(() => {
     applyAccentColor(document.documentElement.style, uiAccentColor, uiTheme);
   }, [uiAccentColor, uiTheme]);
+
+  useEffect(() => {
+    const onShortcut = (event: globalThis.KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -280,6 +293,22 @@ export function App() {
     } catch (error) {
       setNoteActionError(error instanceof Error ? error.message : "Could not save both notes.");
       return false;
+    }
+  };
+
+  const openSearchResult = async (noteId: string) => {
+    if (!(await flushAndCloseSplitForNavigation())) return;
+    try {
+      await reloadNote(noteId);
+      setTabState((current) => ({
+        ...current,
+        openTabs: current.openTabs.includes("note") ? current.openTabs : [...current.openTabs, "note"],
+        activeTab: "note",
+      }));
+      setSearchOpen(false);
+    } catch (error) {
+      setNoteActionError(error instanceof Error ? error.message : "Could not open the selected search result.");
+      setSearchOpen(false);
     }
   };
 
@@ -991,6 +1020,7 @@ export function App() {
         splitViewActive={splitNoteId !== null}
         splitViewAvailable={tabState.activeTab === "note"}
         onToggleSplitView={toggleSplitView}
+        onOpenSearch={() => setSearchOpen(true)}
       />
       <RightSidebarToggle />
 
@@ -1051,6 +1081,12 @@ export function App() {
           </div>
         </div>,
         document.body,
+      )}
+      {searchOpen && (
+        <SearchDialog
+          onClose={() => setSearchOpen(false)}
+          onSelectNote={(noteId) => { void openSearchResult(noteId); }}
+        />
       )}
       <RightRail />
       {expandedImage && (
