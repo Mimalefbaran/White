@@ -624,8 +624,12 @@ function findPermanentPendingFailures(
         const projected = storage.getRecoveredRemoteEvent(dependencyId);
         const pendingDependency = pending.find((candidate) => candidate.eventId === dependencyId);
         const committedDependency = storage.getEventById(dependencyId);
+        const rejectedDependency = storage.readRejectedRemoteEvents()
+          .some((entry) => entry.event.eventId === dependencyId);
         const dependencyEvent = pendingDependency ?? committedDependency;
-        if (projected) {
+        if (rejectedDependency) {
+          reject(event, "reconciliation target was quarantined and cannot be used as a recovery branch");
+        } else if (projected) {
           if (projected.sourceRejectedEventId !== event.payload.sourceRejectedEventId ||
               projected.itemId !== itemId || projected.resolvesRecoveryEventId !== null) {
             reject(event, "reconciliation target must be an original recovery branch for the same source event and item");
