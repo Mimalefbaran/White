@@ -88,6 +88,12 @@ describe("event parsing", () => {
     expect(() => parseEvent(created({ type: "item.exploded" }))).toThrow(/Unknown event type/);
   });
 
+  it("rejects invalid schema versions before attempting to upcast", () => {
+    expect(() => parseEvent(created({ schemaVersion: 0 }))).toThrow(/Invalid event schema version/);
+    expect(() => parseEvent(created({ schemaVersion: 1.5 }))).toThrow(/Invalid event schema version/);
+    expect(() => parseEvent(created({ schemaVersion: "1" as unknown as number }))).toThrow(/Invalid event schema version/);
+  });
+
   it("refuses events from a newer schema instead of misreading them", () => {
     expect(() => parseEvent(created({ schemaVersion: 2 }))).toThrow(/newer schema/);
   });
