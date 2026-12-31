@@ -122,6 +122,26 @@ describe("SqliteStorage: quarantined-event review receipts", () => {
   });
 });
 
+describe("SqliteStorage: recovered remote event projections", () => {
+  it("refuses to update or delete a corrective-event projection", () => {
+    const storage = SqliteStorage.open({ path: ":memory:" });
+    const db = storage.unsafeRawHandle();
+    db.prepare(
+      "INSERT INTO events (event_id, workspace_id, device_id, hlc, actor, type, schema_version, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run("recovery-event", "workspace", "device", "hlc", "user", "item.version_recovered", 1, Buffer.from("{}"));
+    db.prepare(
+      "INSERT INTO recovered_remote_events (source_rejected_event_id, recovery_event_id, item_id, source_version_id, version_id, parent_version_id, hlc) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ).run("rejected-source", "recovery-event", "item", "source-version", "new-version", "parent-version", "hlc");
+
+    expect(() => db.prepare(
+      "UPDATE recovered_remote_events SET parent_version_id = 'tampered'",
+    ).run()).toThrow(/append-only/);
+    expect(() => db.prepare("DELETE FROM recovered_remote_events").run())
+      .toThrow(/append-only/);
+    storage.close();
+  });
+});
+
 describe("SqliteStorage: encrypted file support", () => {
   let dir: string;
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "kos-encrypted-")); });
