@@ -1,6 +1,5 @@
-import { canonicalJson } from "./canonical.js";
 import { compareHlc } from "./hlc.js";
-import type { DomainEvent, ItemKind, VersionPayload } from "./events.js";
+import { canonicalEventJson, type DomainEvent, type ItemKind, type VersionPayload } from "./events.js";
 
 /**
  * State is a fold of events (Day-One Contract #5).
@@ -111,7 +110,7 @@ export function fold(events: Iterable<DomainEvent>): WorkspaceState {
   const seen = new Map<string, string>();
   const list = [...events].sort((a, b) => compareHlc(a.hlc, b.hlc));
   for (const e of list) {
-    const fingerprint = canonicalJson(e);
+    const fingerprint = canonicalEventJson(e);
     const previous = seen.get(e.eventId);
     if (previous !== undefined) {
       if (previous !== fingerprint) {
