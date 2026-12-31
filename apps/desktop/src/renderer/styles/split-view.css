@@ -178,23 +178,6 @@
   margin-inline-start: 8px;
 }
 
-.tabs__split {
-  flex: 0 0 46px;
-  width: 46px;
-  height: var(--topbar-h);
-  padding: 0;
-}
-
-.tabs__split--active {
-  color: var(--fg);
-  background-color: var(--chip-bg);
-}
-
-.tabs__split:disabled {
-  opacity: 0.3;
-  cursor: not-allowed;
-}
-
 @media (max-width: 760px) {
   .split-view {
     grid-template-columns: minmax(0, 1fr);
