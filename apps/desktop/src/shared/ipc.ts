@@ -4,6 +4,9 @@ import type { NoteBanner, NotePageImage, PMNode } from "@kos/domain";
 export const IPC = {
   openNote: "kos:note:open",
   saveNote: "kos:note:save",
+  deleteNote: "kos:note:delete",
+  listTrash: "kos:trash:list",
+  restoreNote: "kos:trash:restore",
   paste: "kos:edit:paste",
   securityStatus: "kos:security:status",
   securityContinueWithoutPassphrase: "kos:security:continue-without-passphrase",
@@ -51,6 +54,12 @@ export interface SaveNoteResponse {
   changed: boolean;
 }
 
+export interface TrashNoteDto {
+  id: string;
+  title: string;
+  deletedHlc: string;
+}
+
 export type SecurityStatus =
   | { state: "unprotected"; hasExistingWorkspace: boolean }
   | { state: "setup-required"; hasExistingWorkspace: boolean }
@@ -86,8 +95,11 @@ export interface BackupRestoreResponse {
 export interface KosBridge {
   /** Pastes into the focused field. The renderer is never granted clipboard access. */
   paste(plainText: boolean): Promise<void>;
-  openNote(): Promise<NoteDto>;
+  openNote(noteId?: string): Promise<NoteDto>;
   saveNote(request: SaveNoteRequest): Promise<SaveNoteResponse>;
+  deleteNote(noteId: string): Promise<boolean>;
+  listTrash(): Promise<TrashNoteDto[]>;
+  restoreNote(noteId: string): Promise<boolean>;
   security: {
     getStatus(): Promise<SecurityStatus>;
     continueWithoutPassphrase(): Promise<void>;
