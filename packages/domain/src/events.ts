@@ -1,3 +1,4 @@
+import { canonicalJson } from "./canonical.js";
 import { isHlc } from "./hlc.js";
 import { isUuidV7 } from "./ids.js";
 
@@ -53,6 +54,23 @@ export interface ItemRestoredPayload { itemId: string; }
 export type ItemRestoredEvent = EventEnvelope<"item.restored", ItemRestoredPayload>;
 export type DomainEvent = ItemCreatedEvent | ItemVersionAddedEvent | ItemDeletedEvent | ItemRestoredEvent;
 export type DomainEventType = DomainEvent["type"];
+
+/**
+ * Canonical identity comparison for the event envelope and payload.
+ * Adapter-local metadata (for example SQLite's append sequence) is excluded.
+ */
+export function canonicalEventJson(event: DomainEvent): string {
+  return canonicalJson({
+    eventId: event.eventId,
+    workspaceId: event.workspaceId,
+    deviceId: event.deviceId,
+    hlc: event.hlc,
+    actor: event.actor,
+    type: event.type,
+    schemaVersion: event.schemaVersion,
+    payload: event.payload,
+  });
+}
 
 /** Current payload schema version of each event type. */
 export const CURRENT_EVENT_SCHEMA: Readonly<Record<DomainEventType, number>> = {
