@@ -518,11 +518,10 @@
 .month-cell--outside:hover,
 .month-cell--today:hover {
   background: var(--surface-hover);
-  border-left: 2px solid var(--calendar-accent-contrast);
 }
 .month-cell--today {
   background: var(--accent-soft);
-  border-right: 2px solid var(--calendar-accent-contrast);
+  border-left: 2px solid var(--calendar-accent-contrast);
 }
 .month-cell--outside {
   color: var(--fg-subtle);
