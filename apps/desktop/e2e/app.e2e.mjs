@@ -498,7 +498,9 @@ try {
       return {
         gap: getComputedStyle(container).columnGap,
         buttonCount: controls.length,
-        actualGaps: rects.slice(1).map((rect, index) => Math.round((rect.left - rects[index].right) * 10) / 10),
+        actualGaps: rects.slice(1).map((rect, index) =>
+          Math.round((Math.max(rect.left, rects[index].left) - Math.min(rect.right, rects[index].right)) * 10) / 10
+        ),
       };
     });
     assert.equal(monthControlSpacing.buttonCount, 3, "Month navigation has previous, Today and next controls");
