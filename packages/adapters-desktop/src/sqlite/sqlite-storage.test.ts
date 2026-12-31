@@ -86,6 +86,8 @@ describe("ContentAddressedBlobStore: interrupted atomic replacement recovery", (
     const backup = target + ".replace-cafebabe";
     copyFileSync(join(encryptedDir, hash), target);
     copyFileSync(join(legacyDir, hash), backup);
+    rmSync(legacyDir, { recursive: true, force: true });
+    rmSync(encryptedDir, { recursive: true, force: true });
     writeFileSync(join(dir, ".tmp-" + hash + "-deadbeef"), Buffer.from("abandoned write"));
 
     const recovered = new ContentAddressedBlobStore(dir, key);
