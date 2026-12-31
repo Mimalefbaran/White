@@ -1917,6 +1917,67 @@ try {
       await win.mouse.up();
     }
 
+    const dividerMetrics = await win.evaluate(() => {
+      const surfaceGap = (element, dividerSide) => {
+        if (!(element instanceof HTMLElement)) throw new Error("A top-bar control is missing");
+        const rect = element.getBoundingClientRect();
+        const surface = getComputedStyle(element, "::before");
+        const width = Number.parseFloat(surface.width);
+        const surfaceLeft = rect.left + (rect.width - width) / 2;
+        const surfaceRight = surfaceLeft + width;
+        const dividerWidth = 1;
+        const gap = dividerSide === "left"
+          ? surfaceLeft - (rect.left + dividerWidth)
+          : rect.right - dividerWidth - surfaceRight;
+        return Number(gap.toFixed(2));
+      };
+
+      const leftCell = document.querySelector(".topbar__sidebar--left");
+      const rightCell = document.querySelector(".topbar__sidebar--right");
+      const search = document.querySelector(".topbar__search");
+      const strip = document.querySelector(".topbar__strip");
+      const tab = strip?.querySelector(".tab");
+      const close = tab?.querySelector(".tab__close");
+      const icon = close?.querySelector("svg");
+      if (!(tab instanceof HTMLElement) || !(close instanceof HTMLElement) || !(icon instanceof SVGElement)) {
+        throw new Error("The top-bar tab or its close control is missing");
+      }
+
+      const tabRect = tab.getBoundingClientRect();
+      const closeRect = close.getBoundingClientRect();
+      const iconRect = icon.getBoundingClientRect();
+      const tabStyle = getComputedStyle(tab);
+      const dividerWidth = Number.parseFloat(tabStyle.backgroundSize.split(" ")[0]);
+      const borderRight = Number.parseFloat(tabStyle.borderRightWidth);
+      const dividerLeft = tabRect.right - borderRight - dividerWidth;
+
+      return {
+        leftCellGap: surfaceGap(leftCell, "right"),
+        rightCellGap: surfaceGap(rightCell, "left"),
+        searchGap: surfaceGap(search, "right"),
+        closeTargetGap: Number((dividerLeft - closeRect.right).toFixed(2)),
+        closeIconCenterInset: Number((tabRect.right - iconRect.left - iconRect.width / 2).toFixed(2)),
+      };
+    });
+
+    for (const [name, gap] of Object.entries({
+      leftCell: dividerMetrics.leftCellGap,
+      rightCell: dividerMetrics.rightCellGap,
+      search: dividerMetrics.searchGap,
+    })) {
+      assert.ok(
+        Math.abs(gap - 6) < 0.25,
+        `${name} keeps a 6px gap between its 32px hover surface and the divider (received ${gap}px)`,
+      );
+    }
+    assert.ok(
+      Math.abs(dividerMetrics.closeTargetGap - 5) < 0.25,
+      `The 32px tab-close target stays 5px clear of the tab divider (received ${dividerMetrics.closeTargetGap}px)`,
+    );
+    assert.ok(
+      Math.abs(dividerMetrics.closeIconCenterInset - 23) < 0.25,
+      `The close icon keeps its original center relative to the divider (received ${dividerMetrics.closeIconCenterInset}px)`,
+    );
   });
 
   await step("tab groups use coloured tab indicators without a visible group title", async () => {
