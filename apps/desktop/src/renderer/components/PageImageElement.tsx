@@ -50,6 +50,7 @@ interface PageImageElementProps {
   onDuplicate: () => void;
   onCopy: () => void;
   onPaste: () => void;
+  onReplace: (file: File) => void;
   onBannerAction: (banner: NotePageImage["banner"] | null) => void;
   onMoveStart?: (imageId: string) => void;
   onMovePosition?: (imageId: string, clientX: number, clientY: number) => void;
@@ -135,6 +136,7 @@ export function PageImageElement({
   onDuplicate,
   onCopy,
   onPaste,
+  onReplace,
   onBannerAction,
   onMoveStart,
   onMovePosition,
@@ -142,6 +144,7 @@ export function PageImageElement({
   onMoveCancel,
 }: PageImageElementProps) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const replaceInputRef = useRef<HTMLInputElement>(null);
   const pointerOrigin = useRef<PointerOrigin | null>(null);
   const [dragging, setDragging] = useState(false);
   const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
@@ -1070,6 +1073,23 @@ export function PageImageElement({
         if (image.locked) openImageViewer();
       }}
     >
+      <input
+        ref={replaceInputRef}
+        type="file"
+        accept=".png,.jpg,.jpeg,.webp,.gif,.avif,image/png,image/jpeg,image/webp,image/gif,image/avif"
+        data-image-replacement
+        data-image-id={image.id}
+        hidden
+        tabIndex={-1}
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (file) {
+            onReplace(file);
+            rootRef.current?.focus();
+          }
+        }}
+      />
       <span id={instructionsId} className="visually-hidden">{imageInstructions}</span>
       <span className="page-image__announcer" role="status" aria-live="polite" aria-atomic="true">
         {accessibilityAnnouncement}
@@ -1570,6 +1590,21 @@ export function PageImageElement({
 
           <div className="page-image-context-menu__separator" role="separator" />
           <div className="page-image-context-menu__heading" aria-hidden="true">IMAGE</div>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setContextMenu(null);
+              setCoverSubmenuOpen(false);
+              setVerticalSubmenuOpen(false);
+              replaceInputRef.current?.click();
+            }}
+          >
+            <span className="page-image-context-menu__item-main">
+              <Glyph icon={RefreshCw} size={18} />
+              <span>Replace image</span>
+            </span>
+          </button>
           <button
             type="button"
             role="menuitem"
