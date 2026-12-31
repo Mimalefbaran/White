@@ -473,6 +473,84 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     }
   });
 
+  it("quarantines reconciliation events that target a recovery from another item", () => {
+    const source = openReplica({ clock: fakeClock(1_800_000_000_000) });
+    const receiver = openReplica({
+      clock: fakeClock(1_800_000_000_017),
+      joinWorkspaceId: source.core.workspaceId,
+    });
+    try {
+      const first = source.core.capture.createNote({ title: "First", doc: doc("first") });
+      const second = source.core.capture.createNote({ title: "Second", doc: doc("second") });
+      const roots = source.core.replication.exportEvents(0);
+      receiver.core.replication.applyRemote(roots);
+      const firstRoot = source.storage.getItem(first.id)!;
+      const secondRoot = source.storage.getItem(second.id)!;
+      const firstRecoveryId = createSystemIdPort(fakeClock(1_800_000_000_100));
+      const firstBody = hashNoteBody({ schema: 1, title: "First recovery", doc: doc("first recovery") });
+      const firstRecovery: DomainEvent = {
+        eventId: firstRecoveryId.newId(),
+        workspaceId: source.core.workspaceId,
+        deviceId: source.core.deviceId,
+        hlc: createHlcClock(source.core.deviceId, () => 1_800_000_000_100, source.storage.maxHlc()).tick(),
+        actor: "user",
+        type: "item.version_recovered",
+        schemaVersion: 1,
+        payload: {
+          itemId: first.id,
+          sourceRejectedEventId: firstRecoveryId.newId(),
+          sourceVersionId: firstRecoveryId.newId(),
+          version: {
+            versionId: firstRecoveryId.newId(),
+            contentHash: firstBody.contentHash,
+            bodyRef: firstBody.bodyRef,
+            parentVersionId: firstRoot.headVersionId,
+          },
+        },
+      };
+      source.storage.commit([firstRecovery]);
+      receiver.core.replication.applyRemote([firstRecovery]);
+
+      const badIds = createSystemIdPort(fakeClock(1_800_000_000_200));
+      const badBody = hashNoteBody({ schema: 1, title: "Cross-item", doc: doc("must not apply") });
+      const invalidResolution: DomainEvent = {
+        eventId: badIds.newId(),
+        workspaceId: source.core.workspaceId,
+        deviceId: source.core.deviceId,
+        hlc: createHlcClock(source.core.deviceId, () => 1_800_000_000_200, receiver.storage.maxHlc()).tick(),
+        actor: "user",
+        type: "item.version_recovered",
+        schemaVersion: 1,
+        payload: {
+          itemId: second.id,
+          sourceRejectedEventId: firstRecovery.payload.sourceRejectedEventId,
+          sourceVersionId: firstRecovery.payload.sourceVersionId,
+          resolvesRecoveryEventId: firstRecovery.eventId,
+          version: {
+            versionId: badIds.newId(),
+            contentHash: badBody.contentHash,
+            bodyRef: badBody.bodyRef,
+            parentVersionId: secondRoot.headVersionId,
+          },
+        },
+      };
+
+      expect(receiver.core.replication.applyRemote([invalidResolution])).toMatchObject({
+        appended: 0,
+        pending: 0,
+        rejected: 1,
+      });
+      expect(receiver.storage.getVersion(invalidResolution.payload.version.versionId)).toBeUndefined();
+      expect(receiver.core.replication.listRejected().some(
+        (entry) => entry.event.eventId === invalidResolution.eventId &&
+          /same source event and item/.test(entry.reason),
+      )).toBe(true);
+    } finally {
+      source.storage.close();
+      receiver.storage.close();
+    }
+  });
+
   it("reorders a reversed remote batch into causal order before projection", () => {
     const a = openReplica({ clock: fakeClock(1_800_000_000_000) });
     const b = openReplica({ clock: fakeClock(1_800_000_000_017), joinWorkspaceId: a.core.workspaceId });
