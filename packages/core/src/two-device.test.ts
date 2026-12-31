@@ -200,8 +200,9 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
       rejectedDuplicates: 0,
     });
     expect(receiver.core.replication.listRejected()).toHaveLength(3);
-    expect(receiver.core.replication.listRejected().at(-1)?.reason)
-      .toMatch(/previously quarantined/);
+    expect(receiver.core.replication.listRejected().find((entry) =>
+      entry.event.eventId === dependentEdit.eventId,
+    )?.reason).toMatch(/previously quarantined/);
 
     expect(receiver.core.replication.applyRemote([cyclicFirst, cyclicSecond])).toEqual({
       appended: 0,
