@@ -1,11 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { getExternalUrlForModifiedClick } from "./external-link";
+import { getExternalUrlForModifiedClick, isExternalLinkHref } from "./external-link";
 
 const currentUrl = "file:///app/renderer/index.html";
 
 describe("getExternalUrlForModifiedClick", () => {
   it("does not resolve a link unless the click is modified", () => {
     expect(getExternalUrlForModifiedClick("https://example.com", false, currentUrl)).toBeNull();
+  });
+
+  it("classifies external destinations separately from in-app links", () => {
+    expect(isExternalLinkHref("https://example.com", currentUrl)).toBe(true);
+    expect(isExternalLinkHref("mailto:hello@example.com", currentUrl)).toBe(true);
+    expect(isExternalLinkHref("/notes/1", "http://localhost:5173/")).toBe(false);
+    expect(isExternalLinkHref("http://localhost:5173/notes/1", "http://localhost:5173/")).toBe(false);
+  });
+
+  it("classifies unsupported explicit schemes as external so the editor can block them", () => {
+    expect(isExternalLinkHref("javascript:alert(1)", currentUrl)).toBe(true);
+    expect(isExternalLinkHref("data:text/html,hello", currentUrl)).toBe(true);
   });
 
   it("resolves external HTTP links for an explicit modified click", () => {
