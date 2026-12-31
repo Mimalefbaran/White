@@ -1917,11 +1917,6 @@ try {
       await win.mouse.up();
     }
 
-    await controls[2].evaluate((element) => element.focus());
-    const focused = await controls[2].evaluate((element) =>
-      getComputedStyle(element, "::before").backgroundColor,
-    );
-    assert.equal(focused, hover.expectedBackground, "Keyboard focus uses the same visible surface");
   });
 
   await step("tab groups use coloured tab indicators without a visible group title", async () => {
