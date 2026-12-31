@@ -268,9 +268,9 @@ export class SqliteStorage implements StoragePort {
     }));
   }
 
-  getRecoveredRemoteEvent(sourceRejectedEventId: string): RecoveredRemoteEvent | undefined {
-    const row = this.stmts.getRecoveredRemoteEvent.get(sourceRejectedEventId) as RecoveredRemoteEventRow | undefined;
-    return row ? {
+  listRecoveredRemoteEvents(sourceRejectedEventId: string): RecoveredRemoteEvent[] {
+    const rows = this.stmts.listRecoveredRemoteEvents.all(sourceRejectedEventId) as RecoveredRemoteEventRow[];
+    return rows.map((row) => ({
       sourceRejectedEventId: row.source_rejected_event_id,
       recoveryEventId: row.recovery_event_id,
       itemId: row.item_id,
@@ -278,7 +278,7 @@ export class SqliteStorage implements StoragePort {
       versionId: row.version_id,
       parentVersionId: row.parent_version_id,
       hlc: row.hlc,
-    } : undefined;
+    }));
   }
 
   private reviewRejectedInTx(eventId: string, reviewedByDeviceId: string, note: string | null): void {
@@ -585,8 +585,8 @@ function prepare(db: Db) {
     readRejectedReviews: db.prepare(
       "SELECT * FROM rejected_remote_event_reviews ORDER BY reviewed_at ASC, event_id ASC",
     ),
-    getRecoveredRemoteEvent: db.prepare(
-      "SELECT * FROM recovered_remote_events WHERE source_rejected_event_id = ?",
+    listRecoveredRemoteEvents: db.prepare(
+      "SELECT * FROM recovered_remote_events WHERE source_rejected_event_id = ? ORDER BY hlc ASC, recovery_event_id ASC",
     ),
     insertRecoveredRemoteEvent: db.prepare(
       "INSERT INTO recovered_remote_events (source_rejected_event_id, recovery_event_id, item_id, source_version_id, version_id, parent_version_id, hlc) VALUES (?, ?, ?, ?, ?, ?, ?)",
