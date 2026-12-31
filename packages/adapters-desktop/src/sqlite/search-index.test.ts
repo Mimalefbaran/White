@@ -10,13 +10,13 @@ describe("SqliteStorage: rebuildable FTS5 note index", () => {
     storage.replaceSearchDocument({
       itemId: "note-1", versionId: "version-1",
       updatedHlc: "00000000000000000001:000000:test",
-      displayTitle: "مدیریت پروژه", title: "مدیریت پروژه", keywords: "مدیریت پروژه برنامهریزی",
+      displayTitle: "مديريت پروژه", title: "مدیریت پروژه", keywords: "مدیریت پروژه برنامهریزی",
       body: "برنامهریزی هفتگی و زمانبندی کارها",
     });
     expect(storage.searchNotes("مديريت")).toHaveLength(1);
     expect(storage.searchNotes("زمانبندی")).toHaveLength(1);
     expect(storage.searchNotes("برنامه‌ری")).toHaveLength(1);
-    expect(storage.searchNotes("مديريت")[0]?.title).toBe("مدیریت پروژه");
+    expect(storage.searchNotes("مديريت")[0]?.title).toBe("مديريت پروژه");
 
     storage.replaceSearchDocument({
       itemId: "note-1", versionId: "version-2",

@@ -63,6 +63,27 @@ describe("SearchService", () => {
     }
   });
 
+  it("rebuilds search results after receiving note events from another replica", () => {
+    const source = openReplica();
+    const receiver = openReplica({ joinWorkspaceId: source.core.workspaceId });
+    try {
+      const note = source.core.capture.createNote({
+        title: "امنیت اطلاعات",
+        doc: {
+          type: "doc",
+          content: [{ type: "paragraph", content: [{ type: "text", text: "رمزگذاری محلی و حریم خصوصی" }] }],
+        },
+      });
+
+      const applied = receiver.core.replication.applyRemote(source.core.replication.exportEvents());
+      expect(applied.appended).toBe(1);
+      expect(receiver.core.search.searchNotes("رمزگذاری")).toMatchObject([{ itemId: note.id, title: "امنیت اطلاعات" }]);
+    } finally {
+      source.storage.close();
+      receiver.storage.close();
+    }
+  });
+
   it("does not add an index entry for deleted notes during a rebuild", () => {
     active = openReplica();
     const { core } = active;
