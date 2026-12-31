@@ -22,7 +22,6 @@ type CalendarCell = { date: Date; outside: boolean; key: string };
 type CellContextMenu = { x: number; y: number; date: string };
 
 const STORAGE_KEY = "white.calendar.events.v1";
-const STUDIO_SAMPLE_MIGRATION_KEY = "white.calendar.studio-sample-migrated.v1";
 const categoryLabels: Record<Category, string> = { study: "Study", work: "Work", game: "Game" };
 
 const dateKey = (date: Date) => {
@@ -36,81 +35,21 @@ const createId = () => typeof crypto !== "undefined" && "randomUUID" in crypto
   ? crypto.randomUUID()
   : `event-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
-const seedEvents: CalendarItem[] = [
-  ["2026-03-01", "14:00", "Design review", "study", false],
-  ["2026-03-02", "09:30", "Planning", "work", false],
-  ["2026-03-02", "14:00", "Research", "game", false],
-  ["2026-03-03", "11:00", "Project work", "game", false],
-  ["2026-03-03", "15:00", "Client call", "work", false],
-  ["2026-03-04", "10:00", "Breakfast", "study", false],
-  ["2026-03-05", "17:00", "Reading", "game", false],
-  ["2026-03-05", "16:00", "Weekly review", "study", false],
-  ["2026-03-06", "10:00", "Breakfast", "study", false],
-  ["2026-03-06", "12:00", "Gaming", "game", false],
-  ["2026-03-07", "", "Studio", "study", true],
-  ["2026-03-08", "10:00", "Meeting", "work", false],
-  ["2026-03-09", "09:30", "Planning", "work", false],
-  ["2026-03-10", "11:00", "Project work", "game", false],
-  ["2026-03-10", "13:00", "Workshop", "work", false],
-  ["2026-03-12", "15:00", "Design critique", "study", false],
-  ["2026-03-13", "09:00", "Focus time", "game", false],
-  ["2026-03-13", "18:00", "Gaming", "game", false],
-  ["2026-03-14", "10:00", "Team sync", "work", false],
-  ["2026-03-15", "14:00", "Design review", "study", false],
-  ["2026-03-16", "09:30", "Planning", "work", false],
-  ["2026-03-16", "10:30", "Sprint planning", "work", false],
-  ["2026-03-17", "11:00", "Project work", "game", false],
-  ["2026-03-17", "14:00", "Prototyping", "game", false],
-  ["2026-03-18", "10:00", "Breakfast", "study", false],
-  ["2026-03-19", "", "Studio", "study", true],
-  ["2026-03-19", "12:30", "Team lunch", "work", false],
-  ["2026-03-22", "14:00", "Design review", "study", false],
-  ["2026-03-23", "09:30", "Planning", "work", false],
-  ["2026-03-23", "13:00", "User interviews", "study", false],
-  ["2026-03-24", "11:00", "Project work", "game", false],
-  ["2026-03-25", "10:00", "Breakfast", "study", false],
-  ["2026-03-25", "15:00", "Product demo", "work", false],
-  ["2026-03-26", "17:00", "Reading", "game", false],
-  ["2026-03-27", "09:00", "Focus time", "game", false],
-  ["2026-03-27", "18:00", "Gaming", "game", false],
-  ["2026-03-28", "10:00", "Team sync", "work", false],
-  ["2026-03-29", "14:00", "Design review", "study", false],
-  ["2026-03-30", "09:30", "Planning", "work", false],
-  ["2026-03-30", "16:00", "Monthly review", "study", false],
-  ["2026-03-31", "11:00", "Project work", "game", false],
-].map(([date, time, title, category, allDay]) => ({
-  id: createId(),
-  date: date as string,
-  endDate: date === "2026-03-07" && title === "Studio" ? "2026-03-09" : date === "2026-03-19" && title === "Studio" ? "2026-03-21" : date as string,
-  time: time as string,
-  title: title as string,
-  category: category as Category,
-  allDay: allDay as boolean,
-  kind: "event" as const,
-  completed: false,
-  reminderAt: null,
-}));
-
 function loadEvents(): CalendarItem[] {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      window.localStorage.setItem(STUDIO_SAMPLE_MIGRATION_KEY, "1");
-      return seedEvents;
-    }
+    if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return seedEvents;
-    const shouldMigrateStudioSamples = window.localStorage.getItem(STUDIO_SAMPLE_MIGRATION_KEY) !== "1";
+    if (!Array.isArray(parsed)) return [];
 
-    const loadedItems = parsed.flatMap((value): CalendarItem[] => {
+    return parsed.flatMap((value): CalendarItem[] => {
       if (!value || typeof value !== "object") return [];
       const item = value as Record<string, unknown>;
-      // Older records have no item kind, so preserve them as Events.
       const kind = item.kind === undefined ? "event" : item.kind;
       if (
         typeof item.id !== "string" ||
         typeof item.date !== "string" ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(item.date) ||
+        !/^\\d{4}-\\d{2}-\\d{2}$/.test(item.date) ||
         typeof item.title !== "string" ||
         typeof item.time !== "string" ||
         !["study", "work", "game"].includes(String(item.category)) ||
@@ -120,50 +59,22 @@ function loadEvents(): CalendarItem[] {
       return [{
         id: item.id,
         date: item.date,
-        endDate: typeof item.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(item.endDate) && item.endDate >= item.date ? item.endDate : item.date,
+        endDate: typeof item.endDate === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(item.endDate) && item.endDate >= item.date
+          ? item.endDate
+          : item.date,
         time: item.time,
         title: item.title,
         category: item.category as Category,
         allDay: item.allDay,
         kind,
         completed: typeof item.completed === "boolean" ? item.completed : false,
-        reminderAt: typeof item.reminderAt === "string" && !Number.isNaN(Date.parse(item.reminderAt)) ? item.reminderAt : null,
+        reminderAt: typeof item.reminderAt === "string" && !Number.isNaN(Date.parse(item.reminderAt))
+          ? item.reminderAt
+          : null,
       }];
     });
-
-    // Convert the previous sample's three one-day Studio entries into one
-    // inclusive multi-day event, without changing unrelated saved entries.
-    const hasLegacyStudioStart = shouldMigrateStudioSamples && loadedItems.some(item =>
-      item.kind === "event" && item.allDay && item.category === "study" &&
-      item.date === "2026-03-07" && item.title === "Studio"
-    );
-    const migratedItems = shouldMigrateStudioSamples ? loadedItems
-      .filter(item => !(
-        hasLegacyStudioStart &&
-        item.kind === "event" &&
-        item.allDay &&
-        item.category === "study" &&
-        item.title === "Studio · cont." &&
-        (item.date === "2026-03-08" || item.date === "2026-03-09")
-      ))
-      .map(item => {
-        if (item.kind === "event" && item.allDay && item.category === "study" &&
-            item.date === "2026-03-07" && item.title === "Studio") {
-          return { ...item, endDate: "2026-03-09" };
-        }
-        if (item.kind === "event" && item.allDay && item.category === "study" &&
-            item.date === "2026-03-19" && item.title === "Studio") {
-          return { ...item, endDate: "2026-03-21" };
-        }
-        return item;
-      }) : loadedItems;
-
-    if (shouldMigrateStudioSamples) {
-      window.localStorage.setItem(STUDIO_SAMPLE_MIGRATION_KEY, "1");
-    }
-    return migratedItems;
   } catch {
-    return seedEvents;
+    return [];
   }
 }
 
@@ -182,8 +93,8 @@ function toReminderIso(value: string): string | null {
 }
 
 function dayDifference(from: string, to: string): number {
-  const [fromYear, fromMonth, fromDay] = from.split("-").map(Number);
-  const [toYear, toMonth, toDay] = to.split("-").map(Number);
+  const [fromYear, fromMonth, fromDay] = from.split("-").map(Number) as [number, number, number];
+  const [toYear, toMonth, toDay] = to.split("-").map(Number) as [number, number, number];
   const fromUtc = Date.UTC(fromYear, fromMonth - 1, fromDay);
   const toUtc = Date.UTC(toYear, toMonth - 1, toDay);
   return Math.round((toUtc - fromUtc) / 86_400_000);
@@ -199,8 +110,8 @@ type WeekEventSpan = {
 };
 
 function layoutWeekEventSpans(week: CalendarCell[], events: CalendarItem[]) {
-  const firstDay = week[0].key;
-  const lastDay = week[6].key;
+  const firstDay = week[0]!.key;
+  const lastDay = week[6]!.key;
   const candidates = events
     .filter(event => event.kind === "event" && event.endDate > event.date && event.date <= lastDay && event.endDate >= firstDay)
     .map(event => {
@@ -241,7 +152,10 @@ function layoutWeekEventSpans(week: CalendarCell[], events: CalendarItem[]) {
 const monthLabel = (date: Date) => `${date.toLocaleDateString("en-US", { month: "long" })}, ${date.getFullYear()}`;
 
 export function CalendarView() {
-  const [month, setMonth] = useState(() => new Date(2026, 2, 1));
+  const [month, setMonth] = useState(() => {
+    const today = new Date();
+    return new Date(today.getFullYear(), today.getMonth(), 1);
+  });
   const [events, setEvents] = useState<CalendarItem[]>(loadEvents);
   const [activeCategories, setActiveCategories] = useState<Category[]>(["study", "work", "game"]);
   const [defaultCategory, setDefaultCategory] = useState<Category>("study");
@@ -250,15 +164,19 @@ export function CalendarView() {
   const [cellContextMenu, setCellContextMenu] = useState<CellContextMenu | null>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<EventDraft>({
-    date: dateKey(new Date(2026, 2, 1)),
-    time: "09:00",
-    title: "",
-    category: "study",
-    allDay: false,
-    kind: "event",
-    completed: false,
-    reminderAt: "",
+  const [draft, setDraft] = useState<EventDraft>(() => {
+    const today = dateKey(new Date());
+    return {
+      date: today,
+      endDate: today,
+      time: "09:00",
+      title: "",
+      category: "study",
+      allDay: false,
+      kind: "event",
+      completed: false,
+      reminderAt: "",
+    };
   });
 
   useEffect(() => {
@@ -426,7 +344,7 @@ export function CalendarView() {
           {weeks.map(week => {
             const spanLayout = layoutWeekEventSpans(week, visibleEvents);
             return (
-              <div className="month-week" key={week[0].key}>
+              <div className="month-week" key={week[0]!.key}>
                 {week.map(cell => {
                   const dayEvents = visibleEvents
                     .filter(event => event.date === cell.key && !(event.kind === "event" && event.endDate > event.date))
@@ -472,7 +390,7 @@ export function CalendarView() {
                               >
                                 <span className="month-event__time">{event.allDay ? "All day" : event.time}</span>
                                 <span className="month-event__title">{event.title}</span>
-                                {event.reminderAt && <Clock className="calendar-reminder-clock" size={15} aria-label="Reminder set" title="Reminder set" />}
+                                {event.reminderAt && <Clock className="calendar-reminder-clock" size={15} aria-label="Reminder set" />}
                               </button>
                             </div>
                           ) : (
@@ -484,7 +402,7 @@ export function CalendarView() {
                             >
                               <span className="month-event__time">{event.allDay ? "All day" : event.time}</span>
                               <span className="month-event__title">{event.title}</span>
-                              {event.reminderAt && <Clock className="calendar-reminder-clock" size={15} aria-label="Reminder set" title="Reminder set" />}
+                              {event.reminderAt && <Clock className="calendar-reminder-clock" size={15} aria-label="Reminder set" />}
                             </button>
                           )
                         ))}
@@ -495,7 +413,7 @@ export function CalendarView() {
                 {spanLayout.placements.map(segment => (
                   <button
                     type="button"
-                    key={segment.event.id + ":" + week[0].key}
+                    key={segment.event.id + ":" + week[0]!.key}
                     className={"month-span-event month-span-event--" + segment.event.category + (segment.continuesBefore ? " continues-before" : "") + (segment.continuesAfter ? " continues-after" : "")}
                     style={{
                       left: `calc(${segment.column} * 100% / 7 + 3px)`,
@@ -519,7 +437,7 @@ export function CalendarView() {
                   >
                     {!segment.continuesBefore && <span className="month-event__time">{segment.event.allDay ? "All day" : segment.event.time}</span>}
                     <span className="month-event__title">{segment.continuesBefore ? "· " : ""}{segment.event.title}</span>
-                    {segment.event.reminderAt && <Clock className="calendar-reminder-clock" size={15} aria-label="Reminder set" title="Reminder set" />}
+                    {segment.event.reminderAt && <Clock className="calendar-reminder-clock" size={15} aria-label="Reminder set" />}
                   </button>
                 ))}
               </div>
@@ -539,7 +457,7 @@ export function CalendarView() {
               type="button"
               role="menuitem"
               onClick={() => {
-                const [year, month, day] = cellContextMenu.date.split("-").map(Number);
+                const [year, month, day] = cellContextMenu.date.split("-").map(Number) as [number, number, number];
                 openNewEvent(new Date(year, month - 1, day));
                 setCellContextMenu(null);
               }}
