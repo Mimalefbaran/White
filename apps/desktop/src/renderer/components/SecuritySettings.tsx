@@ -182,7 +182,8 @@ const COPY = {
     replicationResolutionOf: "Reconciles branch",
     replicationResolveTitle: "Choose the preferred branch",
     replicationResolveAction: "Append selected branch as current",
-    replicationResolutionNote: "Decision note (optional, shared with replicas)",
+    replicationResolutionNote: "Operator note",
+    replicationResolutionNoteField: "Operator note (optional; shared with replicas)",
     replicationResolvedMessage: "A new reconciliation version was appended. Every compared branch remains in history.",
     replicationResolveSafety: "This creates a fresh child version containing the selected branch's content. It records your choice without deleting or rewriting any branch.",
     replicationSafetyNote: "Quarantined events remain preserved and are not rewritten or replayed automatically. Retry only rechecks events that are still waiting for dependencies.",
@@ -319,7 +320,8 @@ const COPY = {
     replicationResolutionOf: "آشتی‌سازی شاخه",
     replicationResolveTitle: "انتخاب شاخهٔ ترجیحی",
     replicationResolveAction: "ثبت شاخه به‌عنوان نسخهٔ فعلی",
-    replicationResolutionNote: "توضیح انتخاب (اختیاری و همگام‌شونده با دستگاه‌ها)",
+    replicationResolutionNote: "یادداشت اپراتور",
+    replicationResolutionNoteField: "یادداشت اپراتور (اختیاری و همگام‌شونده با دستگاه‌ها)",
     replicationResolvedMessage: "نسخهٔ آشتی‌دهندهٔ جدید ثبت شد؛ همهٔ شاخه‌های مقایسه‌شده در تاریخچه باقی می‌مانند.",
     replicationResolveSafety: "یک نسخهٔ فرزند تازه با محتوای شاخهٔ انتخابی ساخته می‌شود. انتخاب شما ثبت می‌شود، بدون آنکه شاخه‌ای حذف یا بازنویسی شود.",
     replicationSafetyNote: "رویدادهای قرنطینه‌شده نگه‌داری می‌شوند و به‌صورت خودکار بازنویسی یا اجرا نمی‌شوند. تلاش دوباره فقط رویدادهای منتظر پیش‌نیاز را بررسی می‌کند.",
@@ -1182,7 +1184,7 @@ export function SecuritySettings({
                                     </select>
                                   </label>
                                   <label className="security-settings__replication-resolution-note-field">
-                                    <span>{t.replicationResolutionNote}</span>
+                                    <span>{t.replicationResolutionNoteField}</span>
                                     <textarea
                                       data-testid={`replication-resolution-note-${item.eventId}`}
                                       value={replicationResolutionNotes[item.eventId] ?? ""}
