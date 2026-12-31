@@ -53,6 +53,7 @@ const assertCssPixelNear = (actual, expected, label, tolerance = 0.25) => {
 const FIRST_MASTER_PASSWORD = "correct horse battery staple";
 const RECOVERED_MASTER_PASSWORD = "a different correct horse battery staple";
 let recoveryKey = "";
+let persistedCalendarEventTitle = "";
 
 
 const dropOnePixelImage = async (win, x = 240, y = 320) => {
@@ -461,6 +462,193 @@ try {
     assert.equal(await win.locator(".note-toc").count(), 0);
   });
 
+  await step("calendar month view is persisted in the encrypted workspace", async () => {
+    const calendarTab = win.locator('.tab[data-tab-id="calendar"]');
+    await calendarTab.click();
+    await win.waitForSelector(".calendar-main--embedded", { timeout: 10_000 });
+    await win.waitForFunction(() => document.querySelector(".calendar-main--embedded")?.getAttribute("data-persistence-state") === "ready");
+
+    const monthGrid = win.locator(".month-grid");
+    assert.equal(await monthGrid.locator(".month-cell").count(), 42);
+    assert.equal(await monthGrid.locator(".month-weekdays .month-weekday").count(), 7);
+
+    const calendarLayout = await win.evaluate(() => {
+      const grid = document.querySelector(".month-grid");
+      const calendar = document.querySelector(".calendar-main--embedded");
+      const route = document.querySelector(".calendar-breadcrumb .breadcrumb__path");
+      if (!grid || !calendar || !route) throw new Error("Calendar layout or breadcrumb is missing");
+      return {
+        gridWidth: grid.getBoundingClientRect().width,
+        contentWidth: calendar.getBoundingClientRect().width,
+        breadcrumbHeight: route.closest(".calendar-breadcrumb")?.getBoundingClientRect().height,
+        navButtonWidth: route.closest(".calendar-breadcrumb")?.querySelector(".breadcrumb__nav")?.getBoundingClientRect().width,
+        routeSegments: Array.from(route.querySelectorAll(".breadcrumb__crumb")).map((item) => item.textContent?.trim()),
+      };
+    });
+    assert.ok(
+      calendarLayout.gridWidth / calendarLayout.contentWidth >= 0.85,
+      "The month grid should fill the calendar content width rather than shrink to the viewport height",
+    );
+    assert.deepEqual(calendarLayout.routeSegments, ["Calendar", "Work", "Month View"]);
+    assert.equal(calendarLayout.breadcrumbHeight, 46, "The calendar breadcrumb matches the note toolbar height");
+    assert.equal(calendarLayout.navButtonWidth, 32, "Breadcrumb navigation targets match the note breadcrumb");
+    const monthControlSpacing = await win.locator(".calendar-crumb__month-controls").evaluate((container) => {
+      const controls = Array.from(container.querySelectorAll(":scope > button"));
+      const rects = controls.map((control) => control.getBoundingClientRect());
+      return {
+        gap: getComputedStyle(container).columnGap,
+        buttonCount: controls.length,
+        actualGaps: rects.slice(1).map((rect, index) =>
+          Math.round((Math.max(rect.left, rects[index].left) - Math.min(rect.right, rects[index].right)) * 10) / 10
+        ),
+      };
+    });
+    assert.equal(monthControlSpacing.buttonCount, 3, "Month navigation has previous, Today and next controls");
+    assert.equal(monthControlSpacing.gap, "8px", "Month navigation uses the breadcrumb's standard 8px spacing");
+    assert.deepEqual(monthControlSpacing.actualGaps, [8, 8],
+      "All month navigation controls have consistent 8px gaps");
+
+    const hoveredCell = monthGrid.locator(".month-cell").nth(16);
+    await hoveredCell.hover();
+    await win.waitForTimeout(150);
+    const originalCalendarTheme = await win.evaluate(() => document.documentElement.dataset.theme || "dark");
+    const calendarThemeContrast = {};
+    try {
+      for (const themeName of ["dark", "light"]) {
+        await win.evaluate((name) => { document.documentElement.dataset.theme = name; }, themeName);
+        await win.waitForTimeout(150);
+        calendarThemeContrast[themeName] = await win.evaluate(() => {
+          const root = document.documentElement;
+          const hovered = document.querySelector(".month-cell:hover");
+          const outside = document.querySelector(".month-cell--outside");
+          const weekday = document.querySelector(".month-weekday");
+          const calendar = document.querySelector(".calendar-main--embedded");
+          if (!(hovered instanceof HTMLElement) || !(outside instanceof HTMLElement) ||
+              !(weekday instanceof HTMLElement) || !(calendar instanceof HTMLElement)) {
+            throw new Error("Calendar contrast probes could not find their target elements");
+          }
+
+          const studyProbe = document.createElement("div");
+          studyProbe.className = "month-event month-event--event month-event--study";
+          studyProbe.textContent = "Study event";
+          const workProbe = document.createElement("div");
+          workProbe.className = "month-event month-event--event month-event--work";
+          workProbe.textContent = "Work event";
+          const gameProbe = document.createElement("div");
+          gameProbe.className = "month-event month-event--event month-event--game";
+          gameProbe.textContent = "Game event";
+          const taskProbe = document.createElement("div");
+          taskProbe.className = "month-event month-event--task";
+          taskProbe.textContent = "Task item";
+          const studyDotProbe = document.createElement("span");
+          studyDotProbe.className = "event-dot event-dot--study";
+          taskProbe.append(studyDotProbe);
+          hovered.append(studyProbe, workProbe, gameProbe, taskProbe);
+
+          const rgb = (value) => {
+            const channels = value.match(/[\d.]+/g)?.slice(0, 3).map(Number);
+            if (!channels || channels.length !== 3) throw new Error("Unexpected computed color: " + value);
+            const scale = value.trim().startsWith("color(srgb") ? 1 : 255;
+            return channels.map((channel) => channel / scale);
+          };
+          const luminance = (value) => {
+            const channels = rgb(value).map((channel) =>
+              channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
+            );
+            return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+          };
+          const contrast = (foreground, background) => {
+            const first = luminance(foreground);
+            const second = luminance(background);
+            return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+          };
+          const style = (element) => getComputedStyle(element);
+          const mainBackground = style(calendar).backgroundColor;
+          const outsideBackground = style(outside).backgroundColor;
+          const hoveredStyle = style(hovered);
+          const workStyle = style(workProbe);
+          const gameStyle = style(gameProbe);
+          const studyStyle = style(studyProbe);
+          const taskStyle = style(taskProbe);
+          const legendStudyDot = document.querySelector(".calendar-legend .study");
+          const calendarAdd = document.querySelector(".calendar-add");
+          if (!(legendStudyDot instanceof HTMLElement) || !(calendarAdd instanceof HTMLElement)) {
+            throw new Error("Calendar category or add controls are missing");
+          }
+          const metrics = {
+            weekday: contrast(style(weekday).color, mainBackground),
+            outsideDate: contrast(style(outside.querySelector(".month-date")).color, outsideBackground),
+            task: contrast(taskStyle.color, mainBackground),
+            studyEvent: contrast(studyStyle.color, studyStyle.backgroundColor),
+            workEvent: contrast(workStyle.color, workStyle.backgroundColor),
+            gameEvent: contrast(gameStyle.color, gameStyle.backgroundColor),
+            studyTaskDot: contrast(style(studyDotProbe).backgroundColor, mainBackground),
+            studyLegendDot: contrast(style(legendStudyDot).backgroundColor, mainBackground),
+            calendarAdd: contrast(style(calendarAdd).color, mainBackground),
+            hoverAccent: contrast(hoveredStyle.borderLeftColor, hoveredStyle.backgroundColor),
+            hoverBorderWidth: hoveredStyle.borderLeftWidth,
+            hoverBorderColor: hoveredStyle.borderLeftColor,
+            hoverBackground: hoveredStyle.backgroundColor,
+            baseBackground: mainBackground,
+            outsideBackground,
+          };
+          studyProbe.remove();
+          workProbe.remove();
+          gameProbe.remove();
+          taskProbe.remove();
+          return metrics;
+        });
+      }
+    } finally {
+      await win.evaluate((name) => { document.documentElement.dataset.theme = name; }, originalCalendarTheme);
+      await win.waitForTimeout(150);
+    }
+    for (const [themeName, contrast] of Object.entries(calendarThemeContrast)) {
+      assert.ok(contrast.weekday >= 4.5, themeName + " weekday labels must meet WCAG AA: " + JSON.stringify(contrast));
+      assert.ok(contrast.outsideDate >= 4.5, themeName + " dates outside the month must meet WCAG AA: " + JSON.stringify(contrast));
+      assert.ok(contrast.task >= 4.5, themeName + " task labels must meet WCAG AA: " + JSON.stringify(contrast));
+      assert.ok(contrast.studyEvent >= 4.5, themeName + " study-event labels must meet WCAG AA: " + JSON.stringify(contrast));
+      assert.ok(contrast.workEvent >= 4.5, themeName + " work-event labels must meet WCAG AA: " + JSON.stringify(contrast));
+      assert.ok(contrast.gameEvent >= 4.5, themeName + " game-event labels must meet WCAG AA: " + JSON.stringify(contrast));
+      assert.ok(contrast.studyTaskDot >= 3, themeName + " study task dots must meet non-text contrast: " + JSON.stringify(contrast));
+      assert.ok(contrast.studyLegendDot >= 3, themeName + " study legend dots must meet non-text contrast: " + JSON.stringify(contrast));
+      assert.ok(contrast.calendarAdd >= 4.5, themeName + " Add Calendar text must meet WCAG AA: " + JSON.stringify(contrast));
+      assert.ok(contrast.hoverAccent >= 3, themeName + " hover accent must meet non-text contrast: " + JSON.stringify(contrast));
+      assert.equal(contrast.hoverBorderWidth, "2px", themeName + " hovered cells retain the 2px accent border");
+      assert.notEqual(contrast.hoverBackground, contrast.baseBackground,
+        themeName + " hover surface must be distinct from the calendar background");
+      assert.notEqual(contrast.outsideBackground, contrast.baseBackground,
+        themeName + " outside-month cells must remain visually distinct");
+    }
+
+    const initialMonth = (await win.locator(".calendar-heading h1").textContent())?.trim();
+    assert.ok(initialMonth);
+    await win.getByRole("button", { name: "Previous month" }).click();
+    await win.waitForFunction((previous) =>
+      document.querySelector(".calendar-heading h1")?.textContent?.trim() !== previous,
+    initialMonth);
+    await win.getByRole("button", { name: "Next month" }).click();
+    await win.waitForFunction((current) =>
+      document.querySelector(".calendar-heading h1")?.textContent?.trim() === current,
+    initialMonth);
+    await win.getByRole("button", { name: "Today" }).click();
+
+    persistedCalendarEventTitle = "Encrypted calendar event";
+    await monthGrid.locator(".month-date").first().click();
+    const editor = win.locator(".calendar-event-editor");
+    await editor.waitFor({ state: "visible" });
+    await editor.locator(".calendar-field input").first().fill(persistedCalendarEventTitle);
+    await editor.locator(".calendar-save").click();
+    await win.locator(".month-event--event", { hasText: persistedCalendarEventTitle }).waitFor({ state: "visible" });
+    await win.waitForFunction(async (title) => (await window.kos.calendar.load()).some((item) => item.title === title), persistedCalendarEventTitle);
+
+    const legacyValue = await win.evaluate(() => localStorage.getItem("white.calendar.events.v1"));
+    assert.ok(!legacyValue || !legacyValue.includes(persistedCalendarEventTitle),
+      "New calendar data must not be stored in renderer localStorage");
+    await win.locator('.tab[data-tab-id="note"]').click();
+    await win.waitForSelector(".note-body", { timeout: 5_000 });
+  });
+
   await step("rail controls use 32px rounded hover and pressed targets", async () => {
     const buttons = win.locator(".rail__btn");
     assert.equal(await buttons.count(), 6, "Both rails expose all six controls");
@@ -800,20 +988,29 @@ try {
     assert.equal(navigationRadius, "9999px",
       "Settings navigation uses the full capsule radius");
     const activeMarker = await settings.locator(".security-settings__toc .note-toc__indicator")
-      .evaluate((element) => ({
-        display: getComputedStyle(element).display,
-        width: getComputedStyle(element).width,
-        radius: getComputedStyle(element).borderRadius,
-        background: getComputedStyle(element).backgroundColor,
-      }));
+      .evaluate((element) => {
+        const token = getComputedStyle(document.documentElement).getPropertyValue("--note-link").trim();
+        const probe = document.createElement("span");
+        probe.style.backgroundColor = token;
+        document.body.append(probe);
+        const expectedBackground = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return {
+          display: getComputedStyle(element).display,
+          width: getComputedStyle(element).width,
+          radius: getComputedStyle(element).borderRadius,
+          background: getComputedStyle(element).backgroundColor,
+          expectedBackground,
+        };
+      });
     assert.equal(activeMarker.display, "block",
       "The active settings marker remains visible");
     assert.equal(activeMarker.width, "3px",
       "The active settings marker keeps its compact width");
     assert.equal(activeMarker.radius, "9999px",
       "The active settings marker has fully rounded ends");
-    assert.equal(activeMarker.background, "rgb(255, 255, 255)",
-      "The active settings marker remains white");
+    assert.equal(activeMarker.background, activeMarker.expectedBackground,
+      "The active settings marker uses the theme-aware accent-link token");
     assert.ok(controlCorners.height >= 40,
       "Appearance selects have a comfortable interaction height");
     assert.notEqual(controlCorners.background, "rgba(0, 0, 0, 0)",
@@ -1032,7 +1229,7 @@ try {
       "Settings navigation remains visible beside the settings content on desktop");
     const securityNavItem = settingsNavigation.getByRole("button", { name: "Security", exact: true });
     await securityNavItem.click();
-    // The selected section is identified by the compact white marker rather
+    // The selected section is identified by the compact accent marker rather
     // than a filled navigation row. Wait for the marker itself to be painted
     // and contained by the navigation scrollport before checking its geometry.
     await win.waitForFunction(() => {
@@ -1046,8 +1243,14 @@ try {
       const markerStyle = getComputedStyle(marker);
       const markerRect = marker.getBoundingClientRect();
       const scrollportRect = scrollport.getBoundingClientRect();
+      const token = getComputedStyle(document.documentElement).getPropertyValue("--note-link").trim();
+      const probe = document.createElement("span");
+      probe.style.backgroundColor = token;
+      document.body.append(probe);
+      const expectedBackground = getComputedStyle(probe).backgroundColor;
+      probe.remove();
       return markerStyle.display === "block" &&
-        markerStyle.backgroundColor === "rgb(255, 255, 255)" &&
+        markerStyle.backgroundColor === expectedBackground &&
         Math.round(markerRect.width) === 3 &&
         Math.round(markerRect.height) === 22 &&
         markerRect.left >= scrollportRect.left - 0.5 &&
@@ -1070,17 +1273,72 @@ try {
       };
     });
     assert.equal(selectedNavAppearance.background, "rgba(0, 0, 0, 0)",
-      "The active settings destination stays unfilled because the white marker carries the active state");
+      "The active settings destination stays unfilled because the accent marker carries the active state");
+    assert.equal(selectedNavAppearance.indicatorBackground,
+      await win.evaluate(() => {
+        const probe = document.createElement("span");
+        probe.style.backgroundColor = getComputedStyle(document.documentElement).getPropertyValue("--note-link").trim();
+        document.body.append(probe);
+        const value = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return value;
+      }),
+      "The active settings marker follows the selected theme's accent-link color");
     assert.equal(selectedNavAppearance.indicator, "block",
       "The active settings navigation marker is visible");
-    assert.equal(selectedNavAppearance.indicatorBackground, "rgb(255, 255, 255)",
-      "The active settings navigation marker is white");
+    assert.notEqual(selectedNavAppearance.indicatorBackground, "rgba(0, 0, 0, 0)",
+      "The active settings navigation marker has a visible color");
     assert.equal(selectedNavAppearance.indicatorWidth, 3,
       "The active settings navigation marker is 3px wide");
     assert.equal(selectedNavAppearance.indicatorHeight, 22,
       "The active settings navigation marker is 22px high");
     assert.equal(selectedNavAppearance.markerInsideScrollport, true,
       "The outward-offset active marker remains inside the navigation scrollport");
+    const verifySecurityMarkerTheme = async (themeName) => {
+      await appearanceNavItem.click();
+      await theme.selectOption(themeName);
+      await win.waitForFunction((name) => document.documentElement.dataset.theme === name, themeName);
+      await securityNavItem.click();
+      await win.waitForFunction(() => {
+        const marker = document.querySelector(".security-settings__toc .note-toc__indicator");
+        const selected = document.querySelector('[data-testid="settings-nav-security"]');
+        if (!(marker instanceof HTMLElement) || selected?.getAttribute("aria-current") !== "location") return false;
+        const token = getComputedStyle(document.documentElement).getPropertyValue("--note-link").trim();
+        const probe = document.createElement("span");
+        probe.style.backgroundColor = token;
+        document.body.append(probe);
+        const expectedBackground = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return getComputedStyle(marker).display === "block" &&
+          getComputedStyle(marker).backgroundColor === expectedBackground;
+      });
+      const markerContrast = await securityNavItem.evaluate((element) => {
+        const marker = element.closest(".security-settings__toc")?.querySelector(".note-toc__indicator");
+        if (!(marker instanceof HTMLElement)) throw new Error("The security navigation marker is missing");
+        const rgb = (value) => {
+          const channels = value.match(/[\d.]+/g)?.slice(0, 3).map(Number);
+          if (!channels || channels.length !== 3) throw new Error("Unexpected computed marker color: " + value);
+          return channels.map((channel) => channel / 255);
+        };
+        const luminance = (value) => rgb(value).map((channel) =>
+          channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
+        ).reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+        const markerColor = getComputedStyle(marker).backgroundColor;
+        const bgProbe = document.createElement("span");
+        bgProbe.style.backgroundColor = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+        document.body.append(bgProbe);
+        const background = getComputedStyle(bgProbe).backgroundColor;
+        bgProbe.remove();
+        const first = luminance(markerColor);
+        const second = luminance(background);
+        return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+      });
+      assert.ok(markerContrast >= 4.5,
+        themeName + " security TOC marker must meet WCAG AA contrast: " + markerContrast);
+    };
+    await verifySecurityMarkerTheme("light");
+    await verifySecurityMarkerTheme("dark");
+
     const activeSettingsSection = settings.locator(".security-settings__body > .security-settings__section");
     assert.equal(await activeSettingsSection.count(), 1,
       "Switching navigation replaces the previous section instead of appending content");
@@ -4743,6 +5001,15 @@ try {
   await win.getByRole("button", { name: "Unlock workspace" }).click();
   await win.waitForSelector(".note-body", { timeout: 30_000 });
 
+  await step("calendar items survive an application restart", async () => {
+    await win.locator('.tab[data-tab-id="calendar"]').click();
+    await win.waitForSelector(".calendar-main--embedded", { timeout: 10_000 });
+    await win.waitForFunction(() => document.querySelector(".calendar-main--embedded")?.getAttribute("data-persistence-state") === "ready");
+    await win.locator(".month-event--event", { hasText: persistedCalendarEventTitle }).waitFor({ state: "visible" });
+    await win.locator('.tab[data-tab-id="note"]').click();
+    await win.waitForSelector(".note-body", { timeout: 5_000 });
+  });
+
   await step("position, dimensions and crop survive an application restart", async () => {
     const image = win.locator(".page-image");
     await image.waitFor({ timeout: 10_000 });
@@ -4797,7 +5064,7 @@ try {
       process: typeof process,
       require: typeof require,
     }));
-    assert.deepEqual(info.keys, ["flushDone", "flushFailed", "onFlushRequest", "openNote", "paste", "saveNote", "security"]);
+    assert.deepEqual(info.keys, ["calendar", "flushDone", "flushFailed", "onFlushRequest", "openNote", "paste", "saveNote", "security"]);
     assert.equal(info.process, "undefined");
     assert.equal(info.require, "undefined");
   });

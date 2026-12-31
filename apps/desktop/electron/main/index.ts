@@ -7,6 +7,7 @@ import { createCore, type Core } from "@kos/core";
 import { IPC } from "../../src/shared/ipc";
 import { fileAuditSink, installEgressGateway } from "./egress-gateway";
 import { registerNoteIpc } from "./note-ipc";
+import { registerCalendarIpc } from "./calendar-ipc";
 import { registerSecurityIpc } from "./security-ipc";
 import { normalizeExternalUrl } from "./external-url";
 
@@ -55,6 +56,7 @@ function activateWorkspace(rawDatabaseKey: Buffer): void {
       ids: createSystemIdPort(systemClock),
     });
     registerNoteIpc(nextCore, () => mainWindow?.webContents);
+    registerCalendarIpc(nextStorage, () => mainWindow?.webContents);
     storage = nextStorage;
     core = nextCore;
     activeDatabaseKey?.fill(0);
@@ -78,6 +80,8 @@ function deactivateWorkspace(): void {
   core = undefined;
   ipcMain.removeHandler(IPC.openNote);
   ipcMain.removeHandler(IPC.saveNote);
+  ipcMain.removeHandler(IPC.calendarLoad);
+  ipcMain.removeHandler(IPC.calendarSave);
   try {
     currentStorage?.close();
   } finally {

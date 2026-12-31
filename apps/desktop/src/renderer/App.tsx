@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import type { NotePageImage } from "@kos/domain";
 import { createUuidV7Generator, MAX_NOTE_PAGE_IMAGES } from "@kos/domain";
 import { Breadcrumb } from "./components/Breadcrumb";
+import { CalendarView } from "./CalendarView";
 import { EditingToolbar } from "./components/EditingToolbar";
 import { NoteEditor } from "./components/NoteEditor";
 import { NewTabPage } from "./components/NewTabPage";
@@ -189,7 +190,8 @@ export function App() {
 
   const label = title.trim() === "" ? UNTITLED : title;
   const isSettingsActive = tabState.activeTab === "settings";
-  const isNewTabActive = tabState.activeTab !== "note" && !isSettingsActive;
+  const isCalendarActive = tabState.activeTab === "calendar";
+  const isNewTabActive = tabState.activeTab !== "note" && !isSettingsActive && !isCalendarActive;
   const showNoteTab = tabState.openTabs.includes("note");
   const settingsLabel = uiLanguage === "fa" ? "تنظیمات" : "Settings";
   const nonNoteTabs = tabState.openTabs.filter((id) => id !== "note");
@@ -207,7 +209,9 @@ export function App() {
 
   const selectTab = (tabId: string) => {
     setTabState((current) =>
-      current.openTabs.includes(tabId) ? { ...current, activeTab: tabId } : current,
+      current.openTabs.includes(tabId) || tabId === "calendar"
+        ? { ...current, activeTab: tabId }
+        : current,
     );
   };
 
@@ -653,10 +657,10 @@ export function App() {
       <RightSidebarToggle />
 
 
-      <LeftRail onSettings={openSettingsTab} />
+      <LeftRail onSettings={openSettingsTab} onCalendar={() => selectTab("calendar")} calendarActive={isCalendarActive} />
       <main
-        className={"main" + mainBannerClass}
-        style={{ ...mainBannerStyle, "--page-image-space": `${PAGE_IMAGE_SPACE}px` } as CSSProperties}
+        className={"main" + (isCalendarActive ? " main--calendar" : mainBannerClass)}
+        style={isCalendarActive ? undefined : { ...mainBannerStyle, "--page-image-space": `${PAGE_IMAGE_SPACE}px` } as CSSProperties}
       >
         {isSettingsActive ? (
           <SecuritySettings
@@ -669,6 +673,8 @@ export function App() {
             accentColor={uiAccentColor}
             onAccentColorChange={changeUiAccentColor}
           />
+        ) : isCalendarActive ? (
+          <CalendarView />
         ) : isNewTabActive ? (
           <NewTabPage />
         ) : (
