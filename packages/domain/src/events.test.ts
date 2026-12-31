@@ -38,6 +38,21 @@ describe("event parsing", () => {
     expect(parseEvent(deleted()).type).toBe("item.deleted");
     expect(parseEvent(restored()).type).toBe("item.restored");
     expect(parseEvent(recovered()).type).toBe("item.version_recovered");
+    expect(parseEvent(recovered({
+      payload: {
+        itemId: id(4),
+        sourceRejectedEventId: id(9),
+        sourceVersionId: id(10),
+        resolvesRecoveryEventId: id(12),
+        version: { versionId: id(11), contentHash: "h-recovered", bodyRef: "{}", parentVersionId: id(5) },
+      },
+    })).type).toBe("item.version_recovered");
+    expect(() => parseEvent(recovered({
+      payload: {
+        itemId: id(4), sourceRejectedEventId: id(9), sourceVersionId: id(10), resolvesRecoveryEventId: "bad",
+        version: { versionId: id(11), contentHash: "h", bodyRef: "{}", parentVersionId: id(5) },
+      },
+    }))).toThrow(/Malformed item.version_recovered payload/);
   });
 
   it("rejects malformed envelopes and payloads", () => {
