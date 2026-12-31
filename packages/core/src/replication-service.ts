@@ -59,6 +59,7 @@ export interface RecoveredRemoteEventSummary {
   preview: string;
   isCurrentHead: boolean;
   resolvesRecoveryEventId: string | null;
+  resolutionNote: string | null;
 }
 
 export interface RecoveryParentCandidate {
@@ -245,6 +246,7 @@ export class ReplicationService {
               preview: summary?.preview ?? "",
               isCurrentHead: item?.headVersionId === recovery.versionId,
               resolvesRecoveryEventId: recovery.resolvesRecoveryEventId,
+              resolutionNote: recovery.resolutionNote,
             };
           }),
           recoveryCandidates: recoveries.length > 0 ? [] : recoveryCandidates,
@@ -338,12 +340,16 @@ export class ReplicationService {
    * Resolves a recovered branch by appending a fresh child version that
    * preserves the selected branch's content. Existing branches remain intact.
    */
-  resolveRecoveryBranch(sourceRejectedEventId: string, chosenRecoveryEventId: string): DomainEvent {
+  resolveRecoveryBranch(sourceRejectedEventId: string, chosenRecoveryEventId: string, resolutionNote?: string): DomainEvent {
     if (!sourceRejectedEventId || sourceRejectedEventId.length > 128) {
       throw new Error("Invalid rejected event id");
     }
     if (!chosenRecoveryEventId || chosenRecoveryEventId.length > 128) {
       throw new Error("Invalid recovery event id");
+    }
+    const normalizedResolutionNote = resolutionNote?.trim();
+    if (normalizedResolutionNote && normalizedResolutionNote.length > 512) {
+      throw new Error("A reconciliation note must not exceed 512 characters");
     }
 
     const source = this.ctx.storage.readRejectedRemoteEvents()
@@ -387,6 +393,7 @@ export class ReplicationService {
         sourceRejectedEventId,
         sourceVersionId: chosen.sourceVersionId,
         resolvesRecoveryEventId: chosenRecoveryEventId,
+        ...(normalizedResolutionNote ? { resolutionNote: normalizedResolutionNote } : {}),
         version: {
           versionId: this.ctx.ids.newId(),
           contentHash: chosenVersion.contentHash,
