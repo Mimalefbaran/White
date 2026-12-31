@@ -188,7 +188,7 @@ try {
     assert.equal(await password.getAttribute("type"), "password", "Passphrases are masked by default");
 
     await settings.getByRole("button", { name: "Enable passphrase protection" }).click();
-    await settings.waitForSelector('[data-testid="settings-recovery-key"]');
+    await settings.locator('[data-testid="settings-recovery-key"]').waitFor();
     recoveryKey = (await settings.locator('[data-testid="settings-recovery-key"]').textContent() ?? "").trim();
     assert.match(recoveryKey, /^[0-9A-F]{4}(-[0-9A-F]{4}){11}$/);
 
