@@ -78,6 +78,9 @@ describe("event parsing", () => {
   it("rejects malformed envelopes and payloads", () => {
     expect(() => parseEvent(created({ eventId: "x" }))).toThrow(/envelope/);
     expect(() => parseEvent(created({ hlc: "x" }))).toThrow(/envelope/);
+    expect(() => parseEvent(created({
+      hlc: formatHlc({ wallMs: 1_800_000_000_000, counter: 0, deviceId: id(12) }),
+    }))).toThrow(/Mismatched HLC device id/);
     expect(() => parseEvent(created({ payload: {} }))).toThrow(/payload/);
     expect(() => parseEvent(deleted({ payload: {} }))).toThrow(/Malformed item.deleted payload/);
     expect(() => parseEvent(restored({ payload: {} }))).toThrow(/Malformed item.restored payload/);
