@@ -748,7 +748,7 @@ function summarizeNoteVersion(bodyRef: string): NoteVersionTextSummary | null {
       if (textTruncated) return;
       if (typeof node.text === "string" && node.text.length > 0) {
         const raw = node.text.slice(0, MAX_NOTE_COMPARISON_CHARS + 1);
-        const normalized = raw.replace(/\\s+/gu, " ").trim();
+        const normalized = raw.replace(/\s+/gu, " ").trim();
         if (raw.length < node.text.length) textTruncated = true;
         if (normalized) {
           const fragment = (charsWritten > 0 ? " " : "") + normalized;
@@ -785,8 +785,8 @@ function compareNoteContent(
   source: NoteVersionTextSummary,
   target: NoteVersionTextSummary,
 ): NoteContentDiffSummary {
-  const sourceWords = source.comparisonText.match(/\\S+/gu) ?? [];
-  const targetWords = target.comparisonText.match(/\\S+/gu) ?? [];
+  const sourceWords = source.comparisonText.match(/\S+/gu) ?? [];
+  const targetWords = target.comparisonText.match(/\S+/gu) ?? [];
   const left = sourceWords.slice(0, MAX_NOTE_COMPARISON_WORDS);
   const right = targetWords.slice(0, MAX_NOTE_COMPARISON_WORDS);
   const rows = Array.from({ length: left.length + 1 }, () => new Uint16Array(right.length + 1));
