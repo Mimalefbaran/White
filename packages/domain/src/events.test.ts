@@ -44,12 +44,25 @@ describe("event parsing", () => {
         sourceRejectedEventId: id(9),
         sourceVersionId: id(10),
         resolvesRecoveryEventId: id(12),
+        resolutionNote: "Selected after reviewing the content hash",
         version: { versionId: id(11), contentHash: "h-recovered", bodyRef: "{}", parentVersionId: id(5) },
       },
     })).type).toBe("item.version_recovered");
     expect(() => parseEvent(recovered({
       payload: {
         itemId: id(4), sourceRejectedEventId: id(9), sourceVersionId: id(10), resolvesRecoveryEventId: "bad",
+        version: { versionId: id(11), contentHash: "h", bodyRef: "{}", parentVersionId: id(5) },
+      },
+    }))).toThrow(/Malformed item.version_recovered payload/);
+    expect(() => parseEvent(recovered({
+      payload: {
+        itemId: id(4), sourceRejectedEventId: id(9), sourceVersionId: id(10), resolutionNote: " ".repeat(2),
+        version: { versionId: id(11), contentHash: "h", bodyRef: "{}", parentVersionId: id(5) },
+      },
+    }))).toThrow(/Malformed item.version_recovered payload/);
+    expect(() => parseEvent(recovered({
+      payload: {
+        itemId: id(4), sourceRejectedEventId: id(9), sourceVersionId: id(10), resolutionNote: "x".repeat(513),
         version: { versionId: id(11), contentHash: "h", bodyRef: "{}", parentVersionId: id(5) },
       },
     }))).toThrow(/Malformed item.version_recovered payload/);
