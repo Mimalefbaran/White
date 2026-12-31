@@ -293,6 +293,9 @@ export class SqliteStorage implements StoragePort {
     switch (e.type) {
       case "item.created": {
         const { itemId, kind, version } = e.payload;
+        if (version.parentVersionId !== null) {
+          throw new Error("item.created must establish a root version without a parent");
+        }
         this.stmts.insertItem.run(itemId, e.workspaceId, kind, version.versionId, e.hlc, e.hlc);
         this.insertVersion(e, itemId, version);
         this.promoteHead(itemId, version.versionId, e.hlc);
@@ -303,6 +306,13 @@ export class SqliteStorage implements StoragePort {
         const item = this.stmts.getItem.get(itemId) as ItemRow | undefined;
         if (!item) throw new Error(`item.version_added for unknown item ${itemId}`);
         if (item.workspace_id !== e.workspaceId) throw new Error("Cross-workspace event rejected");
+        if (version.parentVersionId !== null) {
+          const parent = this.stmts.getVersion.get(version.parentVersionId) as VersionRow | undefined;
+          if (!parent) throw new Error(`item.version_added for missing parent version ${version.parentVersionId}`);
+          if (parent.item_id !== itemId || parent.workspace_id !== e.workspaceId) {
+            throw new Error(`Cross-item version parent rejected: ${version.parentVersionId}`);
+          }
+        }
         this.insertVersion(e, itemId, version);
         this.promoteHead(itemId, version.versionId, e.hlc);
         return;
