@@ -105,6 +105,7 @@ function cleanupStaleEncryptionTemps(workspaceDir: string): void {
       removeTemporaryDatabaseFiles(tempPath);
     }
   }
+  if (!existsSync(workspaceDir)) return;
 
   // A passphrase-removal operation stages a plaintext blob directory beside
   // the protected one, then swaps the directories. Recover from process or
