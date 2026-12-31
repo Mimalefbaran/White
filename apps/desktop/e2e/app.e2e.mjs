@@ -461,6 +461,64 @@ try {
     assert.equal(await win.locator(".note-toc").count(), 0);
   });
 
+  await step("rail controls use 32px rounded hover and pressed targets", async () => {
+    const buttons = win.locator(".rail__btn");
+    assert.equal(await buttons.count(), 6, "Both rails expose all six controls");
+
+    const dimensions = await buttons.evaluateAll((elements) => elements.map((element) => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return {
+        width: rect.width,
+        height: rect.height,
+        radius: style.borderTopLeftRadius,
+      };
+    }));
+    for (const [index, dimension] of dimensions.entries()) {
+      assert.equal(dimension.width, 32, `Rail button ${index + 1} is 32px wide`);
+      assert.equal(dimension.height, 32, `Rail button ${index + 1} is 32px high`);
+      assert.equal(dimension.radius, "8px", `Rail button ${index + 1} has an 8px radius`);
+    }
+
+    const target = win.getByRole("button", { name: "More options" });
+    await target.hover();
+    await win.waitForTimeout(150);
+    const hover = await target.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const probe = document.createElement("div");
+      probe.style.backgroundColor = getComputedStyle(document.documentElement)
+        .getPropertyValue("--surface-hover").trim();
+      document.body.append(probe);
+      const expectedBackground = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return {
+        background: style.backgroundColor,
+        expectedBackground,
+        cursor: style.cursor,
+      };
+    });
+    assert.equal(hover.background, hover.expectedBackground, "Hover uses the theme's raised surface");
+    assert.equal(hover.cursor, "pointer", "Rail controls advertise their interactivity");
+
+    await win.mouse.down();
+    try {
+      await win.waitForTimeout(150);
+      const pressed = await target.evaluate((element) => {
+        const style = getComputedStyle(element);
+        const probe = document.createElement("div");
+        probe.style.backgroundColor = getComputedStyle(document.documentElement)
+          .getPropertyValue("--surface-pressed").trim();
+        document.body.append(probe);
+        const expectedBackground = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return { background: style.backgroundColor, expectedBackground };
+      });
+      assert.equal(pressed.background, pressed.expectedBackground, "Pressing uses the theme's pressed surface");
+    } finally {
+      await win.mouse.up();
+    }
+  });
+
   await step("active and hovered inactive tabs use rising indicators", async () => {
     const activeTab = win.locator('[data-tab-id="note"]');
     const inactiveTab = win.locator('[data-tab-id="calendar"]');
