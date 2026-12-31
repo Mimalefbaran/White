@@ -70,14 +70,14 @@ export function applyEvent(state: WorkspaceState, e: DomainEvent): void {
       const existing = state.items[itemId];
       if (existing) throw new Error(`Conflicting item.created for existing item ${itemId}`);
       const item: ItemState = {
-          id: itemId,
-          workspaceId: e.workspaceId,
-          kind,
-          createdHlc: e.hlc,
-          lifecycleHlc: e.hlc,
-          deletedHlc: null,
-          headVersionId: version.versionId,
-          versions: {},
+        id: itemId,
+        workspaceId: e.workspaceId,
+        kind,
+        createdHlc: e.hlc,
+        lifecycleHlc: e.hlc,
+        deletedHlc: null,
+        headVersionId: version.versionId,
+        versions: {},
       };
       state.items[itemId] = item;
       addVersion(item, e, version);
