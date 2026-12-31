@@ -111,6 +111,10 @@ export interface StoragePort {
   recordRejectedRemoteEventReview(eventId: string, reviewedByDeviceId: string, note?: string): void;
   /** Review receipts are ordered by their immutable recording time. */
   readRejectedRemoteEventReviews(): RejectedRemoteEventReview[];
+  /** Look up an immutable committed event by its global event identity. */
+  getEventById(eventId: string): DomainEvent | undefined;
+  /** Look up a corrective projection by its global recovery-event identity. */
+  getRecoveredRemoteEvent(recoveryEventId: string): RecoveredRemoteEvent | undefined;
   /** Corrective event projections for a quarantined source-event identity, ordered deterministically. */
   listRecoveredRemoteEvents(sourceRejectedEventId: string): RecoveredRemoteEvent[];
 
