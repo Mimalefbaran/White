@@ -60,6 +60,7 @@ stored without at-rest encryption.
 
 | **Editing** | Rich-text formatting (headings, bold, italic, underline, strike, highlight, quotes, alignment, lists, circular checklists with selectable marker styles, links, inline code), undo/redo, inline LaTeX equations rendered as MathML, and anchored comments with edit/delete. The tab label and breadcrumb follow the title. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
+| **Local search** | Persian-aware local full-text search over live note titles and content, with FTS5 ranking, snippets and rebuildable keyword candidates. Search indexes are derived data inside the encrypted workspace database. |
 | **Persistence** | `core.db` (SQLite, WAL, `synchronous=FULL`): append-only `events`, `items`, `item_versions`, forward-only migrations with a pre-migration snapshot. Immutable image blobs are stored separately under `workspace/blobs`; keep that directory with the database in backups. |
 | **Recycle Bin and restore** | Deleting a note from its right-click menu appends an `item.deleted` event; Restore from Settings → Recycle Bin appends `item.restored`. Note versions and event history remain intact, and lifecycle HLC ordering keeps replicas deterministic when events arrive late. Physical purge is not yet exposed. |
 | **Workspace security** | Passphrase protection is opt-in. A master passphrase protects a random 256-bit workspace key; SQLite pages and WAL are encrypted with the ChaCha20-Poly1305 (Sqleet) cipher, while image blobs use AES-256-GCM with a domain-separated key derived from the workspace key. A separately wrapped Recovery Key can replace a forgotten passphrase without re-encrypting workspace data. Settings manages passphrase changes, Recovery Key rotation, inactivity locking, encrypted backups and verified restore. |
@@ -131,7 +132,7 @@ does not change the note editor content.
 The following are deliberately deferred until their designs and data models are ready:
 
 * Folders, properties, tags (their labels in the design are display-only values in
-  `src/renderer/design.ts`), search/FTS, derived data, local models, import/export,
+  `src/renderer/design.ts`), related-note discovery, semantic search, local models, import/export,
   a sync transport, packaging/signing/updates.
 * Permanent purge / cryptographic erasure. Trash is currently a replayable tombstone;
   removing an item and its blobs from every event log, replica and backup safely

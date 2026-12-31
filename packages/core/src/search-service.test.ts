@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { openReplica } from "./test-helpers.js";
 
 describe("SearchService", () => {
@@ -33,6 +36,31 @@ describe("SearchService", () => {
     expect(core.search.searchNotes("بودجه")).toHaveLength(0);
     expect(core.capture.restoreNote(note.id)).toBe(true);
     expect(core.search.searchNotes("بودجه")).toHaveLength(1);
+  });
+
+
+  it("rebuilds an empty or lost derived index from persisted current note heads on startup", () => {
+    const dir = mkdtempSync(join(tmpdir(), "kos-search-rebuild-"));
+    const path = join(dir, "core.db");
+    let first: ReturnType<typeof openReplica> | undefined;
+    let second: ReturnType<typeof openReplica> | undefined;
+    try {
+      first = openReplica({ path, snapshotDir: dir });
+      const note = first.core.capture.createNote({
+        title: "دانش معماری",
+        doc: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "طراحی سیستم محلی" }] }] },
+      });
+      first.storage.unsafeRawHandle().prepare("DELETE FROM note_search").run();
+      first.storage.close();
+      first = undefined;
+
+      second = openReplica({ path, snapshotDir: dir });
+      expect(second.core.search.searchNotes("معماری")).toMatchObject([{ itemId: note.id, versionId: expect.any(String) }]);
+    } finally {
+      first?.storage.close();
+      second?.storage.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("does not add an index entry for deleted notes during a rebuild", () => {

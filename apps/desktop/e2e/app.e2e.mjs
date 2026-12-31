@@ -168,6 +168,17 @@ try {
     assert.equal(await win.inputValue(".note-title"), "Untitled");
   });
 
+  await step("the existing top-bar search control finds and opens a note", async () => {
+    await win.locator(".topbar__search").click();
+    const search = win.getByRole("searchbox", { name: "Search notes" });
+    await search.fill("Untitled");
+    const result = win.locator('[data-testid="search-result"]').first();
+    await result.waitFor({ state: "visible" });
+    await result.click();
+    await win.locator('[data-testid="search-dialog"]').waitFor({ state: "detached" });
+    assert.equal(await win.inputValue(".note-title"), "Untitled");
+  });
+
   await step("right-click Delete moves a note to Settings Recycle Bin and Restore keeps its content", async () => {
     const originalTitle = await win.inputValue(".note-title");
     const paragraph = win.locator(".note-body p").first();
@@ -4681,7 +4692,7 @@ await step("page images remain visible and selectable when placed after a table"
     }));
     assert.deepEqual(info.keys, [
       "createNote", "deleteNote", "flushDone", "flushFailed", "listNotes", "listTrash",
-      "onFlushRequest", "openExternalUrl", "openNote", "paste", "replication", "restoreNote", "saveNote", "security",
+      "onFlushRequest", "openExternalUrl", "openNote", "paste", "replication", "restoreNote", "saveNote", "searchNotes", "security",
     ]);
     assert.deepEqual(info.replicationKeys, [
       "getDiagnostics", "markRejectedReviewed", "recoverRejectedVersion", "resolveRecoveryBranch", "retryPending",
