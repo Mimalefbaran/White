@@ -9,6 +9,7 @@ export const IPC = {
   restoreNote: "kos:trash:restore",
   replicationGetDiagnostics: "kos:replication:get-diagnostics",
   replicationRetryPending: "kos:replication:retry-pending",
+  replicationReviewRejected: "kos:replication:review-rejected",
   paste: "kos:edit:paste",
   securityStatus: "kos:security:status",
   securityContinueWithoutPassphrase: "kos:security:continue-without-passphrase",
@@ -68,6 +69,11 @@ export interface RejectedRemoteEventSummaryDto {
   hlc: string;
   reason: string;
   rejectedAt: string;
+  review: {
+    reviewedAt: string;
+    reviewedByDeviceId: string;
+    note: string | null;
+  } | null;
 }
 
 export interface ReplicationDiagnosticsDto {
@@ -126,6 +132,7 @@ export interface KosBridge {
   replication: {
     getDiagnostics(): Promise<ReplicationDiagnosticsDto>;
     retryPending(): Promise<ReplicationRetryResultDto>;
+    markRejectedReviewed(eventId: string, note?: string): Promise<void>;
   };
   security: {
     getStatus(): Promise<SecurityStatus>;

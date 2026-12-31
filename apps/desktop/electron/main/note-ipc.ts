@@ -71,6 +71,17 @@ export function registerNoteIpc(core: Core, trustedContents: () => WebContents |
     return core.replication.retryPending();
   });
 
+  ipcMain.handle(IPC.replicationReviewRejected, (e, eventId: unknown, note?: unknown): void => {
+    if (!trusted(e)) throw new Error("Untrusted sender");
+    if (typeof eventId !== "string" || eventId.trim().length === 0 || eventId.length > 128) {
+      throw new Error("Invalid rejected event id");
+    }
+    if (note !== undefined && (typeof note !== "string" || note.length > 512)) {
+      throw new Error("Invalid review note");
+    }
+    core.replication.markRejectedReviewed(eventId, note as string | undefined);
+  });
+
   ipcMain.handle(IPC.saveNote, (e, raw: unknown): SaveNoteResponse => {
     if (!trusted(e)) throw new Error("Untrusted sender");
     const req = parseSaveRequest(raw);

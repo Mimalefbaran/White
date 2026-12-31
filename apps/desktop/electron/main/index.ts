@@ -83,6 +83,7 @@ function deactivateWorkspace(): void {
   ipcMain.removeHandler(IPC.restoreNote);
   ipcMain.removeHandler(IPC.replicationGetDiagnostics);
   ipcMain.removeHandler(IPC.replicationRetryPending);
+  ipcMain.removeHandler(IPC.replicationReviewRejected);
   try {
     currentStorage?.close();
   } finally {

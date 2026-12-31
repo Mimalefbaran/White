@@ -12,6 +12,7 @@ const bridge: KosBridge = {
   replication: {
     getDiagnostics: () => ipcRenderer.invoke(IPC.replicationGetDiagnostics),
     retryPending: () => ipcRenderer.invoke(IPC.replicationRetryPending),
+    markRejectedReviewed: (eventId, note) => ipcRenderer.invoke(IPC.replicationReviewRejected, eventId, note),
   },
   security: {
     getStatus: () => ipcRenderer.invoke(IPC.securityStatus),
