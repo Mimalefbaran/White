@@ -33,17 +33,21 @@ Data lives in the OS user-data folder under `workspace/core.db` and
 e.g. a throw-away one). Back up or move the complete `workspace` directory;
 copying `core.db` alone does not include page-image blobs.
 
-On first launch, create a master passphrase and save the Recovery Key displayed by the
-app. The Recovery Key is shown once; store it in a trusted password manager or another
-safe place separate from this computer. At every later launch, unlock the workspace with
-the passphrase. If it is forgotten, choose **Forgot your passphrase? Use Recovery Key**,
-enter the Recovery Key, and set a new passphrase. The database key itself does not change.
+Passphrase protection is optional. A fresh install opens directly on the note shown in
+the design; a master passphrase can be enabled later from Settings. When protection is
+enabled, store the Recovery Key displayed by the app in a trusted password manager or
+another safe place separate from this computer. The Recovery Key is shown once. At later
+launches, unlock the workspace with the passphrase. If it is forgotten, choose
+**Forgot your passphrase? Use Recovery Key**, enter the Recovery Key, and set a new
+passphrase. The underlying workspace key does not change.
 
 Security metadata is stored in `workspace/security.json`; it contains only authenticated,
-encrypted key envelopes, never the plaintext master passphrase, Recovery Key, or database
-key. The application opens the encrypted database only after successful unlock. Existing
-plaintext workspaces are encrypted in place during setup, retaining their notes and history.
-On a fresh install the app opens on the note shown in the design.
+encrypted key envelopes, never the plaintext master passphrase, Recovery Key, or workspace
+key. With protection enabled, SQLite pages and page-image blobs are encrypted at rest.
+Existing plaintext databases and legacy image blobs are migrated when protection is
+enabled; disabling protection verifies and stages the database and blob files before
+installing their plaintext forms. When protection is disabled, files are intentionally
+stored without at-rest encryption.
 
 ## What works
 
@@ -52,12 +56,13 @@ On a fresh install the app opens on the note shown in the design.
 | **UI** | The screen in `Note.png`: top bar (sidebar toggle, search, tabs, new-tab, tab list, right-sidebar toggle), left and right rails, breadcrumb, editing toolbar, Add Icon / Add Banner, title, property chips, New Property, and rich-text body. |
 | **New tabs** | New Tab creates session-only tabs; the strip scrolls to keep the active tab visible. Closing the final open tab opens a fresh New Tab page, and Recent files returns to the note. |
 | **Tab groups** | All tabs start independent; no groups are created for a fresh session. Dropping one independent tab on the middle 52% of another creates a group; the first/last 24% reorder before/after. Dropping on a group header moves a tab into it, while dropping a grouped tab into unused strip space or outside tab/group targets ungroups it. Groups can be collapsed, resized, renamed, recoloured, and ungrouped. |
-| **Page images** | Drop image files from Windows Explorer directly onto `div.page`. Each image is an independent, freely positioned element with four single-axis side grips and four L-shaped proportional corner grips, drag-to-move, double-click crop mode, guides, two-axis pan and zoom. Images are rasterised locally to bounded WebP data URLs, then stored once in the content-addressed blob directory using BLAKE3; note versions and events retain only `blob:<hash>` references. |
+| **Page images** | Drop image files from Windows Explorer directly onto `div.page`. Each image is an independent, freely positioned element with four single-axis side grips and four L-shaped proportional corner grips, drag-to-move, double-click crop mode, guides, two-axis pan and zoom. Images are rasterised locally to bounded WebP data URLs, then stored once in the content-addressed blob directory using BLAKE3; note versions and events retain only `blob:<hash>` references. Blob bytes use an authenticated encrypted envelope when passphrase protection is enabled. |
 
 | **Editing** | Rich-text formatting (headings, bold, italic, underline, strike, highlight, quotes, alignment, lists, circular checklists with selectable marker styles, links, inline code), undo/redo, inline LaTeX equations rendered as MathML, and anchored comments with edit/delete. The tab label and breadcrumb follow the title. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
 | **Persistence** | `core.db` (SQLite, WAL, `synchronous=FULL`): append-only `events`, `items`, `item_versions`, forward-only migrations with a pre-migration snapshot. Immutable image blobs are stored separately under `workspace/blobs`; keep that directory with the database in backups. |
-| **Workspace security** | On first run, a master passphrase protects a random 256-bit database key; SQLite pages and WAL are encrypted with the ChaCha20-Poly1305 (Sqleet) cipher. A separately wrapped Recovery Key can replace a forgotten passphrase without re-encrypting the database. The Settings tab manages English/Persian interface language, a high-contrast dark/light appearance preference, passphrase changes, Recovery Key rotation, inactivity locking, encrypted backups and verified restore. |
+| **Trash and restore** | Moving a note to Trash appends an `item.deleted` event; Restore appends `item.restored`. Note versions and event history remain intact, and lifecycle HLC ordering keeps replicas deterministic when events arrive late. Physical purge is not yet exposed. |
+| **Workspace security** | Passphrase protection is opt-in. A master passphrase protects a random 256-bit workspace key; SQLite pages and WAL are encrypted with the ChaCha20-Poly1305 (Sqleet) cipher, while image blobs use AES-256-GCM with a domain-separated key derived from the workspace key. A separately wrapped Recovery Key can replace a forgotten passphrase without re-encrypting workspace data. Settings manages passphrase changes, Recovery Key rotation, inactivity locking, encrypted backups and verified restore. |
 | **Privacy posture** | Renderer is sandboxed (`contextIsolation`, no Node, typed bridge only), strict CSP (`connect-src 'none'`), egress gateway with a default-deny policy and a local audit log, all permissions refused, downloads and renderer-created windows blocked. Renderer fetch/XHR traffic is denied; explicitly activated http, https, mailto and tel links are validated in Electron before being opened by the operating system. |
 
 
@@ -126,15 +131,22 @@ The following are deliberately deferred until their designs and data models are 
 
 * Folders, properties, tags (their labels in the design are display-only values in
   `src/renderer/design.ts`), search/FTS, derived data, local models, import/export,
-  sync, packaging/signing/updates.
+  a sync transport, packaging/signing/updates.
+* Permanent purge / cryptographic erasure. Trash is currently a replayable tombstone;
+  removing an item and its blobs from every event log, replica and backup safely
+  requires per-item key management and a defined retention policy.
 
 ## Security
 
-Workspace encryption uses a random 256-bit database key. The master passphrase and the
-192-bit Recovery Key independently wrap that database key with AES-256-GCM; password
-wrapping keys are derived with scrypt. The Recovery Key is displayed during first-run
-setup and is not stored in plaintext. Keep it outside this device. If both the master
-passphrase and Recovery Key are lost, the encrypted database cannot be recovered.
+Workspace encryption uses a random 256-bit workspace key. The master passphrase and the
+192-bit Recovery Key independently wrap it with AES-256-GCM; password wrapping keys are
+derived with scrypt. SQLite uses its configured ChaCha20-Poly1305 (Sqleet) cipher. Image
+blob keys are derived from the workspace key with HKDF-SHA-256 and encrypt each blob using
+AES-256-GCM; blob names remain BLAKE3 hashes of the plaintext bytes for deduplication.
+The Recovery Key is displayed when protection is enabled and is not stored in plaintext.
+Keep it outside this device. If both the master passphrase and Recovery Key are lost, the
+protected workspace cannot be recovered. When passphrase protection is disabled, the
+workspace database and image blobs are intentionally unencrypted at rest.
 
 ## Decisions worth knowing
 
