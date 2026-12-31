@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { BackupCredentialType, SecurityPreferences } from "../../shared/ipc";
 import { DEFAULT_ACCENT_COLOR } from "../accent-color";
+import { TrashPage } from "./TrashPage";
 
 type SecurityLanguage = "en" | "fa";
 type SecurityTheme = "dark" | "light";
@@ -102,9 +103,12 @@ const SETTINGS_SECTION_IDS = [
   { key: "hotkeys", elementId: "settings-hotkeys" },
   { key: "appearance", elementId: "settings-appearance" },
   { key: "security", elementId: "settings-security" },
+  { key: "recycle-bin", elementId: "settings-recycle-bin" },
 ] as const;
 
 interface SecuritySettingsProps {
+  initialSection: "general" | "recycle-bin";
+  onOpenRestored: (noteId: string) => Promise<void>;
   autoLockMinutes: number;
   onAutoLockChange: (minutes: number) => void;
   language: SecurityLanguage;
@@ -136,6 +140,8 @@ const COPY = {
     languageCopy: "Choose the language used by the Settings page and workspace controls.",
     securityTitle: "Security",
     securityCopy: "Protect your workspace, manage recovery, and control automatic locking.",
+    recycleBinTitle: "Recycle Bin",
+    recycleBinCopy: "Restore notes that you have deleted from the workspace.",
     accessibilityTitle: "Accessibility",
     accessibilityCopy: "Adjust the interface and reading experience to match your needs.",
     hotkeysTitle: "Hotkeys",
@@ -233,6 +239,8 @@ const COPY = {
     languageCopy: "زبان مورد استفاده در صفحهٔ تنظیمات و کنترل‌های فضای کاری را انتخاب کنید.",
     securityTitle: "امنیت",
     securityCopy: "از فضای کاری محافظت کنید، بازیابی را مدیریت کنید و قفل خودکار را تنظیم کنید.",
+    recycleBinTitle: "سطل بازیافت",
+    recycleBinCopy: "یادداشت‌هایی را که از فضای کاری حذف کرده‌اید بازگردانید.",
     accessibilityTitle: "دسترس‌پذیری",
     accessibilityCopy: "ظاهر رابط و تجربهٔ خواندن را متناسب با نیاز خود تنظیم کنید.",
     hotkeysTitle: "میان‌برها",
@@ -313,6 +321,8 @@ const COPY = {
 } as const;
 
 export function SecuritySettings({
+  initialSection,
+  onOpenRestored,
   autoLockMinutes,
   onAutoLockChange,
   language,
@@ -324,7 +334,7 @@ export function SecuritySettings({
 }: SecuritySettingsProps) {
   const t = COPY[language];
   const isRTL = language === "fa";
-  const [activeSection, setActiveSection] = useState<string>("general");
+  const [activeSection, setActiveSection] = useState<string>(initialSection);
   const [hotkeyQuery, setHotkeyQuery] = useState("");
   const isMacPlatform = /Mac|iPhone|iPad/.test(window.navigator.platform);
   const navigationSections = [
@@ -333,6 +343,7 @@ export function SecuritySettings({
     { ...SETTINGS_SECTION_IDS[2], label: t.hotkeysTitle },
     { ...SETTINGS_SECTION_IDS[3], label: t.appearanceTitle },
     { ...SETTINGS_SECTION_IDS[4], label: t.securityTitle },
+    { ...SETTINGS_SECTION_IDS[5], label: t.recycleBinTitle },
   ];
   const hotkeyCategories: Array<{ key: HotkeyCategory; label: string }> = [
     { key: "editing", label: t.hotkeysEditing },
@@ -791,6 +802,22 @@ export function SecuritySettings({
                   </select>
                 </div>
               </div>
+            </section>
+          )}
+
+          {activeSection === "recycle-bin" && (
+            <section
+              id="settings-recycle-bin"
+              data-testid="settings-section-recycle-bin"
+              className="security-settings__section security-settings__recycle-bin"
+            >
+              <div className="security-settings__section-heading">
+                <div>
+                  <h2>{t.recycleBinTitle}</h2>
+                  <p>{t.recycleBinCopy}</p>
+                </div>
+              </div>
+              <TrashPage onOpenRestored={onOpenRestored} language={language} />
             </section>
           )}
 
