@@ -1723,3 +1723,9 @@
     background: var(--surface-hover);
   }
 }
+
+/* Settings navigation intentionally uses the same capsule geometry as the
+   other workspace controls, overriding the shared TOC button defaults. */
+.security-settings .security-settings__toc-nav .note-toc__link {
+  border-radius: 9999px !important;
+}
