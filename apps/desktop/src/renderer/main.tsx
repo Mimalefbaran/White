@@ -7,7 +7,6 @@ import "./styles/note.css";
 import "./styles/custom-scrollbars.css";
 import "./styles/security.css";
 import "./styles/security-settings.css";
-import "./styles/calendar.css";
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";

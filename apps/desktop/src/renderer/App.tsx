@@ -8,7 +8,6 @@ import { EditingToolbar } from "./components/EditingToolbar";
 import { NoteEditor } from "./components/NoteEditor";
 import { NewTabPage } from "./components/NewTabPage";
 import { SecuritySettings } from "./components/SecuritySettings";
-import { CalendarView } from "./components/CalendarView";
 import { TableOfContents } from "./components/TableOfContents";
 import { NoteHeader } from "./components/NoteHeader";
 import { PageImageElement } from "./components/PageImageElement";
@@ -190,39 +189,27 @@ export function App() {
 
   const label = title.trim() === "" ? UNTITLED : title;
   const isSettingsActive = tabState.activeTab === "settings";
-  const isCalendarActive = tabState.activeTab === "calendar";
-  const isNewTabActive = tabState.activeTab !== "note" && !isSettingsActive && !isCalendarActive;
+  const isNewTabActive = tabState.activeTab !== "note" && !isSettingsActive;
   const showNoteTab = tabState.openTabs.includes("note");
   const settingsLabel = uiLanguage === "fa" ? "تنظیمات" : "Settings";
-  const calendarLabel = uiLanguage === "fa" ? "تقویم" : "Calendar";
   const nonNoteTabs = tabState.openTabs.filter((id) => id !== "note");
-  const newTabIds = nonNoteTabs.filter((id) => !["settings", "calendar", "canvas"].includes(id));
-  const newTabs = nonNoteTabs.map((id) => {
-    if (id === "settings") return { id, kind: "settings", label: settingsLabel };
-    if (id === "calendar") return { id, kind: "calendar", label: calendarLabel };
-    if (id === "canvas") return { id, kind: "canvas", label: "Canvas" };
-    const index = newTabIds.indexOf(id);
-    return { id, kind: "new-tab", label: index === 0 ? "New tab" : "New tab " + (index + 1) };
-  });
+  const newTabIds = nonNoteTabs.filter((id) => id !== "settings");
+  const newTabs = nonNoteTabs.map((id) => id === "settings"
+    ? { id, kind: "settings", label: settingsLabel }
+    : {
+        id,
+        kind: "new-tab",
+        label: newTabIds.indexOf(id) === 0 ? "New tab" : "New tab " + (newTabIds.indexOf(id) + 1),
+      });
   const otherTabs = tabState.openTabs.every((id) => id === "note" || id === "settings") && showNoteTab
     ? DESIGN_FIXTURE.otherTabs
     : [];
 
   const selectTab = (tabId: string) => {
-    setTabState((current) => {
-      if (current.openTabs.includes(tabId)) return { ...current, activeTab: tabId };
-      if (tabId === "calendar" || tabId === "canvas") {
-        return {
-          ...current,
-          openTabs: [...current.openTabs, tabId],
-          activeTab: tabId,
-        };
-      }
-      return current;
-    });
+    setTabState((current) =>
+      current.openTabs.includes(tabId) ? { ...current, activeTab: tabId } : current,
+    );
   };
-
-  const openCalendarTab = () => selectTab("calendar");
 
   const openNewTab = () => {
     setTabState((current) => {
@@ -666,7 +653,7 @@ export function App() {
       <RightSidebarToggle />
 
 
-      <LeftRail onSettings={openSettingsTab} onCalendarClick={openCalendarTab} calendarActive={isCalendarActive} />
+      <LeftRail onSettings={openSettingsTab} />
       <main
         className={"main" + mainBannerClass}
         style={{ ...mainBannerStyle, "--page-image-space": `${PAGE_IMAGE_SPACE}px` } as CSSProperties}
@@ -682,8 +669,6 @@ export function App() {
             accentColor={uiAccentColor}
             onAccentColorChange={changeUiAccentColor}
           />
-        ) : isCalendarActive ? (
-          <CalendarView />
         ) : isNewTabActive ? (
           <NewTabPage />
         ) : (
