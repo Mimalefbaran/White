@@ -974,24 +974,55 @@ try {
       "Settings navigation remains visible beside the settings content on desktop");
     const securityNavItem = settingsNavigation.getByRole("button", { name: "Security", exact: true });
     await securityNavItem.click();
-    // React updates the selected section before the row's 120ms background
-    // transition has finished. Wait for the actual filled state, not only
-    // aria-current, before reading the computed visual style.
+    // The selected section is identified by the compact white marker rather
+    // than a filled navigation row. Wait for the marker itself to be painted
+    // and contained by the navigation scrollport before checking its geometry.
     await win.waitForFunction(() => {
       const selected = document.querySelector('[data-testid="settings-nav-security"]');
       const section = document.querySelector('[data-testid="settings-section-security"]');
-      return selected?.getAttribute("aria-current") === "location" &&
-        Boolean(section) &&
-        getComputedStyle(selected).backgroundColor !== "rgba(0, 0, 0, 0)";
+      const scrollport = selected?.closest(".security-settings__toc-nav");
+      const marker = selected?.closest(".security-settings__toc")?.querySelector(".note-toc__indicator");
+      if (selected?.getAttribute("aria-current") !== "location" || !section || !scrollport || !marker) {
+        return false;
+      }
+      const markerStyle = getComputedStyle(marker);
+      const markerRect = marker.getBoundingClientRect();
+      const scrollportRect = scrollport.getBoundingClientRect();
+      return markerStyle.display === "block" &&
+        markerStyle.backgroundColor === "rgb(255, 255, 255)" &&
+        Math.round(markerRect.width) === 3 &&
+        Math.round(markerRect.height) === 22 &&
+        markerRect.left >= scrollportRect.left - 0.5 &&
+        markerRect.right <= scrollportRect.right + 0.5;
     });
-    const selectedNavAppearance = await securityNavItem.evaluate((element) => ({
-      background: getComputedStyle(element).backgroundColor,
-      indicator: getComputedStyle(element.closest(".security-settings__toc")?.querySelector(".note-toc__indicator")).display,
-    }));
-    assert.notEqual(selectedNavAppearance.background, "rgba(0, 0, 0, 0)",
-      "The selected settings destination uses a filled row like the reference layout");
-    assert.equal(selectedNavAppearance.indicator, "none",
-      "The shortened settings navigation does not need the old vertical indicator");
+    const selectedNavAppearance = await securityNavItem.evaluate((element) => {
+      const marker = element.closest(".security-settings__toc")?.querySelector(".note-toc__indicator");
+      const scrollport = element.closest(".security-settings__toc-nav");
+      const markerRect = marker?.getBoundingClientRect();
+      const scrollportRect = scrollport?.getBoundingClientRect();
+      return {
+        background: getComputedStyle(element).backgroundColor,
+        indicator: marker ? getComputedStyle(marker).display : "missing",
+        indicatorBackground: marker ? getComputedStyle(marker).backgroundColor : "missing",
+        indicatorWidth: markerRect?.width,
+        indicatorHeight: markerRect?.height,
+        markerInsideScrollport: Boolean(markerRect && scrollportRect &&
+          markerRect.left >= scrollportRect.left - 0.5 &&
+          markerRect.right <= scrollportRect.right + 0.5),
+      };
+    });
+    assert.equal(selectedNavAppearance.background, "rgba(0, 0, 0, 0)",
+      "The active settings destination stays unfilled because the white marker carries the active state");
+    assert.equal(selectedNavAppearance.indicator, "block",
+      "The active settings navigation marker is visible");
+    assert.equal(selectedNavAppearance.indicatorBackground, "rgb(255, 255, 255)",
+      "The active settings navigation marker is white");
+    assert.equal(selectedNavAppearance.indicatorWidth, 3,
+      "The active settings navigation marker is 3px wide");
+    assert.equal(selectedNavAppearance.indicatorHeight, 22,
+      "The active settings navigation marker is 22px high");
+    assert.equal(selectedNavAppearance.markerInsideScrollport, true,
+      "The outward-offset active marker remains inside the navigation scrollport");
     const activeSettingsSection = settings.locator(".security-settings__body > .security-settings__section");
     assert.equal(await activeSettingsSection.count(), 1,
       "Switching navigation replaces the previous section instead of appending content");
