@@ -779,7 +779,7 @@ export function EditingToolbar({
     const { state: editorState } = view;
     const ranges = getMultiCursorSelectionRanges(editorState);
     const markType = editorState.schema.marks.highlight;
-    const allRangesHighlighted = Boolean(markType) &&
+    const allRangesHighlighted = markType !== undefined &&
       ranges.length > 0 &&
       ranges.every((range) =>
         rangeHasMarkEverywhere(editorState.doc, range.from, range.to, markType),
