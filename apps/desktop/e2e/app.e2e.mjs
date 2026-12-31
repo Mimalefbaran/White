@@ -4627,7 +4627,9 @@ try {
       "deleteNote", "flushDone", "flushFailed", "listTrash",
       "onFlushRequest", "openNote", "paste", "replication", "restoreNote", "saveNote", "security",
     ]);
-    assert.deepEqual(info.replicationKeys, ["getDiagnostics", "markRejectedReviewed", "retryPending"]);
+    assert.deepEqual(info.replicationKeys, [
+      "getDiagnostics", "markRejectedReviewed", "recoverRejectedVersion", "retryPending",
+    ]);
     assert.equal(info.process, "undefined");
     assert.equal(info.require, "undefined");
   });
