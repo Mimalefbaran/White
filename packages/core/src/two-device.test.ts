@@ -238,6 +238,99 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     });
   });
 
+  it("recovers a quarantined edit through a new replicated version without replaying its source event", () => {
+    const source = openReplica({ clock: fakeClock(1_800_000_000_000) });
+    const receiver = openReplica({
+      clock: fakeClock(1_800_000_000_017),
+      joinWorkspaceId: source.core.workspaceId,
+    });
+    const destination = openReplica({
+      clock: fakeClock(1_800_000_000_031),
+      joinWorkspaceId: source.core.workspaceId,
+    });
+
+    try {
+      const note = source.core.capture.createNote({ title: "Before recovery", doc: doc("root") });
+      source.core.capture.saveNote(note.id, { title: "Recovered content", doc: doc("content to preserve") });
+      const [created, sourceEdit] = source.storage.readEvents(0) as [
+        Extract<DomainEvent, { type: "item.created" }>,
+        Extract<DomainEvent, { type: "item.version_added" }>,
+      ];
+      const quarantinedEdit: DomainEvent = {
+        ...sourceEdit,
+        payload: {
+          ...sourceEdit.payload,
+          version: {
+            ...sourceEdit.payload.version,
+            parentVersionId: sourceEdit.payload.version.versionId,
+          },
+        },
+      };
+
+      expect(receiver.core.replication.applyRemote([created, quarantinedEdit])).toMatchObject({
+        appended: 1,
+        pending: 0,
+        rejected: 1,
+      });
+      const originalRejected = receiver.core.replication.listRejected()
+        .find((entry) => entry.event.eventId === quarantinedEdit.eventId);
+      expect(originalRejected).toBeDefined();
+      expect(receiver.core.replication.getDiagnostics().rejected[0]?.recoveryCandidates)
+        .toEqual([{ versionId: created.payload.version.versionId, hlc: created.hlc }]);
+
+      const recovery = receiver.core.replication.recoverRejectedVersion(
+        quarantinedEdit.eventId,
+        created.payload.version.versionId,
+      );
+      expect(recovery.type).toBe("item.version_recovered");
+      if (recovery.type !== "item.version_recovered") throw new Error("Expected a recovery event");
+      expect(recovery.payload).toMatchObject({
+        itemId: note.id,
+        sourceRejectedEventId: quarantinedEdit.eventId,
+        sourceVersionId: sourceEdit.payload.version.versionId,
+        version: {
+          contentHash: sourceEdit.payload.version.contentHash,
+          bodyRef: sourceEdit.payload.version.bodyRef,
+          parentVersionId: created.payload.version.versionId,
+        },
+      });
+      expect(recovery.payload.version.versionId).not.toBe(sourceEdit.payload.version.versionId);
+      expect(receiver.storage.getVersion(sourceEdit.payload.version.versionId)).toBeUndefined();
+      expect(receiver.storage.getVersion(recovery.payload.version.versionId)?.bodyRef)
+        .toBe(sourceEdit.payload.version.bodyRef);
+      expect(receiver.core.capture.getNote(note.id)?.title).toBe("Recovered content");
+      expect(receiver.core.replication.listRejected().find((entry) =>
+        entry.event.eventId === quarantinedEdit.eventId,
+      )?.event).toEqual(originalRejected?.event);
+      expect(receiver.core.replication.getDiagnostics().rejected[0]?.recovery).toMatchObject({
+        recoveryEventId: recovery.eventId,
+        versionId: recovery.payload.version.versionId,
+        parentVersionId: created.payload.version.versionId,
+      });
+      expect(receiver.core.replication.getDiagnostics().rejected[0]?.recoveryCandidates).toEqual([]);
+      expect(() => receiver.core.replication.recoverRejectedVersion(
+        quarantinedEdit.eventId,
+        created.payload.version.versionId,
+      )).toThrow(/already has a corrective version/);
+
+      // A peer that never received the rejected payload can apply the new,
+      // self-contained correction event through the normal event log.
+      const exchanged = destination.core.replication.applyRemote(receiver.core.replication.exportEvents(0));
+      expect(exchanged.pending).toBe(0);
+      expect(destination.storage.getVersion(recovery.payload.version.versionId)?.bodyRef)
+        .toBe(sourceEdit.payload.version.bodyRef);
+      expect(destination.storage.getRecoveredRemoteEvent(quarantinedEdit.eventId)).toMatchObject({
+        recoveryEventId: recovery.eventId,
+        versionId: recovery.payload.version.versionId,
+      });
+      expect(destination.core.capture.getNote(note.id)?.title).toBe("Recovered content");
+    } finally {
+      source.storage.close();
+      receiver.storage.close();
+      destination.storage.close();
+    }
+  });
+
   it("reorders a reversed remote batch into causal order before projection", () => {
     const a = openReplica({ clock: fakeClock(1_800_000_000_000) });
     const b = openReplica({ clock: fakeClock(1_800_000_000_017), joinWorkspaceId: a.core.workspaceId });
