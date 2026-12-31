@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -62,6 +62,54 @@ describe("workspace security management", () => {
       });
       expect(protectedStorage.getBlob(hash)).toEqual({ mediaType: "image/png", bytes: blobBytes });
       protectedStorage.close();
+    } finally {
+      setup.databaseKey.fill(0);
+    }
+  });
+
+  it("recovers an interrupted passphrase-removal blob swap without exposing plaintext", async () => {
+    const setup = await setupWorkspace(workspaceDir, MASTER);
+    try {
+      const databasePath = join(workspaceDir, "core.db");
+      const blobDirectory = join(workspaceDir, "blobs");
+      const blobBytes = new Uint8Array([
+        0x43, 0x52, 0x41, 0x53, 0x48, 0x2d, 0x53, 0x41,
+        0x46, 0x45, 0x2d, 0x42, 0x4c, 0x4f, 0x42, 0x21,
+      ]);
+      const storage = SqliteStorage.open({
+        path: databasePath,
+        snapshotDir: join(workspaceDir, "snapshots"),
+        encryptionKey: setup.databaseKey,
+      });
+      const hash = storage.putBlob(blobBytes, "image/png");
+      storage.close();
+
+      const plaintextStage = blobDirectory + ".crash.decrypted.tmp";
+      const encryptedBackup = blobDirectory + ".crash.encrypted.tmp";
+      const encryptedBlobs = new ContentAddressedBlobStore(blobDirectory, setup.databaseKey);
+      try {
+        encryptedBlobs.copyTo(plaintextStage);
+      } finally {
+        encryptedBlobs.close();
+      }
+
+      // Simulate a process crash after installing plaintext blobs but before
+      // retiring security.json. The next status read must restore the encrypted copy.
+      renameSync(blobDirectory, encryptedBackup);
+      renameSync(plaintextStage, blobDirectory);
+      expect(readFileSync(join(blobDirectory, hash)).includes(Buffer.from(blobBytes))).toBe(true);
+
+      expect(getWorkspaceSecurityStatus(workspaceDir).state).toBe("locked");
+      expect(readFileSync(join(blobDirectory, hash)).includes(Buffer.from(blobBytes))).toBe(false);
+
+      const reopened = SqliteStorage.open({
+        path: databasePath,
+        snapshotDir: join(workspaceDir, "snapshots"),
+        encryptionKey: setup.databaseKey,
+      });
+      expect(reopened.getBlob(hash)).toEqual({ mediaType: "image/png", bytes: blobBytes });
+      reopened.close();
+      expect(() => readFileSync(encryptedBackup)).toThrow();
     } finally {
       setup.databaseKey.fill(0);
     }
