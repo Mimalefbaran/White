@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -109,7 +109,7 @@ describe("workspace security management", () => {
       });
       expect(reopened.getBlob(hash)).toEqual({ mediaType: "image/png", bytes: blobBytes });
       reopened.close();
-      expect(() => readFileSync(encryptedBackup)).toThrow();
+      expect(existsSync(encryptedBackup)).toBe(false);
     } finally {
       setup.databaseKey.fill(0);
     }
