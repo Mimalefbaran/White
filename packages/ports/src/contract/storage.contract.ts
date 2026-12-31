@@ -198,7 +198,7 @@ export function storageContract(name: string, make: () => StoragePort): void {
       const live = s.listItems().map((i) => ({ ...i, versions: s.listVersions(i.id).map((v) => v.id) }));
       const folded = Object.values(fold(s.readEvents(0)).items).map((i) => ({
         id: i.id, workspaceId: i.workspaceId, kind: i.kind, headVersionId: i.headVersionId,
-        createdHlc: i.createdHlc, deletedHlc: i.deletedHlc,
+        createdHlc: i.createdHlc, lifecycleHlc: i.lifecycleHlc, deletedHlc: i.deletedHlc,
         versions: Object.values(i.versions).sort((x, y) => (x.hlc < y.hlc ? -1 : 1)).map((v) => v.id),
       }));
       expect(live).toEqual(folded);
