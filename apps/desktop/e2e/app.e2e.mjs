@@ -1852,6 +1852,78 @@ try {
     }
   });
 
+  await step("top bar controls and tab close buttons show consistent 32px interaction surfaces", async () => {
+    const controls = [
+      win.getByRole("button", { name: "Toggle left sidebar" }),
+      win.getByRole("button", { name: "Search" }),
+      win.getByRole("button", { name: "Tab list" }),
+      win.locator(".tab__close").first(),
+    ];
+
+    for (const [index, control] of controls.entries()) {
+      const surface = await control.evaluate((element) => {
+        const style = getComputedStyle(element, "::before");
+        return {
+          width: style.width,
+          height: style.height,
+          radius: style.borderTopLeftRadius,
+        };
+      });
+      assert.equal(surface.width, "32px", `Top-bar surface ${index + 1} is 32px wide`);
+      assert.equal(surface.height, "32px", `Top-bar surface ${index + 1} is 32px high`);
+      assert.equal(surface.radius, "8px", `Top-bar surface ${index + 1} has an 8px radius`);
+    }
+
+    const closeButtonSize = await controls[3].evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      return [bounds.width, bounds.height];
+    });
+    assert.deepEqual(closeButtonSize, [32, 32], "Tab close buttons have 32x32 hit targets");
+
+    const hoverTarget = controls[1];
+    await hoverTarget.hover();
+    await win.waitForTimeout(150);
+    const hover = await hoverTarget.evaluate((element) => {
+      const probe = document.createElement("div");
+      probe.style.backgroundColor = getComputedStyle(document.documentElement)
+        .getPropertyValue("--surface-hover").trim();
+      document.body.append(probe);
+      const expectedBackground = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return {
+        background: getComputedStyle(element, "::before").backgroundColor,
+        expectedBackground,
+      };
+    });
+    assert.equal(hover.background, hover.expectedBackground, "Top-bar hover uses the theme's hover surface");
+
+    await win.mouse.down();
+    try {
+      await win.waitForTimeout(150);
+      const pressed = await hoverTarget.evaluate((element) => {
+        const probe = document.createElement("div");
+        probe.style.backgroundColor = getComputedStyle(document.documentElement)
+          .getPropertyValue("--surface-pressed").trim();
+        document.body.append(probe);
+        const expectedBackground = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return {
+          background: getComputedStyle(element, "::before").backgroundColor,
+          expectedBackground,
+        };
+      });
+      assert.equal(pressed.background, pressed.expectedBackground, "Top-bar press uses the theme's pressed surface");
+    } finally {
+      await win.mouse.up();
+    }
+
+    await controls[2].evaluate((element) => element.focus());
+    const focused = await controls[2].evaluate((element) =>
+      getComputedStyle(element, "::before").backgroundColor,
+    );
+    assert.equal(focused, hover.expectedBackground, "Keyboard focus uses the same visible surface");
+  });
+
   await step("tab groups use coloured tab indicators without a visible group title", async () => {
     const noteTab = win.locator('[data-tab-id="note"]');
     const calendarTab = win.locator('[data-tab-id="calendar"]');
