@@ -28,6 +28,8 @@ import { RightSidebarToggle, SidebarToggle, TabStrip } from "./components/TopBar
 import { DESIGN_FIXTURE, UNTITLED } from "./design";
 import { useNote } from "./useNote";
 import { EditorContextMenu } from "./components/EditorContextMenu";
+import { SplitNotePane } from "./components/SplitNotePane";
+import type { NoteSummaryDto } from "../shared/ipc";
 import { PAGE_IMAGE_SPACE } from "./components/page-image-spacing";
 import { InactivityLock } from "./inactivity-lock";
 import {
@@ -53,12 +55,15 @@ export function App() {
   const {
     note, title, images, direction: noteDirection, saveError, retrySave,
     flushNow, reloadNote, setTitle, setDoc, setImages,
-  } = useNote();
+  } = useNote(undefined, false);
   const [tabState, setTabState] = useState<TabState>({
     openTabs: ["note"],
     activeTab: "note",
     nextNewTabId: 1,
   });
+  const [noteSummaries, setNoteSummaries] = useState<NoteSummaryDto[]>([]);
+  const [splitNoteId, setSplitNoteId] = useState<string | null>(null);
+  const splitNoteFlushRef = useRef<(() => Promise<void>) | null>(null);
   const [editorBinding, setEditorBinding] = useState<{ noteId: string | null; editor: Editor | null }>({ noteId: null, editor: null });
   const [commentSidebar, setCommentSidebar] = useState<{ noteId: string | null; visible: boolean }>({ noteId: null, visible: false });
   const [autoLockMinutes, setAutoLockMinutes] = useState(0);
@@ -78,6 +83,34 @@ export function App() {
   useEffect(() => {
     applyAccentColor(document.documentElement.style, uiAccentColor, uiTheme);
   }, [uiAccentColor, uiTheme]);
+
+  useEffect(() => {
+    let cancelled = false;
+    window.kos.listNotes().then((items) => {
+      if (!cancelled) setNoteSummaries(items);
+    }).catch((error: unknown) => {
+      console.error("[notes] Could not load note summaries:", error);
+    });
+    return () => { cancelled = true; };
+  }, [note?.id]);
+
+  useEffect(() => {
+    const off = window.kos.onFlushRequest(() => {
+      const pending = [flushNow()];
+      if (splitNoteFlushRef.current) pending.push(splitNoteFlushRef.current());
+      void Promise.all(pending).then(() => {
+        window.kos.flushDone();
+      }).catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : "The pending notes could not be saved.";
+        window.kos.flushFailed(message);
+      });
+    });
+    return off;
+  }, [flushNow]);
+
+  useEffect(() => {
+    if (splitNoteId && splitNoteId === note?.id) setSplitNoteId(null);
+  }, [note?.id, splitNoteId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -691,6 +724,38 @@ export function App() {
 
   const handleDocChange = (doc: Parameters<typeof setDoc>[0]) => {
     setDoc(doc);
+  };
+
+  const registerSplitFlush = useCallback((flush: (() => Promise<void>) | null) => {
+    splitNoteFlushRef.current = flush;
+  }, []);
+
+  const closeSplitView = async () => {
+    try {
+      await splitNoteFlushRef.current?.();
+      setSplitNoteId(null);
+    } catch (error) {
+      setNoteActionError(error instanceof Error ? error.message : "Could not save the second note.");
+    }
+  };
+
+  const selectSplitNote = async (nextNoteId: string) => {
+    if (!nextNoteId || nextNoteId === note.id || nextNoteId === splitNoteId) return;
+    try {
+      await splitNoteFlushRef.current?.();
+      setSplitNoteId(nextNoteId);
+    } catch (error) {
+      setNoteActionError(error instanceof Error ? error.message : "Could not save the second note.");
+    }
+  };
+
+  const toggleSplitView = () => {
+    if (splitNoteId) {
+      void closeSplitView();
+      return;
+    }
+    const candidate = noteSummaries.find((item) => item.id !== note.id);
+    if (candidate) setSplitNoteId(candidate.id);
   };
 
   return (
