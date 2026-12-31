@@ -301,7 +301,7 @@ export function storageContract(name: string, make: () => StoragePort): void {
         reviewedByDeviceId: b.deviceId,
         note: "Upstream owner notified.",
       });
-      expect(reviews[0]?.reviewedAt).toMatch(/^\\d{4}-\\d{2}-\\d{2}T/);
+      expect(reviews[0]?.reviewedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
       expect(() => s.recordRejectedRemoteEventReview(event.eventId, b.deviceId, "Overwrite"))
         .toThrow(/already reviewed/);
       expect(() => s.recordRejectedRemoteEventReview(b.newId(), b.deviceId))
