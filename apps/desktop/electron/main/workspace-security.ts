@@ -593,8 +593,21 @@ export async function removeWorkspacePassphrase(
 
     try {
       for (const item of staged) {
-        renameSync(item.plaintext, item.original);
-        syncFile(item.original);
+        // Windows does not reliably replace an existing file with renameSync.
+        // Move the encrypted original to its rollback path first, then install
+        // the already-verified plaintext staging copy.
+        rmSync(item.encryptedBackup, { force: true });
+        renameSync(item.original, item.encryptedBackup);
+        try {
+          renameSync(item.plaintext, item.original);
+          chmodSync(item.original, 0o600);
+          syncFile(item.original);
+        } catch (error) {
+          if (!existsSync(item.original) && existsSync(item.encryptedBackup)) {
+            renameSync(item.encryptedBackup, item.original);
+          }
+          throw error;
+        }
       }
       syncDirectory(workspaceDir);
       if (existsSync(vaultPathname)) {
@@ -616,6 +629,7 @@ export async function removeWorkspacePassphrase(
     } catch (error) {
       for (const item of [...staged].reverse()) {
         if (existsSync(item.encryptedBackup)) {
+          rmSync(item.original, { force: true });
           renameSync(item.encryptedBackup, item.original);
           chmodSync(item.original, 0o600);
         }
