@@ -1048,12 +1048,16 @@ export function SecuritySettings({
                               <dd>{item.reason}</dd>
                             </div>
                           </dl>
-                          {item.recovery ? (
-                            <div className="security-settings__replication-recovery" data-testid={`replication-recovery-receipt-${item.eventId}`}>
-                              <strong>{t.replicationRecoveryReceipt}</strong>
-                              <span>{t.replicationRecoveryVersion}: <code>{item.recovery.versionId}</code></span>
-                              <span>{t.replicationRecoveryParent}: <code>{item.recovery.parentVersionId}</code></span>
-                              <time dateTime={item.recovery.hlc}>{item.recovery.hlc}</time>
+                          {item.recoveries.length > 0 ? (
+                            <div className="security-settings__replication-recoveries" data-testid={`replication-recovery-receipts-${item.eventId}`}>
+                              {item.recoveries.map((recovery) => (
+                                <div className="security-settings__replication-recovery" key={recovery.recoveryEventId}>
+                                  <strong>{t.replicationRecoveryReceipt}</strong>
+                                  <span>{t.replicationRecoveryVersion}: <code>{recovery.versionId}</code></span>
+                                  <span>{t.replicationRecoveryParent}: <code>{recovery.parentVersionId}</code></span>
+                                  <time dateTime={recovery.hlc}>{recovery.hlc}</time>
+                                </div>
+                              ))}
                             </div>
                           ) : item.recoveryCandidates.length > 0 ? (
                             <div className="security-settings__replication-recovery-form">
