@@ -174,6 +174,18 @@ export const CORE_DB_MIGRATIONS: readonly Migration[] = [
         ON recovered_remote_events (source_rejected_event_id, hlc, recovery_event_id);
     `,
   },
+  {
+    version: 7,
+    description: "link corrective versions to the recovery branch they explicitly resolve",
+    up: `
+      ALTER TABLE recovered_remote_events
+        ADD COLUMN resolves_recovery_event_id TEXT
+        REFERENCES recovered_remote_events (recovery_event_id) ON DELETE RESTRICT;
+
+      CREATE INDEX recovered_remote_events_resolutions
+        ON recovered_remote_events (resolves_recovery_event_id, hlc);
+    `,
+  },
 ];
 
 export const LATEST_CORE_DB_VERSION = CORE_DB_MIGRATIONS[CORE_DB_MIGRATIONS.length - 1]!.version;

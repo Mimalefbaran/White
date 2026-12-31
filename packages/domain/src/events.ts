@@ -52,6 +52,8 @@ export interface ItemVersionRecoveredPayload {
   sourceRejectedEventId: string;
   /** The version identity carried by that rejected source event. */
   sourceVersionId: string;
+  /** When present, this version explicitly resolves a previously recovered branch. */
+  resolvesRecoveryEventId?: string;
   /** A new version identity, linked to a valid parent chosen during recovery. */
   version: VersionPayload;
 }
@@ -184,6 +186,7 @@ export function parseEvent(raw: RawEvent, registry: UpcasterRegistry = DEFAULT_U
         !isUuidV7(p["itemId"]) ||
         !isUuidV7(p["sourceRejectedEventId"]) ||
         !isUuidV7(p["sourceVersionId"]) ||
+        (p["resolvesRecoveryEventId"] !== undefined && !isUuidV7(p["resolvesRecoveryEventId"])) ||
         !isVersionPayload(p["version"]) ||
         p["version"].parentVersionId === null
       ) {
