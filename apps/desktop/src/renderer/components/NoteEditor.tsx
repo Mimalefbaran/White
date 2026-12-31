@@ -948,13 +948,14 @@ interface NoteEditorProps {
   layoutVersion: string;
   onChange: (doc: PMNode) => void;
   onEditorReady: (editor: Editor | null) => void;
+  editable?: boolean;
 }
 
 /**
  * The note body and its persisted Tiptap schema. Every block keeps a stable
  * UUIDv7 id; inline formatting is stored as ordinary ProseMirror marks/nodes.
  */
-export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersion, onChange, onEditorReady }: NoteEditorProps) {
+export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersion, onChange, onEditorReady, editable = true }: NoteEditorProps) {
   const wrapsRef = useRef<PageImageTextWrap[]>([]);
   const imagesRef = useRef(images);
   const measureRef = useRef<() => void>(() => {});
@@ -1017,6 +1018,7 @@ export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersi
   const editor = useEditor({
     extensions,
     content: initialDoc,
+    editable,
     editorProps: {
       handlePaste: (view, event) => {
         const markdown = event.clipboardData?.getData("text/plain") ?? "";
