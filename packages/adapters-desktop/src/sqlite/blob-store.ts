@@ -6,6 +6,7 @@ import {
   linkSync,
   mkdirSync,
   openSync,
+  opendirSync,
   readFileSync,
   readSync,
   readdirSync,
@@ -35,6 +36,15 @@ const CODE_TO_MEDIA_TYPE: Readonly<Record<number, NoteImageMediaType | undefined
   3: "image/jpeg",
 };
 const HASH_PATTERN = /^[0-9a-f]{64}$/;
+
+export interface BlobPruneFileStats {
+  /** Content-addressed files examined during the sweep. */
+  scanned: number;
+  /** Examined files that remain reachable from durable records. */
+  retained: number;
+  /** Unreferenced content-addressed files removed from disk. */
+  removed: number;
+}
 
 /**
  * Immutable, content-addressed image storage.
@@ -245,18 +255,34 @@ export class ContentAddressedBlobStore {
    * workspace records. Call only while the application owns the workspace's
    * single-instance lock and no writer can be publishing blobs concurrently.
    */
-  removeUnreferenced(referencedHashes: ReadonlySet<string>): string[] {
-    if (!this.directory) return [];
+  removeUnreferenced(referencedHashes: ReadonlySet<string>): BlobPruneFileStats {
+    if (!this.directory) return { scanned: 0, retained: 0, removed: 0 };
 
-    const removed: string[] = [];
-    for (const hash of this.listHashes()) {
-      if (referencedHashes.has(hash)) continue;
-      unlinkSync(join(this.directory, hash));
-      this.verified.delete(hash);
-      removed.push(hash);
+    let scanned = 0;
+    let retained = 0;
+    let removed = 0;
+    const directory = opendirSync(this.directory);
+    try {
+      let entry = directory.readSync();
+      while (entry) {
+        if (entry.isFile() && HASH_PATTERN.test(entry.name)) {
+          scanned += 1;
+          if (referencedHashes.has(entry.name)) {
+            retained += 1;
+          } else {
+            unlinkSync(join(this.directory, entry.name));
+            this.verified.delete(entry.name);
+            removed += 1;
+          }
+        }
+        entry = directory.readSync();
+      }
+    } finally {
+      directory.closeSync();
     }
-    if (removed.length > 0) this.syncDirectory();
-    return removed;
+
+    if (removed > 0) this.syncDirectory();
+    return { scanned, retained, removed };
   }
 
   /** Zeroes the derived encryption key held by this store instance. */
