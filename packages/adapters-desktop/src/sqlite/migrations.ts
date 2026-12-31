@@ -186,6 +186,15 @@ export const CORE_DB_MIGRATIONS: readonly Migration[] = [
         ON recovered_remote_events (resolves_recovery_event_id, hlc);
     `,
   },
+  {
+    version: 8,
+    description: "retain immutable operator notes on reconciliation versions",
+    up: `
+      ALTER TABLE recovered_remote_events
+        ADD COLUMN resolution_note TEXT
+        CHECK (resolution_note IS NULL OR length(trim(resolution_note)) BETWEEN 1 AND 512);
+    `,
+  },
 ];
 
 export const LATEST_CORE_DB_VERSION = CORE_DB_MIGRATIONS[CORE_DB_MIGRATIONS.length - 1]!.version;
