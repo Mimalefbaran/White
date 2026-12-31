@@ -7,7 +7,6 @@ import type {
 import {
   Calendar,
   ChevronRight,
-  Columns2,
   File,
   FilePlus2,
   GalleryVerticalEnd,
@@ -894,6 +893,23 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
               updateTabMenuIndicatorPosition(event.currentTarget, event.target)
             }
           >
+            {contextTab.kind === "note" && (
+              <>
+                <div className="tabs__context-menu__heading">TAB</div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-pressed={splitViewActive}
+                  disabled={!splitViewAvailable}
+                  onClick={() => {
+                    onToggleSplitView();
+                    setContextMenu(null);
+                  }}
+                >
+                  <span>{splitViewActive ? "Close split view" : "Split view"}</span>
+                </button>
+              </>
+            )}
             {contextTab.groupId && (() => {
               const group = groups.find((item) => item.id === contextTab.groupId);
               if (!group) return null;
@@ -991,20 +1007,6 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
             onClick={onNewTab}
           >
             <Glyph icon={Plus} />
-          </button>
-        </div>
-        <div className="tabs__new-slot">
-          <button
-            type="button"
-            className={"icon-btn tabs__split" + (splitViewActive ? " tabs__split--active" : "")}
-            aria-label="Toggle split view"
-            aria-pressed={splitViewActive}
-            title={splitViewActive ? "Close split view" : "Split view"}
-            data-tooltip={splitViewActive ? "Close split view" : "Split view"}
-            disabled={!splitViewAvailable}
-            onClick={onToggleSplitView}
-          >
-            <Glyph icon={Columns2} />
           </button>
         </div>
       </div>
