@@ -579,7 +579,7 @@ function findPermanentPendingFailures(
   const producersByVersion = new Map<string, DomainEvent[]>();
   const quarantinedVersionIds = new Set<string>();
   const quarantinedItemIds = new Set<string>();
-  const pendingByEventId = new Map(pending.map((event) => [event.eventId, event]));
+  const pendingByEventId = new Map(pending.map((event) => [event.eventId, event] as const));
   const previouslyRejectedEvents = storage.readRejectedRemoteEvents();
   const previouslyRejectedEventIds = new Set(
     previouslyRejectedEvents.map((entry) => entry.event.eventId),
