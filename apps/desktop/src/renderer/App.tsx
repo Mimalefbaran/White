@@ -224,6 +224,28 @@ export function App() {
     ? { "--note-banner-vertical-width": bannerImage.width + "px" } as CSSProperties
     : undefined;
 
+  const registerSplitFlush = useCallback((flush: (() => Promise<void>) | null) => {
+    splitNoteFlushRef.current = flush;
+  }, []);
+
+  const updateSplitNoteTitle = useCallback((noteId: string, nextTitle: string) => {
+    setNoteSummaries((current) => current.map((item) =>
+      item.id === noteId ? { ...item, title: nextTitle } : item,
+    ));
+  }, []);
+  useEffect(() => {
+    if (tabState.activeTab !== "note" && splitNoteId) {
+      void (async () => {
+        try {
+          await splitNoteFlushRef.current?.();
+          setSplitNoteId(null);
+        } catch (error) {
+          setNoteActionError(error instanceof Error ? error.message : "Could not save the second note.");
+        }
+      })();
+    }
+  }, [tabState.activeTab, splitNoteId]);
+
   if (!note) return null;
 
   const label = title.trim() === "" ? UNTITLED : title;
@@ -726,15 +748,6 @@ export function App() {
     setDoc(doc);
   };
 
-  const registerSplitFlush = useCallback((flush: (() => Promise<void>) | null) => {
-    splitNoteFlushRef.current = flush;
-  }, []);
-
-  const updateSplitNoteTitle = useCallback((noteId: string, nextTitle: string) => {
-    setNoteSummaries((current) => current.map((item) =>
-      item.id === noteId ? { ...item, title: nextTitle } : item,
-    ));
-  }, []);
 
   const closeSplitView = async () => {
     try {
@@ -779,9 +792,6 @@ export function App() {
     else void createSplitNote();
   };
 
-  useEffect(() => {
-    if (tabState.activeTab !== "note" && splitNoteId) void closeSplitView();
-  }, [tabState.activeTab, splitNoteId]);
 
   const currentMainContent = isSettingsActive ? (
           <SecuritySettings
