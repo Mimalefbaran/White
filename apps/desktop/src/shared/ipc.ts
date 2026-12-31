@@ -3,6 +3,7 @@ import type { NoteBanner, NotePageImage, PMNode } from "@kos/domain";
 /** IPC contract between the renderer (UI) and the core process. */
 export const IPC = {
   openNote: "kos:note:open",
+  listNotes: "kos:note:list",
   saveNote: "kos:note:save",
   deleteNote: "kos:note:delete",
   listTrash: "kos:trash:list",
@@ -44,6 +45,12 @@ export interface NoteDto {
   images?: NotePageImage[];
   /** Legacy cover field returned only while old notes are being migrated. */
   banner?: NoteBanner;
+}
+
+export interface NoteSummaryDto {
+  id: string;
+  title: string;
+  updatedHlc: string;
 }
 
 export interface SaveNoteRequest {
@@ -160,6 +167,7 @@ export interface KosBridge {
   /** Pastes into the focused field. The renderer is never granted clipboard access. */
   paste(plainText: boolean): Promise<void>;
   openNote(noteId?: string): Promise<NoteDto>;
+  listNotes(): Promise<NoteSummaryDto[]>;
   saveNote(request: SaveNoteRequest): Promise<SaveNoteResponse>;
   deleteNote(noteId: string): Promise<boolean>;
   listTrash(): Promise<TrashNoteDto[]>;
