@@ -47,6 +47,14 @@ export interface PendingRemoteEventRejection {
   reason: string;
 }
 
+/** Immutable acknowledgement that an operator inspected a quarantined event. */
+export interface RejectedRemoteEventReview {
+  eventId: string;
+  reviewedAt: string;
+  reviewedByDeviceId: string;
+  note: string | null;
+}
+
 /**
  * StoragePort: the system of record for source (S) and decisions (D).
  *
@@ -86,6 +94,10 @@ export interface StoragePort {
   rejectPendingRemoteEvents(rejections: readonly PendingRemoteEventRejection[]): number;
   /** Rejected events remain available for inspection and are never silently discarded. */
   readRejectedRemoteEvents(): RejectedRemoteEvent[];
+  /** Append a one-time, immutable operator review receipt for a quarantined event. */
+  recordRejectedRemoteEventReview(eventId: string, reviewedByDeviceId: string, note?: string): void;
+  /** Review receipts are ordered by their immutable recording time. */
+  readRejectedRemoteEventReviews(): RejectedRemoteEventReview[];
 
   readEvents(afterSeq: number, limit?: number): StoredEvent[];
   /** Highest HLC in the event log, retryable inbox or rejection log, used to seed the local clock. */

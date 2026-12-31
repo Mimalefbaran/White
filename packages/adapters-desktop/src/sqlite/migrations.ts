@@ -125,6 +125,26 @@ export const CORE_DB_MIGRATIONS: readonly Migration[] = [
         ON rejected_remote_events (rejected_at, event_id);
     `,
   },
+  {
+    version: 5,
+    description: "record immutable operator review receipts for quarantined remote events",
+    up: `
+      CREATE TABLE rejected_remote_event_reviews (
+        event_id               TEXT PRIMARY KEY REFERENCES rejected_remote_events (event_id) ON DELETE RESTRICT,
+        reviewed_at            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        reviewed_by_device_id  TEXT NOT NULL CHECK (length(trim(reviewed_by_device_id)) BETWEEN 1 AND 128),
+        review_note            TEXT CHECK (review_note IS NULL OR length(trim(review_note)) BETWEEN 1 AND 512)
+      ) STRICT;
+
+      CREATE TRIGGER rejected_remote_event_reviews_no_update
+        BEFORE UPDATE ON rejected_remote_event_reviews
+        BEGIN SELECT RAISE(ABORT, 'rejected event reviews are append-only'); END;
+
+      CREATE TRIGGER rejected_remote_event_reviews_no_delete
+        BEFORE DELETE ON rejected_remote_event_reviews
+        BEGIN SELECT RAISE(ABORT, 'rejected event reviews are append-only'); END;
+    `,
+  },
 ];
 
 export const LATEST_CORE_DB_VERSION = CORE_DB_MIGRATIONS[CORE_DB_MIGRATIONS.length - 1]!.version;
