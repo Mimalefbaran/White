@@ -5,6 +5,7 @@ import { join } from "node:path";
 import Database from "better-sqlite3-multiple-ciphers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { storageContract } from "@kos/ports/contract";
+import { createHlcClock, createUuidV7Generator, type DomainEvent } from "@kos/domain";
 import { SqliteStorage } from "./sqlite-storage.js";
 import { CORE_DB_MIGRATIONS, LATEST_CORE_DB_VERSION, type Migration } from "./migrations.js";
 
@@ -30,6 +31,80 @@ describe("SqliteStorage: content-addressed blobs", () => {
 
     const reopened = SqliteStorage.open({ path, blobDir });
     expect(reopened.getBlob(hash)).toEqual({ mediaType: "image/webp", bytes });
+    reopened.close();
+  });
+});
+
+describe("SqliteStorage: durable replication inbox", () => {
+  let dir: string;
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "kos-inbox-")); });
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+
+  it("preserves pending and quarantined deliveries across a process restart", () => {
+    const path = join(dir, "core.db");
+    let now = 1_800_000_000_000;
+    const ids = createUuidV7Generator({ nowMs: () => now++, randomBytes });
+    const workspaceId = ids();
+    const deviceId = ids();
+    const itemId = ids();
+    const hlc = createHlcClock(deviceId, () => now++);
+    const pending: DomainEvent = {
+      eventId: ids(),
+      workspaceId,
+      deviceId,
+      hlc: hlc.tick(),
+      actor: "user",
+      type: "item.deleted",
+      schemaVersion: 1,
+      payload: { itemId: ids() },
+    };
+    const rejected: DomainEvent = {
+      eventId: ids(),
+      workspaceId,
+      deviceId,
+      hlc: hlc.tick(),
+      actor: "user",
+      type: "item.deleted",
+      schemaVersion: 1,
+      payload: { itemId },
+    };
+
+    const first = SqliteStorage.open({ path, snapshotDir: dir });
+    expect(first.stageRemoteEvents([pending, rejected])).toEqual({
+      committedDuplicates: 0,
+      rejectedDuplicates: 0,
+    });
+    expect(first.rejectPendingRemoteEvents([{
+      eventId: rejected.eventId,
+      reason: "source item identity was permanently rejected",
+    }])).toBe(1);
+    expect(first.readPendingRemoteEvents()).toEqual([pending]);
+    expect(first.readRejectedRemoteEvents().map((entry) => ({
+      event: entry.event,
+      reason: entry.reason,
+    }))).toEqual([{
+      event: rejected,
+      reason: "source item identity was permanently rejected",
+    }]);
+    first.close();
+
+    const reopened = SqliteStorage.open({ path, snapshotDir: dir });
+    expect(reopened.readPendingRemoteEvents()).toEqual([pending]);
+    expect(reopened.readRejectedRemoteEvents().map((entry) => ({
+      event: entry.event,
+      reason: entry.reason,
+    }))).toEqual([{
+      event: rejected,
+      reason: "source item identity was permanently rejected",
+    }]);
+
+    // Re-delivery is classified against the durable inbox/quarantine state.
+    expect(reopened.stageRemoteEvents([pending, rejected])).toEqual({
+      committedDuplicates: 0,
+      rejectedDuplicates: 1,
+    });
+    expect(reopened.readPendingRemoteEvents()).toEqual([pending]);
+    expect(reopened.readRejectedRemoteEvents()).toHaveLength(1);
     reopened.close();
   });
 });
