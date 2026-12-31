@@ -145,12 +145,21 @@ describe("SqliteStorage: recovered remote event projections", () => {
 
   it("adds the optional reconciliation note when upgrading a version-seven workspace", () => {
     const path = join(dir, "core.db");
-    const versionSeven = SqliteStorage.open({
-      path,
-      snapshotDir: dir,
-      migrations: CORE_DB_MIGRATIONS.slice(0, 7),
-    });
-    expect(versionSeven.schemaVersion()).toBe(7);
+    const versionSeven = new Database(path);
+    versionSeven.pragma("foreign_keys = ON");
+    for (const migration of CORE_DB_MIGRATIONS.slice(0, 7)) {
+      versionSeven.exec("BEGIN");
+      try {
+        versionSeven.exec(migration.up);
+        versionSeven.pragma(`user_version = ${migration.version}`);
+        versionSeven.exec("COMMIT");
+      } catch (error) {
+        versionSeven.exec("ROLLBACK");
+        versionSeven.close();
+        throw error;
+      }
+    }
+    expect(versionSeven.pragma("user_version", { simple: true })).toBe(7);
     versionSeven.close();
 
     const upgraded = SqliteStorage.open({ path, snapshotDir: dir });
