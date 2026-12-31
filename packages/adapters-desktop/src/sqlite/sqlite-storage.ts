@@ -1,7 +1,7 @@
 import { chmodSync, copyFileSync } from "node:fs";
 import Database from "better-sqlite3-multiple-ciphers";
 import { dirname, join } from "node:path";
-import { ContentAddressedBlobStore } from "./blob-store.js";
+import { ContentAddressedBlobStore, type BlobPruneFileStats } from "./blob-store.js";
 import {
   canonicalEventJson,
   canonicalJson,
@@ -45,6 +45,13 @@ export interface SqliteStorageOptions {
 }
 
 type Db = InstanceType<typeof Database>;
+
+export interface BlobPruneReport extends BlobPruneFileStats {
+  /** Number of distinct blob hashes referenced by durable workspace records. */
+  distinctReferences: number;
+  /** Total monotonic elapsed time for reference scanning and file reclamation. */
+  durationMs: number;
+}
 
 function collectBlobReferences(value: unknown, hashes: Set<string>): void {
   if (typeof value === "string") {
@@ -242,12 +249,14 @@ export class SqliteStorage implements StoragePort {
    * Quarantined payloads are deliberately included: a later corrective event
    * may reuse their immutable version content, including its image references.
    */
-  pruneUnreferencedBlobs(): number {
+  pruneUnreferencedBlobs(): BlobPruneReport {
+    const startedAt = process.hrtime.bigint();
     const referenced = new Set<string>();
 
+    // better-sqlite3 iterators keep large version histories out of JS arrays.
     const versions = this.db.prepare(
       "SELECT body_ref FROM item_versions",
-    ).all() as Array<{ body_ref: string }>;
+    ).iterate() as Iterable<{ body_ref: string }>;
     for (const version of versions) {
       collectBlobReferences(version.body_ref, referenced);
     }
@@ -256,14 +265,20 @@ export class SqliteStorage implements StoragePort {
       SELECT payload FROM pending_remote_events
       UNION ALL
       SELECT payload FROM rejected_remote_events
-    `).all() as Array<{ payload: Buffer }>;
+    `).iterate() as Iterable<{ payload: Buffer }>;
     for (const row of remotePayloads) {
       // Fail closed: malformed durable data must never cause destructive GC.
       const payload = JSON.parse(row.payload.toString("utf8")) as unknown;
       collectBlobReferences(payload, referenced);
     }
 
-    return this.blobs.removeUnreferenced(referenced).length;
+    const files = this.blobs.removeUnreferenced(referenced);
+    const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
+    return {
+      ...files,
+      distinctReferences: referenced.size,
+      durationMs,
+    };
   }
 
   /* ---------------------- events + projection ---------------------- */
