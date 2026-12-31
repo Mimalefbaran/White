@@ -1384,3 +1384,59 @@
     max-width: none;
   }
 }
+
+/* Settings navigation marker and capsule-shaped controls. */
+.security-settings .security-settings__toc .note-toc__indicator {
+  display: block;
+  top: 8px;
+  width: 3px;
+  border-radius: 9999px;
+  background: #fff;
+}
+
+.security-settings .security-settings__toc .note-toc__link {
+  border-radius: 9999px;
+}
+
+.security-settings .security-settings__toc .note-toc__link[aria-current="location"] {
+  color: var(--fg);
+  background: transparent;
+  font-weight: 600;
+}
+
+.security-settings .security-settings__toc .note-toc__link:hover {
+  background: transparent;
+}
+
+.security-settings input:not([type="checkbox"]):not([type="range"]):not([type="color"]),
+.security-settings select,
+.security-settings__primary,
+.security-settings__secondary,
+.security-settings__lock {
+  border-radius: 9999px;
+}
+
+.security-settings .security-settings__range-control output {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 46px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 9999px;
+  background: var(--input-bg);
+  text-align: center;
+  box-sizing: border-box;
+}
+
+@media (max-width: 820px) {
+  .security-settings .security-settings__toc .note-toc__indicator {
+    display: none;
+  }
+
+  .security-settings .security-settings__toc .note-toc__link[aria-current="location"] {
+    border-radius: 9999px;
+    background: var(--surface-hover);
+  }
+}
