@@ -6,7 +6,9 @@ export const IPC = {
   saveNote: "kos:note:save",
   paste: "kos:edit:paste",
   securityStatus: "kos:security:status",
+  securityContinueWithoutPassphrase: "kos:security:continue-without-passphrase",
   securitySetup: "kos:security:setup",
+  securityRemovePassphrase: "kos:security:remove-passphrase",
   securityUnlock: "kos:security:unlock",
   securityRecover: "kos:security:recover",
   securityFreshWorkspace: "kos:security:fresh-workspace",
@@ -50,6 +52,7 @@ export interface SaveNoteResponse {
 }
 
 export type SecurityStatus =
+  | { state: "unprotected"; hasExistingWorkspace: boolean }
   | { state: "setup-required"; hasExistingWorkspace: boolean }
   | { state: "locked"; hasExistingWorkspace: boolean }
   | { state: "unlocked"; hasExistingWorkspace: boolean }
@@ -61,6 +64,8 @@ export interface SecuritySetupResponse {
 }
 
 export interface SecurityPreferences {
+  /** Whether the workspace database and snapshots are encrypted behind a passphrase. */
+  passphraseEnabled: boolean;
   /** 0 disables automatic locking. Supported non-zero values are 1, 5, 10, 15, and 30. */
   autoLockMinutes: number;
 }
@@ -85,7 +90,9 @@ export interface KosBridge {
   saveNote(request: SaveNoteRequest): Promise<SaveNoteResponse>;
   security: {
     getStatus(): Promise<SecurityStatus>;
+    continueWithoutPassphrase(): Promise<void>;
     setup(masterPassword: string): Promise<SecuritySetupResponse>;
+    removePassphrase(currentPassword: string): Promise<void>;
     unlock(masterPassword: string): Promise<void>;
     recover(recoveryKey: string, newMasterPassword: string): Promise<void>;
     startFreshWorkspace(): Promise<void>;
