@@ -203,7 +203,9 @@ export function App() {
         kind: "new-tab",
         label: newTabIds.indexOf(id) === 0 ? "New tab" : "New tab " + (newTabIds.indexOf(id) + 1),
       });
-  const otherTabs = showNoteTab ? DESIGN_FIXTURE.otherTabs : [];
+  const otherTabs = tabState.openTabs.every((id) => id === "note" || id === "settings") && showNoteTab
+    ? DESIGN_FIXTURE.otherTabs
+    : [];
 
   const selectTab = (tabId: string) => {
     setTabState((current) =>
