@@ -1470,7 +1470,49 @@ try {
     assert.equal(await body.locator("hr").count(), initialRules, "table operations do not change existing dividers");
   });
 
-  await step("page images remain visible and selectable when placed after a table", async () => {
+  await step("page images can be replaced from their context menu without changing the frame", async () => {
+    const beforeCount = await win.locator(".page-image").count();
+    await dropOnePixelImage(win, 360, 420);
+    await win.waitForFunction((count) => document.querySelectorAll(".page-image").length === count + 1, beforeCount);
+    const image = win.locator(".page-image").last();
+    await image.scrollIntoViewIfNeeded();
+    const before = await image.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return { width: rect.width, height: rect.height, x: element.dataset.storedX, y: element.style.top };
+    });
+    await image.click({ button: "right" });
+    const chooserPromise = win.waitForEvent("filechooser");
+    await win.getByRole("menuitem", { name: "Replace image", exact: true }).click();
+    const chooser = await chooserPromise;
+    const replacement = await win.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 64;
+      canvas.height = 32;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Could not create replacement image");
+      context.fillStyle = "#f80";
+      context.fillRect(0, 0, 64, 32);
+      return canvas.toDataURL("image/png").split(",")[1];
+    });
+    await chooser.setFiles({ name: "replacement.png", mimeType: "image/png", buffer: Buffer.from(replacement, "base64") });
+    await win.waitForFunction(() => {
+      const element = document.querySelector(".page-image:last-of-type");
+      const image = element?.querySelector("img.page-image__content");
+      return image instanceof HTMLImageElement && image.complete && image.naturalWidth === 64 && element?.getAttribute("aria-label") === "replacement.png";
+    });
+    const after = await image.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const source = element.querySelector("img");
+      return { width: rect.width, height: rect.height, x: element.dataset.storedX, y: element.style.top, alt: source?.alt };
+    });
+    assert.equal(after.alt, "replacement.png", "The replacement updates the image alt text");
+    assert.equal(after.width, before.width, "The existing frame width is preserved");
+    assert.equal(after.height, before.height, "The existing frame height is preserved");
+    assert.equal(after.x, before.x, "The existing horizontal position is preserved");
+    assert.equal(after.y, before.y, "The existing vertical position is preserved");
+  });
+
+await step("page images remain visible and selectable when placed after a table", async () => {
     const body = win.locator(".note-body");
     const page = win.locator(".page");
     const initialTables = await body.locator("table").count();
