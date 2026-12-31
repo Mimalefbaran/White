@@ -509,7 +509,6 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
         },
       };
       source.storage.commit([firstRecovery]);
-      receiver.core.replication.applyRemote([firstRecovery]);
 
       const badIds = createSystemIdPort(fakeClock(1_800_000_000_200));
       const badBody = hashNoteBody({ schema: 1, title: "Cross-item", doc: doc("must not apply") });
@@ -537,13 +536,23 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
 
       expect(receiver.core.replication.applyRemote([invalidResolution])).toMatchObject({
         appended: 0,
+        pending: 1,
+        rejected: 0,
+      });
+      expect(receiver.storage.getVersion(invalidResolution.payload.version.versionId)).toBeUndefined();
+
+      // The event remains retryable while its referenced branch is absent.
+      // Once that branch arrives, the mismatch becomes provably permanent.
+      expect(receiver.core.replication.applyRemote([firstRecovery])).toMatchObject({
+        appended: 1,
         pending: 0,
         rejected: 1,
       });
+      expect(receiver.storage.getVersion(firstRecovery.payload.version.versionId)).toBeDefined();
       expect(receiver.storage.getVersion(invalidResolution.payload.version.versionId)).toBeUndefined();
       expect(receiver.core.replication.listRejected().some(
         (entry) => entry.event.eventId === invalidResolution.eventId &&
-          /same source event and item/.test(entry.reason),
+          /same source event, source version and item/.test(entry.reason),
       )).toBe(true);
     } finally {
       source.storage.close();
