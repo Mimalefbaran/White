@@ -4835,16 +4835,25 @@ await step("page images remain visible and selectable when placed after a table"
       selection?.collapse(node, 5);
     });
 
-    const addDraggedSelection = async (range) => {
-      await win.keyboard.down("Alt");
+    const addDraggedSelection = async (range, blurEditorBeforeAlt = false) => {
+      // Hover the editor first, then press Alt while it has no focus. This
+      // reproduces the first-use case where Electron could otherwise consume
+      // Alt for the native app menu before the first pointer drag.
       await win.mouse.move(range.start.x, range.start.y);
+      if (blurEditorBeforeAlt) {
+        await win.evaluate(() => {
+          const active = document.activeElement;
+          if (active instanceof HTMLElement) active.blur();
+        });
+      }
+      await win.keyboard.down("Alt");
       await win.mouse.down();
       await win.mouse.move(range.end.x, range.end.y, { steps: 4 });
       await win.mouse.up();
       await win.keyboard.up("Alt");
     };
 
-    await addDraggedSelection(dragRanges[0]);
+    await addDraggedSelection(dragRanges[0], true);
     await win.waitForFunction(() =>
       document.querySelectorAll(".note-body .note-multi-selection").length === 1,
     );
