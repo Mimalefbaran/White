@@ -2105,3 +2105,31 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.security-settings__replication-resolution-note {
+  margin: 4px 0 8px;
+  padding: 8px 10px;
+  border-inline-start: 2px solid var(--border-strong);
+  color: var(--fg-muted);
+  background: var(--surface-hover);
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.security-settings__replication-resolution-note strong {
+  color: var(--fg);
+}
+
+.security-settings__replication-resolution-note-field {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.security-settings__replication-resolution-note-field textarea {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+}
