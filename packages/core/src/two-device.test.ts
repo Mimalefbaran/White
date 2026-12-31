@@ -210,6 +210,25 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
       entry.event.eventId === dependentEdit.eventId,
     )?.reason).toMatch(/previously quarantined/);
 
+    const originalRejectedEvent = receiver.core.replication.listRejected()
+      .find((entry) => entry.event.eventId === dependentEdit.eventId)?.event;
+    receiver.core.replication.markRejectedReviewed(
+      dependentEdit.eventId,
+      "Source device confirmed the dependency chain is invalid.",
+    );
+    const reviewed = receiver.core.replication.getDiagnostics().rejected
+      .find((entry) => entry.eventId === dependentEdit.eventId);
+    expect(reviewed?.review).toMatchObject({
+      reviewedByDeviceId: receiver.core.deviceId,
+      note: "Source device confirmed the dependency chain is invalid.",
+    });
+    expect(reviewed?.review?.reviewedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(receiver.core.replication.listRejected()
+      .find((entry) => entry.event.eventId === dependentEdit.eventId)?.event).toEqual(originalRejectedEvent);
+    expect(() => receiver.core.replication.markRejectedReviewed(
+      dependentEdit.eventId, "Attempt to overwrite the review",
+    )).toThrow(/already reviewed/);
+
     expect(receiver.core.replication.applyRemote([cyclicFirst, cyclicSecond])).toEqual({
       appended: 0,
       duplicates: 0,
