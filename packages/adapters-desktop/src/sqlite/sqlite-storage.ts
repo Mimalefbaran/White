@@ -47,6 +47,10 @@ export interface SqliteStorageOptions {
 type Db = InstanceType<typeof Database>;
 
 export interface BlobPruneReport extends BlobPruneFileStats {
+  /** Number of committed version bodies containing blob references or invalid JSON. */
+  versionBodiesScanned: number;
+  /** Number of pending/quarantined payloads containing blob references or invalid JSON. */
+  remotePayloadsScanned: number;
   /** Number of distinct blob hashes referenced by durable workspace records. */
   distinctReferences: number;
   /** Total monotonic elapsed time for reference scanning and file reclamation. */
@@ -252,25 +256,36 @@ export class SqliteStorage implements StoragePort {
   pruneUnreferencedBlobs(): BlobPruneReport {
     const startedAt = process.hrtime.bigint();
     const referenced = new Set<string>();
+    let versionBodiesScanned = 0;
+    let remotePayloadsScanned = 0;
 
-    // better-sqlite3 iterators keep large version histories out of JS arrays.
-    const versions = this.db.prepare(
-      "SELECT body_ref FROM item_versions WHERE instr(body_ref, 'blob:') > 0",
-    ).iterate() as Iterable<{ body_ref: string }>;
+    // Image-free, valid note bodies never cross the SQLite/JS boundary. Invalid
+    // values are included so corruption still aborts reclamation (fail closed).
+    const versions = this.db.prepare(`
+      SELECT body_ref FROM item_versions
+      WHERE instr(body_ref, 'blob:') > 0 OR json_valid(body_ref) = 0
+    `).iterate() as Iterable<{ body_ref: string }>;
     for (const version of versions) {
-      collectBlobReferences(version.body_ref, referenced);
+      versionBodiesScanned += 1;
+      if (version.body_ref.startsWith("blob:")) {
+        collectBlobReferences(version.body_ref, referenced);
+      } else {
+        const body = JSON.parse(version.body_ref) as unknown;
+        collectBlobReferences(body, referenced);
+      }
     }
 
-    // Canonical event JSON stores UTF-8 payload bytes; filtering for the
-    // ASCII marker in SQLite avoids materialising image-free inbox histories.
+    // Canonical event JSON is UTF-8. Keep referenced payloads, and also pass
+    // malformed payloads to JS so they fail closed rather than being skipped.
     const remotePayloads = this.db.prepare(`
       SELECT payload FROM pending_remote_events
-        WHERE instr(payload, X'626C6F623A') > 0
+        WHERE instr(payload, X'626C6F623A') > 0 OR json_valid(CAST(payload AS TEXT)) = 0
       UNION ALL
       SELECT payload FROM rejected_remote_events
-        WHERE instr(payload, X'626C6F623A') > 0
+        WHERE instr(payload, X'626C6F623A') > 0 OR json_valid(CAST(payload AS TEXT)) = 0
     `).iterate() as Iterable<{ payload: Buffer }>;
     for (const row of remotePayloads) {
+      remotePayloadsScanned += 1;
       // Fail closed: malformed durable data must never cause destructive GC.
       const payload = JSON.parse(row.payload.toString("utf8")) as unknown;
       collectBlobReferences(payload, referenced);
@@ -280,6 +295,8 @@ export class SqliteStorage implements StoragePort {
     const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
     return {
       ...files,
+      versionBodiesScanned,
+      remotePayloadsScanned,
       distinctReferences: referenced.size,
       durationMs,
     };
