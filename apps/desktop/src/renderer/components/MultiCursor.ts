@@ -536,10 +536,6 @@ export const MultiCursor = Extension.create({
       dragCleanup?.();
       dragCleanup = null;
     };
-    const onVisibilityChange = () => {
-      if (document.hidden) resetAltKey();
-    };
-
     return [
       new Plugin<SecondarySelection[]>({
         key: multiCursorKey,
@@ -888,6 +884,9 @@ export const MultiCursor = Extension.create({
         view(view) {
           const ownerDocument = view.dom.ownerDocument;
           const ownerWindow = ownerDocument.defaultView;
+          const onVisibilityChange = () => {
+            if (ownerDocument.hidden) resetAltKey();
+          };
           ownerDocument.addEventListener("keydown", onAltKeyDown, true);
           ownerDocument.addEventListener("keyup", onAltKeyUp, true);
           ownerWindow?.addEventListener("blur", resetAltKey);
