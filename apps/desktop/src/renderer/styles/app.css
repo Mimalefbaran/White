@@ -340,6 +340,8 @@
   flex: none;
   width: 32px;
   height: 32px;
+  margin-inline-end: -14px;
+  inset-inline-start: -7px;
   border-radius: 8px;
   color: var(--fg-muted);
 }
