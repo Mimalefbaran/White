@@ -43,7 +43,9 @@ export function emptyState(): WorkspaceState {
 }
 
 function addVersion(item: ItemState, e: DomainEvent, v: VersionPayload): void {
-  if (item.versions[v.versionId]) return; // idempotent
+  if (item.versions[v.versionId]) {
+    throw new Error(`Conflicting versionId: ${v.versionId}`);
+  }
   item.versions[v.versionId] = {
     id: v.versionId,
     itemId: item.id,
@@ -62,9 +64,12 @@ export function applyEvent(state: WorkspaceState, e: DomainEvent): void {
   switch (e.type) {
     case "item.created": {
       const { itemId, kind, version } = e.payload;
-      let item = state.items[itemId];
-      if (!item) {
-        item = {
+      if (version.parentVersionId !== null) {
+        throw new Error("item.created must establish a root version without a parent");
+      }
+      const existing = state.items[itemId];
+      if (existing) throw new Error(`Conflicting item.created for existing item ${itemId}`);
+      const item: ItemState = {
           id: itemId,
           workspaceId: e.workspaceId,
           kind,
@@ -73,16 +78,20 @@ export function applyEvent(state: WorkspaceState, e: DomainEvent): void {
           deletedHlc: null,
           headVersionId: version.versionId,
           versions: {},
-        };
-        state.items[itemId] = item;
-      }
+      };
+      state.items[itemId] = item;
       addVersion(item, e, version);
       return;
     }
     case "item.version_added": {
       const item = state.items[e.payload.itemId];
       if (!item) throw new Error(`item.version_added before item.created for ${e.payload.itemId}`);
-      addVersion(item, e, e.payload.version);
+      if (item.workspaceId !== e.workspaceId) throw new Error("Cross-workspace event rejected");
+      const { version } = e.payload;
+      if (version.parentVersionId !== null && !item.versions[version.parentVersionId]) {
+        throw new Error(`item.version_added has a missing or cross-item parent version: ${version.parentVersionId}`);
+      }
+      addVersion(item, e, version);
       return;
     }
     case "item.deleted":
