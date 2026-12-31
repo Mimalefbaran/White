@@ -134,7 +134,7 @@ describe("SqliteStorage: content-addressed blobs", () => {
     reopened.close();
   });
 
-  it("streams a large pending inbox and reports bounded reclamation statistics", () => {
+  it("filters a large text-only history and mixed pending inbox during blob reclamation", () => {
     const path = join(dir, "core.db");
     const blobDir = join(dir, "blobs");
     let now = 1_800_000_000_000;
@@ -152,6 +152,46 @@ describe("SqliteStorage: content-addressed blobs", () => {
       new Uint8Array([82, 73, 70, 70, 255, 0, 0, 0, 87, 69, 66, 80]),
       "image/webp",
     );
+
+    const textOnlyItemId = ids();
+    let parentVersionId: string | null = null;
+    const textOnlyHistory: DomainEvent[] = [];
+    for (let index = 0; index < 1_500; index += 1) {
+      const bodyRef = JSON.stringify({
+        title: "text-only-history-" + index,
+        doc: { type: "doc", content: [] },
+      });
+      const versionId = ids();
+      const version = {
+        versionId,
+        contentHash: blake3Hex(bodyRef),
+        bodyRef,
+        parentVersionId,
+      };
+      const envelope = {
+        eventId: ids(),
+        workspaceId,
+        deviceId,
+        hlc: clock.tick(),
+        actor: "user" as const,
+        schemaVersion: 1,
+      };
+      if (index === 0) {
+        textOnlyHistory.push({
+          ...envelope,
+          type: "item.created",
+          payload: { itemId: textOnlyItemId, kind: "note", version },
+        });
+      } else {
+        textOnlyHistory.push({
+          ...envelope,
+          type: "item.version_added",
+          payload: { itemId: textOnlyItemId, version },
+        });
+      }
+      parentVersionId = versionId;
+    }
+    storage.commit(textOnlyHistory);
 
     const insert = storage.unsafeRawHandle().prepare(
       "INSERT INTO pending_remote_events (event_id, workspace_id, device_id, hlc, actor, type, schema_version, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
