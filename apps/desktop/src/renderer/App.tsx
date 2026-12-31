@@ -730,6 +730,12 @@ export function App() {
     splitNoteFlushRef.current = flush;
   }, []);
 
+  const updateSplitNoteTitle = useCallback((noteId: string, nextTitle: string) => {
+    setNoteSummaries((current) => current.map((item) =>
+      item.id === noteId ? { ...item, title: nextTitle } : item,
+    ));
+  }, []);
+
   const closeSplitView = async () => {
     try {
       await splitNoteFlushRef.current?.();
@@ -772,6 +778,10 @@ export function App() {
     if (candidate) setSplitNoteId(candidate.id);
     else void createSplitNote();
   };
+
+  useEffect(() => {
+    if (tabState.activeTab !== "note" && splitNoteId) void closeSplitView();
+  }, [tabState.activeTab, splitNoteId]);
 
   const currentMainContent = isSettingsActive ? (
           <SecuritySettings
@@ -969,6 +979,7 @@ export function App() {
               notes={noteSummaries}
               onSelectNote={(nextId) => { void selectSplitNote(nextId); }}
               onCreateNote={() => { void createSplitNote(); }}
+              onTitleChange={updateSplitNoteTitle}
               onClose={() => { void closeSplitView(); }}
               onRegisterFlush={registerSplitFlush}
             />
