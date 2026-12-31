@@ -21,6 +21,8 @@ export interface NoteState {
   direction: "rtl" | "ltr";
   saveError: string | null;
   retrySave: () => void;
+  flushNow: () => Promise<void>;
+  reloadNote: (noteId?: string) => Promise<void>;
   setTitle: (title: string) => void;
   setDoc: (doc: PMNode) => void;
   setImages: (images: NotePageImage[]) => void;
@@ -104,34 +106,47 @@ export function useNote(): NoteState {
     timer.current = setTimeout(() => { void flush().catch(() => undefined); }, AUTOSAVE_DELAY_MS);
   }, [flush]);
 
+  const applyOpenedNote = useCallback((opened: NoteDto) => {
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+    dirty.current = false;
+    noteId.current = opened.id;
+    const savedImages = opened.images ?? [];
+    const migrated = savedImages.length > 0
+      ? savedImages
+      : opened.banner
+        ? [migrateLegacyBanner(opened.banner)]
+        : [];
+
+    latest.current = { title: opened.title, doc: opened.doc, images: migrated };
+    setTitleState(opened.title);
+    setImagesState(migrated);
+    setNote({ ...opened, images: migrated });
+    setDirection(getNoteDirection(opened.doc));
+    setSaveError(null);
+
+    // Persist the one-time migration as an ordinary immutable note version.
+    if (opened.banner && migrated.length > 0 && savedImages.length === 0) schedule();
+  }, [schedule]);
+
+  const reloadNote = useCallback(async (requestedId?: string) => {
+    await flush();
+    const opened = await window.kos.openNote(requestedId);
+    applyOpenedNote(opened);
+  }, [applyOpenedNote, flush]);
+
   useEffect(() => {
     let cancelled = false;
     window.kos
       .openNote()
       .then((opened) => {
-        if (cancelled) return;
-        noteId.current = opened.id;
-        const savedImages = opened.images ?? [];
-        const migrated = savedImages.length > 0
-          ? savedImages
-          : opened.banner
-            ? [migrateLegacyBanner(opened.banner)]
-            : [];
-
-        latest.current = { title: opened.title, doc: opened.doc, images: migrated };
-        setTitleState(opened.title);
-        setImagesState(migrated);
-        setNote({ ...opened, images: migrated });
-        setDirection(getNoteDirection(opened.doc));
-
-        // Persist the one-time migration as an ordinary immutable note version.
-        if (opened.banner && migrated.length > 0 && savedImages.length === 0) schedule();
+        if (!cancelled) applyOpenedNote(opened);
       })
       .catch((err: unknown) => console.error("Could not open the note", err));
-    return () => {
-      cancelled = true;
-    };
-  }, [schedule]);
+    return () => { cancelled = true; };
+  }, [applyOpenedNote]);
 
   const setTitle = useCallback(
     (next: string) => {
@@ -194,5 +209,8 @@ export function useNote(): NoteState {
     }).catch(() => undefined);
   }, [flush]);
 
-  return { note, title, images, direction, saveError, retrySave, setTitle, setDoc, setImages };
+  return {
+    note, title, images, direction, saveError, retrySave,
+    flushNow: flush, reloadNote, setTitle, setDoc, setImages,
+  };
 }
