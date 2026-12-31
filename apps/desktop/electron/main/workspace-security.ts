@@ -550,8 +550,8 @@ export async function removeWorkspacePassphrase(
     throw new Error("Enter your current master passphrase.");
   }
   if (!hasDatabase(workspaceDir)) throw new Error("The encrypted workspace database is missing.");
-  readVault(workspaceDir);
-  const databaseKey = await unwrapDatabaseKey(currentPassword, readVault(workspaceDir).password, "password");
+  const vault = readVault(workspaceDir);
+  const databaseKey = await unwrapDatabaseKey(currentPassword, vault.password, "password");
   const snapshotDir = join(workspaceDir, "snapshots");
   const databasePaths = [databasePath(workspaceDir)];
   if (existsSync(snapshotDir)) {
@@ -573,6 +573,16 @@ export async function removeWorkspacePassphrase(
   try {
     verifyEncryptedDatabase(databasePath(workspaceDir), databaseKey);
     for (const original of databasePaths) {
+      // Main storage must always be encrypted. Older snapshot folders can
+      // contain legacy plaintext or damaged snapshots; only convert snapshots
+      // that validate against this workspace's active database key.
+      if (original !== databasePath(workspaceDir)) {
+        try {
+          verifyEncryptedDatabase(original, databaseKey);
+        } catch {
+          continue;
+        }
+      }
       const plaintext = createDecryptedDatabaseCopy(original, databaseKey);
       const encryptedBackup = original + "." + suffix + ".encrypted";
       copyFileSync(original, encryptedBackup);
@@ -595,11 +605,13 @@ export async function removeWorkspacePassphrase(
         backupVaultRetired = true;
       }
       syncDirectory(workspaceDir);
+      // Flush the directory after retiring both vault names, then remove the
+      // retired copies. No later fallible filesystem operation may trigger a
+      // rollback after the only active vault has been deleted.
       // Remove the backup first. If the process stops between these deletes,
       // no active vault remains and the already-decrypted workspace is usable.
       rmSync(retiredVaultBackup, { force: true });
       rmSync(retiredVault, { force: true });
-      syncDirectory(workspaceDir);
     } catch (error) {
       for (const item of [...staged].reverse()) {
         if (existsSync(item.encryptedBackup)) {
