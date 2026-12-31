@@ -1,5 +1,6 @@
 import {
   blake3BytesHex,
+  compareHlc,
   parseEvent,
   type DomainEvent,
   type NoteImageMediaType,
@@ -112,13 +113,21 @@ export class ReplicationService {
   }
 
   private parseRemoteEvents(events: readonly RawEvent[]): DomainEvent[] {
-    return events.map((raw) => {
+    const parsed = events.map((raw) => {
       const event = parseEvent(raw);
       if (event.workspaceId !== this.ctx.workspaceId) {
         throw new Error("Refusing event from a different workspace");
       }
       return event;
     });
+
+    // A transport may reorder records inside one batch. Projections enforce
+    // causal prerequisites (for example, item.created before its versions),
+    // so replay in the same total HLC order used by fold(). The event ID makes
+    // equal-HLC ordering deterministic across replicas.
+    return parsed.sort((a, b) =>
+      compareHlc(a.hlc, b.hlc) || a.eventId.localeCompare(b.eventId),
+    );
   }
 
   /**
