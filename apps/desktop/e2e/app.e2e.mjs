@@ -492,6 +492,19 @@ try {
     assert.deepEqual(calendarLayout.routeSegments, ["Calendar", "Work", "Month View"]);
     assert.equal(calendarLayout.breadcrumbHeight, 46, "The calendar breadcrumb matches the note toolbar height");
     assert.equal(calendarLayout.navButtonWidth, 32, "Breadcrumb navigation targets match the note breadcrumb");
+    const monthControlSpacing = await win.locator(".calendar-crumb__month-controls").evaluate((container) => {
+      const controls = Array.from(container.querySelectorAll(":scope > button"));
+      const rects = controls.map((control) => control.getBoundingClientRect());
+      return {
+        gap: getComputedStyle(container).columnGap,
+        buttonCount: controls.length,
+        actualGaps: rects.slice(1).map((rect, index) => Math.round((rect.left - rects[index].right) * 10) / 10),
+      };
+    });
+    assert.equal(monthControlSpacing.buttonCount, 3, "Month navigation has previous, Today and next controls");
+    assert.equal(monthControlSpacing.gap, "8px", "Month navigation uses the breadcrumb's standard 8px spacing");
+    assert.deepEqual(monthControlSpacing.actualGaps, [8, 8],
+      "All month navigation controls have consistent 8px gaps");
 
     const hoveredCell = monthGrid.locator(".month-cell").nth(16);
     await hoveredCell.hover();
