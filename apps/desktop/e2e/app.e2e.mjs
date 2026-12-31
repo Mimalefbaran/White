@@ -2400,7 +2400,8 @@ await step("page images remain visible and selectable when placed after a table"
 
     const headerFlow = await win.evaluate(() => {
       const header = document.querySelector(".note-header");
-      const image = document.querySelector(".page-image");
+      const images = document.querySelectorAll(".page-image");
+      const image = images.item(images.length - 1);
       if (!header || !image) throw new Error("Header or page image is missing");
       const headerRect = header.getBoundingClientRect();
       const imageRect = image.getBoundingClientRect();
