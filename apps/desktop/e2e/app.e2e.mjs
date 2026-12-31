@@ -4619,13 +4619,15 @@ try {
   await step("renderer is sandboxed and only sees the typed bridge", async () => {
     const info = await win.evaluate(() => ({
       keys: Object.keys(window.kos).sort(),
+      replicationKeys: Object.keys(window.kos.replication).sort(),
       process: typeof process,
       require: typeof require,
     }));
     assert.deepEqual(info.keys, [
       "deleteNote", "flushDone", "flushFailed", "listTrash",
-      "onFlushRequest", "openNote", "paste", "restoreNote", "saveNote", "security",
+      "onFlushRequest", "openNote", "paste", "replication", "restoreNote", "saveNote", "security",
     ]);
+    assert.deepEqual(info.replicationKeys, ["getDiagnostics", "markRejectedReviewed", "retryPending"]);
     assert.equal(info.process, "undefined");
     assert.equal(info.require, "undefined");
   });
