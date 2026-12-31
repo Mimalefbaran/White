@@ -2222,7 +2222,7 @@ await step("page images remain visible and selectable when placed after a table"
     // With no groups available, an ungrouped tab has only one context-menu
     // action. The guide must be centred on that action immediately on open,
     // before the pointer has moved over the menu.
-    await noteTab.click({ button: "right" });
+    await calendarTab.click({ button: "right" });
     const singleActionMenu = win.locator(".tabs__context-menu");
     await singleActionMenu.waitFor({ state: "visible" });
     assert.equal(
