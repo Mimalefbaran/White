@@ -149,7 +149,7 @@ const COPY = {
     recycleBinTitle: "Recycle Bin",
     recycleBinCopy: "Restore notes that you have deleted from the workspace.",
     replicationTitle: "Replication diagnostics",
-    replicationCopy: "Inspect delayed and rejected remote events. Event payloads and note content are never shown here.",
+    replicationCopy: "Inspect delayed and rejected remote events. Recovered branches show bounded text previews; raw event payloads are not exposed.",
     replicationPending: "Waiting for dependencies",
     replicationRejected: "Quarantined events",
     replicationRefresh: "Refresh diagnostics",
@@ -169,7 +169,8 @@ const COPY = {
     replicationRecoveryParent: "Attach recovered content to this existing version",
     replicationRecoveryAction: "Create corrected version",
     replicationRecoveryRecorded: "A new corrective version was appended. The quarantined source event remains unchanged.",
-    replicationRecoveryReceipt: "Recovered by new event",
+    replicationRecoveryReceipt: "Recovered branch",
+    replicationReconciliationReceipt: "Reconciliation version",
     replicationRecoverySource: "Source version",
     replicationRecoveryVersion: "New version",
     replicationRecoverySafety: "Recovery copies the preserved content into a new version linked to the selected valid parent. It does not edit or replay the quarantined event; the new event can replicate normally.",
@@ -284,7 +285,7 @@ const COPY = {
     recycleBinTitle: "سطل بازیافت",
     recycleBinCopy: "یادداشت‌هایی را که از فضای کاری حذف کرده‌اید بازگردانید.",
     replicationTitle: "گزارش همگام‌سازی",
-    replicationCopy: "رویدادهای دریافتیِ منتظر یا ردشده را بررسی کنید. محتوای رویداد و متن یادداشت‌ها در این صفحه نمایش داده نمی‌شود.",
+    replicationCopy: "رویدادهای دریافتیِ منتظر یا ردشده را بررسی کنید. شاخه‌های بازیابی‌شده فقط پیش‌نمایش متنی محدودی دارند و متن کامل یادداشت نمایش داده نمی‌شود.",
     replicationPending: "در انتظار پیش‌نیاز",
     replicationRejected: "رویدادهای قرنطینه‌شده",
     replicationRefresh: "به‌روزرسانی گزارش",
@@ -304,7 +305,8 @@ const COPY = {
     replicationRecoveryParent: "اتصال محتوای بازیابی‌شده به این نسخهٔ موجود",
     replicationRecoveryAction: "ساخت نسخهٔ اصلاح‌شده",
     replicationRecoveryRecorded: "نسخهٔ اصلاحی جدید به تاریخچه افزوده شد؛ رویداد قرنطینه‌شده بدون تغییر باقی ماند.",
-    replicationRecoveryReceipt: "بازیابی‌شده با رویداد جدید",
+    replicationRecoveryReceipt: "شاخهٔ بازیابی‌شده",
+    replicationReconciliationReceipt: "نسخهٔ آشتی‌دهنده",
     replicationRecoverySource: "نسخهٔ مبدأ",
     replicationRecoveryVersion: "نسخهٔ جدید",
     replicationRecoverySafety: "محتوای نگه‌داری‌شده در قالب نسخه‌ای تازه و متصل به والد معتبر انتخابی ثبت می‌شود. رویداد قرنطینه‌شده ویرایش یا دوباره اجرا نمی‌شود؛ رویداد جدید قابلیت همگام‌سازی دارد.",
@@ -1103,6 +1105,7 @@ export function SecuritySettings({
                                   <article className="security-settings__replication-recovery" key={recovery.recoveryEventId}>
                                     <div className="security-settings__replication-branch-heading">
                                       <strong>{recovery.title || t.replicationRecoveryReceipt}</strong>
+                                      <span>{recovery.resolvesRecoveryEventId ? t.replicationReconciliationReceipt : t.replicationRecoveryReceipt}</span>
                                       {recovery.isCurrentHead && <span>{t.replicationCurrentHead}</span>}
                                     </div>
                                     <p>{recovery.preview || t.replicationNoPreview}</p>
