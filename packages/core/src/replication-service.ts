@@ -580,11 +580,12 @@ function findPermanentPendingFailures(
   const quarantinedVersionIds = new Set<string>();
   const quarantinedItemIds = new Set<string>();
   const pendingByEventId = new Map(pending.map((event) => [event.eventId, event]));
+  const previouslyRejectedEvents = storage.readRejectedRemoteEvents();
   const previouslyRejectedEventIds = new Set(
-    storage.readRejectedRemoteEvents().map((entry) => entry.event.eventId),
+    previouslyRejectedEvents.map((entry) => entry.event.eventId),
   );
 
-  for (const previous of storage.readRejectedRemoteEvents()) {
+  for (const previous of previouslyRejectedEvents) {
     const rejectedEvent = previous.event;
     if (rejectedEvent.type === "item.created") {
       quarantinedVersionIds.add(rejectedEvent.payload.version.versionId);
