@@ -295,3 +295,19 @@
   color:currentColor;
   opacity:.78;
 }
+
+/* Preserve near-square day cells by centering the month grid and reserving
+   equal negative space on both sides. The 38px weekday header is accounted
+   for separately so the six week rows retain the same height as each day
+   column is wide. */
+.calendar-main--embedded {
+  --calendar-square-width: min(100%, max(0px, calc((100vh - 324px) * 1.1666667)));
+}
+
+.month-grid {
+  width: var(--calendar-square-width);
+  height: calc(var(--calendar-square-width) * 0.857142857 + 38px);
+  flex: 0 0 auto;
+  align-self: center;
+  margin-inline: auto;
+}
