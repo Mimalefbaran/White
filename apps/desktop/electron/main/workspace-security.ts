@@ -575,7 +575,6 @@ export async function removeWorkspacePassphrase(
   let primaryVaultRetired = false;
   let backupVaultRetired = false;
   let blobDirectoryRetired = false;
-  let plaintextBlobDirectoryInstalled = false;
   let passphraseRemoved = false;
   try {
     verifyEncryptedDatabase(databasePath(workspaceDir), databaseKey);
@@ -634,7 +633,6 @@ export async function removeWorkspacePassphrase(
       blobDirectoryRetired = true;
       try {
         renameSync(plaintextBlobStage, blobDirectory);
-        plaintextBlobDirectoryInstalled = true;
         syncDirectory(workspaceDir);
       } catch (error) {
         if (!existsSync(blobDirectory) && existsSync(encryptedBlobBackup)) {
@@ -666,7 +664,6 @@ export async function removeWorkspacePassphrase(
         rmSync(blobDirectory, { recursive: true, force: true });
         renameSync(encryptedBlobBackup, blobDirectory);
         blobDirectoryRetired = false;
-        plaintextBlobDirectoryInstalled = false;
       }
       for (const item of [...staged].reverse()) {
         if (existsSync(item.encryptedBackup)) {
