@@ -138,6 +138,15 @@ export function isMultiCursorSelectionTransaction(transaction: Transaction): boo
   return transaction.getMeta(multiCursorKey) !== undefined;
 }
 
+/** Alt must already be held when the primary pointer press begins the gesture. */
+export function shouldStartMultiCursorGesture(
+  button: number,
+  eventAltKey: boolean,
+  altKeyHeld: boolean,
+): boolean {
+  return button === 0 && (eventAltKey || altKeyHeld);
+}
+
 function adjacentTextRange(
   doc: ProseMirrorNode,
   position: number,
@@ -514,6 +523,20 @@ export const MultiCursor = Extension.create({
 
   addProseMirrorPlugins() {
     let dragCleanup: (() => void) | null = null;
+    let altKeyHeld = false;
+
+    const onAltKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Alt") altKeyHeld = true;
+    };
+    const onAltKeyUp = (event: KeyboardEvent) => {
+      if (event.key === "Alt") altKeyHeld = false;
+    };
+    const resetAltKey = () => {
+      altKeyHeld = false;
+      dragCleanup?.();
+      dragCleanup = null;
+    };
+
     return [
       new Plugin<SecondarySelection[]>({
         key: multiCursorKey,
@@ -588,9 +611,10 @@ export const MultiCursor = Extension.create({
           },
 
           handleDOMEvents: {
-            mousedown(view, event) {
+            pointerdown(view, rawEvent) {
+              const event = rawEvent as PointerEvent;
               const selections = multiCursorKey.getState(view.state) ?? [];
-              if (!event.altKey || event.button !== 0) {
+              if (!shouldStartMultiCursorGesture(event.button, event.altKey, altKeyHeld)) {
                 if (selections.length > 0) {
                   view.dispatch(
                     view.state.tr.setMeta(multiCursorKey, { type: "clear" } satisfies CursorMeta),
@@ -604,11 +628,15 @@ export const MultiCursor = Extension.create({
               const anchor = textCursorPosition(view.state.doc, hit.pos);
               if (anchor === null) return false;
 
+              // Intercept the pointer press before ProseMirror/browser selection
+              // handling. Alt is sampled at pointerdown, not added after a range
+              // has already been selected.
               event.preventDefault();
               view.focus();
               dragCleanup?.();
 
               const ownerDocument = view.dom.ownerDocument;
+              const pointerId = event.pointerId;
               const anchorX = event.clientX;
               const anchorY = event.clientY;
               const columnMode = event.shiftKey;
@@ -637,7 +665,8 @@ export const MultiCursor = Extension.create({
                 selectColumnAt(view, anchorX, anchorY, clientX, clientY);
               };
 
-              const onMouseMove = (moveEvent: MouseEvent) => {
+              const onPointerMove = (moveEvent: PointerEvent) => {
+                if (moveEvent.pointerId !== pointerId) return;
                 if (columnMode) {
                   updateColumnSelection(moveEvent.clientX, moveEvent.clientY);
                 } else {
@@ -646,12 +675,25 @@ export const MultiCursor = Extension.create({
               };
 
               const cleanup = () => {
-                ownerDocument.removeEventListener("mousemove", onMouseMove, true);
-                ownerDocument.removeEventListener("mouseup", onMouseUp, true);
+                ownerDocument.removeEventListener("pointermove", onPointerMove, true);
+                ownerDocument.removeEventListener("pointerup", onPointerUp, true);
+                ownerDocument.removeEventListener("pointercancel", onPointerCancel, true);
+                try {
+                  if (view.dom.hasPointerCapture(pointerId)) {
+                    view.dom.releasePointerCapture(pointerId);
+                  }
+                } catch {
+                  // Pointer capture may already have been released by the browser.
+                }
                 if (dragCleanup === cleanup) dragCleanup = null;
               };
 
-              const onMouseUp = (upEvent: MouseEvent) => {
+              const onPointerCancel = (cancelEvent: PointerEvent) => {
+                if (cancelEvent.pointerId === pointerId) cleanup();
+              };
+
+              const onPointerUp = (upEvent: PointerEvent) => {
+                if (upEvent.pointerId !== pointerId) return;
                 if (columnMode) {
                   updateColumnSelection(upEvent.clientX, upEvent.clientY);
                 } else {
@@ -679,8 +721,14 @@ export const MultiCursor = Extension.create({
               };
 
               dragCleanup = cleanup;
-              ownerDocument.addEventListener("mousemove", onMouseMove, true);
-              ownerDocument.addEventListener("mouseup", onMouseUp, true);
+              ownerDocument.addEventListener("pointermove", onPointerMove, true);
+              ownerDocument.addEventListener("pointerup", onPointerUp, true);
+              ownerDocument.addEventListener("pointercancel", onPointerCancel, true);
+              try {
+                view.dom.setPointerCapture(pointerId);
+              } catch {
+                // Document-level listeners remain as a fallback if capture is unavailable.
+              }
               if (columnMode) {
                 updateColumnSelection(event.clientX, event.clientY);
               }
@@ -834,11 +882,24 @@ export const MultiCursor = Extension.create({
             return false;
           },
         },
-        view() {
+        view(view) {
+          const ownerDocument = view.dom.ownerDocument;
+          const ownerWindow = ownerDocument.defaultView;
+          ownerDocument.addEventListener("keydown", onAltKeyDown, true);
+          ownerDocument.addEventListener("keyup", onAltKeyUp, true);
+          ownerWindow?.addEventListener("blur", resetAltKey);
+          ownerDocument.addEventListener("visibilitychange", () => {
+            if (ownerDocument.hidden) resetAltKey();
+          });
+
           return {
             destroy() {
+              ownerDocument.removeEventListener("keydown", onAltKeyDown, true);
+              ownerDocument.removeEventListener("keyup", onAltKeyUp, true);
+              ownerWindow?.removeEventListener("blur", resetAltKey);
               dragCleanup?.();
               dragCleanup = null;
+              altKeyHeld = false;
             },
           };
         },
