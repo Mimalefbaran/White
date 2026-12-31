@@ -40,6 +40,33 @@ describe("CaptureService", () => {
     expect(events[0]!.workspaceId).toBe(core.workspaceId);
   });
 
+  it("lists live note summaries without resolving image blobs", () => {
+    const { core, storage } = openReplica();
+    const image: NotePageImage = {
+      id: "summary-image",
+      src: "data:image/webp;base64,AA==",
+      alt: "summary.webp",
+      x: 0,
+      y: 0,
+      width: 160,
+      height: 90,
+    };
+    const first = core.capture.createNote({ title: "First note", doc: doc("first"), images: [image] });
+    const second = core.capture.createNote({ title: "Second note", doc: doc("second") });
+    const getBlob = vi.spyOn(storage, "getBlob");
+
+    expect(core.capture.listNoteSummaries()).toEqual([
+      { id: first.id, title: "First note", updatedHlc: first.updatedHlc },
+      { id: second.id, title: "Second note", updatedHlc: second.updatedHlc },
+    ]);
+    expect(getBlob).not.toHaveBeenCalled();
+
+    core.capture.deleteNote(first.id);
+    expect(core.capture.listNoteSummaries()).toEqual([
+      { id: second.id, title: "Second note", updatedHlc: second.updatedHlc },
+    ]);
+  });
+
   it("assigns stable block ids and keeps them across saves", () => {
     const { core } = openReplica();
     const n = core.capture.createNote({ title: "T", doc: doc("a") });
