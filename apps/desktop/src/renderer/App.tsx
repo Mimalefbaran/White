@@ -758,28 +758,7 @@ export function App() {
     if (candidate) setSplitNoteId(candidate.id);
   };
 
-  return (
-    <div className="app">
-      <SidebarToggle />
-      <TabStrip
-        noteLabel={label}
-        otherTabs={otherTabs}
-        showNoteTab={showNoteTab}
-        newTabs={newTabs}
-        activeTab={tabState.activeTab}
-        onSelectTab={selectTab}
-        onCloseTab={closeTab}
-        onNewTab={openNewTab}
-      />
-      <RightSidebarToggle />
-
-
-      <LeftRail onSettings={() => openSettingsTab()} />
-      <main
-        className={"main" + mainBannerClass}
-        style={{ ...mainBannerStyle, "--page-image-space": `${PAGE_IMAGE_SPACE}px` } as CSSProperties}
-      >
-        {isSettingsActive ? (
+  const currentMainContent = isSettingsActive ? (
           <SecuritySettings
             key={settingsInitialSection}
             initialSection={settingsInitialSection}
@@ -939,7 +918,46 @@ export function App() {
         </div>
 
           </>
-        )}
+        );
+
+  return (
+    <div className="app">
+      <SidebarToggle />
+      <TabStrip
+        noteLabel={label}
+        otherTabs={otherTabs}
+        showNoteTab={showNoteTab}
+        newTabs={newTabs}
+        activeTab={tabState.activeTab}
+        onSelectTab={selectTab}
+        onCloseTab={closeTab}
+        onNewTab={openNewTab}
+        splitViewActive={splitNoteId !== null}
+        splitViewAvailable={noteSummaries.some((item) => item.id !== note.id)}
+        onToggleSplitView={toggleSplitView}
+      />
+      <RightSidebarToggle />
+
+
+      <LeftRail onSettings={() => openSettingsTab()} />
+      <main
+        className={"main" + mainBannerClass + (splitNoteId ? " main--split-shell" : "")}
+        style={{ ...mainBannerStyle, "--page-image-space": `${PAGE_IMAGE_SPACE}px` } as CSSProperties}
+      >
+                {splitNoteId ? (
+          <div className="split-view">
+            <div className="main main--split-primary">{currentMainContent}</div>
+            <SplitNotePane
+              key={splitNoteId}
+              noteId={splitNoteId}
+              currentNoteId={note.id}
+              notes={noteSummaries}
+              onSelectNote={(nextId) => { void selectSplitNote(nextId); }}
+              onClose={() => { void closeSplitView(); }}
+              onRegisterFlush={registerSplitFlush}
+            />
+          </div>
+        ) : currentMainContent}
       </main>
       {draggingPageImageId && snapOverlayBounds && createPortal(
         <div
