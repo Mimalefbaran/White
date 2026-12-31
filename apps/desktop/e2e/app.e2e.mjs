@@ -53,6 +53,50 @@ try {
     assert.equal(await win.locator(".note-body strong").first().textContent(), "Lorem Ipsum");
   });
 
+  await step("calendar opens on the current month with a 42-cell grid and supports event creation", async () => {
+    const calendarButton = win.getByRole("button", { name: "Calendar" });
+    await calendarButton.click();
+    await win.waitForSelector(".calendar-main--embedded", { timeout: 5_000 });
+
+    const monthGrid = win.locator(".month-grid");
+    assert.equal(await monthGrid.locator(".month-cell").count(), 42,
+      "The monthly view always renders six complete weeks");
+    assert.equal(await monthGrid.locator(".month-weekdays .month-weekday").count(), 7,
+      "The month header contains seven weekday columns");
+
+    const monthHeading = win.locator(".calendar-heading h1");
+    const initialMonth = (await monthHeading.textContent())?.trim();
+    assert.ok(initialMonth, "The current month heading is visible");
+    await win.getByRole("button", { name: "Previous month" }).click();
+    await win.waitForFunction((previous) =>
+      document.querySelector(".calendar-heading h1")?.textContent?.trim() !== previous,
+    initialMonth);
+    await win.getByRole("button", { name: "Next month" }).click();
+    await win.waitForFunction((current) =>
+      document.querySelector(".calendar-heading h1")?.textContent?.trim() === current,
+    initialMonth);
+    await win.getByRole("button", { name: "Today" }).click();
+
+    assert.equal(await win.locator(".month-event").count(), 0,
+      "A new workspace does not display hard-coded sample events");
+    await monthGrid.locator(".month-date").first().click();
+    const editor = win.locator(".calendar-event-editor");
+    await editor.waitFor({ state: "visible" });
+    await editor.locator(".calendar-field input").first().fill("Monthly view E2E event");
+    await editor.locator(".calendar-save").click();
+
+    const createdEvent = win.locator(".month-event--event", { hasText: "Monthly view E2E event" });
+    await createdEvent.waitFor({ state: "visible" });
+    await createdEvent.click();
+    await editor.waitFor({ state: "visible" });
+    await editor.locator(".calendar-delete").click();
+    assert.equal(await win.locator(".month-event--event", { hasText: "Monthly view E2E event" }).count(), 0,
+      "The created event can be removed again");
+
+    await calendarButton.click();
+    await win.waitForSelector(".note-body", { timeout: 5_000 });
+  });
+
   await step("window content is 1280x800", async () => {
     assert.deepEqual(await win.evaluate(() => [innerWidth, innerHeight]), [1280, 800]);
   });
