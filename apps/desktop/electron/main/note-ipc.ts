@@ -44,6 +44,11 @@ export function registerNoteIpc(core: Core, trustedContents: () => WebContents |
     return openNote(core, requestedId as string | undefined);
   });
 
+  ipcMain.handle(IPC.listNotes, (e) => {
+    if (!trusted(e)) throw new Error("Untrusted sender");
+    return core.capture.listNoteSummaries();
+  });
+
   ipcMain.handle(IPC.deleteNote, (e, noteId: unknown): boolean => {
     if (!trusted(e)) throw new Error("Untrusted sender");
     if (typeof noteId !== "string" || noteId.length > 128) throw new Error("Invalid note id");
