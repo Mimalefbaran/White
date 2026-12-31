@@ -131,6 +131,19 @@ export class CaptureService {
     };
   }
 
+  /**
+   * Soft-deletes a note by appending an item.deleted event. The source row and
+   * immutable versions remain available for replication and a future restore
+   * flow; physical purge is a separate, explicit crypto-shredding operation.
+   */
+  deleteNote(itemId: string): boolean {
+    const item = this.ctx.storage.getItem(itemId);
+    if (!item || item.kind !== "note") throw new Error("Note not found: " + itemId);
+    if (item.deletedHlc) return false;
+    this.append({ type: "item.deleted", payload: { itemId } });
+    return true;
+  }
+
   getNote(itemId: string): NoteView | undefined {
     const item = this.ctx.storage.getItem(itemId);
     if (!item || item.kind !== "note" || item.deletedHlc) return undefined;
@@ -312,7 +325,7 @@ export class CaptureService {
     }
   }
 
-  private append(e: Pick<Extract<DomainEvent, { type: "item.created" | "item.version_added" }>, "type" | "payload">): DomainEvent {
+  private append(e: Pick<Extract<DomainEvent, { type: "item.created" | "item.version_added" | "item.deleted" }>, "type" | "payload">): DomainEvent {
     const event = {
       eventId: this.ctx.ids.newId(),
       workspaceId: this.ctx.workspaceId,
