@@ -6,6 +6,7 @@ import {
   parseEvent,
   type DomainEvent,
   type NoteImageMediaType,
+  type PMNode,
   type RawEvent,
 } from "@kos/domain";
 import type {
@@ -53,6 +54,11 @@ export interface RecoveredRemoteEventSummary {
   versionId: string;
   parentVersionId: string;
   hlc: string;
+  contentHash: string;
+  title: string;
+  preview: string;
+  isCurrentHead: boolean;
+  resolvesRecoveryEventId: string | null;
 }
 
 export interface RecoveryParentCandidate {
@@ -226,12 +232,21 @@ export class ReplicationService {
             reviewedByDeviceId: review.reviewedByDeviceId,
             note: review.note,
           } : null,
-          recoveries: recoveries.map((recovery) => ({
-            recoveryEventId: recovery.recoveryEventId,
-            versionId: recovery.versionId,
-            parentVersionId: recovery.parentVersionId,
-            hlc: recovery.hlc,
-          })),
+          recoveries: recoveries.map((recovery) => {
+            const version = this.ctx.storage.getVersion(recovery.versionId);
+            const summary = version ? summarizeNoteVersion(version.bodyRef) : null;
+            return {
+              recoveryEventId: recovery.recoveryEventId,
+              versionId: recovery.versionId,
+              parentVersionId: recovery.parentVersionId,
+              hlc: recovery.hlc,
+              contentHash: version?.contentHash ?? "",
+              title: summary?.title ?? "Unavailable note content",
+              preview: summary?.preview ?? "",
+              isCurrentHead: item?.headVersionId === recovery.versionId,
+              resolvesRecoveryEventId: recovery.resolvesRecoveryEventId,
+            };
+          }),
           recoveryCandidates: recoveries.length > 0 ? [] : recoveryCandidates,
         };
       }),
@@ -319,6 +334,71 @@ export class ReplicationService {
     return event;
   }
 
+  /**
+   * Resolves a recovered branch by appending a fresh child version that
+   * preserves the selected branch's content. Existing branches remain intact.
+   */
+  resolveRecoveryBranch(sourceRejectedEventId: string, chosenRecoveryEventId: string): DomainEvent {
+    if (!sourceRejectedEventId || sourceRejectedEventId.length > 128) {
+      throw new Error("Invalid rejected event id");
+    }
+    if (!chosenRecoveryEventId || chosenRecoveryEventId.length > 128) {
+      throw new Error("Invalid recovery event id");
+    }
+
+    const source = this.ctx.storage.readRejectedRemoteEvents()
+      .find((entry) => entry.event.eventId === sourceRejectedEventId)?.event;
+    if (!source || source.type !== "item.version_added") {
+      throw new Error("A quarantined note edit is required to resolve recovery branches");
+    }
+    const recoveries = this.ctx.storage.listRecoveredRemoteEvents(sourceRejectedEventId);
+    const chosen = recoveries.find((entry) => entry.recoveryEventId === chosenRecoveryEventId);
+    if (!chosen) throw new Error("The selected recovery branch does not belong to this rejected event");
+    if (chosen.resolvesRecoveryEventId !== null) {
+      throw new Error("Choose an original recovery branch, not a reconciliation version");
+    }
+    if (recoveries.some((entry) => entry.resolvesRecoveryEventId === chosenRecoveryEventId)) {
+      throw new Error("The selected recovery branch already has a reconciliation version");
+    }
+
+    const item = this.ctx.storage.getItem(chosen.itemId);
+    const chosenVersion = this.ctx.storage.getVersion(chosen.versionId);
+    if (!item || item.workspaceId !== this.ctx.workspaceId || item.kind !== "note" || item.deletedHlc) {
+      throw new Error("Recovery comparison requires an active note in this workspace");
+    }
+    if (!chosenVersion || chosenVersion.itemId !== item.id || chosenVersion.workspaceId !== item.workspaceId) {
+      throw new Error("The selected recovery version is no longer available");
+    }
+    parseNoteBody(chosenVersion.bodyRef);
+    if (blake3Hex(chosenVersion.bodyRef) !== chosenVersion.contentHash) {
+      throw new Error("The selected recovery content hash does not match its retained body");
+    }
+
+    const event: DomainEvent = {
+      eventId: this.ctx.ids.newId(),
+      workspaceId: this.ctx.workspaceId,
+      deviceId: this.ctx.deviceId,
+      hlc: this.ctx.hlc.tick(),
+      actor: "user",
+      type: "item.version_recovered",
+      schemaVersion: 1,
+      payload: {
+        itemId: item.id,
+        sourceRejectedEventId,
+        sourceVersionId: chosen.sourceVersionId,
+        resolvesRecoveryEventId: chosenRecoveryEventId,
+        version: {
+          versionId: this.ctx.ids.newId(),
+          contentHash: chosenVersion.contentHash,
+          bodyRef: chosenVersion.bodyRef,
+          parentVersionId: chosenVersion.id,
+        },
+      },
+    };
+    this.ctx.storage.commit([event]);
+    return event;
+  }
+
   /** Returns preserved full records to trusted core-level repair and test code only. */
   listRejected(): RejectedRemoteEvent[] {
     return this.ctx.storage.readRejectedRemoteEvents();
@@ -354,6 +434,7 @@ export class ReplicationService {
 
       const availableItems = new Set(this.ctx.storage.listItems().map((item) => item.id));
       const availableVersions = new Set<string>();
+      const availableRecoveries = new Map<string, Set<string>>();
 
       // Parent versions already committed on this replica are immediately
       // eligible dependencies. Pending creates/versions are added as the
@@ -362,6 +443,13 @@ export class ReplicationService {
         if (event.type === "item.version_added" || event.type === "item.version_recovered") {
           const parentId = event.payload.version.parentVersionId;
           if (parentId && this.ctx.storage.getVersion(parentId)) availableVersions.add(parentId);
+          if (event.type === "item.version_recovered") {
+            const known = availableRecoveries.get(event.payload.sourceRejectedEventId) ?? new Set<string>();
+            for (const recovery of this.ctx.storage.listRecoveredRemoteEvents(event.payload.sourceRejectedEventId)) {
+              known.add(recovery.recoveryEventId);
+            }
+            availableRecoveries.set(event.payload.sourceRejectedEventId, known);
+          }
         } else if (event.type === "item.created") {
           const versionId = event.payload.version.versionId;
           if (this.ctx.storage.getVersion(versionId)) availableVersions.add(versionId);
@@ -391,9 +479,19 @@ export class ReplicationService {
             case "item.version_added":
             case "item.version_recovered": {
               const { itemId, version } = event.payload;
-              canApply = availableItems.has(itemId) &&
+              const recoveryDependencyReady = event.type !== "item.version_recovered" ||
+                !event.payload.resolvesRecoveryEventId ||
+                availableRecoveries.get(event.payload.sourceRejectedEventId)?.has(event.payload.resolvesRecoveryEventId) === true;
+              canApply = availableItems.has(itemId) && recoveryDependencyReady &&
                 version.parentVersionId !== null && availableVersions.has(version.parentVersionId);
-              if (canApply) availableVersions.add(version.versionId);
+              if (canApply) {
+                availableVersions.add(version.versionId);
+                if (event.type === "item.version_recovered") {
+                  const known = availableRecoveries.get(event.payload.sourceRejectedEventId) ?? new Set<string>();
+                  known.add(event.eventId);
+                  availableRecoveries.set(event.payload.sourceRejectedEventId, known);
+                }
+              }
               break;
             }
             case "item.deleted":
@@ -586,6 +684,22 @@ function findPermanentPendingFailures(
   }
 
   return [...rejected].map(([eventId, reason]) => ({ eventId, reason }));
+}
+
+function summarizeNoteVersion(bodyRef: string): { title: string; preview: string } | null {
+  try {
+    const body = parseNoteBody(bodyRef);
+    const parts: string[] = [];
+    const visit = (node: PMNode): void => {
+      if (typeof node.text === "string") parts.push(node.text);
+      for (const child of node.content ?? []) visit(child);
+    };
+    visit(body.doc);
+    const preview = parts.join(" ").replace(/\\s+/g, " ").trim().slice(0, 360);
+    return { title: body.title, preview };
+  } catch {
+    return null;
+  }
 }
 
 function collectReferencedBlobHashes(events: readonly DomainEvent[]): Set<string> {
