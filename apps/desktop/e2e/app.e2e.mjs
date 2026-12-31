@@ -525,7 +525,7 @@ try {
           hovered.append(workProbe, gameProbe, taskProbe);
 
           const rgb = (value) => {
-            const channels = value.match(/[\\d.]+/g)?.slice(0, 3).map(Number);
+            const channels = value.match(/[\d.]+/g)?.slice(0, 3).map(Number);
             if (!channels || channels.length !== 3) throw new Error("Unexpected computed color: " + value);
             return channels.map((channel) => channel / 255);
           };
