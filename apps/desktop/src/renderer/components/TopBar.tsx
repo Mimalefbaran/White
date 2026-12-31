@@ -7,6 +7,7 @@ import type {
 import {
   Calendar,
   ChevronRight,
+  Columns2,
   File,
   FilePlus2,
   GalleryVerticalEnd,
@@ -74,6 +75,9 @@ interface TabStripProps {
   onSelectTab: (id: string) => void;
   onCloseTab: (id: string) => void;
   onNewTab: () => void;
+  splitViewActive: boolean;
+  splitViewAvailable: boolean;
+  onToggleSplitView: () => void;
 }
 
 const GROUP_COLORS = ["#6d6ff4", "#b86b4e", "#287e78", "#5876c9", "#9463b7"] as const;
@@ -239,7 +243,7 @@ export function SidebarToggle() {
  * Group membership remains presentation state; note data and persistence are
  * deliberately kept in their existing application layers.
  */
-export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab, onSelectTab, onCloseTab, onNewTab }: TabStripProps) {
+export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab, onSelectTab, onCloseTab, onNewTab, splitViewActive, splitViewAvailable, onToggleSplitView }: TabStripProps) {
   const [groups, setGroups] = useState<TabGroup[]>([]);
   const [tabs, setTabs] = useState<TabItem[]>([
     ...(showNoteTab ? [{ id: "note", kind: "note", label: noteLabel, groupId: null }] : []),
@@ -987,6 +991,20 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
             onClick={onNewTab}
           >
             <Glyph icon={Plus} />
+          </button>
+        </div>
+        <div className="tabs__new-slot">
+          <button
+            type="button"
+            className={"icon-btn tabs__split" + (splitViewActive ? " tabs__split--active" : "")}
+            aria-label="Toggle split view"
+            aria-pressed={splitViewActive}
+            title={splitViewActive ? "Close split view" : "Split view"}
+            data-tooltip={splitViewActive ? "Close split view" : "Split view"}
+            disabled={!splitViewAvailable}
+            onClick={onToggleSplitView}
+          >
+            <Glyph icon={Columns2} />
           </button>
         </div>
       </div>
