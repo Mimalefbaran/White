@@ -82,6 +82,19 @@ export function registerNoteIpc(core: Core, trustedContents: () => WebContents |
     core.replication.markRejectedReviewed(eventId, note as string | undefined);
   });
 
+  ipcMain.handle(IPC.replicationRecoverRejected, (e, sourceEventId: unknown, parentVersionId: unknown) => {
+    if (!trusted(e)) throw new Error("Untrusted sender");
+    if (typeof sourceEventId !== "string" || sourceEventId.trim().length === 0 || sourceEventId.length > 128) {
+      throw new Error("Invalid rejected event id");
+    }
+    if (typeof parentVersionId !== "string" || parentVersionId.trim().length === 0 || parentVersionId.length > 128) {
+      throw new Error("Invalid recovery parent version id");
+    }
+    const event = core.replication.recoverRejectedVersion(sourceEventId, parentVersionId);
+    if (event.type !== "item.version_recovered") throw new Error("Unexpected recovery event type");
+    return { recoveryEventId: event.eventId, versionId: event.payload.version.versionId };
+  });
+
   ipcMain.handle(IPC.saveNote, (e, raw: unknown): SaveNoteResponse => {
     if (!trusted(e)) throw new Error("Untrusted sender");
     const req = parseSaveRequest(raw);
