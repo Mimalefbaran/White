@@ -2,7 +2,7 @@ import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { SqliteStorage } from "@kos/adapters-desktop";
+import { ContentAddressedBlobStore, SqliteStorage } from "@kos/adapters-desktop";
 import {
   changeMasterPassword,
   getWorkspaceSecurityPreferences,
@@ -29,6 +29,43 @@ describe("workspace security management", () => {
   });
 
   afterEach(() => rmSync(tempDir, { recursive: true, force: true }));
+
+  it("encrypts existing image blobs when passphrase protection is enabled", async () => {
+    const databasePath = join(workspaceDir, "core.db");
+    const blobBytes = new Uint8Array([
+      0x4b, 0x4f, 0x53, 0x2d, 0x49, 0x4d, 0x41, 0x47,
+      0x45, 0x2d, 0x53, 0x45, 0x43, 0x52, 0x45, 0x54,
+    ]);
+    const plaintext = SqliteStorage.open({ path: databasePath, snapshotDir: join(workspaceDir, "snapshots") });
+    const hash = plaintext.putBlob(blobBytes, "image/png");
+    plaintext.close();
+
+    const blobPath = join(workspaceDir, "blobs", hash);
+    expect(readFileSync(blobPath).includes(Buffer.from(blobBytes))).toBe(true);
+
+    const setup = await setupWorkspace(workspaceDir, MASTER);
+    try {
+      const encryptedFile = readFileSync(blobPath);
+      expect(encryptedFile.includes(Buffer.from(blobBytes))).toBe(false);
+
+      const withoutKey = new ContentAddressedBlobStore(join(workspaceDir, "blobs"));
+      try {
+        expect(() => withoutKey.get(hash)).toThrow(/encrypted|unlock/i);
+      } finally {
+        withoutKey.close();
+      }
+
+      const protectedStorage = SqliteStorage.open({
+        path: databasePath,
+        snapshotDir: join(workspaceDir, "snapshots"),
+        encryptionKey: setup.databaseKey,
+      });
+      expect(protectedStorage.getBlob(hash)).toEqual({ mediaType: "image/png", bytes: blobBytes });
+      protectedStorage.close();
+    } finally {
+      setup.databaseKey.fill(0);
+    }
+  });
 
   it("changes the master passphrase without rewriting the encrypted database", async () => {
     const setup = await setupWorkspace(workspaceDir, MASTER);
@@ -108,7 +145,13 @@ describe("workspace security management", () => {
         encryptionKey: setup.databaseKey,
       });
       storage.writeMeta("passphrase-removal", "notes survive without the passphrase");
+      const blobBytes = new Uint8Array([
+        0x42, 0x4c, 0x4f, 0x42, 0x2d, 0x54, 0x4f, 0x2d,
+        0x44, 0x45, 0x43, 0x52, 0x59, 0x50, 0x54, 0x21,
+      ]);
+      const blobHash = storage.putBlob(blobBytes, "image/webp");
       storage.close();
+      expect(readFileSync(join(workspaceDir, "blobs", blobHash)).includes(Buffer.from(blobBytes))).toBe(false);
       copyFileSync(databasePath, snapshotPath);
 
       await expect(removeWorkspacePassphrase(workspaceDir, "incorrect current passphrase"))
@@ -127,6 +170,8 @@ describe("workspace security management", () => {
         snapshotDir: join(workspaceDir, "snapshots"),
       });
       expect(plaintext.readMeta("passphrase-removal")).toBe("notes survive without the passphrase");
+      expect(readFileSync(join(workspaceDir, "blobs", blobHash)).includes(Buffer.from(blobBytes))).toBe(true);
+      expect(plaintext.getBlob(blobHash)).toEqual({ mediaType: "image/webp", bytes: blobBytes });
       plaintext.close();
 
       const snapshot = SqliteStorage.open({
