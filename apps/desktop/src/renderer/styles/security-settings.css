@@ -1395,6 +1395,15 @@
 }
 
 /* Keep the active marker outside the label column without shifting labels. */
+.security-settings__toc-nav {
+  /* Add a 14px inner gutter for the outward marker. The negative margin
+     and matching padding cancel out for the nav labels, so their x-position
+     remains identical while the scrollport can contain the marker. */
+  margin-inline-start: -14px;
+  padding-inline-start: 14px;
+  box-sizing: border-box;
+}
+
 .security-settings__toc[dir="ltr"] .note-toc__indicator {
   left: -14px;
   right: auto;
