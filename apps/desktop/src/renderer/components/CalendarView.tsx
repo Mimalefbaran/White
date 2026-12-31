@@ -111,7 +111,7 @@ type WeekEventSpan = {
 
 function layoutWeekEventSpans(week: CalendarCell[], events: CalendarItem[]) {
   const firstDay = week[0]!.key;
-  const lastDay = week[6].key;
+  const lastDay = week[6]!.key;
   const candidates = events
     .filter(event => event.kind === "event" && event.endDate > event.date && event.date <= lastDay && event.endDate >= firstDay)
     .map(event => {
