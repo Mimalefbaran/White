@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, MouseEvent as ReactMouseEvent } from "react";
-import type { CalendarCategory, CalendarItem } from "../../shared/ipc";
+import type { CalendarCategory, CalendarItem } from "../shared/ipc";
 import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, Clock, Plus, Trash2, X } from "lucide-react";
 
 type Category = CalendarCategory;

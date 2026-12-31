@@ -466,6 +466,7 @@ try {
     const calendarTab = win.locator('.tab[data-tab-id="calendar"]');
     await calendarTab.click();
     await win.waitForSelector(".calendar-main--embedded", { timeout: 10_000 });
+    await win.waitForFunction(() => document.querySelector(".calendar-main--embedded")?.getAttribute("data-persistence-state") === "ready");
 
     const monthGrid = win.locator(".month-grid");
     assert.equal(await monthGrid.locator(".month-cell").count(), 42);
@@ -490,7 +491,7 @@ try {
     await editor.locator(".calendar-field input").first().fill(persistedCalendarEventTitle);
     await editor.locator(".calendar-save").click();
     await win.locator(".month-event--event", { hasText: persistedCalendarEventTitle }).waitFor({ state: "visible" });
-    await win.waitForFunction(() => document.querySelector(".calendar-main--embedded")?.getAttribute("data-save-status") === "saved");
+    await win.waitForFunction(async (title) => (await window.kos.calendar.load()).some((item) => item.title === title), persistedCalendarEventTitle);
 
     const legacyValue = await win.evaluate(() => localStorage.getItem("white.calendar.events.v1"));
     assert.ok(!legacyValue || !legacyValue.includes(persistedCalendarEventTitle),
@@ -4784,7 +4785,7 @@ try {
   await step("calendar items survive an application restart", async () => {
     await win.locator('.tab[data-tab-id="calendar"]').click();
     await win.waitForSelector(".calendar-main--embedded", { timeout: 10_000 });
-    await win.waitForFunction(() => document.querySelector(".calendar-main--embedded")?.getAttribute("data-save-status") === "saved");
+    await win.waitForFunction(() => document.querySelector(".calendar-main--embedded")?.getAttribute("data-persistence-state") === "ready");
     await win.locator(".month-event--event", { hasText: persistedCalendarEventTitle }).waitFor({ state: "visible" });
     await win.locator('.tab[data-tab-id="note"]').click();
     await win.waitForSelector(".note-body", { timeout: 5_000 });

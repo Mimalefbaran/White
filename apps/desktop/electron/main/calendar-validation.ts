@@ -12,8 +12,9 @@ function isDateKey(value: unknown): value is string {
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (year < 1 || year > 9999 || month < 1 || month > 12) return false;
-  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  return day >= 1 && day <= daysInMonth;
+  const lastDay = new Date(0);
+  lastDay.setUTCFullYear(year, month, 0);
+  return day >= 1 && day <= lastDay.getUTCDate();
 }
 
 /** Reject malformed or oversized calendar payloads before writing to the workspace DB. */
