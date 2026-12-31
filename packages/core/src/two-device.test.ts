@@ -244,6 +244,10 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
       clock: fakeClock(1_800_000_000_017),
       joinWorkspaceId: source.core.workspaceId,
     });
+    const competingReceiver = openReplica({
+      clock: fakeClock(1_800_000_000_023),
+      joinWorkspaceId: source.core.workspaceId,
+    });
     const destination = openReplica({
       clock: fakeClock(1_800_000_000_031),
       joinWorkspaceId: source.core.workspaceId,
@@ -272,11 +276,25 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
         pending: 0,
         rejected: 1,
       });
+      expect(competingReceiver.core.replication.applyRemote([created, quarantinedEdit])).toMatchObject({
+        appended: 1,
+        pending: 0,
+        rejected: 1,
+      });
       const originalRejected = receiver.core.replication.listRejected()
         .find((entry) => entry.event.eventId === quarantinedEdit.eventId);
       expect(originalRejected).toBeDefined();
       expect(receiver.core.replication.getDiagnostics().rejected[0]?.recoveryCandidates)
         .toEqual([{ versionId: created.payload.version.versionId, hlc: created.hlc }]);
+      expect(competingReceiver.core.replication.getDiagnostics().rejected[0]?.recoveryCandidates)
+        .toEqual([{ versionId: created.payload.version.versionId, hlc: created.hlc }]);
+
+      // Two disconnected devices independently create valid new branches.
+      const competingRecovery = competingReceiver.core.replication.recoverRejectedVersion(
+        quarantinedEdit.eventId,
+        created.payload.version.versionId,
+      );
+      expect(competingRecovery.type).toBe("item.version_recovered");
 
       const recovery = receiver.core.replication.recoverRejectedVersion(
         quarantinedEdit.eventId,
@@ -302,31 +320,38 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
       expect(receiver.core.replication.listRejected().find((entry) =>
         entry.event.eventId === quarantinedEdit.eventId,
       )?.event).toEqual(originalRejected?.event);
-      expect(receiver.core.replication.getDiagnostics().rejected[0]?.recovery).toMatchObject({
-        recoveryEventId: recovery.eventId,
-        versionId: recovery.payload.version.versionId,
-        parentVersionId: created.payload.version.versionId,
-      });
+      // Exchange the two independently-created correction events. Both branches
+      // remain in history and all replicas choose the same head by HLC.
+      receiver.core.replication.applyRemote(competingReceiver.core.replication.exportEvents(0));
+      competingReceiver.core.replication.applyRemote(receiver.core.replication.exportEvents(0));
+      expect(receiver.storage.listVersions(note.id)).toHaveLength(3);
+      expect(competingReceiver.storage.listVersions(note.id)).toHaveLength(3);
+      expect(snapshotOf(receiver)).toEqual(snapshotOf(competingReceiver));
+      const localRecoveries = receiver.core.replication.getDiagnostics().rejected[0]?.recoveries ?? [];
+      expect(localRecoveries).toHaveLength(2);
+      expect(new Set(localRecoveries.map((entry) => entry.versionId))).toEqual(new Set([
+        recovery.payload.version.versionId,
+        (competingRecovery as Extract<DomainEvent, { type: "item.version_recovered" }>).payload.version.versionId,
+      ]));
       expect(receiver.core.replication.getDiagnostics().rejected[0]?.recoveryCandidates).toEqual([]);
       expect(() => receiver.core.replication.recoverRejectedVersion(
         quarantinedEdit.eventId,
         created.payload.version.versionId,
       )).toThrow(/already has a corrective version/);
 
-      // A peer that never received the rejected payload can apply the new,
-      // self-contained correction event through the normal event log.
+      // A peer that never received the rejected payload can apply both
+      // self-contained correction events through the normal event log.
       const exchanged = destination.core.replication.applyRemote(receiver.core.replication.exportEvents(0));
       expect(exchanged.pending).toBe(0);
       expect(destination.storage.getVersion(recovery.payload.version.versionId)?.bodyRef)
         .toBe(sourceEdit.payload.version.bodyRef);
-      expect(destination.storage.getRecoveredRemoteEvent(quarantinedEdit.eventId)).toMatchObject({
-        recoveryEventId: recovery.eventId,
-        versionId: recovery.payload.version.versionId,
-      });
+      expect(destination.storage.listRecoveredRemoteEvents(quarantinedEdit.eventId)).toHaveLength(2);
+      expect(destination.storage.listVersions(note.id)).toHaveLength(3);
       expect(destination.core.capture.getNote(note.id)?.title).toBe("Recovered content");
     } finally {
       source.storage.close();
       receiver.storage.close();
+      competingReceiver.storage.close();
       destination.storage.close();
     }
   });
