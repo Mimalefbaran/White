@@ -1301,7 +1301,7 @@ try {
         const marker = element.closest(".security-settings__toc")?.querySelector(".note-toc__indicator");
         if (!(marker instanceof HTMLElement)) throw new Error("The security navigation marker is missing");
         const rgb = (value) => {
-          const channels = value.match(/[\\d.]+/g)?.slice(0, 3).map(Number);
+          const channels = value.match(/[\d.]+/g)?.slice(0, 3).map(Number);
           if (!channels || channels.length !== 3) throw new Error("Unexpected computed marker color: " + value);
           return channels.map((channel) => channel / 255);
         };
