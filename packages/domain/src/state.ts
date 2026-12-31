@@ -27,6 +27,8 @@ export interface ItemState {
   workspaceId: string;
   kind: ItemKind;
   createdHlc: string;
+  /** HLC of the newest delete/restore decision, including when the item is live. */
+  lifecycleHlc: string;
   deletedHlc: string | null;
   headVersionId: string;
   versions: Record<string, VersionState>;
@@ -67,6 +69,7 @@ export function applyEvent(state: WorkspaceState, e: DomainEvent): void {
           workspaceId: e.workspaceId,
           kind,
           createdHlc: e.hlc,
+          lifecycleHlc: e.hlc,
           deletedHlc: null,
           headVersionId: version.versionId,
           versions: {},
@@ -82,11 +85,15 @@ export function applyEvent(state: WorkspaceState, e: DomainEvent): void {
       addVersion(item, e, e.payload.version);
       return;
     }
-    case "item.deleted": {
+    case "item.deleted":
+    case "item.restored": {
       const item = state.items[e.payload.itemId];
-      if (!item) throw new Error(`item.deleted before item.created for ${e.payload.itemId}`);
+      if (!item) throw new Error(`${e.type} before item.created for ${e.payload.itemId}`);
       if (item.workspaceId !== e.workspaceId) throw new Error("Cross-workspace event rejected");
-      if (item.deletedHlc === null || compareHlc(e.hlc, item.deletedHlc) > 0) item.deletedHlc = e.hlc;
+      if (compareHlc(e.hlc, item.lifecycleHlc) > 0) {
+        item.lifecycleHlc = e.hlc;
+        item.deletedHlc = e.type === "item.deleted" ? e.hlc : null;
+      }
       return;
     }
   }
