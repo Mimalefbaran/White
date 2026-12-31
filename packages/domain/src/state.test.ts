@@ -25,6 +25,10 @@ const deletion: DomainEvent = {
   eventId: id(103), workspaceId: id(2), deviceId: id(3), hlc: h(4000, 3), actor: "user",
   type: "item.deleted", schemaVersion: 1, payload: { itemId: id(10) },
 };
+const restoration: DomainEvent = {
+  eventId: id(104), workspaceId: id(2), deviceId: id(3), hlc: h(5000, 3), actor: "user",
+  type: "item.restored", schemaVersion: 1, payload: { itemId: id(10) },
+};
 
 describe("fold", () => {
   it("picks the version with the greatest HLC as head", () => {
@@ -49,8 +53,20 @@ describe("fold", () => {
     expect(Object.keys(x.items[id(10)]!.versions)).toHaveLength(3);
   });
 
-  it("rejects a version or deletion for an item that was never created", () => {
+  it("applies restore as a lifecycle decision and retains its HLC watermark", () => {
+    const restored = fold([created, deletion, restoration]).items[id(10)]!;
+    expect(restored.deletedHlc).toBeNull();
+    expect(restored.lifecycleHlc).toBe(restoration.hlc);
+    // An older delete arriving after the restore cannot re-tombstone the item.
+    const olderDelete = { ...deletion, hlc: h(4500, 4) };
+    const replica = fold([created, restoration, olderDelete]).items[id(10)]!;
+    expect(replica.deletedHlc).toBeNull();
+    expect(replica.lifecycleHlc).toBe(restoration.hlc);
+  });
+
+  it("rejects a version, deletion or restore for an item that was never created", () => {
     expect(() => fold([editA])).toThrow(/before item.created/);
     expect(() => fold([deletion])).toThrow(/before item.created/);
+    expect(() => fold([restoration])).toThrow(/before item.created/);
   });
 });
