@@ -461,6 +461,64 @@ try {
     assert.equal(await win.locator(".note-toc").count(), 0);
   });
 
+  await step("rail controls use 32px rounded hover and pressed targets", async () => {
+    const buttons = win.locator(".rail__btn");
+    assert.equal(await buttons.count(), 6, "Both rails expose all six controls");
+
+    const dimensions = await buttons.evaluateAll((elements) => elements.map((element) => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return {
+        width: rect.width,
+        height: rect.height,
+        radius: style.borderTopLeftRadius,
+      };
+    }));
+    for (const [index, dimension] of dimensions.entries()) {
+      assert.equal(dimension.width, 32, `Rail button ${index + 1} is 32px wide`);
+      assert.equal(dimension.height, 32, `Rail button ${index + 1} is 32px high`);
+      assert.equal(dimension.radius, "8px", `Rail button ${index + 1} has an 8px radius`);
+    }
+
+    const target = win.getByRole("button", { name: "More options" });
+    await target.hover();
+    await win.waitForTimeout(150);
+    const hover = await target.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const probe = document.createElement("div");
+      probe.style.backgroundColor = getComputedStyle(document.documentElement)
+        .getPropertyValue("--surface-hover").trim();
+      document.body.append(probe);
+      const expectedBackground = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return {
+        background: style.backgroundColor,
+        expectedBackground,
+        cursor: style.cursor,
+      };
+    });
+    assert.equal(hover.background, hover.expectedBackground, "Hover uses the theme's raised surface");
+    assert.equal(hover.cursor, "pointer", "Rail controls advertise their interactivity");
+
+    await win.mouse.down();
+    try {
+      await win.waitForTimeout(150);
+      const pressed = await target.evaluate((element) => {
+        const style = getComputedStyle(element);
+        const probe = document.createElement("div");
+        probe.style.backgroundColor = getComputedStyle(document.documentElement)
+          .getPropertyValue("--surface-pressed").trim();
+        document.body.append(probe);
+        const expectedBackground = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return { background: style.backgroundColor, expectedBackground };
+      });
+      assert.equal(pressed.background, pressed.expectedBackground, "Pressing uses the theme's pressed surface");
+    } finally {
+      await win.mouse.up();
+    }
+  });
+
   await step("active and hovered inactive tabs use rising indicators", async () => {
     const activeTab = win.locator('[data-tab-id="note"]');
     const inactiveTab = win.locator('[data-tab-id="calendar"]');
@@ -1792,6 +1850,134 @@ try {
         `Icon ${index + 1} must keep the same 14px inset in its 46px cell`,
       );
     }
+  });
+
+  await step("top bar controls and tab close buttons show consistent 32px interaction surfaces", async () => {
+    const controls = [
+      win.getByRole("button", { name: "Toggle left sidebar" }),
+      win.getByRole("button", { name: "Search" }),
+      win.getByRole("button", { name: "Tab list" }),
+      win.locator(".tab__close").first(),
+    ];
+
+    for (const [index, control] of controls.entries()) {
+      const surface = await control.evaluate((element) => {
+        const style = getComputedStyle(element, "::before");
+        return {
+          width: style.width,
+          height: style.height,
+          radius: style.borderTopLeftRadius,
+        };
+      });
+      assert.equal(surface.width, "32px", `Top-bar surface ${index + 1} is 32px wide`);
+      assert.equal(surface.height, "32px", `Top-bar surface ${index + 1} is 32px high`);
+      assert.equal(surface.radius, "8px", `Top-bar surface ${index + 1} has an 8px radius`);
+    }
+
+    const closeButtonSize = await controls[3].evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      return [bounds.width, bounds.height];
+    });
+    assert.deepEqual(closeButtonSize, [32, 32], "Tab close buttons have 32x32 hit targets");
+
+    const hoverTarget = controls[1];
+    await hoverTarget.hover();
+    await win.waitForTimeout(150);
+    const hover = await hoverTarget.evaluate((element) => {
+      const probe = document.createElement("div");
+      probe.style.backgroundColor = getComputedStyle(document.documentElement)
+        .getPropertyValue("--surface-hover").trim();
+      document.body.append(probe);
+      const expectedBackground = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return {
+        background: getComputedStyle(element, "::before").backgroundColor,
+        expectedBackground,
+      };
+    });
+    assert.equal(hover.background, hover.expectedBackground, "Top-bar hover uses the theme's hover surface");
+
+    await win.mouse.down();
+    try {
+      await win.waitForTimeout(150);
+      const pressed = await hoverTarget.evaluate((element) => {
+        const probe = document.createElement("div");
+        probe.style.backgroundColor = getComputedStyle(document.documentElement)
+          .getPropertyValue("--surface-pressed").trim();
+        document.body.append(probe);
+        const expectedBackground = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return {
+          background: getComputedStyle(element, "::before").backgroundColor,
+          expectedBackground,
+        };
+      });
+      assert.equal(pressed.background, pressed.expectedBackground, "Top-bar press uses the theme's pressed surface");
+    } finally {
+      await win.mouse.up();
+    }
+
+    const dividerMetrics = await win.evaluate(() => {
+      const surfaceGap = (element, dividerSide) => {
+        if (!(element instanceof HTMLElement)) throw new Error("A top-bar control is missing");
+        const rect = element.getBoundingClientRect();
+        const surface = getComputedStyle(element, "::before");
+        const width = Number.parseFloat(surface.width);
+        const surfaceLeft = rect.left + (rect.width - width) / 2;
+        const surfaceRight = surfaceLeft + width;
+        const dividerWidth = 1;
+        const gap = dividerSide === "left"
+          ? surfaceLeft - (rect.left + dividerWidth)
+          : rect.right - dividerWidth - surfaceRight;
+        return Number(gap.toFixed(2));
+      };
+
+      const leftCell = document.querySelector(".topbar__sidebar--left");
+      const rightCell = document.querySelector(".topbar__sidebar--right");
+      const search = document.querySelector(".topbar__search");
+      const strip = document.querySelector(".topbar__strip");
+      const tab = strip?.querySelector(".tab");
+      const close = tab?.querySelector(".tab__close");
+      const icon = close?.querySelector("svg");
+      if (!(tab instanceof HTMLElement) || !(close instanceof HTMLElement) || !(icon instanceof SVGElement)) {
+        throw new Error("The top-bar tab or its close control is missing");
+      }
+
+      const tabRect = tab.getBoundingClientRect();
+      const closeRect = close.getBoundingClientRect();
+      const iconRect = icon.getBoundingClientRect();
+      const tabStyle = getComputedStyle(tab);
+      const dividerWidth = Number.parseFloat(tabStyle.backgroundSize.split(" ")[0]);
+      const borderRight = Number.parseFloat(tabStyle.borderRightWidth);
+      const dividerLeft = tabRect.right - borderRight - dividerWidth;
+
+      return {
+        leftCellGap: surfaceGap(leftCell, "right"),
+        rightCellGap: surfaceGap(rightCell, "left"),
+        searchGap: surfaceGap(search, "right"),
+        closeTargetGap: Number((dividerLeft - closeRect.right).toFixed(2)),
+        closeIconCenterInset: Number((tabRect.right - iconRect.left - iconRect.width / 2).toFixed(2)),
+      };
+    });
+
+    for (const [name, gap] of Object.entries({
+      leftCell: dividerMetrics.leftCellGap,
+      rightCell: dividerMetrics.rightCellGap,
+      search: dividerMetrics.searchGap,
+    })) {
+      assert.ok(
+        Math.abs(gap - 6) < 0.25,
+        `${name} keeps a 6px gap between its 32px hover surface and the divider (received ${gap}px)`,
+      );
+    }
+    assert.ok(
+      Math.abs(dividerMetrics.closeTargetGap - 5) < 0.25,
+      `The 32px tab-close target stays 5px clear of the tab divider (received ${dividerMetrics.closeTargetGap}px)`,
+    );
+    assert.ok(
+      Math.abs(dividerMetrics.closeIconCenterInset - 23) < 0.25,
+      `The close icon keeps its original center relative to the divider (received ${dividerMetrics.closeIconCenterInset}px)`,
+    );
   });
 
   await step("tab groups use coloured tab indicators without a visible group title", async () => {
