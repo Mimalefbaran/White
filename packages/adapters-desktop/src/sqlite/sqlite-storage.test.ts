@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { storageContract } from "@kos/ports/contract";
 import { SqliteStorage } from "./sqlite-storage.js";
-import { LATEST_CORE_DB_VERSION, type Migration } from "./migrations.js";
+import { CORE_DB_MIGRATIONS, LATEST_CORE_DB_VERSION, type Migration } from "./migrations.js";
 
 // Every adapter must pass the shared contract.
 storageContract("SqliteStorage (:memory:)", () => SqliteStorage.open({ path: ":memory:" }));
@@ -152,7 +152,6 @@ describe("SqliteStorage: migrations (Day-One Contract #6)", () => {
 
   it("backfills lifecycle HLC when upgrading an existing version-one workspace", () => {
     const path = join(dir, "core.db");
-    const { CORE_DB_MIGRATIONS } = requireMigrations();
     const versionOne = CORE_DB_MIGRATIONS.filter((migration) => migration.version === 1);
     const old = SqliteStorage.open({ path, snapshotDir: dir, migrations: versionOne });
     old.unsafeRawHandle().exec(`
