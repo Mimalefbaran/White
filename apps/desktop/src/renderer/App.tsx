@@ -266,13 +266,32 @@ export function App() {
     ? DESIGN_FIXTURE.otherTabs
     : [];
 
-  const selectTab = (tabId: string) => {
+  // Finish both editors before navigating away from the split note surface.
+  // This keeps transient split layout classes from wrapping New Tab or Settings.
+  const flushAndCloseSplitForNavigation = async (): Promise<boolean> => {
+    if (!splitNoteId) return true;
+    try {
+      await Promise.all([
+        flushNow(),
+        splitNoteFlushRef.current?.() ?? Promise.resolve(),
+      ]);
+      setSplitNoteId(null);
+      return true;
+    } catch (error) {
+      setNoteActionError(error instanceof Error ? error.message : "Could not save both notes.");
+      return false;
+    }
+  };
+
+  const selectTab = async (tabId: string) => {
+    if (tabId !== "note" && !(await flushAndCloseSplitForNavigation())) return;
     setTabState((current) =>
       current.openTabs.includes(tabId) ? { ...current, activeTab: tabId } : current,
     );
   };
 
-  const openNewTab = () => {
+  const openNewTab = async () => {
+    if (!(await flushAndCloseSplitForNavigation())) return;
     setTabState((current) => {
       const id = "new-tab-" + current.nextNewTabId;
       return {
@@ -302,7 +321,8 @@ export function App() {
     setUiAccentColor(normalized);
   };
 
-  const openSettingsTab = (section: "general" | "recycle-bin" | "replication" = "general") => {
+  const openSettingsTab = async (section: "general" | "recycle-bin" | "replication" = "general") => {
+    if (!(await flushAndCloseSplitForNavigation())) return;
     setSettingsInitialSection(section);
     setTabState((current) => ({
       ...current,
@@ -321,7 +341,7 @@ export function App() {
       await flushNow();
       await window.kos.deleteNote(note.id);
       await reloadNote();
-      openSettingsTab("recycle-bin");
+      await openSettingsTab("recycle-bin");
     } catch (cause) {
       setNoteActionError(cause instanceof Error ? cause.message : "Could not delete this note.");
     } finally {
@@ -338,7 +358,8 @@ export function App() {
     }));
   };
 
-  const closeTab = (tabId: string) => {
+  const closeTab = async (tabId: string) => {
+    if (tabId === "note" && !(await flushAndCloseSplitForNavigation())) return;
     setTabState((current) => {
       if (!current.openTabs.includes(tabId)) return current;
       const openTabs = current.openTabs.filter((openTab) => openTab !== tabId);
