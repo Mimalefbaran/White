@@ -619,6 +619,29 @@ function findPermanentPendingFailures(
       }
     } else if (event.type === "item.version_added" || event.type === "item.version_recovered") {
       const { itemId, version } = event.payload;
+      if (event.type === "item.version_recovered" && event.payload.resolvesRecoveryEventId) {
+        const dependencyId = event.payload.resolvesRecoveryEventId;
+        const projected = storage.getRecoveredRemoteEvent(dependencyId);
+        const pendingDependency = pending.find((candidate) => candidate.eventId === dependencyId);
+        const committedDependency = storage.getEventById(dependencyId);
+        const dependencyEvent = pendingDependency ?? committedDependency;
+        if (projected) {
+          if (projected.sourceRejectedEventId !== event.payload.sourceRejectedEventId ||
+              projected.itemId !== itemId || projected.resolvesRecoveryEventId !== null) {
+            reject(event, "reconciliation target must be an original recovery branch for the same source event and item");
+          }
+        } else if (dependencyEvent) {
+          if (dependencyEvent.type !== "item.version_recovered" ||
+              dependencyEvent.payload.sourceRejectedEventId !== event.payload.sourceRejectedEventId ||
+              dependencyEvent.payload.itemId !== itemId ||
+              dependencyEvent.payload.resolvesRecoveryEventId !== undefined) {
+            reject(event, "reconciliation dependency is not an original recovery branch for the same source event and item");
+          }
+        }
+        if (dependencyId === event.eventId) {
+          reject(event, "reconciliation event cannot reference itself");
+        }
+      }
       if (storage.getVersion(version.versionId) || quarantinedVersionIds.has(version.versionId)) {
         reject(event, `versionId is already committed or quarantined: ${version.versionId}`);
       }
