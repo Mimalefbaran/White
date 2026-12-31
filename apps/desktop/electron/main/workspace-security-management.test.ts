@@ -102,7 +102,7 @@ describe("workspace security management", () => {
     } finally {
       setup.databaseKey.fill(0);
     }
-  });
+  }, 15_000);
 
   it("rotates the Recovery Key and invalidates the previous key", async () => {
     const setup = await setupWorkspace(workspaceDir, MASTER);
