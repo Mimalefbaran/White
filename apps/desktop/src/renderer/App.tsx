@@ -338,6 +338,30 @@ export function App() {
     setImages(updated);
   };
 
+  const replaceImage = async (imageId: string, file: File) => {
+    setImageError(null);
+    try {
+      const prepared = await preparePageImage(file);
+      const current = imagesRef.current.find((image) => image.id === imageId);
+      if (!current) return;
+      // Keep the existing frame and layout; only replace its source metadata.
+      updateImage({
+        ...current,
+        src: prepared.src,
+        alt: prepared.alt,
+        crop: undefined,
+        rotation: 0,
+        flipX: false,
+        flipY: false,
+      });
+      imageNaturalSizesRef.current.delete(imageId);
+      setCroppingImageId(null);
+      setSelectedImageId(imageId);
+    } catch (error) {
+      setImageError(error instanceof Error ? error.message : "Could not replace this image.");
+    }
+  };
+
   const removeImage = (id: string) => {
     const current = imagesRef.current;
     const index = current.findIndex((image) => image.id === id);
@@ -787,6 +811,7 @@ export function App() {
               onDuplicate={() => duplicateImage(image.id)}
               onCopy={() => copyImage(image.id)}
               onPaste={() => pasteImage(image.id)}
+              onReplace={(file) => { void replaceImage(image.id, file); }}
               onBannerAction={(banner) => setImageBanner(image.id, banner)}
               onMoveStart={beginPageImageMove}
               onMovePosition={updatePageImageSnapTarget}
