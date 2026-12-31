@@ -44,6 +44,15 @@ export function registerNoteIpc(core: Core, trustedContents: () => WebContents |
     return openNote(core, requestedId as string | undefined);
   });
 
+  ipcMain.handle(IPC.createNote, (e) => {
+    if (!trusted(e)) throw new Error("Untrusted sender");
+    const created = core.capture.createNote({
+      title: "Untitled",
+      doc: { type: "doc", content: [{ type: "paragraph" }] },
+    });
+    return { id: created.id, title: created.title, updatedHlc: created.updatedHlc };
+  });
+
   ipcMain.handle(IPC.listNotes, (e) => {
     if (!trusted(e)) throw new Error("Untrusted sender");
     return core.capture.listNoteSummaries();
