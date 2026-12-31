@@ -1765,7 +1765,8 @@ await step("page images remain visible and selectable when placed after a table"
     });
     assert.deepEqual(closeButtonSize, [32, 32], "Tab close buttons have 32x32 hit targets");
 
-    const hoverTarget = controls[1];
+    // Search now opens a dialog on click; use a non-activating control for press-state measurement.
+    const hoverTarget = controls[0];
     await hoverTarget.hover();
     await win.waitForTimeout(150);
     const hover = await hoverTarget.evaluate((element) => {
