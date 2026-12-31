@@ -96,6 +96,7 @@ interface RecoveredRemoteEventRow {
   parent_version_id: string;
   hlc: string;
   resolves_recovery_event_id: string | null;
+  resolution_note: string | null;
 }
 
 function rawEventFromRow(row: PendingEventRow): RawEvent {
@@ -280,6 +281,7 @@ export class SqliteStorage implements StoragePort {
       parentVersionId: row.parent_version_id,
       hlc: row.hlc,
       resolvesRecoveryEventId: row.resolves_recovery_event_id,
+      resolutionNote: row.resolution_note,
     }));
   }
 
@@ -455,6 +457,7 @@ export class SqliteStorage implements StoragePort {
             version.parentVersionId,
             e.hlc,
             e.payload.resolvesRecoveryEventId ?? null,
+            e.payload.resolutionNote ?? null,
           );
         }
         return;
@@ -592,7 +595,7 @@ function prepare(db: Db) {
       "SELECT * FROM recovered_remote_events WHERE source_rejected_event_id = ? ORDER BY hlc ASC, recovery_event_id ASC",
     ),
     insertRecoveredRemoteEvent: db.prepare(
-      "INSERT INTO recovered_remote_events (source_rejected_event_id, recovery_event_id, item_id, source_version_id, version_id, parent_version_id, hlc, resolves_recovery_event_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO recovered_remote_events (source_rejected_event_id, recovery_event_id, item_id, source_version_id, version_id, parent_version_id, hlc, resolves_recovery_event_id, resolution_note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     ),
     maxHlc: db.prepare(`SELECT MAX(hlc) AS m FROM (
       SELECT hlc FROM events
