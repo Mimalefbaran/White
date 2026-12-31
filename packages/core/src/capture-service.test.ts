@@ -274,6 +274,19 @@ describe("CaptureService", () => {
     expect(storage.listVersions(note.id)).toHaveLength(1);
     expect(fold(storage.readEvents(0)).items[note.id]!.deletedHlc).toBe(deleted.deletedHlc);
     expect(() => core.capture.saveNote(note.id, { title: "resurrect", doc: doc("no") })).toThrow(/deleted/);
+    expect(core.capture.listTrashNotes()).toEqual([{ id: note.id, title: "To delete", deletedHlc: deleted.deletedHlc! }]);
+
+    expect(core.capture.restoreNote(note.id)).toBe(true);
+    const restored = storage.getItem(note.id)!;
+    expect(restored.deletedHlc).toBeNull();
+    expect(restored.lifecycleHlc).toBe(storage.maxHlc());
+    expect(core.capture.getNote(note.id)?.title).toBe("To delete");
+    expect(core.capture.listTrashNotes()).toEqual([]);
+    expect(core.capture.restoreNote(note.id)).toBe(false);
+    expect(storage.readEvents(0).map((event) => event.type)).toEqual([
+      "item.created", "item.deleted", "item.restored",
+    ]);
+    expect(fold(storage.readEvents(0)).items[note.id]!.deletedHlc).toBeNull();
   });
 
   it("lists live notes oldest first", () => {
