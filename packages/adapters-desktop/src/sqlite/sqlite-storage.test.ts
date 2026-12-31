@@ -6,7 +6,7 @@ import { join } from "node:path";
 import Database from "better-sqlite3-multiple-ciphers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { storageContract } from "@kos/ports/contract";
-import { createHlcClock, createUuidV7Generator, type DomainEvent } from "@kos/domain";
+import { blake3Hex, createHlcClock, createUuidV7Generator, type DomainEvent } from "@kos/domain";
 import { ContentAddressedBlobStore } from "./blob-store.js";
 import { SqliteStorage } from "./sqlite-storage.js";
 import { CORE_DB_MIGRATIONS, LATEST_CORE_DB_VERSION, type Migration } from "./migrations.js";
@@ -34,6 +34,109 @@ describe("SqliteStorage: content-addressed blobs", () => {
     const reopened = SqliteStorage.open({ path, blobDir });
     expect(reopened.getBlob(hash)).toEqual({ mediaType: "image/webp", bytes });
     reopened.close();
+  });
+
+  it("reclaims crash-created orphan blobs while retaining committed, pending and quarantined references", () => {
+    const path = join(dir, "core.db");
+    const blobDir = join(dir, "blobs");
+    let now = 1_800_000_000_000;
+    const ids = createUuidV7Generator({ nowMs: () => now++, randomBytes });
+    const workspaceId = ids();
+    const deviceId = ids();
+    const clock = createHlcClock(deviceId, () => now++);
+    const storage = SqliteStorage.open({ path, blobDir });
+
+    const put = (value: number) => storage.putBlob(new Uint8Array([82, 73, 70, 70, value, 0, 0, 0, 87, 69, 66, 80]), "image/webp");
+    const committedHash = put(1);
+    const pendingHash = put(2);
+    const rejectedHash = put(3);
+    const orphanHash = put(4);
+    const bodyRef = (hash: string, title: string) => JSON.stringify({
+      title,
+      doc: { type: "doc", content: [] },
+      images: [{ id: title, src: "blob:" + hash }],
+    });
+
+    const committedBody = bodyRef(committedHash, "committed");
+    const itemId = ids();
+    const committed: DomainEvent = {
+      eventId: ids(),
+      workspaceId,
+      deviceId,
+      hlc: clock.tick(),
+      actor: "user",
+      type: "item.created",
+      schemaVersion: 1,
+      payload: {
+        itemId,
+        kind: "note",
+        version: {
+          versionId: ids(),
+          contentHash: blake3Hex(committedBody),
+          bodyRef: committedBody,
+          parentVersionId: null,
+        },
+      },
+    };
+    storage.commit([committed]);
+
+    const makePendingVersion = (hash: string, title: string, itemId: string): DomainEvent => {
+      const body = bodyRef(hash, title);
+      return {
+        eventId: ids(),
+        workspaceId,
+        deviceId,
+        hlc: clock.tick(),
+        actor: "user",
+        type: "item.version_added",
+        schemaVersion: 1,
+        payload: {
+          itemId,
+          version: {
+            versionId: ids(),
+            contentHash: blake3Hex(body),
+            bodyRef: body,
+            parentVersionId: ids(),
+          },
+        },
+      };
+    };
+    const pending = makePendingVersion(pendingHash, "pending", ids());
+    const rejected = makePendingVersion(rejectedHash, "rejected", ids());
+    storage.stageRemoteEvents([pending, rejected]);
+    expect(storage.rejectPendingRemoteEvents([{
+      eventId: rejected.eventId,
+      reason: "retained for corrective recovery",
+    }])).toBe(1);
+    storage.close();
+
+    // Simulates a process that had published a blob but exited before its event
+    // could be committed or staged. Reclamation runs only on the next activation.
+    const reopened = SqliteStorage.open({ path, blobDir });
+    expect(reopened.pruneUnreferencedBlobs()).toBe(1);
+    expect(readdirSync(blobDir).sort()).toEqual(
+      [committedHash, pendingHash, rejectedHash].sort(),
+    );
+    expect(reopened.getBlob(committedHash)?.bytes).toBeDefined();
+    expect(reopened.getBlob(pendingHash)?.bytes).toBeDefined();
+    expect(reopened.getBlob(rejectedHash)?.bytes).toBeDefined();
+    expect(reopened.getBlob(orphanHash)).toBeUndefined();
+    reopened.close();
+  });
+
+  it("fails closed when a quarantined payload cannot be decoded", () => {
+    const path = join(dir, "core.db");
+    const blobDir = join(dir, "blobs");
+    const storage = SqliteStorage.open({ path, blobDir });
+    const orphanHash = storage.putBlob(new Uint8Array([82, 73, 70, 70, 9, 0, 0, 0, 87, 69, 66, 80]), "image/webp");
+    storage.unsafeRawHandle().prepare(
+      "INSERT INTO rejected_remote_events (event_id, workspace_id, device_id, hlc, actor, type, schema_version, payload, rejection_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run("malformed-event", "workspace", "device", "hlc", "user", "item.version_added", 1,
+      Buffer.from("{"), "malformed durable payload");
+
+    expect(() => storage.pruneUnreferencedBlobs()).toThrow();
+    expect(storage.getBlob(orphanHash)).toBeDefined();
+    storage.close();
   });
 });
 
