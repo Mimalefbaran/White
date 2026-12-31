@@ -173,6 +173,48 @@ export function storageContract(name: string, make: () => StoragePort): void {
       s.close();
     });
 
+    it("rejects conflicting item identity reuse atomically", () => {
+      const s = make(); const b = builder();
+      const first = b.created("First") as Extract<DomainEvent, { type: "item.created" }>;
+      const second = b.created("Second") as Extract<DomainEvent, { type: "item.created" }>;
+      const collision: DomainEvent = {
+        ...second,
+        payload: { ...second.payload, itemId: first.payload.itemId },
+      };
+
+      expect(() => s.commit([first, collision])).toThrow();
+      expect(s.readEvents(0)).toHaveLength(0);
+      expect(s.listItems()).toHaveLength(0);
+      expect(s.listVersions(first.payload.itemId)).toHaveLength(0);
+
+      expect(s.commit([first])).toEqual({ appended: 1, duplicates: 0 });
+      s.close();
+    });
+
+    it("rejects conflicting version identity reuse atomically", () => {
+      const s = make(); const b = builder();
+      const first = b.created("First") as Extract<DomainEvent, { type: "item.created" }>;
+      const second = b.created("Second") as Extract<DomainEvent, { type: "item.created" }>;
+      const collision: DomainEvent = {
+        ...second,
+        payload: {
+          ...second.payload,
+          version: {
+            ...second.payload.version,
+            versionId: first.payload.version.versionId,
+          },
+        },
+      };
+
+      expect(() => s.commit([first, collision])).toThrow();
+      expect(s.readEvents(0)).toHaveLength(0);
+      expect(s.listItems()).toHaveLength(0);
+      expect(s.getVersion(first.payload.version.versionId)).toBeUndefined();
+
+      expect(s.commit([first])).toEqual({ appended: 1, duplicates: 0 });
+      s.close();
+    });
+
     it("stages remote events idempotently and acknowledges them atomically with projection", () => {
       const s = make(); const b = builder();
       const event = b.created("Inbox");
