@@ -46,6 +46,7 @@ interface ItemRow {
   kind: ItemRecord["kind"];
   head_version_id: string;
   created_hlc: string;
+  lifecycle_hlc: string;
   deleted_hlc: string | null;
 }
 interface VersionRow {
@@ -76,6 +77,7 @@ const toItem = (r: ItemRow): ItemRecord => ({
   kind: r.kind,
   headVersionId: r.head_version_id,
   createdHlc: r.created_hlc,
+  lifecycleHlc: r.lifecycle_hlc,
   deletedHlc: r.deleted_hlc,
 });
 const toVersion = (r: VersionRow): VersionRecord => ({
@@ -184,7 +186,7 @@ export class SqliteStorage implements StoragePort {
     switch (e.type) {
       case "item.created": {
         const { itemId, kind, version } = e.payload;
-        this.stmts.insertItem.run(itemId, e.workspaceId, kind, version.versionId, e.hlc);
+        this.stmts.insertItem.run(itemId, e.workspaceId, kind, version.versionId, e.hlc, e.hlc);
         this.insertVersion(e, itemId, version);
         this.promoteHead(itemId, version.versionId, e.hlc);
         return;
@@ -198,13 +200,14 @@ export class SqliteStorage implements StoragePort {
         this.promoteHead(itemId, version.versionId, e.hlc);
         return;
       }
-      case "item.deleted": {
+      case "item.deleted":
+      case "item.restored": {
         const { itemId } = e.payload;
         const item = this.stmts.getItem.get(itemId) as ItemRow | undefined;
-        if (!item) throw new Error(`item.deleted for unknown item ${itemId}`);
+        if (!item) throw new Error(`${e.type} for unknown item ${itemId}`);
         if (item.workspace_id !== e.workspaceId) throw new Error("Cross-workspace event rejected");
-        if (item.deleted_hlc === null || compareHlc(e.hlc, item.deleted_hlc) > 0) {
-          this.stmts.setDeleted.run(e.hlc, itemId);
+        if (compareHlc(e.hlc, item.lifecycle_hlc) > 0) {
+          this.stmts.setLifecycle.run(e.hlc, e.type === "item.deleted" ? e.hlc : null, itemId);
         }
         return;
       }
@@ -291,13 +294,13 @@ function prepare(db: Db) {
       "INSERT OR IGNORE INTO events (event_id, workspace_id, device_id, hlc, actor, type, schema_version, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     ),
     insertItem: db.prepare(
-      "INSERT OR IGNORE INTO items (id, workspace_id, kind, head_version_id, created_hlc) VALUES (?, ?, ?, ?, ?)",
+      "INSERT OR IGNORE INTO items (id, workspace_id, kind, head_version_id, created_hlc, lifecycle_hlc) VALUES (?, ?, ?, ?, ?, ?)",
     ),
     insertVersion: db.prepare(
       "INSERT OR IGNORE INTO item_versions (id, item_id, workspace_id, content_hash, body_ref, author_device_id, hlc, parent_version_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     ),
     setHead: db.prepare("UPDATE items SET head_version_id = ? WHERE id = ?"),
-    setDeleted: db.prepare("UPDATE items SET deleted_hlc = ? WHERE id = ?"),
+    setLifecycle: db.prepare("UPDATE items SET lifecycle_hlc = ?, deleted_hlc = ? WHERE id = ?"),
     getItem: db.prepare("SELECT * FROM items WHERE id = ?"),
     getVersion: db.prepare("SELECT * FROM item_versions WHERE id = ?"),
     listItems: db.prepare("SELECT * FROM items ORDER BY created_hlc ASC"),
