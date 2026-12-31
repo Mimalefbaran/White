@@ -240,6 +240,25 @@ export class ContentAddressedBlobStore {
       .sort();
   }
 
+  /**
+   * Removes content-addressed files that are not reachable from durable
+   * workspace records. Call only while the application owns the workspace's
+   * single-instance lock and no writer can be publishing blobs concurrently.
+   */
+  removeUnreferenced(referencedHashes: ReadonlySet<string>): string[] {
+    if (!this.directory) return [];
+
+    const removed: string[] = [];
+    for (const hash of this.listHashes()) {
+      if (referencedHashes.has(hash)) continue;
+      unlinkSync(join(this.directory, hash));
+      this.verified.delete(hash);
+      removed.push(hash);
+    }
+    if (removed.length > 0) this.syncDirectory();
+    return removed;
+  }
+
   /** Zeroes the derived encryption key held by this store instance. */
   close(): void {
     this.encryptionKey?.fill(0);
