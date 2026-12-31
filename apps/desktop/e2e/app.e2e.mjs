@@ -4667,7 +4667,7 @@ await step("page images remain visible and selectable when placed after a table"
       require: typeof require,
     }));
     assert.deepEqual(info.keys, [
-      "deleteNote", "flushDone", "flushFailed", "listTrash",
+      "createNote", "deleteNote", "flushDone", "flushFailed", "listNotes", "listTrash",
       "onFlushRequest", "openNote", "paste", "replication", "restoreNote", "saveNote", "security",
     ]);
     assert.deepEqual(info.replicationKeys, [
@@ -6790,6 +6790,39 @@ Quisque rutrum.`;
   await win.waitForSelector(".note-body", { timeout: 30_000 });
   assert.equal(await win.locator(".security-screen").count(), 0,
     "A workspace without passphrase protection opens its note after restart");
+
+  await step("split view opens a second independent note, edits it and persists both panes", async () => {
+    const originalNotes = await win.evaluate(() => window.kos.listNotes());
+    assert.ok(originalNotes.length >= 1, "The workspace has its primary note");
+    await win.getByRole("button", { name: "Toggle split view" }).click();
+    await win.waitForSelector(".split-note-pane[data-split-note-id]");
+    await win.waitForFunction(() => document.querySelectorAll(".note-body").length === 2);
+
+    const splitPane = win.locator(".split-note-pane");
+    const secondNoteId = await splitPane.getAttribute("data-split-note-id");
+    assert.ok(secondNoteId, "The split pane is bound to a distinct note id");
+    assert.notEqual(secondNoteId, originalNotes[0]?.id, "The split pane never aliases the primary note");
+    assert.equal(await splitPane.locator(".note-body").count(), 1, "The second pane owns a separate editor");
+
+    await splitPane.getByRole("textbox", { name: "Second note title" }).fill("Split view note");
+    const secondEditor = splitPane.locator(".note-body");
+    await secondEditor.click();
+    await win.keyboard.press("ControlOrMeta+A");
+    await win.keyboard.type("Independent content in the second pane.");
+    await splitPane.getByRole("button", { name: "Close split view" }).click();
+    await win.waitForSelector(".split-note-pane", { state: "detached" });
+
+    const saved = await win.evaluate((id) => window.kos.openNote(id), secondNoteId);
+    assert.equal(saved.title, "Split view note", "The second pane title is persisted independently");
+    const savedText = (saved.doc.content ?? []).flatMap((node) => node.content ?? [])
+      .map((node) => node.text ?? "").join("");
+    assert.ok(savedText.includes("Independent content in the second pane."),
+      "The second pane document is persisted independently");
+    const afterNotes = await win.evaluate(() => window.kos.listNotes());
+    assert.equal(afterNotes.length, originalNotes.length + 1, "Creating a split note appends one live note");
+    assert.ok(afterNotes.some((item) => item.id === secondNoteId && item.title === "Split view note"));
+  });
+
   await closeApp();
   console.log(`\\n${steps.length} end-to-end checks passed`);
 } catch (error) {
