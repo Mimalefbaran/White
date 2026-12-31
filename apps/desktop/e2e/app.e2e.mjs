@@ -5343,16 +5343,17 @@ try {
       await win.keyboard.press("Shift+ArrowLeft");
     }
     await win.keyboard.press("Backspace");
-    // Wait for the final restored position, not merely the intermediate
+    // Wait for the final original position, not merely the intermediate
     // movement caused by joining the paragraphs before the selected prefix
-    // is removed. This avoids reading a valid in-between layout frame.
-    await win.waitForFunction(({ previousTop, expectedTop }) => {
+    // is removed. The proximity check alone proves that the temporary
+    // paragraph is gone; combining it with another delta threshold can make
+    // the two assertions contradictory near their boundary.
+    await win.waitForFunction((expectedTop) => {
       const card = document.querySelector(".note-comments__card");
       if (!(card instanceof HTMLElement)) return false;
       const currentTop = Number.parseFloat(card.style.top || "0");
-      return currentTop < previousTop - 12 &&
-        Math.abs(currentTop - expectedTop) < 3;
-    }, { previousTop: shiftedCommentTop, expectedTop: originalCommentTop });
+      return Math.abs(currentTop - expectedTop) < 3;
+    }, originalCommentTop);
     const restoredCommentTop = await cardTop();
     assert.ok(Math.abs(restoredCommentTop - originalCommentTop) < 3,
       "Deleting the preceding paragraph moves the comment card back with its text");
