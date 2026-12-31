@@ -458,7 +458,7 @@ export function storageContract(name: string, make: () => StoragePort): void {
         first.payload.itemId,
         first.payload.version.versionId,
         recovery.eventId,
-        b.newId(),
+        sourceVersionId,
       );
       expect(() => s.commit([wrongParent])).toThrow(/direct child/);
       expect(s.getEventById(wrongParent.eventId)).toBeUndefined();
