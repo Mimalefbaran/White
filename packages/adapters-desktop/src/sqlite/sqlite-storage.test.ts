@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
@@ -6,6 +6,7 @@ import Database from "better-sqlite3-multiple-ciphers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { storageContract } from "@kos/ports/contract";
 import { createHlcClock, createUuidV7Generator, type DomainEvent } from "@kos/domain";
+import { ContentAddressedBlobStore } from "./blob-store.js";
 import { SqliteStorage } from "./sqlite-storage.js";
 import { CORE_DB_MIGRATIONS, LATEST_CORE_DB_VERSION, type Migration } from "./migrations.js";
 
@@ -32,6 +33,70 @@ describe("SqliteStorage: content-addressed blobs", () => {
     const reopened = SqliteStorage.open({ path, blobDir });
     expect(reopened.getBlob(hash)).toEqual({ mediaType: "image/webp", bytes });
     reopened.close();
+  });
+});
+
+describe("ContentAddressedBlobStore: interrupted atomic replacement recovery", () => {
+  let dir: string;
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "kos-blob-recovery-")); });
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+
+  it("restores the only backup and upgrades it when a process stops before publishing encrypted bytes", () => {
+    const key = randomBytes(32);
+    const bytes = new Uint8Array([82, 73, 70, 70, 7, 0, 0, 0, 87, 69, 66, 80, 1, 2, 3]);
+    const legacy = new ContentAddressedBlobStore(dir);
+    const hash = legacy.put(bytes, "image/webp");
+    legacy.close();
+
+    const target = join(dir, hash);
+    const backup = target + ".replace-deadbeef";
+    renameSync(target, backup);
+    const abandonedTemporary = join(dir, ".tmp-upgrade-" + hash + "-deadbeef");
+    writeFileSync(abandonedTemporary, Buffer.from("incomplete encrypted payload"));
+
+    const recovered = new ContentAddressedBlobStore(dir, key);
+    try {
+      expect(recovered.get(hash)).toEqual({ mediaType: "image/webp", bytes });
+      const encoded = readFileSync(target);
+      expect(encoded.subarray(0, 8).toString("ascii")).toBe("KOSBLOB2");
+      expect(readdirSync(dir)).toEqual([hash]);
+    } finally {
+      recovered.close();
+      key.fill(0);
+    }
+  });
+
+  it("keeps the published encrypted target and removes its stale plaintext backup", () => {
+    const key = randomBytes(32);
+    const bytes = new Uint8Array([82, 73, 70, 70, 8, 0, 0, 0, 87, 69, 66, 80, 4, 5, 6]);
+    const legacyDir = join(dir, "legacy");
+    const encryptedDir = join(dir, "encrypted");
+    mkdirSync(legacyDir);
+    mkdirSync(encryptedDir);
+
+    const legacy = new ContentAddressedBlobStore(legacyDir);
+    const hash = legacy.put(bytes, "image/webp");
+    legacy.close();
+
+    const encrypted = new ContentAddressedBlobStore(encryptedDir, key);
+    encrypted.put(bytes, "image/webp");
+    encrypted.close();
+
+    const target = join(dir, hash);
+    const backup = target + ".replace-cafebabe";
+    copyFileSync(join(encryptedDir, hash), target);
+    copyFileSync(join(legacyDir, hash), backup);
+    writeFileSync(join(dir, ".tmp-" + hash + "-deadbeef"), Buffer.from("abandoned write"));
+
+    const recovered = new ContentAddressedBlobStore(dir, key);
+    try {
+      expect(recovered.get(hash)).toEqual({ mediaType: "image/webp", bytes });
+      expect(readFileSync(target).subarray(0, 8).toString("ascii")).toBe("KOSBLOB2");
+      expect(readdirSync(dir)).toEqual([hash]);
+    } finally {
+      recovered.close();
+      key.fill(0);
+    }
   });
 });
 
