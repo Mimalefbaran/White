@@ -165,6 +165,14 @@ const COPY = {
     replicationReviewed: "Reviewed",
     replicationReviewedBy: "Reviewed by device",
     replicationReviewRecorded: "Review receipt recorded. The event remains quarantined.",
+    replicationRecoveryTitle: "Recover as a new version",
+    replicationRecoveryParent: "Attach recovered content to this existing version",
+    replicationRecoveryAction: "Create corrected version",
+    replicationRecoveryRecorded: "A new corrective version was appended. The quarantined source event remains unchanged.",
+    replicationRecoveryReceipt: "Recovered by new event",
+    replicationRecoverySource: "Source version",
+    replicationRecoveryVersion: "New version",
+    replicationRecoverySafety: "Recovery copies the preserved content into a new version linked to the selected valid parent. It does not edit or replay the quarantined event; the new event can replicate normally.",
     replicationSafetyNote: "Quarantined events remain preserved and are not rewritten or replayed automatically. Retry only rechecks events that are still waiting for dependencies.",
     accessibilityTitle: "Accessibility",
     accessibilityCopy: "Adjust the interface and reading experience to match your needs.",
@@ -282,6 +290,14 @@ const COPY = {
     replicationReviewed: "بررسی‌شده",
     replicationReviewedBy: "دستگاه بررسی‌کننده",
     replicationReviewRecorded: "رسید بررسی ثبت شد؛ رویداد همچنان در قرنطینه باقی می‌ماند.",
+    replicationRecoveryTitle: "بازیابی به‌صورت نسخهٔ جدید",
+    replicationRecoveryParent: "اتصال محتوای بازیابی‌شده به این نسخهٔ موجود",
+    replicationRecoveryAction: "ساخت نسخهٔ اصلاح‌شده",
+    replicationRecoveryRecorded: "نسخهٔ اصلاحی جدید به تاریخچه افزوده شد؛ رویداد قرنطینه‌شده بدون تغییر باقی ماند.",
+    replicationRecoveryReceipt: "بازیابی‌شده با رویداد جدید",
+    replicationRecoverySource: "نسخهٔ مبدأ",
+    replicationRecoveryVersion: "نسخهٔ جدید",
+    replicationRecoverySafety: "محتوای نگه‌داری‌شده در قالب نسخه‌ای تازه و متصل به والد معتبر انتخابی ثبت می‌شود. رویداد قرنطینه‌شده ویرایش یا دوباره اجرا نمی‌شود؛ رویداد جدید قابلیت همگام‌سازی دارد.",
     replicationSafetyNote: "رویدادهای قرنطینه‌شده نگه‌داری می‌شوند و به‌صورت خودکار بازنویسی یا اجرا نمی‌شوند. تلاش دوباره فقط رویدادهای منتظر پیش‌نیاز را بررسی می‌کند.",
     accessibilityTitle: "دسترس‌پذیری",
     accessibilityCopy: "ظاهر رابط و تجربهٔ خواندن را متناسب با نیاز خود تنظیم کنید.",
@@ -446,6 +462,7 @@ export function SecuritySettings({
   const [replicationError, setReplicationError] = useState("");
   const [replicationMessage, setReplicationMessage] = useState("");
   const [replicationReviewNotes, setReplicationReviewNotes] = useState<Record<string, string>>({});
+  const [replicationRecoveryParents, setReplicationRecoveryParents] = useState<Record<string, string>>({});
 
   const refreshReplicationDiagnostics = async (): Promise<void> => {
     setReplicationBusy(true);
@@ -470,6 +487,32 @@ export function SecuritySettings({
       setReplicationDiagnostics(await window.kos.replication.getDiagnostics());
       setReplicationReviewNotes((current) => ({ ...current, [eventId]: "" }));
       setReplicationMessage(t.replicationReviewRecorded);
+    } catch (cause) {
+      setReplicationError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setReplicationBusy(false);
+    }
+  };
+
+  const recoverRejectedVersion = async (
+    sourceRejectedEventId: string,
+    availableParentVersionId: string,
+  ): Promise<void> => {
+    setReplicationBusy(true);
+    setReplicationError("");
+    setReplicationMessage("");
+    try {
+      const result = await window.kos.replication.recoverRejectedVersion(
+        sourceRejectedEventId,
+        availableParentVersionId,
+      );
+      setReplicationDiagnostics(await window.kos.replication.getDiagnostics());
+      setReplicationMessage(`${t.replicationRecoveryRecorded} (${result.versionId})`);
+      setReplicationRecoveryParents((current) => {
+        const next = { ...current };
+        delete next[sourceRejectedEventId];
+        return next;
+      });
     } catch (cause) {
       setReplicationError(cause instanceof Error ? cause.message : t.error);
     } finally {
@@ -1005,6 +1048,49 @@ export function SecuritySettings({
                               <dd>{item.reason}</dd>
                             </div>
                           </dl>
+                          {item.recovery ? (
+                            <div className="security-settings__replication-recovery" data-testid={`replication-recovery-receipt-${item.eventId}`}>
+                              <strong>{t.replicationRecoveryReceipt}</strong>
+                              <span>{t.replicationRecoveryVersion}: <code>{item.recovery.versionId}</code></span>
+                              <span>{t.replicationRecoveryParent}: <code>{item.recovery.parentVersionId}</code></span>
+                              <time dateTime={item.recovery.hlc}>{item.recovery.hlc}</time>
+                            </div>
+                          ) : item.recoveryCandidates.length > 0 ? (
+                            <div className="security-settings__replication-recovery-form">
+                              <strong>{t.replicationRecoveryTitle}</strong>
+                              <label>
+                                <span>{t.replicationRecoveryParent}</span>
+                                <select
+                                  data-testid={`replication-recovery-parent-${item.eventId}`}
+                                  value={replicationRecoveryParents[item.eventId] ?? item.recoveryCandidates[0]!.versionId}
+                                  disabled={replicationBusy}
+                                  onChange={(event) => setReplicationRecoveryParents((current) => ({
+                                    ...current,
+                                    [item.eventId]: event.target.value,
+                                  }))}
+                                >
+                                  {item.recoveryCandidates.map((candidate) => (
+                                    <option key={candidate.versionId} value={candidate.versionId}>
+                                      {candidate.hlc} — {candidate.versionId}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              <button
+                                type="button"
+                                className="security-settings__secondary"
+                                data-testid={`replication-recover-${item.eventId}`}
+                                disabled={replicationBusy}
+                                onClick={() => void recoverRejectedVersion(
+                                  item.eventId,
+                                  replicationRecoveryParents[item.eventId] ?? item.recoveryCandidates[0]!.versionId,
+                                )}
+                              >
+                                {t.replicationRecoveryAction}
+                              </button>
+                              <p>{t.replicationRecoverySafety}</p>
+                            </div>
+                          ) : null}
                           {item.review ? (
                             <div className="security-settings__replication-review" data-testid={`replication-review-receipt-${item.eventId}`}>
                               <strong>{t.replicationReviewed}</strong>
