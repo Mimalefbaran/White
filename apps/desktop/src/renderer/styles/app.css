@@ -738,3 +738,34 @@
     transition-delay: 0s;
   }
 }
+
+
+.note-move-to-trash {
+  flex: 0 0 auto;
+  min-height: 30px;
+  margin-inline-start: auto;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--fg-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.note-move-to-trash:hover:not(:disabled),
+.note-move-to-trash:focus-visible {
+  color: var(--fg);
+  background: var(--surface-hover);
+}
+
+.note-move-to-trash:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.note-action-error {
+  max-width: 220px;
+  color: var(--danger, #dc7777);
+  font-size: 10px;
+  line-height: 14px;
+}
