@@ -5,6 +5,7 @@ import { IPC, type KosBridge } from "../../src/shared/ipc";
 const bridge: KosBridge = {
   paste: (plainText) => ipcRenderer.invoke(IPC.paste, plainText),
   openNote: (noteId) => ipcRenderer.invoke(IPC.openNote, noteId),
+  listNotes: () => ipcRenderer.invoke(IPC.listNotes),
   saveNote: (request) => ipcRenderer.invoke(IPC.saveNote, request),
   deleteNote: (noteId) => ipcRenderer.invoke(IPC.deleteNote, noteId),
   listTrash: () => ipcRenderer.invoke(IPC.listTrash),
