@@ -3,6 +3,7 @@ import Database from "better-sqlite3-multiple-ciphers";
 import { dirname, join } from "node:path";
 import { ContentAddressedBlobStore } from "./blob-store.js";
 import {
+  canonicalEventJson,
   canonicalJson,
   compareHlc,
   parseEvent,
@@ -187,7 +188,8 @@ export class SqliteStorage implements StoragePort {
           schemaVersion: existing.schema_version,
           payload: JSON.parse(existing.payload.toString("utf8")) as unknown,
         };
-        if (canonicalJson(previous) !== canonicalJson(e)) {
+        const previousEvent = parseEvent(previous);
+        if (canonicalEventJson(previousEvent) !== canonicalEventJson(e)) {
           throw new Error(`Conflicting eventId: ${e.eventId}`);
         }
         duplicates += 1;
