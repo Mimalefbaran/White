@@ -346,6 +346,69 @@ describe("SqliteStorage: encrypted file support", () => {
     key.fill(0);
   });
 
+  it("recovers committed and uncommitted encrypted WAL frames after abrupt process exit", () => {
+    const path = join(dir, "encrypted-crash.db");
+    const key = randomBytes(32);
+    const initial = SqliteStorage.open({ path, snapshotDir: dir, encryptionKey: key });
+    initial.writeMeta("baseline", "encrypted");
+    initial.close();
+
+    const databaseModule = import.meta.resolve("better-sqlite3-multiple-ciphers");
+    const exitEncryptedProcess = (transaction: string) => {
+      const script = `
+        import Database from ${JSON.stringify(databaseModule)};
+        const db = new Database(${JSON.stringify(path)});
+        db.pragma("cipher = 'chacha20'");
+        const key = Buffer.from(${JSON.stringify(key.toString("hex"))}, "hex");
+        try {
+          db.key(key);
+        } finally {
+          key.fill(0);
+        }
+        db.prepare("SELECT name FROM sqlite_master LIMIT 1").all();
+        db.pragma("journal_mode = WAL");
+        db.pragma("synchronous = FULL");
+        ${transaction}
+        process.exit(0);
+      `;
+      const child = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+        cwd: process.cwd(),
+        encoding: "utf8",
+        timeout: 15_000,
+      });
+      if (child.error) throw child.error;
+      expect(child.status, child.stderr || child.stdout).toBe(0);
+    };
+
+    try {
+      exitEncryptedProcess(`
+        db.exec("BEGIN IMMEDIATE");
+        db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run("encrypted-crash-uncommitted", "must-rollback");
+      `);
+      const afterRollback = SqliteStorage.open({ path, snapshotDir: dir, encryptionKey: key });
+      expect(afterRollback.readMeta("encrypted-crash-uncommitted")).toBeUndefined();
+      afterRollback.close();
+
+      exitEncryptedProcess(`
+        db.exec("BEGIN IMMEDIATE");
+        db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run("encrypted-crash-committed", "durable-after-process-exit");
+        db.exec("COMMIT");
+      `);
+
+      const walPath = path + "-wal";
+      expect(existsSync(walPath)).toBe(true);
+      expect(statSync(walPath).size).toBeGreaterThan(0);
+
+      const recovered = SqliteStorage.open({ path, snapshotDir: dir, encryptionKey: key });
+      expect(recovered.readMeta("baseline")).toBe("encrypted");
+      expect(recovered.readMeta("encrypted-crash-committed")).toBe("durable-after-process-exit");
+      expect(recovered.readMeta("encrypted-crash-uncommitted")).toBeUndefined();
+      recovered.close();
+    } finally {
+      key.fill(0);
+    }
+  });
+
   it("keeps encrypted migration snapshots encrypted and readable with the same key", async () => {
     const path = join(dir, "core.db");
     const key = randomBytes(32);
