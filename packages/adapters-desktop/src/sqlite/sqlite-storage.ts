@@ -406,10 +406,10 @@ function prepare(db: Db) {
       "INSERT INTO events (event_id, workspace_id, device_id, hlc, actor, type, schema_version, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     ),
     insertItem: db.prepare(
-      "INSERT OR IGNORE INTO items (id, workspace_id, kind, head_version_id, created_hlc, lifecycle_hlc) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO items (id, workspace_id, kind, head_version_id, created_hlc, lifecycle_hlc) VALUES (?, ?, ?, ?, ?, ?)",
     ),
     insertVersion: db.prepare(
-      "INSERT OR IGNORE INTO item_versions (id, item_id, workspace_id, content_hash, body_ref, author_device_id, hlc, parent_version_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO item_versions (id, item_id, workspace_id, content_hash, body_ref, author_device_id, hlc, parent_version_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     ),
     setHead: db.prepare("UPDATE items SET head_version_id = ? WHERE id = ?"),
     setLifecycle: db.prepare("UPDATE items SET lifecycle_hlc = ?, deleted_hlc = ? WHERE id = ?"),
