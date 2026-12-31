@@ -58,6 +58,7 @@ interface WorkspaceVault {
 }
 
 export type WorkspaceSecurityStatus =
+  | { state: "unprotected"; hasExistingWorkspace: boolean }
   | { state: "setup-required"; hasExistingWorkspace: boolean }
   | { state: "locked"; hasExistingWorkspace: boolean }
   | { state: "unlocked"; hasExistingWorkspace: boolean }
