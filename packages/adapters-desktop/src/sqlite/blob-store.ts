@@ -274,7 +274,7 @@ export class ContentAddressedBlobStore {
     let changed = false;
     for (const entry of entries) {
       if (!entry.isFile()) continue;
-      const backup = /^([0-9a-f]{64})\\.replace-[0-9a-f]+$/.exec(entry.name);
+      const backup = /^([0-9a-f]{64})\.replace-[0-9a-f]+$/.exec(entry.name);
       if (!backup) continue;
       const target = join(this.directory as string, backup[1] as string);
       const backupPath = join(this.directory as string, entry.name);
