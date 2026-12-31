@@ -1,13 +1,25 @@
 import { CalendarDays, CircleHelp, EllipsisVertical, Settings, Settings2, SquarePen } from "lucide-react";
 import { Glyph } from "./Glyph";
 
-export function LeftRail({ onSettings }: { onSettings: () => void }) {
+interface LeftRailProps {
+  onSettings: () => void;
+  onCalendarClick: () => void;
+  calendarActive: boolean;
+}
+
+export function LeftRail({ onSettings, onCalendarClick, calendarActive }: LeftRailProps) {
   return (
     <nav className="rail rail--left" aria-label="Workspace">
       <button type="button" className="icon-btn rail__btn" aria-label="Customize">
         <Glyph icon={Settings2} />
       </button>
-      <button type="button" className="icon-btn rail__btn" aria-label="Calendar">
+      <button
+        type="button"
+        className={"icon-btn rail__btn" + (calendarActive ? " rail__btn--active" : "")}
+        aria-label="Calendar"
+        aria-pressed={calendarActive}
+        onClick={onCalendarClick}
+      >
         <Glyph icon={CalendarDays} />
       </button>
       <button type="button" className="icon-btn rail__btn" aria-label="Help">
