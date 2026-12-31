@@ -27,6 +27,7 @@ import { goToNextCell, tableEditing } from "@tiptap/pm/tables";
 import { Fragment, Slice } from "@tiptap/pm/model";
 import { parseMarkdownDocumentWithTables } from "./markdown-table-paste";
 import { getNoteDirection } from "../note-direction";
+import { getExternalUrlForModifiedClick } from "../external-link";
 
 const newBlockId = createUuidV7Generator({
   nowMs: () => Date.now(),
@@ -232,7 +233,6 @@ const LinkMark = Mark.create({
     "a",
     mergeAttributes(HTMLAttributes, {
       class: "note-link",
-      target: "_blank",
       rel: "noopener noreferrer",
     }),
     0,
@@ -1020,6 +1020,26 @@ export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersi
     content: initialDoc,
     editable,
     editorProps: {
+      handleClick: (_view, event) => {
+        if (!(event instanceof MouseEvent) || (!event.ctrlKey && !event.metaKey)) return false;
+        const target = event.target;
+        if (!(target instanceof Element)) return false;
+        const anchor = target.closest<HTMLAnchorElement>("a[href]");
+        if (!anchor) return false;
+
+        const externalUrl = getExternalUrlForModifiedClick(
+          anchor.getAttribute("href"),
+          true,
+          window.location.href,
+        );
+        if (!externalUrl) return false;
+
+        event.preventDefault();
+        void window.kos.openExternalUrl(externalUrl).catch((error: unknown) => {
+          console.error("[external-link] Could not open link:", error);
+        });
+        return true;
+      },
       handlePaste: (view, event) => {
         const markdown = event.clipboardData?.getData("text/plain") ?? "";
         const content = parseMarkdownDocumentWithTables(markdown);
