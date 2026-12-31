@@ -1020,7 +1020,7 @@ export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersi
     content: initialDoc,
     editable,
     editorProps: {
-      handleClick: (_view, event) => {
+      handleClick: (_view, _position, event) => {
         if (!(event instanceof MouseEvent) || (!event.ctrlKey && !event.metaKey)) return false;
         const target = event.target;
         if (!(target instanceof Element)) return false;
