@@ -175,14 +175,32 @@ export class SqliteStorage implements StoragePort {
     let appended = 0;
     let duplicates = 0;
     for (const e of events) {
-      const res = this.stmts.insertEvent.run(
-        e.eventId, e.workspaceId, e.deviceId, e.hlc, e.actor, e.type, e.schemaVersion,
-        Buffer.from(canonicalJson(e.payload), "utf8"),
-      );
-      if (res.changes === 0) {
+      const existing = this.stmts.getEventById.get(e.eventId) as EventRow | undefined;
+      if (existing) {
+        const previous: RawEvent = {
+          eventId: existing.event_id,
+          workspaceId: existing.workspace_id,
+          deviceId: existing.device_id,
+          hlc: existing.hlc,
+          actor: existing.actor,
+          type: existing.type,
+          schemaVersion: existing.schema_version,
+          payload: JSON.parse(existing.payload.toString("utf8")) as unknown,
+        };
+        if (canonicalJson(previous) !== canonicalJson(e)) {
+          throw new Error(`Conflicting eventId: ${e.eventId}`);
+        }
         duplicates += 1;
         continue;
       }
+
+      // Do not use INSERT OR IGNORE here. The preflight above handles true
+      // idempotent retries; a concurrent uniqueness collision must fail and
+      // roll back rather than silently bypassing projection.
+      this.stmts.insertEvent.run(
+        e.eventId, e.workspaceId, e.deviceId, e.hlc, e.actor, e.type, e.schemaVersion,
+        Buffer.from(canonicalJson(e.payload), "utf8"),
+      );
       appended += 1;
       this.project(e);
     }
@@ -301,8 +319,9 @@ function prepare(db: Db) {
   return {
     getMeta: db.prepare("SELECT value FROM meta WHERE key = ?"),
     putMeta: db.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"),
+    getEventById: db.prepare("SELECT * FROM events WHERE event_id = ?"),
     insertEvent: db.prepare(
-      "INSERT OR IGNORE INTO events (event_id, workspace_id, device_id, hlc, actor, type, schema_version, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO events (event_id, workspace_id, device_id, hlc, actor, type, schema_version, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     ),
     insertItem: db.prepare(
       "INSERT OR IGNORE INTO items (id, workspace_id, kind, head_version_id, created_hlc, lifecycle_hlc) VALUES (?, ?, ?, ?, ?, ?)",
