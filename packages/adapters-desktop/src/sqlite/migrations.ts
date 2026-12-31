@@ -150,10 +150,10 @@ export const CORE_DB_MIGRATIONS: readonly Migration[] = [
     description: "index append-only corrective versions for quarantined remote events",
     up: `
       CREATE TABLE recovered_remote_events (
-        source_rejected_event_id TEXT PRIMARY KEY,
-        recovery_event_id        TEXT NOT NULL UNIQUE REFERENCES events (event_id) ON DELETE RESTRICT,
+        source_rejected_event_id TEXT NOT NULL,
+        recovery_event_id        TEXT PRIMARY KEY REFERENCES events (event_id) ON DELETE RESTRICT,
         item_id                  TEXT NOT NULL,
-        source_version_id         TEXT NOT NULL,
+        source_version_id        TEXT NOT NULL,
         version_id               TEXT NOT NULL UNIQUE,
         parent_version_id        TEXT NOT NULL,
         hlc                      TEXT NOT NULL
@@ -169,6 +169,9 @@ export const CORE_DB_MIGRATIONS: readonly Migration[] = [
 
       CREATE INDEX recovered_remote_events_item
         ON recovered_remote_events (item_id, hlc);
+
+      CREATE INDEX recovered_remote_events_source
+        ON recovered_remote_events (source_rejected_event_id, hlc, recovery_event_id);
     `,
   },
 ];

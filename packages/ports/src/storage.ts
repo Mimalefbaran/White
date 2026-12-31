@@ -109,8 +109,8 @@ export interface StoragePort {
   recordRejectedRemoteEventReview(eventId: string, reviewedByDeviceId: string, note?: string): void;
   /** Review receipts are ordered by their immutable recording time. */
   readRejectedRemoteEventReviews(): RejectedRemoteEventReview[];
-  /** Returns the corrective event projection for a quarantined source-event identity. */
-  getRecoveredRemoteEvent(sourceRejectedEventId: string): RecoveredRemoteEvent | undefined;
+  /** Corrective event projections for a quarantined source-event identity, ordered deterministically. */
+  listRecoveredRemoteEvents(sourceRejectedEventId: string): RecoveredRemoteEvent[];
 
   readEvents(afterSeq: number, limit?: number): StoredEvent[];
   /** Highest HLC in the event log, retryable inbox or rejection log, used to seed the local clock. */
