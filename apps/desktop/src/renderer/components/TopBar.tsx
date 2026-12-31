@@ -741,8 +741,8 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
                 key={tab.id}
                 {...tab}
                 active={tab.id === activeTab}
-                onSelect={tab.kind === "note" || tab.kind === "new-tab" || tab.kind === "settings" ? () => onSelectTab(tab.id) : undefined}
-                onClose={tab.kind === "note" || tab.kind === "new-tab" || tab.kind === "settings" ? () => onCloseTab(tab.id) : undefined}
+                onSelect={tab.kind === "note" || tab.kind === "new-tab" || tab.kind === "settings" || tab.kind === "trash" ? () => onSelectTab(tab.id) : undefined}
+                onClose={tab.kind === "note" || tab.kind === "new-tab" || tab.kind === "settings" || tab.kind === "trash" ? () => onCloseTab(tab.id) : undefined}
                 contextMenuOpen={contextMenu?.tabId === tab.id}
                 dragged={draggedTabId === tab.id}
                 dropPosition={dropTarget?.id === tab.id ? dropTarget.position : null}
