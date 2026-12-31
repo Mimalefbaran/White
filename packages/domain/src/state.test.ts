@@ -41,6 +41,11 @@ describe("fold", () => {
     expect(y).toEqual(x);
   });
 
+  it("rejects conflicting content that reuses an event identity", () => {
+    const collision: DomainEvent = { ...created, actor: "different-actor" };
+    expect(() => fold([created, collision])).toThrow(/Conflicting eventId/);
+  });
+
   it("keeps every version in history (concurrent edits are not lost)", () => {
     expect(Object.keys(fold([created, editA, editB]).items[id(10)]!.versions)).toHaveLength(3);
   });
