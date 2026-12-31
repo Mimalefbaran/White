@@ -46,13 +46,24 @@ export interface ItemVersionAddedPayload {
   version: VersionPayload;
 }
 
+export interface ItemVersionRecoveredPayload {
+  itemId: string;
+  /** The immutable identity of the quarantined source event. */
+  sourceRejectedEventId: string;
+  /** The version identity carried by that rejected source event. */
+  sourceVersionId: string;
+  /** A new version identity, linked to a valid parent chosen during recovery. */
+  version: VersionPayload;
+}
+
 export type ItemCreatedEvent = EventEnvelope<"item.created", ItemCreatedPayload>;
 export type ItemVersionAddedEvent = EventEnvelope<"item.version_added", ItemVersionAddedPayload>;
+export type ItemVersionRecoveredEvent = EventEnvelope<"item.version_recovered", ItemVersionRecoveredPayload>;
 export interface ItemDeletedPayload { itemId: string; }
 export type ItemDeletedEvent = EventEnvelope<"item.deleted", ItemDeletedPayload>;
 export interface ItemRestoredPayload { itemId: string; }
 export type ItemRestoredEvent = EventEnvelope<"item.restored", ItemRestoredPayload>;
-export type DomainEvent = ItemCreatedEvent | ItemVersionAddedEvent | ItemDeletedEvent | ItemRestoredEvent;
+export type DomainEvent = ItemCreatedEvent | ItemVersionAddedEvent | ItemVersionRecoveredEvent | ItemDeletedEvent | ItemRestoredEvent;
 export type DomainEventType = DomainEvent["type"];
 
 /**
@@ -76,6 +87,7 @@ export function canonicalEventJson(event: DomainEvent): string {
 export const CURRENT_EVENT_SCHEMA: Readonly<Record<DomainEventType, number>> = {
   "item.created": 1,
   "item.version_added": 1,
+  "item.version_recovered": 1,
   "item.deleted": 1,
   "item.restored": 1,
 };
@@ -165,6 +177,19 @@ export function parseEvent(raw: RawEvent, registry: UpcasterRegistry = DEFAULT_U
         throw new Error(`Malformed item.version_added payload: ${raw.eventId}`);
       }
       return e as ItemVersionAddedEvent;
+    }
+    case "item.version_recovered": {
+      if (
+        !isObj(p) ||
+        !isUuidV7(p["itemId"]) ||
+        !isUuidV7(p["sourceRejectedEventId"]) ||
+        !isUuidV7(p["sourceVersionId"]) ||
+        !isVersionPayload(p["version"]) ||
+        p["version"].parentVersionId === null
+      ) {
+        throw new Error(`Malformed item.version_recovered payload: ${raw.eventId}`);
+      }
+      return e as ItemVersionRecoveredEvent;
     }
     case "item.deleted": {
       if (!isObj(p) || !isUuidV7(p["itemId"])) {

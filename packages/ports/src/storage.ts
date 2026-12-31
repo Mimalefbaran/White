@@ -55,6 +55,17 @@ export interface RejectedRemoteEventReview {
   note: string | null;
 }
 
+/** Projection of an append-only corrective event linked to one quarantined source event. */
+export interface RecoveredRemoteEvent {
+  sourceRejectedEventId: string;
+  recoveryEventId: string;
+  itemId: string;
+  sourceVersionId: string;
+  versionId: string;
+  parentVersionId: string;
+  hlc: string;
+}
+
 /**
  * StoragePort: the system of record for source (S) and decisions (D).
  *
@@ -98,6 +109,8 @@ export interface StoragePort {
   recordRejectedRemoteEventReview(eventId: string, reviewedByDeviceId: string, note?: string): void;
   /** Review receipts are ordered by their immutable recording time. */
   readRejectedRemoteEventReviews(): RejectedRemoteEventReview[];
+  /** Returns the corrective event projection for a quarantined source-event identity. */
+  getRecoveredRemoteEvent(sourceRejectedEventId: string): RecoveredRemoteEvent | undefined;
 
   readEvents(afterSeq: number, limit?: number): StoredEvent[];
   /** Highest HLC in the event log, retryable inbox or rejection log, used to seed the local clock. */

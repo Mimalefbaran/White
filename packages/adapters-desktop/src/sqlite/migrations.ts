@@ -145,6 +145,32 @@ export const CORE_DB_MIGRATIONS: readonly Migration[] = [
         BEGIN SELECT RAISE(ABORT, 'rejected event reviews are append-only'); END;
     `,
   },
+  {
+    version: 6,
+    description: "index append-only corrective versions for quarantined remote events",
+    up: `
+      CREATE TABLE recovered_remote_events (
+        source_rejected_event_id TEXT PRIMARY KEY,
+        recovery_event_id        TEXT NOT NULL UNIQUE REFERENCES events (event_id) ON DELETE RESTRICT,
+        item_id                  TEXT NOT NULL,
+        source_version_id         TEXT NOT NULL,
+        version_id               TEXT NOT NULL UNIQUE,
+        parent_version_id        TEXT NOT NULL,
+        hlc                      TEXT NOT NULL
+      ) STRICT;
+
+      CREATE TRIGGER recovered_remote_events_no_update
+        BEFORE UPDATE ON recovered_remote_events
+        BEGIN SELECT RAISE(ABORT, 'recovered remote event projections are append-only'); END;
+
+      CREATE TRIGGER recovered_remote_events_no_delete
+        BEFORE DELETE ON recovered_remote_events
+        BEGIN SELECT RAISE(ABORT, 'recovered remote event projections are append-only'); END;
+
+      CREATE INDEX recovered_remote_events_item
+        ON recovered_remote_events (item_id, hlc);
+    `,
+  },
 ];
 
 export const LATEST_CORE_DB_VERSION = CORE_DB_MIGRATIONS[CORE_DB_MIGRATIONS.length - 1]!.version;
