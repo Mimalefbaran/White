@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { NotePageImage, PMNode, RawEvent } from "@kos/domain";
+import type { NotePageImage, PMNode } from "@kos/domain";
 import { fakeClock, openReplica } from "./test-helpers.js";
 
 const doc = (text: string): PMNode => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
 
 /** A fake in-memory relay: it only moves event batches between replicas. */
 function exchange(a: ReturnType<typeof openReplica>, b: ReturnType<typeof openReplica>) {
-  const fromA = a.core.replication.exportEvents(0) as unknown as RawEvent[];
-  const fromB = b.core.replication.exportEvents(0) as unknown as RawEvent[];
+  const fromA = a.core.replication.exportEvents(0);
+  const fromB = b.core.replication.exportEvents(0);
   b.core.replication.applyRemote(fromA);
   a.core.replication.applyRemote(fromB);
 }
@@ -28,7 +28,7 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
 
     // Shared starting point.
     const shared = a.core.capture.createNote({ title: "Shared", doc: doc("base") });
-    b.core.replication.applyRemote(a.core.replication.exportEvents(0) as unknown as RawEvent[]);
+    b.core.replication.applyRemote(a.core.replication.exportEvents(0));
 
     // Offline: both devices edit the same note and each creates a new one.
     a.core.capture.saveNote(shared.id, { title: "Shared", doc: doc("edit from A") });
@@ -46,12 +46,20 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     expect(a.storage.listVersions(shared.id)).toHaveLength(3);
   });
 
+  it("exports domain events without adapter-local sequence metadata", () => {
+    const replica = openReplica();
+    replica.core.capture.createNote({ title: "Transport event", doc: doc("body") });
+    const [event] = replica.core.replication.exportEvents(0);
+    expect(event).toBeDefined();
+    expect(event).not.toHaveProperty("seq");
+  });
+
   it("replicates tombstones and converges when deletion races with an offline edit", () => {
     const a = openReplica({ clock: fakeClock(1_800_000_000_000) });
     const b = openReplica({ clock: fakeClock(1_800_000_000_017), joinWorkspaceId: a.core.workspaceId });
     const note = a.core.capture.createNote({ title: "Shared note", doc: doc("original") });
 
-    b.core.replication.applyRemote(a.core.replication.exportEvents(0) as unknown as RawEvent[]);
+    b.core.replication.applyRemote(a.core.replication.exportEvents(0));
     a.core.capture.deleteNote(note.id);
     b.core.capture.saveNote(note.id, { title: "Concurrent edit", doc: doc("edited offline") });
 
@@ -71,7 +79,7 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     const a = openReplica({ clock: fakeClock(1_800_000_000_000) });
     const b = openReplica({ clock: fakeClock(1_800_000_000_017), joinWorkspaceId: a.core.workspaceId });
     const note = a.core.capture.createNote({ title: "Restorable note", doc: doc("kept") });
-    b.core.replication.applyRemote(a.core.replication.exportEvents(0) as unknown as RawEvent[]);
+    b.core.replication.applyRemote(a.core.replication.exportEvents(0));
 
     a.core.capture.deleteNote(note.id);
     a.core.capture.restoreNote(note.id);
@@ -154,7 +162,7 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     const a = openReplica();
     const b = openReplica({ joinWorkspaceId: a.core.workspaceId });
     a.core.capture.createNote({ title: "x", doc: doc("x") });
-    const batch = a.core.replication.exportEvents(0) as unknown as RawEvent[];
+    const batch = a.core.replication.exportEvents(0);
     expect(b.core.replication.applyRemote(batch)).toEqual({ appended: 1, duplicates: 0 });
     const before = snapshotOf(b);
     expect(b.core.replication.applyRemote(batch)).toEqual({ appended: 0, duplicates: 1 });
@@ -165,7 +173,7 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     const a = openReplica();
     const stranger = openReplica();
     stranger.core.capture.createNote({ title: "x", doc: doc("x") });
-    expect(() => a.core.replication.applyRemote(stranger.core.replication.exportEvents(0) as unknown as RawEvent[])).toThrow(/different workspace/);
+    expect(() => a.core.replication.applyRemote(stranger.core.replication.exportEvents(0))).toThrow(/different workspace/);
     expect(a.storage.listItems()).toHaveLength(0);
   });
 
@@ -173,7 +181,7 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     const a = openReplica();
     const b = openReplica({ joinWorkspaceId: a.core.workspaceId });
     a.core.capture.createNote({ title: "x", doc: doc("x") });
-    const batch = a.core.replication.exportEvents(0) as unknown as RawEvent[];
+    const batch = a.core.replication.exportEvents(0);
     const bad = { ...batch[0]!, hlc: "garbage" };
     expect(() => b.core.replication.applyRemote([batch[0]!, bad])).toThrow();
     expect(b.storage.listItems()).toHaveLength(0);
