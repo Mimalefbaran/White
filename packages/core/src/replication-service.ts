@@ -211,7 +211,8 @@ export class ReplicationService {
         const recovery = this.ctx.storage.getRecoveredRemoteEvent(event.eventId);
         const itemId = event.type === "item.version_added" ? event.payload.itemId : undefined;
         const item = itemId ? this.ctx.storage.getItem(itemId) : undefined;
-        const recoveryCandidates = item && item.workspaceId === event.workspaceId && !item.deletedHlc
+        const recoveryCandidates = item && item.kind === "note" &&
+          item.workspaceId === event.workspaceId && !item.deletedHlc
           ? this.ctx.storage.listVersions(item.id).map(({ id, hlc }) => ({ versionId: id, hlc }))
           : [];
         return {
