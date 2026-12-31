@@ -11,6 +11,7 @@ export const IPC = {
   replicationRetryPending: "kos:replication:retry-pending",
   replicationReviewRejected: "kos:replication:review-rejected",
   replicationRecoverRejected: "kos:replication:recover-rejected",
+  replicationResolveRecovery: "kos:replication:resolve-recovery",
   paste: "kos:edit:paste",
   securityStatus: "kos:security:status",
   securityContinueWithoutPassphrase: "kos:security:continue-without-passphrase",
@@ -85,6 +86,11 @@ export interface RejectedRemoteEventSummaryDto {
     versionId: string;
     parentVersionId: string;
     hlc: string;
+    contentHash: string;
+    title: string;
+    preview: string;
+    isCurrentHead: boolean;
+    resolvesRecoveryEventId: string | null;
   }>;
   recoveryCandidates: RecoveryParentCandidateDto[];
 }
@@ -150,6 +156,10 @@ export interface KosBridge {
       sourceRejectedEventId: string,
       parentVersionId: string,
     ): Promise<{ recoveryEventId: string; versionId: string }>;
+    resolveRecoveryBranch(
+      sourceRejectedEventId: string,
+      chosenRecoveryEventId: string,
+    ): Promise<{ resolutionEventId: string; versionId: string }>;
   };
   security: {
     getStatus(): Promise<SecurityStatus>;

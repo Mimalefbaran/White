@@ -15,6 +15,8 @@ const bridge: KosBridge = {
     markRejectedReviewed: (eventId, note) => ipcRenderer.invoke(IPC.replicationReviewRejected, eventId, note),
     recoverRejectedVersion: (sourceRejectedEventId, parentVersionId) =>
       ipcRenderer.invoke(IPC.replicationRecoverRejected, sourceRejectedEventId, parentVersionId),
+    resolveRecoveryBranch: (sourceRejectedEventId, chosenRecoveryEventId) =>
+      ipcRenderer.invoke(IPC.replicationResolveRecovery, sourceRejectedEventId, chosenRecoveryEventId),
   },
   security: {
     getStatus: () => ipcRenderer.invoke(IPC.securityStatus),
