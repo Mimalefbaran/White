@@ -4,8 +4,11 @@ import { IPC, type KosBridge } from "../../src/shared/ipc";
 /** The only surface the renderer gets: a small, typed, promise-based API. */
 const bridge: KosBridge = {
   paste: (plainText) => ipcRenderer.invoke(IPC.paste, plainText),
-  openNote: () => ipcRenderer.invoke(IPC.openNote),
+  openNote: (noteId) => ipcRenderer.invoke(IPC.openNote, noteId),
   saveNote: (request) => ipcRenderer.invoke(IPC.saveNote, request),
+  deleteNote: (noteId) => ipcRenderer.invoke(IPC.deleteNote, noteId),
+  listTrash: () => ipcRenderer.invoke(IPC.listTrash),
+  restoreNote: (noteId) => ipcRenderer.invoke(IPC.restoreNote, noteId),
   security: {
     getStatus: () => ipcRenderer.invoke(IPC.securityStatus),
     continueWithoutPassphrase: () => ipcRenderer.invoke(IPC.securityContinueWithoutPassphrase),
