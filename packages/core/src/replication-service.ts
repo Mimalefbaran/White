@@ -579,6 +579,10 @@ function findPermanentPendingFailures(
   const producersByVersion = new Map<string, DomainEvent[]>();
   const quarantinedVersionIds = new Set<string>();
   const quarantinedItemIds = new Set<string>();
+  const pendingByEventId = new Map(pending.map((event) => [event.eventId, event]));
+  const previouslyRejectedEventIds = new Set(
+    storage.readRejectedRemoteEvents().map((entry) => entry.event.eventId),
+  );
 
   for (const previous of storage.readRejectedRemoteEvents()) {
     const rejectedEvent = previous.event;
@@ -622,24 +626,40 @@ function findPermanentPendingFailures(
       if (event.type === "item.version_recovered" && event.payload.resolvesRecoveryEventId) {
         const dependencyId = event.payload.resolvesRecoveryEventId;
         const projected = storage.getRecoveredRemoteEvent(dependencyId);
-        const pendingDependency = pending.find((candidate) => candidate.eventId === dependencyId);
-        const committedDependency = storage.getEventById(dependencyId);
-        const rejectedDependency = storage.readRejectedRemoteEvents()
-          .some((entry) => entry.event.eventId === dependencyId);
-        const dependencyEvent = pendingDependency ?? committedDependency;
+        const dependencyEvent = pendingByEventId.get(dependencyId) ?? storage.getEventById(dependencyId);
+        const rejectedDependency = previouslyRejectedEventIds.has(dependencyId);
+        let targetVersionId: string | undefined;
+        let targetSourceVersionId: string | undefined;
+        let targetSourceRejectedEventId: string | undefined;
+        let targetItemId: string | undefined;
+        let targetIsOriginal = false;
+        if (projected) {
+          targetVersionId = projected.versionId;
+          targetSourceVersionId = projected.sourceVersionId;
+          targetSourceRejectedEventId = projected.sourceRejectedEventId;
+          targetItemId = projected.itemId;
+          targetIsOriginal = projected.resolvesRecoveryEventId === null;
+        } else if (dependencyEvent) {
+          if (dependencyEvent.type === "item.version_recovered") {
+            targetVersionId = dependencyEvent.payload.version.versionId;
+            targetSourceVersionId = dependencyEvent.payload.sourceVersionId;
+            targetSourceRejectedEventId = dependencyEvent.payload.sourceRejectedEventId;
+            targetItemId = dependencyEvent.payload.itemId;
+            targetIsOriginal = dependencyEvent.payload.resolvesRecoveryEventId === undefined;
+          }
+        }
         if (rejectedDependency) {
           reject(event, "reconciliation target was quarantined and cannot be used as a recovery branch");
-        } else if (projected) {
-          if (projected.sourceRejectedEventId !== event.payload.sourceRejectedEventId ||
-              projected.itemId !== itemId || projected.resolvesRecoveryEventId !== null) {
-            reject(event, "reconciliation target must be an original recovery branch for the same source event and item");
-          }
-        } else if (dependencyEvent) {
-          if (dependencyEvent.type !== "item.version_recovered" ||
-              dependencyEvent.payload.sourceRejectedEventId !== event.payload.sourceRejectedEventId ||
-              dependencyEvent.payload.itemId !== itemId ||
-              dependencyEvent.payload.resolvesRecoveryEventId !== undefined) {
-            reject(event, "reconciliation dependency is not an original recovery branch for the same source event and item");
+        } else if (dependencyEvent && !targetVersionId) {
+          reject(event, "reconciliation dependency is not a recovery event");
+        } else if (targetVersionId) {
+          if (!targetIsOriginal ||
+              targetSourceRejectedEventId !== event.payload.sourceRejectedEventId ||
+              targetSourceVersionId !== event.payload.sourceVersionId ||
+              targetItemId !== itemId) {
+            reject(event, "reconciliation target must be an original recovery branch for the same source event, source version and item");
+          } else if (version.parentVersionId !== targetVersionId) {
+            reject(event, "reconciliation version must be a direct child of its selected recovery branch");
           }
         }
         if (dependencyId === event.eventId) {
