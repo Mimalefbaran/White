@@ -185,6 +185,9 @@ try {
       "Restoring returns the original note to the editor");
     assert.equal(await win.locator(".trash-list__item").count(), 0,
       "The restored note is removed from Trash");
+
+    await win.locator('.tab[data-tab-id="trash"] .tab__close').click();
+    await win.waitForSelector('.tab[data-tab-id="trash"]', { state: "detached" });
   });
 
   await step("passphrase protection can be enabled later from Settings", async () => {
