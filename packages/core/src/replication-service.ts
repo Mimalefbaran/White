@@ -67,7 +67,7 @@ export interface RejectedRemoteEventSummary {
   reason: string;
   rejectedAt: string;
   review: RejectedRemoteEventReviewSummary | null;
-  recovery: RecoveredRemoteEventSummary | null;
+  recoveries: RecoveredRemoteEventSummary[];
   recoveryCandidates: RecoveryParentCandidate[];
 }
 
@@ -208,7 +208,7 @@ export class ReplicationService {
       pendingCount: this.ctx.storage.readPendingRemoteEvents().length,
       rejected: this.ctx.storage.readRejectedRemoteEvents().map(({ event, reason, rejectedAt }) => {
         const review = reviews.get(event.eventId);
-        const recovery = this.ctx.storage.getRecoveredRemoteEvent(event.eventId);
+        const recoveries = this.ctx.storage.listRecoveredRemoteEvents(event.eventId);
         const itemId = event.type === "item.version_added" ? event.payload.itemId : undefined;
         const item = itemId ? this.ctx.storage.getItem(itemId) : undefined;
         const recoveryCandidates = item && item.kind === "note" &&
@@ -226,13 +226,13 @@ export class ReplicationService {
             reviewedByDeviceId: review.reviewedByDeviceId,
             note: review.note,
           } : null,
-          recovery: recovery ? {
+          recoveries: recoveries.map((recovery) => ({
             recoveryEventId: recovery.recoveryEventId,
             versionId: recovery.versionId,
             parentVersionId: recovery.parentVersionId,
             hlc: recovery.hlc,
-          } : null,
-          recoveryCandidates: recovery ? [] : recoveryCandidates,
+          })),
+          recoveryCandidates: recoveries.length > 0 ? [] : recoveryCandidates,
         };
       }),
     };
@@ -266,9 +266,9 @@ export class ReplicationService {
     if (!parentVersionId || parentVersionId.length > 128) {
       throw new Error("Invalid recovery parent version id");
     }
-    const previousRecovery = this.ctx.storage.getRecoveredRemoteEvent(sourceRejectedEventId);
-    if (previousRecovery) {
-      throw new Error("Rejected event already has a corrective version");
+    const previousRecoveries = this.ctx.storage.listRecoveredRemoteEvents(sourceRejectedEventId);
+    if (previousRecoveries.length > 0) {
+      throw new Error("Rejected event already has a corrective version on this device");
     }
     const rejected = this.ctx.storage.readRejectedRemoteEvents()
       .find((entry) => entry.event.eventId === sourceRejectedEventId);
@@ -434,7 +434,6 @@ function findPermanentPendingFailures(
     if (!rejected.has(event.eventId)) rejected.set(event.eventId, reason);
   };
   const createsByItem = new Map<string, DomainEvent[]>();
-  const recoveriesBySource = new Map<string, DomainEvent[]>();
   const producersByVersion = new Map<string, DomainEvent[]>();
   const quarantinedVersionIds = new Set<string>();
   const quarantinedItemIds = new Set<string>();
@@ -458,14 +457,6 @@ function findPermanentPendingFailures(
       const producers = producersByVersion.get(version.versionId) ?? [];
       producers.push(event);
       producersByVersion.set(version.versionId, producers);
-    }
-    if (event.type === "item.version_recovered") {
-      const recoveries = recoveriesBySource.get(event.payload.sourceRejectedEventId) ?? [];
-      recoveries.push(event);
-      recoveriesBySource.set(event.payload.sourceRejectedEventId, recoveries);
-      if (storage.getRecoveredRemoteEvent(event.payload.sourceRejectedEventId)) {
-        reject(event, `rejected source event ${event.payload.sourceRejectedEventId} already has a corrective version`);
-      }
     }
     if (event.type === "item.created") {
       const creates = createsByItem.get(event.payload.itemId) ?? [];
@@ -528,13 +519,6 @@ function findPermanentPendingFailures(
     if (producers.length > 1) {
       for (const event of producers) {
         reject(event, `multiple pending events claim versionId ${versionId}`);
-      }
-    }
-  }
-  for (const [sourceEventId, recoveries] of recoveriesBySource) {
-    if (recoveries.length > 1) {
-      for (const event of recoveries) {
-        reject(event, `multiple pending recovery events target rejected source ${sourceEventId}`);
       }
     }
   }
