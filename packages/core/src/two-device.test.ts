@@ -142,11 +142,13 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     source.core.capture.createNote({ title: "Independent", doc: doc("safe") });
     source.core.capture.saveNote(note.id, { title: "Cycle A", doc: doc("a") });
     source.core.capture.saveNote(note.id, { title: "Cycle B", doc: doc("b") });
+    source.core.capture.saveNote(note.id, { title: "Cycle C", doc: doc("c") });
 
     const stored = source.storage.readEvents(0);
     const created = stored[0] as Extract<DomainEvent, { type: "item.created" }>;
     const firstEdit = stored[2] as Extract<DomainEvent, { type: "item.version_added" }>;
     const secondEdit = stored[3] as Extract<DomainEvent, { type: "item.version_added" }>;
+    const dependentEdit = stored[4] as Extract<DomainEvent, { type: "item.version_added" }>;
     const cyclicFirst: DomainEvent = {
       ...firstEdit,
       payload: {
@@ -187,6 +189,19 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     expect(receiver.core.capture.getNote(note.id)?.title).toBe("Cycle");
     expect(receiver.core.capture.listNoteIds()).toHaveLength(2);
     expect(receiver.storage.readPendingRemoteEvents()).toEqual([]);
+
+    // A later child delivery must also be rejected when its parent was
+    // quarantined in an earlier batch; it must not become a permanent orphan.
+    expect(receiver.core.replication.applyRemote([dependentEdit])).toEqual({
+      appended: 0,
+      duplicates: 0,
+      pending: 0,
+      rejected: 1,
+      rejectedDuplicates: 0,
+    });
+    expect(receiver.core.replication.listRejected()).toHaveLength(3);
+    expect(receiver.core.replication.listRejected().at(-1)?.reason)
+      .toMatch(/previously quarantined/);
 
     expect(receiver.core.replication.applyRemote([cyclicFirst, cyclicSecond])).toEqual({
       appended: 0,

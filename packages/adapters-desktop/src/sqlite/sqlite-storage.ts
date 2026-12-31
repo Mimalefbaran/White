@@ -354,6 +354,9 @@ export class SqliteStorage implements StoragePort {
         if (version.parentVersionId !== null) {
           throw new Error("item.created must establish a root version without a parent");
         }
+        if (this.stmts.getVersion.get(version.versionId)) {
+          throw new Error(`item.created reuses versionId ${version.versionId}`);
+        }
         this.stmts.insertItem.run(itemId, e.workspaceId, kind, version.versionId, e.hlc, e.hlc);
         this.insertVersion(e, itemId, version);
         this.promoteHead(itemId, version.versionId, e.hlc);

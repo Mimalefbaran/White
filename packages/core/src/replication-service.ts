@@ -278,6 +278,21 @@ function findPermanentPendingFailures(
   };
   const createsByItem = new Map<string, DomainEvent[]>();
   const producersByVersion = new Map<string, DomainEvent[]>();
+  const quarantinedVersionIds = new Set<string>();
+  const quarantinedItemIds = new Set<string>();
+
+  for (const previous of storage.readRejectedRemoteEvents()) {
+    const rejectedEvent = previous.event;
+    if (rejectedEvent.type === "item.created") {
+      quarantinedVersionIds.add(rejectedEvent.payload.version.versionId);
+      if (!storage.getItem(rejectedEvent.payload.itemId) &&
+          /conflicting create events|multiple pending item\.created events/.test(previous.reason)) {
+        quarantinedItemIds.add(rejectedEvent.payload.itemId);
+      }
+    } else if (rejectedEvent.type === "item.version_added") {
+      quarantinedVersionIds.add(rejectedEvent.payload.version.versionId);
+    }
+  }
 
   for (const event of pending) {
     if (event.type === "item.created" || event.type === "item.version_added") {
@@ -293,13 +308,26 @@ function findPermanentPendingFailures(
       if (storage.getItem(event.payload.itemId)) {
         reject(event, `item.created reuses an existing itemId: ${event.payload.itemId}`);
       }
+      if (storage.getVersion(event.payload.version.versionId) ||
+          quarantinedVersionIds.has(event.payload.version.versionId)) {
+        reject(event, `root versionId is already committed or quarantined: ${event.payload.version.versionId}`);
+      }
+      if (quarantinedItemIds.has(event.payload.itemId)) {
+        reject(event, `itemId ${event.payload.itemId} was previously quarantined after conflicting creates`);
+      }
       if (event.payload.version.parentVersionId !== null) {
         reject(event, "item.created must establish a root version without a parent");
       }
     } else if (event.type === "item.version_added") {
       const { itemId, version } = event.payload;
-      if (storage.getVersion(version.versionId)) {
-        reject(event, `versionId is already committed: ${version.versionId}`);
+      if (storage.getVersion(version.versionId) || quarantinedVersionIds.has(version.versionId)) {
+        reject(event, `versionId is already committed or quarantined: ${version.versionId}`);
+      }
+      if (quarantinedItemIds.has(itemId)) {
+        reject(event, `itemId ${itemId} was previously quarantined after conflicting creates`);
+      }
+      if (version.parentVersionId && quarantinedVersionIds.has(version.parentVersionId)) {
+        reject(event, `parent version ${version.parentVersionId} was previously quarantined`);
       }
       if (version.parentVersionId === null) {
         reject(event, "item.version_added must reference a parent version");
@@ -311,6 +339,9 @@ function findPermanentPendingFailures(
       }
     } else {
       const item = storage.getItem(event.payload.itemId);
+      if (!item && quarantinedItemIds.has(event.payload.itemId)) {
+        reject(event, `itemId ${event.payload.itemId} was previously quarantined after conflicting creates`);
+      }
       if (item && item.workspaceId !== event.workspaceId) {
         reject(event, `${event.type} targets an item in another workspace`);
       }
@@ -354,16 +385,16 @@ function findPermanentPendingFailures(
       const cycleStart = position.get(current);
       if (cycleStart !== undefined) {
         for (const versionId of path.slice(cycleStart)) {
-          const event = uniqueProducer.get(versionId)!;
-          reject(event, `causal parent cycle includes versionId ${versionId}`);
+          const cycleEvent: DomainEvent = uniqueProducer.get(versionId)!;
+          reject(cycleEvent, `causal parent cycle includes versionId ${versionId}`);
         }
         break;
       }
       position.set(current, path.length);
       path.push(current);
-      const event = uniqueProducer.get(current)!;
-      current = event.type === "item.version_added"
-        ? event.payload.version.parentVersionId ?? undefined
+      const producer: DomainEvent = uniqueProducer.get(current)!;
+      current = producer.type === "item.version_added"
+        ? producer.payload.version.parentVersionId ?? undefined
         : undefined;
     }
     for (const versionId of path) visited.add(versionId);

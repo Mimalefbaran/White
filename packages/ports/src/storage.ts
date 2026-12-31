@@ -88,7 +88,7 @@ export interface StoragePort {
   readRejectedRemoteEvents(): RejectedRemoteEvent[];
 
   readEvents(afterSeq: number, limit?: number): StoredEvent[];
-  /** Highest HLC in the event log or pending inbox, used to seed the local clock. */
+  /** Highest HLC in the event log, retryable inbox or rejection log, used to seed the local clock. */
   maxHlc(): string | undefined;
 
   getItem(itemId: string): ItemRecord | undefined;
