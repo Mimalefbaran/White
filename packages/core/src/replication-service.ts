@@ -205,7 +205,7 @@ export class ReplicationService {
     };
   }
 
-  /** Returns redacted diagnostics; event payloads and note content never leave the core. */
+  /** Returns redacted event metadata and bounded note previews for branch comparison; full bodies and raw event payloads stay in the core. */
   getDiagnostics(): ReplicationDiagnostics {
     const reviews = new Map(
       this.ctx.storage.readRejectedRemoteEventReviews().map((review) => [review.eventId, review]),
