@@ -147,6 +147,14 @@ export function shouldStartMultiCursorGesture(
   return button === 0 && (eventAltKey || altKeyHeld);
 }
 
+/** Suppress the native app-menu Alt shortcut only while the editor is active or hovered. */
+export function shouldPreventAltMenuShortcut(
+  editorFocused: boolean,
+  editorHovered: boolean,
+): boolean {
+  return editorFocused || editorHovered;
+}
+
 function adjacentTextRange(
   doc: ProseMirrorNode,
   position: number,
@@ -886,7 +894,9 @@ export const MultiCursor = Extension.create({
             altKeyHeld = true;
             // Keep Alt as an editor modifier rather than letting the browser
             // move focus to a native menu before the following pointer drag.
-            if (view.hasFocus()) event.preventDefault();
+            if (shouldPreventAltMenuShortcut(view.hasFocus(), view.dom.matches(":hover"))) {
+              event.preventDefault();
+            }
           };
           const onVisibilityChange = () => {
             if (ownerDocument.hidden) resetAltKey();
