@@ -163,7 +163,7 @@
 
 .trash-page__error {
   margin: 0 0 16px;
-  color: var(--danger, #dc7777);
+  color: var(--fg-muted);
   font-size: 12px;
 }
 
