@@ -33,7 +33,8 @@ export interface CommitResult {
  * Contract (verified by `storageContract`, which every adapter must pass):
  *  - `commit` is atomic: either every event of the batch is appended and
  *    projected, or none is.
- *  - `commit` is idempotent by `eventId`.
+ *  - `commit` is idempotent by `eventId` only when the full canonical event
+ *    is identical; reusing an identity for different content is rejected.
  *  - Versions are immutable; an item's head is the version with the greatest HLC.
  *  - Events are returned by `readEvents` in append order (`seq`).
  */
