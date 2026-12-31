@@ -2,6 +2,7 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
+import Database from "better-sqlite3-multiple-ciphers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { storageContract } from "@kos/ports/contract";
 import { SqliteStorage } from "./sqlite-storage.js";
@@ -152,9 +153,22 @@ describe("SqliteStorage: migrations (Day-One Contract #6)", () => {
 
   it("backfills lifecycle HLC when upgrading an existing version-one workspace", () => {
     const path = join(dir, "core.db");
-    const versionOne = CORE_DB_MIGRATIONS.filter((migration) => migration.version === 1);
-    const old = SqliteStorage.open({ path, snapshotDir: dir, migrations: versionOne });
-    old.unsafeRawHandle().exec(`
+    // Create a genuine v1 database without opening it through the current
+    // adapter, whose prepared statements require the v2 lifecycle column.
+    const old = new Database(path);
+    old.pragma("journal_mode = WAL");
+    old.pragma("foreign_keys = ON");
+    old.exec("BEGIN");
+    try {
+      old.exec(CORE_DB_MIGRATIONS.find((migration) => migration.version === 1)!.up);
+      old.pragma("user_version = 1");
+      old.exec("COMMIT");
+    } catch (error) {
+      old.exec("ROLLBACK");
+      old.close();
+      throw error;
+    }
+    old.exec(`
       BEGIN;
       INSERT INTO items (id, workspace_id, kind, head_version_id, created_hlc)
         VALUES ('item-1', 'workspace-1', 'note', 'version-1', 'created-hlc');
