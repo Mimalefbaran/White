@@ -252,10 +252,10 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     try {
       const note = source.core.capture.createNote({ title: "Before recovery", doc: doc("root") });
       source.core.capture.saveNote(note.id, { title: "Recovered content", doc: doc("content to preserve") });
-      const [created, sourceEdit] = source.storage.readEvents(0) as [
-        Extract<DomainEvent, { type: "item.created" }>,
-        Extract<DomainEvent, { type: "item.version_added" }>,
-      ];
+      const sourceEvents = source.storage.readEvents(0);
+      const created = sourceEvents[0] as Extract<DomainEvent, { type: "item.created" }> | undefined;
+      const sourceEdit = sourceEvents[1] as Extract<DomainEvent, { type: "item.version_added" }> | undefined;
+      if (!created || !sourceEdit) throw new Error("Expected a note create and edit event");
       const quarantinedEdit: DomainEvent = {
         ...sourceEdit,
         payload: {
