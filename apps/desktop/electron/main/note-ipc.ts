@@ -95,7 +95,7 @@ export function registerNoteIpc(core: Core, trustedContents: () => WebContents |
     return { recoveryEventId: event.eventId, versionId: event.payload.version.versionId };
   });
 
-  ipcMain.handle(IPC.replicationResolveRecovery, (e, sourceEventId: unknown, chosenRecoveryEventId: unknown) => {
+  ipcMain.handle(IPC.replicationResolveRecovery, (e, sourceEventId: unknown, chosenRecoveryEventId: unknown, resolutionNote?: unknown) => {
     if (!trusted(e)) throw new Error("Untrusted sender");
     if (typeof sourceEventId !== "string" || sourceEventId.trim().length === 0 || sourceEventId.length > 128) {
       throw new Error("Invalid rejected event id");
@@ -103,7 +103,10 @@ export function registerNoteIpc(core: Core, trustedContents: () => WebContents |
     if (typeof chosenRecoveryEventId !== "string" || chosenRecoveryEventId.trim().length === 0 || chosenRecoveryEventId.length > 128) {
       throw new Error("Invalid recovery event id");
     }
-    const event = core.replication.resolveRecoveryBranch(sourceEventId, chosenRecoveryEventId);
+    if (resolutionNote !== undefined && (typeof resolutionNote !== "string" || resolutionNote.length > 512)) {
+      throw new Error("Invalid reconciliation note");
+    }
+    const event = core.replication.resolveRecoveryBranch(sourceEventId, chosenRecoveryEventId, resolutionNote as string | undefined);
     if (event.type !== "item.version_recovered") throw new Error("Unexpected resolution event type");
     return { resolutionEventId: event.eventId, versionId: event.payload.version.versionId };
   });
