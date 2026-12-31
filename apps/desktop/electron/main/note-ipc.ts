@@ -5,13 +5,17 @@ import { parseSaveRequest } from "./request-validation";
 import { DESIGN_REFERENCE_NOTE } from "./seed";
 
 /** The note shown on launch: the oldest live note (a fresh install gets the design's note). */
-function openNote(core: Core): NoteDto {
-  let ids = core.capture.listNoteIds();
-  if (ids.length === 0) {
-    core.capture.createNote(DESIGN_REFERENCE_NOTE);
-    ids = core.capture.listNoteIds();
+function openNote(core: Core, requestedId?: string): NoteDto {
+  let note = requestedId ? core.capture.getNote(requestedId) : undefined;
+  if (requestedId && !note) throw new Error("The requested note is not available");
+  if (!requestedId) {
+    let ids = core.capture.listNoteIds();
+    if (ids.length === 0) {
+      core.capture.createNote(DESIGN_REFERENCE_NOTE);
+      ids = core.capture.listNoteIds();
+    }
+    note = core.capture.getNote(ids[0] as string);
   }
-  const note = core.capture.getNote(ids[0] as string);
   if (!note) throw new Error("The open note could not be read");
   return {
     id: note.id,
@@ -32,9 +36,29 @@ export function registerNoteIpc(core: Core, trustedContents: () => WebContents |
     return Boolean(wc) && e.sender === wc && e.senderFrame === wc?.mainFrame;
   };
 
-  ipcMain.handle(IPC.openNote, (e): NoteDto => {
+  ipcMain.handle(IPC.openNote, (e, requestedId?: unknown): NoteDto => {
     if (!trusted(e)) throw new Error("Untrusted sender");
-    return openNote(core);
+    if (requestedId !== undefined && typeof requestedId !== "string") {
+      throw new Error("Invalid note id");
+    }
+    return openNote(core, requestedId as string | undefined);
+  });
+
+  ipcMain.handle(IPC.deleteNote, (e, noteId: unknown): boolean => {
+    if (!trusted(e)) throw new Error("Untrusted sender");
+    if (typeof noteId !== "string" || noteId.length > 128) throw new Error("Invalid note id");
+    return core.capture.deleteNote(noteId);
+  });
+
+  ipcMain.handle(IPC.listTrash, (e) => {
+    if (!trusted(e)) throw new Error("Untrusted sender");
+    return core.capture.listTrashNotes();
+  });
+
+  ipcMain.handle(IPC.restoreNote, (e, noteId: unknown): boolean => {
+    if (!trusted(e)) throw new Error("Untrusted sender");
+    if (typeof noteId !== "string" || noteId.length > 128) throw new Error("Invalid note id");
+    return core.capture.restoreNote(noteId);
   });
 
   ipcMain.handle(IPC.saveNote, (e, raw: unknown): SaveNoteResponse => {
