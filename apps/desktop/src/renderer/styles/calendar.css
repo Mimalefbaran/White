@@ -447,7 +447,10 @@
 }
 
 .calendar-crumb__month-controls {
+  display: flex;
   flex: none;
+  align-items: center;
+  gap: 8px;
   margin-left: auto;
   margin-right: 0;
   padding-right: 8px;
@@ -484,9 +487,6 @@
     display: none;
   }
 
-  .calendar-crumb__month-controls {
-    gap: 2px;
-  }
 }
 
 /* Theme-aware calendar contrast. Keep month cells, labels and event chips
