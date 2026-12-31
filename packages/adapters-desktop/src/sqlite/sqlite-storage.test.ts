@@ -98,6 +98,11 @@ describe("SqliteStorage: durable replication inbox", () => {
       reason: "source item identity was permanently rejected",
     }]);
 
+    // A projection failure after restart must not acknowledge or lose the inbox copy.
+    expect(() => reopened.commitPendingEvents([pending])).toThrow(/unknown item/);
+    expect(reopened.readPendingRemoteEvents()).toEqual([pending]);
+    expect(reopened.readEvents(0)).toEqual([]);
+
     // Re-delivery is classified against the durable inbox/quarantine state.
     expect(reopened.stageRemoteEvents([pending, rejected])).toEqual({
       committedDuplicates: 0,
