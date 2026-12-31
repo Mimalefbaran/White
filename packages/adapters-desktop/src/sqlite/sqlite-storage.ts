@@ -456,6 +456,23 @@ export class SqliteStorage implements StoragePort {
       case "item.version_added":
       case "item.version_recovered": {
         const { itemId, version } = e.payload;
+        if (e.type === "item.version_recovered" && e.payload.resolvesRecoveryEventId) {
+          const target = this.stmts.getRecoveredRemoteEvent.get(
+            e.payload.resolvesRecoveryEventId,
+          ) as RecoveredRemoteEventRow | undefined;
+          if (!target) {
+            throw new Error("Reconciliation target recovery branch does not exist");
+          }
+          if (target.source_rejected_event_id !== e.payload.sourceRejectedEventId ||
+              target.item_id !== itemId ||
+              target.source_version_id !== e.payload.sourceVersionId ||
+              target.resolves_recovery_event_id !== null) {
+            throw new Error("Reconciliation target must be an original recovery branch for the same source event and item");
+          }
+          if (version.parentVersionId !== target.version_id) {
+            throw new Error("Reconciliation version must be a direct child of its selected recovery branch");
+          }
+        }
         const item = this.stmts.getItem.get(itemId) as ItemRow | undefined;
         if (!item) throw new Error(`${e.type} for unknown item ${itemId}`);
         if (item.workspace_id !== e.workspaceId) throw new Error("Cross-workspace event rejected");
@@ -612,6 +629,9 @@ function prepare(db: Db) {
     ),
     readRejectedReviews: db.prepare(
       "SELECT * FROM rejected_remote_event_reviews ORDER BY reviewed_at ASC, event_id ASC",
+    ),
+    getRecoveredRemoteEvent: db.prepare(
+      "SELECT * FROM recovered_remote_events WHERE recovery_event_id = ?",
     ),
     listRecoveredRemoteEvents: db.prepare(
       "SELECT * FROM recovered_remote_events WHERE source_rejected_event_id = ? ORDER BY hlc ASC, recovery_event_id ASC",
