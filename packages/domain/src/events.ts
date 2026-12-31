@@ -47,13 +47,16 @@ export interface ItemVersionAddedPayload {
 
 export type ItemCreatedEvent = EventEnvelope<"item.created", ItemCreatedPayload>;
 export type ItemVersionAddedEvent = EventEnvelope<"item.version_added", ItemVersionAddedPayload>;
-export type DomainEvent = ItemCreatedEvent | ItemVersionAddedEvent;
+export interface ItemDeletedPayload { itemId: string; }
+export type ItemDeletedEvent = EventEnvelope<"item.deleted", ItemDeletedPayload>;
+export type DomainEvent = ItemCreatedEvent | ItemVersionAddedEvent | ItemDeletedEvent;
 export type DomainEventType = DomainEvent["type"];
 
 /** Current payload schema version of each event type. */
 export const CURRENT_EVENT_SCHEMA: Readonly<Record<DomainEventType, number>> = {
   "item.created": 1,
   "item.version_added": 1,
+  "item.deleted": 1,
 };
 
 /* ------------------------------------------------------------------ */
@@ -141,6 +144,12 @@ export function parseEvent(raw: RawEvent, registry: UpcasterRegistry = DEFAULT_U
         throw new Error(`Malformed item.version_added payload: ${raw.eventId}`);
       }
       return e as ItemVersionAddedEvent;
+    }
+    case "item.deleted": {
+      if (!isObj(p) || !isUuidV7(p["itemId"])) {
+        throw new Error(`Malformed item.deleted payload: ${raw.eventId}`);
+      }
+      return e as ItemDeletedEvent;
     }
     default:
       throw new Error(`Unknown event type: ${e.type}`);
