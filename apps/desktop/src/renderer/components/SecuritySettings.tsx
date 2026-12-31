@@ -494,8 +494,8 @@ export function SecuritySettings({
                   className="note-toc__indicator"
                   aria-hidden="true"
                   style={{
-                    height: "34px",
-                    transform: `translateY(${navigationSections.findIndex((section) => section.key === activeSection) * 34}px)`,
+                    height: "22px",
+                    transform: `translateY(${navigationSections.findIndex((section) => section.key === activeSection) * 42}px)`,
                     transitionDuration: "260ms",
                   }}
                 />
