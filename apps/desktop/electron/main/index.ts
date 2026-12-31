@@ -83,6 +83,7 @@ function deactivateWorkspace(): void {
   storage = undefined;
   core = undefined;
   ipcMain.removeHandler(IPC.openNote);
+  ipcMain.removeHandler(IPC.listNotes);
   ipcMain.removeHandler(IPC.saveNote);
   ipcMain.removeHandler(IPC.deleteNote);
   ipcMain.removeHandler(IPC.listTrash);
