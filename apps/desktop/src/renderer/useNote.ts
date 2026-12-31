@@ -58,7 +58,7 @@ function migrateLegacyBanner(banner: NoteBanner): NotePageImage {
  * migrated once into page-image records with their fixed banner layout metadata,
  * preserving their position, side, frame dimensions and crop across versions.
  */
-export function useNote(): NoteState {
+export function useNote(initialNoteId?: string, registerFlushHandler = true): NoteState {
   const [note, setNote] = useState<NoteDto | null>(null);
   const [title, setTitleState] = useState("");
   const [images, setImagesState] = useState<NotePageImage[]>([]);
@@ -140,13 +140,13 @@ export function useNote(): NoteState {
   useEffect(() => {
     let cancelled = false;
     window.kos
-      .openNote()
+      .openNote(initialNoteId)
       .then((opened) => {
         if (!cancelled) applyOpenedNote(opened);
       })
       .catch((err: unknown) => console.error("Could not open the note", err));
     return () => { cancelled = true; };
-  }, [applyOpenedNote]);
+  }, [applyOpenedNote, initialNoteId]);
 
   const setTitle = useCallback(
     (next: string) => {
@@ -178,17 +178,19 @@ export function useNote(): NoteState {
   );
 
   useEffect(() => {
-    const off = window.kos.onFlushRequest(() => {
-      void flush().then(() => {
-        closePending.current = false;
-        window.kos.flushDone();
-      }).catch((error: unknown) => {
-        // Locking must abort when pending edits cannot be committed.
-        closePending.current = true;
-        const message = error instanceof Error ? error.message : "The pending note could not be saved.";
-        window.kos.flushFailed(message);
-      });
-    });
+    const off = registerFlushHandler
+      ? window.kos.onFlushRequest(() => {
+          void flush().then(() => {
+            closePending.current = false;
+            window.kos.flushDone();
+          }).catch((error: unknown) => {
+            // Locking must abort when pending edits cannot be committed.
+            closePending.current = true;
+            const message = error instanceof Error ? error.message : "The pending note could not be saved.";
+            window.kos.flushFailed(message);
+          });
+        })
+      : () => {};
     const onHide = () => {
       if (document.visibilityState === "hidden") void flush().catch(() => undefined);
     };
@@ -197,7 +199,7 @@ export function useNote(): NoteState {
       off();
       document.removeEventListener("visibilitychange", onHide);
     };
-  }, [flush]);
+  }, [flush, registerFlushHandler]);
 
   const retrySave = useCallback(() => {
     dirty.current = true;
