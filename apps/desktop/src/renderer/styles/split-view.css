@@ -65,6 +65,25 @@
   font-size: 12px;
 }
 
+.split-note-pane__new {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.split-note-pane__new:hover {
+  background: var(--chip-bg);
+  color: var(--fg);
+}
+
 .split-note-pane__close {
   display: inline-flex;
   flex: 0 0 30px;
