@@ -1,6 +1,8 @@
 import {
   blake3BytesHex,
+  blake3Hex,
   compareHlc,
+  parseNoteBody,
   parseEvent,
   type DomainEvent,
   type NoteImageMediaType,
@@ -46,6 +48,18 @@ export interface RejectedRemoteEventReviewSummary {
   note: string | null;
 }
 
+export interface RecoveredRemoteEventSummary {
+  recoveryEventId: string;
+  versionId: string;
+  parentVersionId: string;
+  hlc: string;
+}
+
+export interface RecoveryParentCandidate {
+  versionId: string;
+  hlc: string;
+}
+
 export interface RejectedRemoteEventSummary {
   eventId: string;
   eventType: DomainEvent["type"];
@@ -53,6 +67,8 @@ export interface RejectedRemoteEventSummary {
   reason: string;
   rejectedAt: string;
   review: RejectedRemoteEventReviewSummary | null;
+  recovery: RecoveredRemoteEventSummary | null;
+  recoveryCandidates: RecoveryParentCandidate[];
 }
 
 export interface ReplicationDiagnostics {
@@ -192,6 +208,12 @@ export class ReplicationService {
       pendingCount: this.ctx.storage.readPendingRemoteEvents().length,
       rejected: this.ctx.storage.readRejectedRemoteEvents().map(({ event, reason, rejectedAt }) => {
         const review = reviews.get(event.eventId);
+        const recovery = this.ctx.storage.getRecoveredRemoteEvent(event.eventId);
+        const itemId = event.type === "item.version_added" ? event.payload.itemId : undefined;
+        const item = itemId ? this.ctx.storage.getItem(itemId) : undefined;
+        const recoveryCandidates = item && item.workspaceId === event.workspaceId && !item.deletedHlc
+          ? this.ctx.storage.listVersions(item.id).map(({ id, hlc }) => ({ versionId: id, hlc }))
+          : [];
         return {
           eventId: event.eventId,
           eventType: event.type,
@@ -203,6 +225,13 @@ export class ReplicationService {
             reviewedByDeviceId: review.reviewedByDeviceId,
             note: review.note,
           } : null,
+          recovery: recovery ? {
+            recoveryEventId: recovery.recoveryEventId,
+            versionId: recovery.versionId,
+            parentVersionId: recovery.parentVersionId,
+            hlc: recovery.hlc,
+          } : null,
+          recoveryCandidates: recovery ? [] : recoveryCandidates,
         };
       }),
     };
@@ -222,6 +251,71 @@ export class ReplicationService {
       this.ctx.deviceId,
       normalizedNote || undefined,
     );
+  }
+
+  /**
+   * Creates a new immutable version based on a quarantined edit, attached to
+   * an existing valid parent. The rejected source event is never rewritten,
+   * committed, or replayed; the correction is a separate replicated event.
+   */
+  recoverRejectedVersion(sourceRejectedEventId: string, parentVersionId: string): DomainEvent {
+    if (!sourceRejectedEventId || sourceRejectedEventId.length > 128) {
+      throw new Error("Invalid rejected event id");
+    }
+    if (!parentVersionId || parentVersionId.length > 128) {
+      throw new Error("Invalid recovery parent version id");
+    }
+    const previousRecovery = this.ctx.storage.getRecoveredRemoteEvent(sourceRejectedEventId);
+    if (previousRecovery) {
+      throw new Error("Rejected event already has a corrective version");
+    }
+    const rejected = this.ctx.storage.readRejectedRemoteEvents()
+      .find((entry) => entry.event.eventId === sourceRejectedEventId);
+    if (!rejected) throw new Error("Rejected remote event not found");
+    if (rejected.event.type !== "item.version_added") {
+      throw new Error("Only quarantined note edits can be recovered as a new version");
+    }
+
+    const source = rejected.event;
+    const item = this.ctx.storage.getItem(source.payload.itemId);
+    if (!item || item.workspaceId !== source.workspaceId || item.workspaceId !== this.ctx.workspaceId) {
+      throw new Error("The source note is not available in this workspace");
+    }
+    if (item.kind !== "note" || item.deletedHlc) {
+      throw new Error("Recovery requires an active note");
+    }
+    const parent = this.ctx.storage.getVersion(parentVersionId);
+    if (!parent || parent.itemId !== item.id || parent.workspaceId !== item.workspaceId) {
+      throw new Error("Choose an existing version of the same note as the recovery parent");
+    }
+
+    // Parse and hash-check the retained content before giving it a new identity.
+    parseNoteBody(source.payload.version.bodyRef);
+    if (blake3Hex(source.payload.version.bodyRef) !== source.payload.version.contentHash) {
+      throw new Error("The quarantined version content hash does not match its retained body");
+    }
+
+    const event: DomainEvent = {
+      eventId: this.ctx.ids.newId(),
+      workspaceId: this.ctx.workspaceId,
+      deviceId: this.ctx.deviceId,
+      hlc: this.ctx.hlc.tick(),
+      actor: "user",
+      type: "item.version_recovered",
+      schemaVersion: 1,
+      payload: {
+        itemId: item.id,
+        sourceRejectedEventId: source.eventId,
+        sourceVersionId: source.payload.version.versionId,
+        version: {
+          ...source.payload.version,
+          versionId: this.ctx.ids.newId(),
+          parentVersionId,
+        },
+      },
+    };
+    this.ctx.storage.commit([event]);
+    return event;
   }
 
   /** Returns preserved full records to trusted core-level repair and test code only. */
@@ -264,7 +358,7 @@ export class ReplicationService {
       // eligible dependencies. Pending creates/versions are added as the
       // topological scan makes progress.
       for (const event of pending) {
-        if (event.type === "item.version_added") {
+        if (event.type === "item.version_added" || event.type === "item.version_recovered") {
           const parentId = event.payload.version.parentVersionId;
           if (parentId && this.ctx.storage.getVersion(parentId)) availableVersions.add(parentId);
         } else if (event.type === "item.created") {
@@ -293,10 +387,11 @@ export class ReplicationService {
               availableVersions.add(version.versionId);
               break;
             }
-            case "item.version_added": {
+            case "item.version_added":
+            case "item.version_recovered": {
               const { itemId, version } = event.payload;
               canApply = availableItems.has(itemId) &&
-                (version.parentVersionId === null || availableVersions.has(version.parentVersionId));
+                version.parentVersionId !== null && availableVersions.has(version.parentVersionId);
               if (canApply) availableVersions.add(version.versionId);
               break;
             }
@@ -338,6 +433,7 @@ function findPermanentPendingFailures(
     if (!rejected.has(event.eventId)) rejected.set(event.eventId, reason);
   };
   const createsByItem = new Map<string, DomainEvent[]>();
+  const recoveriesBySource = new Map<string, DomainEvent[]>();
   const producersByVersion = new Map<string, DomainEvent[]>();
   const quarantinedVersionIds = new Set<string>();
   const quarantinedItemIds = new Set<string>();
@@ -350,17 +446,25 @@ function findPermanentPendingFailures(
           /conflicting create events|multiple pending item\.created events/.test(previous.reason)) {
         quarantinedItemIds.add(rejectedEvent.payload.itemId);
       }
-    } else if (rejectedEvent.type === "item.version_added") {
+    } else if (rejectedEvent.type === "item.version_added" || rejectedEvent.type === "item.version_recovered") {
       quarantinedVersionIds.add(rejectedEvent.payload.version.versionId);
     }
   }
 
   for (const event of pending) {
-    if (event.type === "item.created" || event.type === "item.version_added") {
+    if (event.type === "item.created" || event.type === "item.version_added" || event.type === "item.version_recovered") {
       const version = event.payload.version;
       const producers = producersByVersion.get(version.versionId) ?? [];
       producers.push(event);
       producersByVersion.set(version.versionId, producers);
+    }
+    if (event.type === "item.version_recovered") {
+      const recoveries = recoveriesBySource.get(event.payload.sourceRejectedEventId) ?? [];
+      recoveries.push(event);
+      recoveriesBySource.set(event.payload.sourceRejectedEventId, recoveries);
+      if (storage.getRecoveredRemoteEvent(event.payload.sourceRejectedEventId)) {
+        reject(event, `rejected source event ${event.payload.sourceRejectedEventId} already has a corrective version`);
+      }
     }
     if (event.type === "item.created") {
       const creates = createsByItem.get(event.payload.itemId) ?? [];
@@ -379,7 +483,7 @@ function findPermanentPendingFailures(
       if (event.payload.version.parentVersionId !== null) {
         reject(event, "item.created must establish a root version without a parent");
       }
-    } else if (event.type === "item.version_added") {
+    } else if (event.type === "item.version_added" || event.type === "item.version_recovered") {
       const { itemId, version } = event.payload;
       if (storage.getVersion(version.versionId) || quarantinedVersionIds.has(version.versionId)) {
         reject(event, `versionId is already committed or quarantined: ${version.versionId}`);
@@ -391,7 +495,7 @@ function findPermanentPendingFailures(
         reject(event, `parent version ${version.parentVersionId} was previously quarantined`);
       }
       if (version.parentVersionId === null) {
-        reject(event, "item.version_added must reference a parent version");
+        reject(event, `${event.type} must reference a parent version`);
       } else {
         const parent = storage.getVersion(version.parentVersionId);
         if (parent && (parent.itemId !== itemId || parent.workspaceId !== event.workspaceId)) {
@@ -426,6 +530,13 @@ function findPermanentPendingFailures(
       }
     }
   }
+  for (const [sourceEventId, recoveries] of recoveriesBySource) {
+    if (recoveries.length > 1) {
+      for (const event of recoveries) {
+        reject(event, `multiple pending recovery events target rejected source ${sourceEventId}`);
+      }
+    }
+  }
 
   // A parent may arrive in a later delivery, so an absent external dependency
   // remains pending. A closed cycle entirely inside this inbox is different:
@@ -454,7 +565,7 @@ function findPermanentPendingFailures(
       position.set(current, path.length);
       path.push(current);
       const producer: DomainEvent = uniqueProducer.get(current)!;
-      current = producer.type === "item.version_added"
+      current = producer.type === "item.version_added" || producer.type === "item.version_recovered"
         ? producer.payload.version.parentVersionId ?? undefined
         : undefined;
     }
@@ -467,7 +578,7 @@ function findPermanentPendingFailures(
   while (changed) {
     changed = false;
     for (const event of pending) {
-      if (event.type !== "item.version_added" || rejected.has(event.eventId)) continue;
+      if ((event.type !== "item.version_added" && event.type !== "item.version_recovered") || rejected.has(event.eventId)) continue;
       const parentId = event.payload.version.parentVersionId;
       if (parentId) {
         const parentProducer = producersByVersion.get(parentId);
@@ -495,7 +606,7 @@ function findPermanentPendingFailures(
 function collectReferencedBlobHashes(events: readonly DomainEvent[]): Set<string> {
   const hashes = new Set<string>();
   for (const event of events) {
-    if (event.type !== "item.created" && event.type !== "item.version_added") continue;
+    if (event.type !== "item.created" && event.type !== "item.version_added" && event.type !== "item.version_recovered") continue;
     const bodyRef = event.payload.version.bodyRef;
     for (const match of bodyRef.matchAll(BLOB_REFERENCE)) {
       hashes.add(match[1] as string);
