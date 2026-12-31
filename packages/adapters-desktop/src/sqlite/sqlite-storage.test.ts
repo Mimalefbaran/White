@@ -1,4 +1,5 @@
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
@@ -479,5 +480,53 @@ describe("SqliteStorage: migrations (Day-One Contract #6)", () => {
     const b = SqliteStorage.open({ path, snapshotDir: dir });
     expect(b.readMeta("k")).toBe("v");
     b.close();
+  });
+
+  it("recovers an uncommitted WAL transaction and retains a committed transaction after abrupt process exit", () => {
+    const path = join(dir, "core.db");
+    SqliteStorage.open({ path, snapshotDir: dir }).close();
+
+    const databaseModule = import.meta.resolve("better-sqlite3-multiple-ciphers");
+    const exitWithoutClosing = (transaction: string) => {
+      const script = `
+        import Database from ${JSON.stringify(databaseModule)};
+        const db = new Database(${JSON.stringify(path)});
+        db.pragma("journal_mode = WAL");
+        db.pragma("synchronous = FULL");
+        ${transaction}
+        process.exit(0);
+      `;
+      const child = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+        cwd: process.cwd(),
+        encoding: "utf8",
+        timeout: 15_000,
+      });
+      if (child.error) throw child.error;
+      expect(child.status, child.stderr || child.stdout).toBe(0);
+    };
+
+    // WAL frames without a commit marker must not become visible after recovery.
+    exitWithoutClosing(`
+      db.exec("BEGIN IMMEDIATE");
+      db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run("crash-uncommitted", "must-rollback");
+    `);
+    const afterRollback = SqliteStorage.open({ path, snapshotDir: dir });
+    expect(afterRollback.readMeta("crash-uncommitted")).toBeUndefined();
+    afterRollback.close();
+
+    // A FULL-synchronous commit must survive process death even without db.close().
+    exitWithoutClosing(`
+      db.exec("BEGIN IMMEDIATE");
+      db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run("crash-committed", "durable");
+      db.exec("COMMIT");
+    `);
+    const walPath = path + "-wal";
+    expect(existsSync(walPath)).toBe(true);
+    expect(statSync(walPath).size).toBeGreaterThan(0);
+
+    const recovered = SqliteStorage.open({ path, snapshotDir: dir });
+    expect(recovered.readMeta("crash-committed")).toBe("durable");
+    expect(recovered.readMeta("crash-uncommitted")).toBeUndefined();
+    recovered.close();
   });
 });
