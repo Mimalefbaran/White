@@ -2,7 +2,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { DomainEvent, NotePageImage, PMNode } from "@kos/domain";
+import { createSystemIdPort } from "@kos/adapters-desktop";
+import { createHlcClock, hashNoteBody, type DomainEvent, type NotePageImage, type PMNode } from "@kos/domain";
 import { fakeClock, openReplica } from "./test-helpers.js";
 
 const doc = (text: string): PMNode => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
@@ -325,15 +326,76 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
       // remain in history and all replicas choose the same head by HLC.
       receiver.core.replication.applyRemote(competingReceiver.core.replication.exportEvents(0));
       competingReceiver.core.replication.applyRemote(receiver.core.replication.exportEvents(0));
-      expect(receiver.storage.listVersions(note.id)).toHaveLength(3);
-      expect(competingReceiver.storage.listVersions(note.id)).toHaveLength(3);
+
+      // Add a third, intentionally edited recovery branch to exercise word-level
+      // differences against the immutable quarantined source version.
+      const variantClock = createHlcClock(
+        competingReceiver.core.deviceId,
+        () => 1_800_000_000_100,
+        competingReceiver.storage.maxHlc(),
+      );
+      const variantIds = createSystemIdPort(fakeClock(1_800_000_000_100));
+      const variantBody = hashNoteBody({
+        schema: 1,
+        title: "Recovered amendment",
+        doc: doc("content preserved and amended"),
+      });
+      const variantRecovery: DomainEvent = {
+        eventId: variantIds.newId(),
+        workspaceId: competingReceiver.core.workspaceId,
+        deviceId: competingReceiver.core.deviceId,
+        hlc: variantClock.tick(),
+        actor: "user",
+        type: "item.version_recovered",
+        schemaVersion: 1,
+        payload: {
+          itemId: note.id,
+          sourceRejectedEventId: quarantinedEdit.eventId,
+          sourceVersionId: sourceEdit.payload.version.versionId,
+          version: {
+            versionId: variantIds.newId(),
+            contentHash: variantBody.contentHash,
+            bodyRef: variantBody.bodyRef,
+            parentVersionId: created.payload.version.versionId,
+          },
+        },
+      };
+      competingReceiver.storage.commit([variantRecovery]);
+      receiver.core.replication.applyRemote([variantRecovery]);
+
+      expect(receiver.storage.listVersions(note.id)).toHaveLength(4);
+      expect(competingReceiver.storage.listVersions(note.id)).toHaveLength(4);
       expect(snapshotOf(receiver)).toEqual(snapshotOf(competingReceiver));
-      const localRecoveries = receiver.core.replication.getDiagnostics().rejected[0]?.recoveries ?? [];
-      expect(localRecoveries).toHaveLength(2);
+      const diagnostics = receiver.core.replication.getDiagnostics().rejected[0];
+      expect(diagnostics?.sourceVersion).toMatchObject({
+        versionId: sourceEdit.payload.version.versionId,
+        contentHash: sourceEdit.payload.version.contentHash,
+        title: "Recovered content",
+        preview: longPreviewText.slice(0, 360),
+      });
+      const localRecoveries = diagnostics?.recoveries ?? [];
+      expect(localRecoveries).toHaveLength(3);
       expect(new Set(localRecoveries.map((entry) => entry.versionId))).toEqual(new Set([
         recovery.payload.version.versionId,
         (competingRecovery as Extract<DomainEvent, { type: "item.version_recovered" }>).payload.version.versionId,
+        (variantRecovery as Extract<DomainEvent, { type: "item.version_recovered" }>).payload.version.versionId,
       ]));
+      expect(localRecoveries.find((entry) => entry.recoveryEventId === recovery.eventId)?.contentDiff).toMatchObject({
+        addedWordCount: 0,
+        removedWordCount: 0,
+        titleChanged: false,
+        isIdentical: true,
+        truncated: false,
+      });
+      expect(localRecoveries.find((entry) => entry.recoveryEventId === variantRecovery.eventId)?.contentDiff).toMatchObject({
+        addedWordCount: 3,
+        removedWordCount: 3,
+        addedPreview: "preserved and amended",
+        removedPreview: "to preserve " + "x".repeat(228),
+        titleChanged: true,
+        isIdentical: false,
+        truncated: true,
+      });
       expect(receiver.core.replication.getDiagnostics().rejected[0]?.recoveryCandidates).toEqual([]);
       expect(() => receiver.core.replication.recoverRejectedVersion(
         quarantinedEdit.eventId,
@@ -360,7 +422,7 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
       expect(receiver.storage.getVersion(resolved.payload.version.versionId)?.parentVersionId)
         .toBe(recovery.payload.version.versionId);
       const comparison = receiver.core.replication.getDiagnostics().rejected[0]?.recoveries ?? [];
-      expect(comparison).toHaveLength(3);
+      expect(comparison).toHaveLength(4);
       expect(comparison.find((branch) => branch.recoveryEventId === recovery.eventId)).toMatchObject({
         title: "Recovered content",
         preview: longPreviewText.slice(0, 360),
@@ -368,6 +430,10 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
       });
       expect(comparison.find((branch) => branch.recoveryEventId === recovery.eventId)?.preview)
         .toHaveLength(360);
+      expect(comparison.find((branch) => branch.recoveryEventId === recovery.eventId)?.contentDiff?.isIdentical)
+        .toBe(true);
+      expect(comparison.find((branch) => branch.recoveryEventId === variantRecovery.eventId)?.contentDiff)
+        .toMatchObject({ addedWordCount: 3, removedWordCount: 3, titleChanged: true, truncated: true });
       expect(comparison.find((branch) => branch.recoveryEventId === resolved.eventId)).toMatchObject({
         resolvesRecoveryEventId: recovery.eventId,
         resolutionNote,
@@ -384,11 +450,11 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
         .toBe(sourceEdit.payload.version.bodyRef);
       expect(destination.storage.getVersion(resolved.payload.version.versionId)?.parentVersionId)
         .toBe(recovery.payload.version.versionId);
-      expect(destination.storage.listRecoveredRemoteEvents(quarantinedEdit.eventId)).toHaveLength(3);
+      expect(destination.storage.listRecoveredRemoteEvents(quarantinedEdit.eventId)).toHaveLength(4);
       expect(destination.storage.listRecoveredRemoteEvents(quarantinedEdit.eventId).find(
         (entry) => entry.recoveryEventId === resolved.eventId,
       )?.resolutionNote).toBe(resolutionNote);
-      expect(destination.storage.listVersions(note.id)).toHaveLength(4);
+      expect(destination.storage.listVersions(note.id)).toHaveLength(5);
       expect(destination.core.capture.getNote(note.id)?.title).toBe("Recovered content");
 
       // The other independent source device reaches the same version graph.
