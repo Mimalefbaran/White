@@ -4,6 +4,7 @@ import "./styles/base.css";
 import "./styles/app.css";
 import "./styles/new-tab.css";
 import "./styles/note.css";
+import "./styles/split-view.css";
 import "./styles/custom-scrollbars.css";
 import "./styles/security.css";
 import "./styles/security-settings.css";
