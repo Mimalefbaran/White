@@ -1,14 +1,17 @@
 /* ---------- New Tab page ---------- */
 .new-tab-page {
   display: flex;
-  flex: 1;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: center;
-  min-height: 0;
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
   padding: 24px;
 }
 
 .new-tab__sections {
+  flex: 0 1 398px;
   width: 398px;
   max-width: 100%;
   /* Centre against the full window, including the top bar. */
