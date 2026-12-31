@@ -93,8 +93,8 @@ function toReminderIso(value: string): string | null {
 }
 
 function dayDifference(from: string, to: string): number {
-  const [fromYear, fromMonth, fromDay] = from.split("-").map(Number);
-  const [toYear, toMonth, toDay] = to.split("-").map(Number);
+  const [fromYear, fromMonth, fromDay] = from.split("-").map(Number) as [number, number, number];
+  const [toYear, toMonth, toDay] = to.split("-").map(Number) as [number, number, number];
   const fromUtc = Date.UTC(fromYear, fromMonth - 1, fromDay);
   const toUtc = Date.UTC(toYear, toMonth - 1, toDay);
   return Math.round((toUtc - fromUtc) / 86_400_000);
@@ -110,7 +110,7 @@ type WeekEventSpan = {
 };
 
 function layoutWeekEventSpans(week: CalendarCell[], events: CalendarItem[]) {
-  const firstDay = week[0].key;
+  const firstDay = week[0]!.key;
   const lastDay = week[6].key;
   const candidates = events
     .filter(event => event.kind === "event" && event.endDate > event.date && event.date <= lastDay && event.endDate >= firstDay)
@@ -344,7 +344,7 @@ export function CalendarView() {
           {weeks.map(week => {
             const spanLayout = layoutWeekEventSpans(week, visibleEvents);
             return (
-              <div className="month-week" key={week[0].key}>
+              <div className="month-week" key={week[0]!.key}>
                 {week.map(cell => {
                   const dayEvents = visibleEvents
                     .filter(event => event.date === cell.key && !(event.kind === "event" && event.endDate > event.date))
@@ -390,7 +390,7 @@ export function CalendarView() {
                               >
                                 <span className="month-event__time">{event.allDay ? "All day" : event.time}</span>
                                 <span className="month-event__title">{event.title}</span>
-                                {event.reminderAt && <Clock className="calendar-reminder-clock" size={15} aria-label="Reminder set" title="Reminder set" />}
+                                {event.reminderAt && <Clock className="calendar-reminder-clock" size={15} aria-label="Reminder set" />}
                               </button>
                             </div>
                           ) : (
@@ -402,7 +402,7 @@ export function CalendarView() {
                             >
                               <span className="month-event__time">{event.allDay ? "All day" : event.time}</span>
                               <span className="month-event__title">{event.title}</span>
-                              {event.reminderAt && <Clock className="calendar-reminder-clock" size={15} aria-label="Reminder set" title="Reminder set" />}
+                              {event.reminderAt && <Clock className="calendar-reminder-clock" size={15} aria-label="Reminder set" />}
                             </button>
                           )
                         ))}
@@ -413,7 +413,7 @@ export function CalendarView() {
                 {spanLayout.placements.map(segment => (
                   <button
                     type="button"
-                    key={segment.event.id + ":" + week[0].key}
+                    key={segment.event.id + ":" + week[0]!.key}
                     className={"month-span-event month-span-event--" + segment.event.category + (segment.continuesBefore ? " continues-before" : "") + (segment.continuesAfter ? " continues-after" : "")}
                     style={{
                       left: `calc(${segment.column} * 100% / 7 + 3px)`,
@@ -437,7 +437,7 @@ export function CalendarView() {
                   >
                     {!segment.continuesBefore && <span className="month-event__time">{segment.event.allDay ? "All day" : segment.event.time}</span>}
                     <span className="month-event__title">{segment.continuesBefore ? "· " : ""}{segment.event.title}</span>
-                    {segment.event.reminderAt && <Clock className="calendar-reminder-clock" size={15} aria-label="Reminder set" title="Reminder set" />}
+                    {segment.event.reminderAt && <Clock className="calendar-reminder-clock" size={15} aria-label="Reminder set" />}
                   </button>
                 ))}
               </div>
@@ -457,7 +457,7 @@ export function CalendarView() {
               type="button"
               role="menuitem"
               onClick={() => {
-                const [year, month, day] = cellContextMenu.date.split("-").map(Number);
+                const [year, month, day] = cellContextMenu.date.split("-").map(Number) as [number, number, number];
                 openNewEvent(new Date(year, month - 1, day));
                 setCellContextMenu(null);
               }}
