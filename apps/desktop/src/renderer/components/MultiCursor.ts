@@ -1,6 +1,6 @@
 import { Extension } from "@tiptap/core";
 import { type Node as ProseMirrorNode, type Slice } from "@tiptap/pm/model";
-import { Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { canSplit } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
@@ -103,6 +103,39 @@ function uniqueEditRanges(ranges: EditRange[]) {
   }
 
   return unique.sort((left, right) => right.from - left.from);
+}
+
+/**
+ * Returns every non-empty text range participating in a multi-cursor selection.
+ * Ranges are ordered from right to left so callers can safely apply edits without
+ * invalidating positions used by a later range.
+ */
+export function collectNonEmptySelectionRanges(
+  primaryRange: EditRange | null,
+  secondarySelections: readonly SecondarySelection[],
+): EditRange[] {
+  return uniqueEditRanges([
+    ...(primaryRange && primaryRange.from < primaryRange.to ? [primaryRange] : []),
+    ...secondarySelections
+      .map(selectionRange)
+      .filter((range) => range.from < range.to),
+  ]);
+}
+
+/** Reads the primary text selection together with the plugin's secondary ranges. */
+export function getMultiCursorSelectionRanges(state: EditorState): EditRange[] {
+  const primaryRange = state.selection instanceof TextSelection
+    ? { from: state.selection.from, to: state.selection.to }
+    : null;
+  return collectNonEmptySelectionRanges(
+    primaryRange,
+    multiCursorKey.getState(state) ?? [],
+  );
+}
+
+/** True for transactions that update only the multi-cursor plugin state. */
+export function isMultiCursorSelectionTransaction(transaction: Transaction): boolean {
+  return transaction.getMeta(multiCursorKey) !== undefined;
 }
 
 function adjacentTextRange(
