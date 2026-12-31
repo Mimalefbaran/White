@@ -177,6 +177,16 @@ const COPY = {
     replicationCompareTitle: "Compare recovered branches",
     replicationBranchPreview: "Content preview",
     replicationNoPreview: "No text preview is available for this version.",
+    replicationSourceVersion: "Quarantined source version",
+    replicationChangesFromSource: "Changes from source",
+    replicationNoTextChanges: "No title or text changes",
+    replicationNoChangesInSample: "No differences found in the inspected portion",
+    replicationAddedWords: "Added words",
+    replicationRemovedWords: "Removed words",
+    replicationAdded: "Added",
+    replicationRemoved: "Removed",
+    replicationTitleChanged: "Title differs from source",
+    replicationDiffTruncated: "Comparison is bounded to the first 400 words and short excerpts.",
     replicationBranchHash: "Content hash",
     replicationCurrentHead: "Current head",
     replicationResolutionOf: "Reconciles branch",
@@ -315,6 +325,16 @@ const COPY = {
     replicationCompareTitle: "مقایسهٔ شاخه‌های بازیابی‌شده",
     replicationBranchPreview: "پیش‌نمایش محتوا",
     replicationNoPreview: "برای این نسخه پیش‌نمایش متنی موجود نیست.",
+    replicationSourceVersion: "نسخهٔ اصلیِ قرنطینه‌شده",
+    replicationChangesFromSource: "تغییرات نسبت به نسخهٔ اصلی",
+    replicationNoTextChanges: "عنوان و متن تغییری نکرده‌اند",
+    replicationNoChangesInSample: "در بخش بررسی‌شده تفاوتی پیدا نشد",
+    replicationAddedWords: "واژه‌های افزوده‌شده",
+    replicationRemovedWords: "واژه‌های حذف‌شده",
+    replicationAdded: "افزوده",
+    replicationRemoved: "حذف‌شده",
+    replicationTitleChanged: "عنوان با نسخهٔ اصلی متفاوت است",
+    replicationDiffTruncated: "مقایسه به ۴۰۰ واژهٔ نخست و گزیده‌های کوتاه محدود است.",
     replicationBranchHash: "هش محتوا",
     replicationCurrentHead: "سرنسخهٔ فعلی",
     replicationResolutionOf: "آشتی‌سازی شاخه",
@@ -1111,6 +1131,14 @@ export function SecuritySettings({
                           {item.recoveries.length > 0 ? (
                             <section className="security-settings__replication-branch-compare" data-testid={`replication-recovery-receipts-${item.eventId}`}>
                               <h4>{t.replicationCompareTitle}</h4>
+                              {item.sourceVersion && (
+                                <div className="security-settings__replication-source-version" data-testid={`replication-source-version-${item.eventId}`}>
+                                  <strong>{t.replicationSourceVersion}</strong>
+                                  <span>{item.sourceVersion.title}</span>
+                                  <p>{item.sourceVersion.preview || t.replicationNoPreview}</p>
+                                  <code>{item.sourceVersion.contentHash}</code>
+                                </div>
+                              )}
                               <div className="security-settings__replication-recoveries">
                                 {item.recoveries.map((recovery) => (
                                   <article className="security-settings__replication-recovery" key={recovery.recoveryEventId}>
@@ -1120,6 +1148,30 @@ export function SecuritySettings({
                                       {recovery.isCurrentHead && <span>{t.replicationCurrentHead}</span>}
                                     </div>
                                     <p>{recovery.preview || t.replicationNoPreview}</p>
+                                    {recovery.contentDiff && (
+                                      <div className="security-settings__replication-content-diff" data-testid={`replication-content-diff-${recovery.recoveryEventId}`}>
+                                        <div className="security-settings__replication-content-diff-heading">
+                                          <strong>{t.replicationChangesFromSource}</strong>
+                                          <span>{recovery.contentDiff.isIdentical
+                                            ? t.replicationNoTextChanges
+                                            : recovery.contentDiff.addedWordCount + recovery.contentDiff.removedWordCount > 0
+                                              ? `${recovery.contentDiff.addedWordCount} ${t.replicationAddedWords.toLocaleLowerCase(language)} · ${recovery.contentDiff.removedWordCount} ${t.replicationRemovedWords.toLocaleLowerCase(language)}`
+                                              : t.replicationNoChangesInSample}</span>
+                                        </div>
+                                        {recovery.contentDiff.titleChanged && (
+                                          <p className="security-settings__replication-diff-title">{t.replicationTitleChanged}</p>
+                                        )}
+                                        {recovery.contentDiff.addedPreview && (
+                                          <p><strong>{t.replicationAdded}:</strong> <ins>{recovery.contentDiff.addedPreview}</ins></p>
+                                        )}
+                                        {recovery.contentDiff.removedPreview && (
+                                          <p><strong>{t.replicationRemoved}:</strong> <del>{recovery.contentDiff.removedPreview}</del></p>
+                                        )}
+                                        {recovery.contentDiff.truncated && (
+                                          <small>{t.replicationDiffTruncated}</small>
+                                        )}
+                                      </div>
+                                    )}
                                     {recovery.resolutionNote && (
                                       <p className="security-settings__replication-resolution-note">
                                         <strong>{t.replicationResolutionNote}:</strong> {recovery.resolutionNote}
