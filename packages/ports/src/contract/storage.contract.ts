@@ -292,6 +292,21 @@ export function storageContract(name: string, make: () => StoragePort): void {
       expect(s.readRejectedRemoteEvents()).toHaveLength(1);
       expect(() => s.rejectPendingRemoteEvents([{ eventId: b.newId(), reason }]))
         .toThrow(/not staged/);
+
+      s.recordRejectedRemoteEventReview(event.eventId, b.deviceId, "Upstream owner notified.");
+      const reviews = s.readRejectedRemoteEventReviews();
+      expect(reviews).toHaveLength(1);
+      expect(reviews[0]).toMatchObject({
+        eventId: event.eventId,
+        reviewedByDeviceId: b.deviceId,
+        note: "Upstream owner notified.",
+      });
+      expect(reviews[0]?.reviewedAt).toMatch(/^\\d{4}-\\d{2}-\\d{2}T/);
+      expect(() => s.recordRejectedRemoteEventReview(event.eventId, b.deviceId, "Overwrite"))
+        .toThrow(/already reviewed/);
+      expect(() => s.recordRejectedRemoteEventReview(b.newId(), b.deviceId))
+        .toThrow(/not found/);
+      expect(s.readRejectedRemoteEvents()[0]?.event).toEqual(event);
       s.close();
     });
 
