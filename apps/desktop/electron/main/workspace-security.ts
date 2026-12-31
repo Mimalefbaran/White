@@ -21,7 +21,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import Database from "better-sqlite3-multiple-ciphers";
-import { SqliteStorage } from "@kos/adapters-desktop";
+import { ContentAddressedBlobStore, SqliteStorage } from "@kos/adapters-desktop";
 
 type Db = InstanceType<typeof Database>;
 
@@ -567,12 +567,31 @@ export async function removeWorkspacePassphrase(
   const vaultPathname = vaultPath(workspaceDir);
   const vaultBackupPathname = `${vaultPathname}.bak`;
   const suffix = `${process.pid}.${randomBytes(6).toString("hex")}.disabled.tmp`;
+  const blobDirectory = join(workspaceDir, "blobs");
+  const plaintextBlobStage = `${blobDirectory}.${suffix}.decrypted`;
+  const encryptedBlobBackup = `${blobDirectory}.${suffix}.encrypted`;
   const retiredVault = `${vaultPathname}.${suffix}`;
   const retiredVaultBackup = `${vaultBackupPathname}.${suffix}`;
   let primaryVaultRetired = false;
   let backupVaultRetired = false;
+  let blobDirectoryRetired = false;
+  let plaintextBlobDirectoryInstalled = false;
+  let passphraseRemoved = false;
   try {
     verifyEncryptedDatabase(databasePath(workspaceDir), databaseKey);
+
+    // Images live outside core.db. Stage a fully verified plaintext copy before
+    // replacing the encrypted directory, so disabling protection cannot leave
+    // image blobs unreadable by the now-unprotected workspace.
+    mkdirSync(blobDirectory, { recursive: true, mode: 0o700 });
+    rmSync(plaintextBlobStage, { recursive: true, force: true });
+    const encryptedBlobs = new ContentAddressedBlobStore(blobDirectory, databaseKey);
+    try {
+      encryptedBlobs.copyTo(plaintextBlobStage);
+    } finally {
+      encryptedBlobs.close();
+    }
+
     for (const original of databasePaths) {
       // Main storage must always be encrypted. Older snapshot folders can
       // contain legacy plaintext or damaged snapshots; only convert snapshots
@@ -609,6 +628,21 @@ export async function removeWorkspacePassphrase(
           throw error;
         }
       }
+
+      rmSync(encryptedBlobBackup, { recursive: true, force: true });
+      renameSync(blobDirectory, encryptedBlobBackup);
+      blobDirectoryRetired = true;
+      try {
+        renameSync(plaintextBlobStage, blobDirectory);
+        plaintextBlobDirectoryInstalled = true;
+        syncDirectory(workspaceDir);
+      } catch (error) {
+        if (!existsSync(blobDirectory) && existsSync(encryptedBlobBackup)) {
+          renameSync(encryptedBlobBackup, blobDirectory);
+          blobDirectoryRetired = false;
+        }
+        throw error;
+      }
       syncDirectory(workspaceDir);
       if (existsSync(vaultPathname)) {
         renameSync(vaultPathname, retiredVault);
@@ -626,7 +660,14 @@ export async function removeWorkspacePassphrase(
       // no active vault remains and the already-decrypted workspace is usable.
       rmSync(retiredVaultBackup, { force: true });
       rmSync(retiredVault, { force: true });
+      passphraseRemoved = true;
     } catch (error) {
+      if (blobDirectoryRetired && existsSync(encryptedBlobBackup)) {
+        rmSync(blobDirectory, { recursive: true, force: true });
+        renameSync(encryptedBlobBackup, blobDirectory);
+        blobDirectoryRetired = false;
+        plaintextBlobDirectoryInstalled = false;
+      }
       for (const item of [...staged].reverse()) {
         if (existsSync(item.encryptedBackup)) {
           rmSync(item.original, { force: true });
@@ -647,6 +688,17 @@ export async function removeWorkspacePassphrase(
     for (const item of staged) {
       removeTemporaryDatabaseFiles(item.plaintext);
       rmSync(item.encryptedBackup, { force: true });
+    }
+    rmSync(plaintextBlobStage, { recursive: true, force: true });
+    if (passphraseRemoved) {
+      // The workspace is already usable without a vault. A leftover encrypted
+      // copy is only a stale rollback artifact, so cleanup must not undo success.
+      try {
+        rmSync(encryptedBlobBackup, { recursive: true, force: true });
+      } catch {
+        // Best-effort cleanup; never report a failed migration after the vault
+        // has been retired and the plaintext workspace is authoritative.
+      }
     }
     databaseKey.fill(0);
   }
