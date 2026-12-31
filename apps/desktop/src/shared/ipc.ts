@@ -63,6 +63,11 @@ export interface TrashNoteDto {
   deletedHlc: string;
 }
 
+export interface RecoveryParentCandidateDto {
+  versionId: string;
+  hlc: string;
+}
+
 export interface RejectedRemoteEventSummaryDto {
   eventId: string;
   eventType: string;
@@ -74,6 +79,13 @@ export interface RejectedRemoteEventSummaryDto {
     reviewedByDeviceId: string;
     note: string | null;
   } | null;
+  recovery: {
+    recoveryEventId: string;
+    versionId: string;
+    parentVersionId: string;
+    hlc: string;
+  } | null;
+  recoveryCandidates: RecoveryParentCandidateDto[];
 }
 
 export interface ReplicationDiagnosticsDto {
@@ -133,6 +145,10 @@ export interface KosBridge {
     getDiagnostics(): Promise<ReplicationDiagnosticsDto>;
     retryPending(): Promise<ReplicationRetryResultDto>;
     markRejectedReviewed(eventId: string, note?: string): Promise<void>;
+    recoverRejectedVersion(
+      sourceRejectedEventId: string,
+      parentVersionId: string,
+    ): Promise<{ recoveryEventId: string; versionId: string }>;
   };
   security: {
     getStatus(): Promise<SecurityStatus>;
