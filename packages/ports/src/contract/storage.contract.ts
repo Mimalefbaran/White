@@ -338,7 +338,7 @@ export function storageContract(name: string, make: () => StoragePort): void {
       };
 
       expect(s.commit([recovered])).toEqual({ appended: 1, duplicates: 0 });
-      expect(s.getRecoveredRemoteEvent(sourceRejectedEventId)).toMatchObject({
+      expect(s.listRecoveredRemoteEvents(sourceRejectedEventId)).toMatchObject([{
         sourceRejectedEventId,
         recoveryEventId: recovered.eventId,
         itemId: created.payload.itemId,
@@ -346,11 +346,13 @@ export function storageContract(name: string, make: () => StoragePort): void {
         versionId: recovered.payload.version.versionId,
         parentVersionId: created.payload.version.versionId,
         hlc: recovered.hlc,
-      });
+      }]);
       expect(s.listVersions(created.payload.itemId)).toHaveLength(2);
       expect(s.commit([recovered])).toEqual({ appended: 0, duplicates: 1 });
 
-      const conflictingRecovery: DomainEvent = {
+      // Independent devices can create different corrected branches for the
+      // same rejected source. Both are retained and converge via HLC ordering.
+      const concurrentRecovery: DomainEvent = {
         ...recovered,
         eventId: b.newId(),
         hlc: b.clock.tick(),
@@ -359,9 +361,11 @@ export function storageContract(name: string, make: () => StoragePort): void {
           version: { ...recovered.payload.version, versionId: b.newId() },
         },
       };
-      expect(() => s.commit([conflictingRecovery])).toThrow();
-      expect(s.readEvents(0).map((stored) => stored.eventId)).toEqual([created.eventId, recovered.eventId]);
-      expect(s.getRecoveredRemoteEvent(sourceRejectedEventId)?.recoveryEventId).toBe(recovered.eventId);
+      expect(s.commit([concurrentRecovery])).toEqual({ appended: 1, duplicates: 0 });
+      expect(s.readEvents(0).map((stored) => stored.eventId))
+        .toEqual([created.eventId, recovered.eventId, concurrentRecovery.eventId]);
+      expect(s.listRecoveredRemoteEvents(sourceRejectedEventId)).toHaveLength(2);
+      expect(s.listVersions(created.payload.itemId)).toHaveLength(3);
       s.close();
     });
 
