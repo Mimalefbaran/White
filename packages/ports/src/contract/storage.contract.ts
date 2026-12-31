@@ -257,7 +257,7 @@ export function storageContract(name: string, make: () => StoragePort): void {
       const collision: DomainEvent = { ...event, actor: "different-actor" };
 
       expect(s.stageRemoteEvents([event])).toEqual({ committedDuplicates: 0, rejectedDuplicates: 0 });
-      expect(s.stageRemoteEvents([event])).toEqual({ committedDuplicates: 0 });
+      expect(s.stageRemoteEvents([event])).toEqual({ committedDuplicates: 0, rejectedDuplicates: 0 });
       expect(s.readPendingRemoteEvents()).toEqual([event]);
       expect(() => s.stageRemoteEvents([collision])).toThrow(/Conflicting pending eventId/);
       expect(s.readPendingRemoteEvents()).toEqual([event]);
