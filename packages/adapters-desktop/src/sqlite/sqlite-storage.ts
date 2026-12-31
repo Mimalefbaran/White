@@ -46,6 +46,24 @@ export interface SqliteStorageOptions {
 
 type Db = InstanceType<typeof Database>;
 
+function collectBlobReferences(value: unknown, hashes: Set<string>): void {
+  if (typeof value === "string") {
+    for (const match of value.matchAll(/blob:([0-9a-f]{64})/g)) {
+      hashes.add(match[1] as string);
+    }
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const entry of value) collectBlobReferences(entry, hashes);
+    return;
+  }
+  if (value && typeof value === "object") {
+    for (const entry of Object.values(value as Record<string, unknown>)) {
+      collectBlobReferences(entry, hashes);
+    }
+  }
+}
+
 interface ItemRow {
   id: string;
   workspace_id: string;
@@ -214,6 +232,38 @@ export class SqliteStorage implements StoragePort {
 
   getBlob(hash: string) {
     return this.blobs.get(hash);
+  }
+
+  /**
+   * Reclaims blob files not referenced by any committed version, pending
+   * delivery, or quarantined event. Must run before workspace writers start,
+   * while the desktop application's single-instance lock is held.
+   *
+   * Quarantined payloads are deliberately included: a later corrective event
+   * may reuse their immutable version content, including its image references.
+   */
+  pruneUnreferencedBlobs(): number {
+    const referenced = new Set<string>();
+
+    const versions = this.db.prepare(
+      "SELECT body_ref FROM item_versions",
+    ).all() as Array<{ body_ref: string }>;
+    for (const version of versions) {
+      collectBlobReferences(version.body_ref, referenced);
+    }
+
+    const remotePayloads = this.db.prepare(`
+      SELECT payload FROM pending_remote_events
+      UNION ALL
+      SELECT payload FROM rejected_remote_events
+    `).all() as Array<{ payload: Buffer }>;
+    for (const row of remotePayloads) {
+      // Fail closed: malformed durable data must never cause destructive GC.
+      const payload = JSON.parse(row.payload.toString("utf8")) as unknown;
+      collectBlobReferences(payload, referenced);
+    }
+
+    return this.blobs.removeUnreferenced(referenced).length;
   }
 
   /* ---------------------- events + projection ---------------------- */
