@@ -204,8 +204,8 @@ export function App() {
     const index = newTabIds.indexOf(id);
     return { id, kind: "new-tab", label: index === 0 ? "New tab" : "New tab " + (index + 1) };
   });
-  const otherTabs = showNoteTab
-    ? DESIGN_FIXTURE.otherTabs.filter((tab) => !tabState.openTabs.includes(tab.kind))
+  const otherTabs = tabState.openTabs.every((id) => id === "note" || id === "settings") && showNoteTab
+    ? DESIGN_FIXTURE.otherTabs
     : [];
 
   const selectTab = (tabId: string) => {
