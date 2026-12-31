@@ -23,7 +23,7 @@ import {
   type PageImageSnapBounds,
   type PageImageSnapZone,
 } from "./components/page-image-snap";
-import { LeftRail, RightRail } from "./components/Rails";
+import { LeftRail, RightRail } from "./components/WorkspaceRails";
 import { RightSidebarToggle, SidebarToggle, TabStrip } from "./components/TopBar";
 import { DESIGN_FIXTURE, UNTITLED } from "./design";
 import { useNote } from "./useNote";
