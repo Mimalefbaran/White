@@ -41,6 +41,12 @@ describe("fold", () => {
     expect(y).toEqual(x);
   });
 
+  it("ignores adapter-local sequence metadata when identifying duplicate events", () => {
+    const first = { ...created, seq: 12 } as DomainEvent;
+    const replay = { ...created, seq: 81 } as DomainEvent;
+    expect(fold([first, replay])).toEqual(fold([created]));
+  });
+
   it("rejects conflicting content that reuses an event identity", () => {
     const collision: DomainEvent = { ...created, actor: "different-actor" };
     expect(() => fold([created, collision])).toThrow(/Conflicting eventId/);
