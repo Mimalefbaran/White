@@ -16,6 +16,7 @@ import type {
   StoragePort,
 } from "@kos/ports";
 import type { ServiceContext } from "./context.js";
+import type { SearchService } from "./search-service.js";
 
 /**
  * A replication batch carries immutable event records and the image payloads
@@ -112,7 +113,7 @@ const IMAGE_MEDIA_TYPES = new Set<NoteImageMediaType>(["image/webp", "image/png"
  * exchange note records and the image payloads required to render them.
  */
 export class ReplicationService {
-  constructor(private readonly ctx: ServiceContext) {}
+  constructor(private readonly ctx: ServiceContext, private readonly search: SearchService) {}
 
   /**
    * Exports transport-safe event envelopes after a local sequence cursor.
@@ -218,6 +219,7 @@ export class ReplicationService {
   /** Retry the durable inbox, for example after startup or a repair operation. */
   retryPending(): ReplicationApplyResult {
     const result = this.drainPendingEvents();
+    if (result.appended > 0) this.refreshSearchIndex();
     return {
       ...result,
       pending: this.ctx.storage.readPendingRemoteEvents().length,
@@ -370,6 +372,7 @@ export class ReplicationService {
       },
     };
     this.ctx.storage.commit([event]);
+    this.refreshSearchNote(item.id);
     return event;
   }
 
@@ -440,6 +443,7 @@ export class ReplicationService {
       },
     };
     this.ctx.storage.commit([event]);
+    this.refreshSearchNote(item.id);
     return event;
   }
 
@@ -452,6 +456,7 @@ export class ReplicationService {
     const staged = this.ctx.storage.stageRemoteEvents(events);
     for (const event of events) this.ctx.hlc.observe(event.hlc);
     const result = this.drainPendingEvents();
+    if (result.appended > 0) this.refreshSearchIndex();
     return {
       appended: result.appended,
       duplicates: staged.committedDuplicates + result.duplicates,
@@ -459,6 +464,16 @@ export class ReplicationService {
       rejected: result.rejected,
       rejectedDuplicates: staged.rejectedDuplicates,
     };
+  }
+
+  private refreshSearchIndex(): void {
+    try { this.search.rebuild(); }
+    catch (error) { console.warn("[search] Replication committed but the derived index could not be rebuilt:", error); }
+  }
+
+  private refreshSearchNote(itemId: string): void {
+    try { this.search.syncNote(itemId); }
+    catch (error) { console.warn("[search] Replication committed but a note index could not be refreshed:", itemId, error); }
   }
 
   private drainPendingEvents(): DrainPendingResult {

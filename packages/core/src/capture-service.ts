@@ -15,6 +15,7 @@ import {
   type PMNode,
 } from "@kos/domain";
 import type { ServiceContext } from "./context.js";
+import type { SearchService } from "./search-service.js";
 
 export interface NoteInput {
   title: string;
@@ -96,7 +97,7 @@ export class CaptureService {
   private readonly imageSourceCache = new Map<string, string>();
   private imageSourceCacheChars = 0;
 
-  constructor(private readonly ctx: ServiceContext) {}
+  constructor(private readonly ctx: ServiceContext, private readonly search: SearchService) {}
 
   createNote(input: NoteInput): NoteView {
     const body = this.normalise(input);
@@ -107,7 +108,9 @@ export class CaptureService {
       type: "item.created",
       payload: { itemId, kind: "note", version: { versionId, contentHash, bodyRef, parentVersionId: null } },
     });
-    return this.viewFromBody(itemId, body, event.payload.version.versionId, contentHash, event.hlc, input);
+    const note = this.viewFromBody(itemId, body, event.payload.version.versionId, contentHash, event.hlc, input);
+    this.refreshSearchIndex(itemId);
+    return note;
   }
 
   saveNote(itemId: string, input: NoteInput): SaveResult {
@@ -119,6 +122,7 @@ export class CaptureService {
     const { bodyRef, contentHash } = hashNoteBody(body);
     const head = this.ctx.storage.getVersion(item.headVersionId);
     if (head && head.contentHash === contentHash) {
+      this.refreshSearchIndex(itemId);
       return {
         note: this.viewFromBody(itemId, body, head.id, head.contentHash, head.hlc, input),
         changed: false,
@@ -131,17 +135,11 @@ export class CaptureService {
         version: { versionId: this.ctx.ids.newId(), contentHash, bodyRef, parentVersionId: item.headVersionId },
       },
     });
-    return {
-      note: this.viewFromBody(
-        itemId,
-        body,
-        event.payload.version.versionId,
-        contentHash,
-        event.hlc,
-        input,
-      ),
-      changed: true,
-    };
+    const note = this.viewFromBody(
+      itemId, body, event.payload.version.versionId, contentHash, event.hlc, input,
+    );
+    this.refreshSearchIndex(itemId);
+    return { note, changed: true };
   }
 
   /**
@@ -154,6 +152,7 @@ export class CaptureService {
     if (!item || item.kind !== "note") throw new Error("Note not found: " + itemId);
     if (item.deletedHlc) return false;
     this.append({ type: "item.deleted", payload: { itemId } });
+    this.refreshSearchIndex(itemId);
     return true;
   }
 
@@ -163,6 +162,7 @@ export class CaptureService {
     if (!item || item.kind !== "note") throw new Error("Note not found: " + itemId);
     if (!item.deletedHlc) return false;
     this.append({ type: "item.restored", payload: { itemId } });
+    this.refreshSearchIndex(itemId);
     return true;
   }
 
@@ -269,6 +269,15 @@ export class CaptureService {
   }
 
   /* ---------------------------------------------------------------- */
+
+  private refreshSearchIndex(itemId: string): void {
+    try {
+      this.search.syncNote(itemId);
+    } catch (error) {
+      // Derived-index failures must not turn an already committed note save into an apparent failure.
+      console.warn("[search] Note save succeeded but its local index could not be updated:", itemId, error);
+    }
+  }
 
   private normalise(input: NoteInput): NoteBody {
     if (typeof input.title !== "string" || input.title.length > MAX_TITLE_LENGTH) {

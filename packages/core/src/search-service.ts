@@ -1,0 +1,73 @@
+import {
+  buildFtsMatchQuery,
+  extractNoteSearchContent,
+  extractSearchKeywords,
+  normalizeSearchText,
+  parseNoteBody,
+} from "@kos/domain";
+import type { SearchDocument, SearchHit } from "@kos/ports";
+import type { ServiceContext } from "./context.js";
+
+const MAX_INDEXED_BODY_CHARS = 500_000;
+const DEFAULT_SEARCH_LIMIT = 25;
+
+/** Coordinates rebuilding and querying of the disposable, local note index. */
+export class SearchService {
+  constructor(private readonly ctx: ServiceContext) {}
+
+  /** Rebuilds the complete index from the current live note heads. */
+  rebuild(): number {
+    const documents: SearchDocument[] = [];
+    for (const item of this.ctx.storage.listItems()) {
+      if (item.kind !== "note" || item.deletedHlc !== null) continue;
+      try {
+        const document = this.documentFor(item.id);
+        if (document) documents.push(document);
+      } catch (error) {
+        // A damaged note must not prevent other notes or the workspace from opening.
+        console.warn("[search] Skipped an unavailable note while rebuilding the local index:", item.id, error);
+      }
+    }
+    this.ctx.searchIndex.rebuildSearchIndex(documents);
+    return documents.length;
+  }
+
+  /** Replaces or removes one note's derived document after a local mutation. */
+  syncNote(itemId: string): void {
+    const item = this.ctx.storage.getItem(itemId);
+    if (!item || item.kind !== "note" || item.deletedHlc !== null) {
+      this.ctx.searchIndex.removeSearchDocument(itemId);
+      return;
+    }
+    try {
+      const document = this.documentFor(itemId);
+      if (document) this.ctx.searchIndex.replaceSearchDocument(document);
+      else this.ctx.searchIndex.removeSearchDocument(itemId);
+    } catch (error) {
+      this.ctx.searchIndex.removeSearchDocument(itemId);
+      console.warn("[search] Could not index the latest note version:", itemId, error);
+    }
+  }
+
+  searchNotes(query: string, limit = DEFAULT_SEARCH_LIMIT): SearchHit[] {
+    if (typeof query !== "string" || query.length > 256 || !buildFtsMatchQuery(query)) return [];
+    return this.ctx.searchIndex.searchNotes(query, limit);
+  }
+
+  private documentFor(itemId: string): SearchDocument | undefined {
+    const item = this.ctx.storage.getItem(itemId);
+    if (!item || item.kind !== "note" || item.deletedHlc !== null) return undefined;
+    const version = this.ctx.storage.getVersion(item.headVersionId);
+    if (!version) return undefined;
+    const body = parseNoteBody(version.bodyRef);
+    const bodyText = extractNoteSearchContent(body).slice(0, MAX_INDEXED_BODY_CHARS);
+    return {
+      itemId: item.id,
+      versionId: version.id,
+      updatedHlc: version.hlc,
+      title: normalizeSearchText(body.title),
+      body: normalizeSearchText(bodyText),
+      keywords: extractSearchKeywords(body.title, bodyText).join(" "),
+    };
+  }
+}
