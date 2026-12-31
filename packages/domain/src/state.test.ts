@@ -75,6 +75,39 @@ describe("fold", () => {
     expect(replica.lifecycleHlc).toBe(restoration.hlc);
   });
 
+  it("rejects version ancestry that points into another item", () => {
+    const foreignCreated: DomainEvent = {
+      eventId: id(105), workspaceId: id(2), deviceId: id(3), hlc: h(1500), actor: "user",
+      type: "item.created", schemaVersion: 1,
+      payload: { itemId: id(20), kind: "note", version: v(21, null) },
+    };
+    const crossItemEdit: DomainEvent = {
+      ...editA,
+      eventId: id(106),
+      hlc: h(2500),
+      payload: { itemId: id(10), version: v(22, 21) },
+    };
+    expect(() => fold([created, foreignCreated, crossItemEdit])).toThrow(/cross-item parent/);
+  });
+
+  it("requires item.created to establish a root version", () => {
+    const invalidRoot: DomainEvent = {
+      ...created,
+      payload: { ...created.payload, version: v(11, 12) },
+    };
+    expect(() => fold([invalidRoot])).toThrow(/root version/);
+  });
+
+  it("rejects a version ID reused by a different event", () => {
+    const collision: DomainEvent = {
+      ...editB,
+      eventId: id(107),
+      hlc: h(3001, 4),
+      payload: { itemId: id(10), version: v(12, 11) },
+    };
+    expect(() => fold([created, editA, collision])).toThrow(/Conflicting versionId/);
+  });
+
   it("rejects a version, deletion or restore for an item that was never created", () => {
     expect(() => fold([editA])).toThrow(/before item.created/);
     expect(() => fold([deletion])).toThrow(/before item.created/);
