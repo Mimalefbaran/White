@@ -73,7 +73,13 @@ export class ContentAddressedBlobStore {
 
     if (directory) {
       mkdirSync(directory, { recursive: true, mode: 0o700 });
-      if (this.encryptionKey) this.upgradeLegacyFiles();
+      try {
+        this.recoverAtomicReplacements();
+        if (this.encryptionKey) this.upgradeLegacyFiles();
+      } catch (error) {
+        this.encryptionKey?.fill(0);
+        throw error;
+      }
     }
   }
 
@@ -261,6 +267,31 @@ export class ContentAddressedBlobStore {
 
   private aad(hash: string, code: number): Buffer {
     return Buffer.concat([ENCRYPTED_MAGIC, Buffer.from([code]), Buffer.from(hash, "hex")]);
+  }
+
+  private recoverAtomicReplacements(): void {
+    const entries = readdirSync(this.directory as string, { withFileTypes: true });
+    let changed = false;
+    for (const entry of entries) {
+      if (!entry.isFile()) continue;
+      const backup = /^([0-9a-f]{64})\\.replace-[0-9a-f]+$/.exec(entry.name);
+      if (!backup) continue;
+      const target = join(this.directory as string, backup[1] as string);
+      const backupPath = join(this.directory as string, entry.name);
+      if (!existsSync(target)) renameSync(backupPath, target);
+      else unlinkSync(backupPath);
+      changed = true;
+    }
+
+    // A temp file is never acknowledged content-addressed data until its
+    // final hash name exists. Remove it after resolving any replacement backup.
+    for (const entry of readdirSync(this.directory as string, { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.startsWith(".tmp-")) {
+        unlinkSync(join(this.directory as string, entry.name));
+        changed = true;
+      }
+    }
+    if (changed) this.syncDirectory();
   }
 
   private upgradeLegacyFiles(): void {
