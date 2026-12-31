@@ -393,6 +393,109 @@ export function storageContract(name: string, make: () => StoragePort): void {
       s.close();
     });
 
+    it("enforces reconciliation provenance and direct-parent invariants atomically", () => {
+      const s = make(); const b = builder();
+      const first = b.created("First") as Extract<DomainEvent, { type: "item.created" }>;
+      const second = b.created("Second") as Extract<DomainEvent, { type: "item.created" }>;
+      s.commit([first, second]);
+
+      const sourceRejectedEventId = b.newId();
+      const sourceVersionId = b.newId();
+      const recovery: Extract<DomainEvent, { type: "item.version_recovered" }> = {
+        eventId: b.newId(),
+        workspaceId: b.workspaceId,
+        deviceId: b.deviceId,
+        hlc: b.clock.tick(),
+        actor: "user",
+        type: "item.version_recovered",
+        schemaVersion: 1,
+        payload: {
+          itemId: first.payload.itemId,
+          sourceRejectedEventId,
+          sourceVersionId,
+          version: {
+            versionId: b.newId(),
+            contentHash: "recovery-hash",
+            bodyRef: "{}",
+            parentVersionId: first.payload.version.versionId,
+          },
+        },
+      };
+      s.commit([recovery]);
+
+      const makeResolution = (
+        itemId: string,
+        parentVersionId: string,
+        resolvesRecoveryEventId: string,
+        eventSourceVersionId = sourceVersionId,
+      ): Extract<DomainEvent, { type: "item.version_recovered" }> => ({
+        ...recovery,
+        eventId: b.newId(),
+        hlc: b.clock.tick(),
+        payload: {
+          ...recovery.payload,
+          itemId,
+          sourceVersionId: eventSourceVersionId,
+          resolvesRecoveryEventId,
+          version: {
+            ...recovery.payload.version,
+            versionId: b.newId(),
+            parentVersionId,
+          },
+        },
+      });
+
+      const crossItem = makeResolution(
+        second.payload.itemId,
+        second.payload.version.versionId,
+        recovery.eventId,
+      );
+      expect(() => s.commit([crossItem])).toThrow(/same source event and item/);
+      expect(s.getEventById(crossItem.eventId)).toBeUndefined();
+      expect(s.getVersion(crossItem.payload.version.versionId)).toBeUndefined();
+
+      const wrongParent = makeResolution(
+        first.payload.itemId,
+        first.payload.version.versionId,
+        recovery.eventId,
+        b.newId(),
+      );
+      expect(() => s.commit([wrongParent])).toThrow(/direct child/);
+      expect(s.getEventById(wrongParent.eventId)).toBeUndefined();
+      expect(s.getRecoveredRemoteEvent(recovery.eventId)).toMatchObject({
+        recoveryEventId: recovery.eventId,
+        sourceRejectedEventId,
+        itemId: first.payload.itemId,
+        sourceVersionId,
+        versionId: recovery.payload.version.versionId,
+      });
+
+      const valid = makeResolution(
+        first.payload.itemId,
+        recovery.payload.version.versionId,
+        recovery.eventId,
+      );
+      expect(s.commit([valid])).toEqual({ appended: 1, duplicates: 0 });
+      expect(s.getEventById(valid.eventId)).toEqual(valid);
+      expect(s.getRecoveredRemoteEvent(valid.eventId)).toMatchObject({
+        recoveryEventId: valid.eventId,
+        resolvesRecoveryEventId: recovery.eventId,
+      });
+
+      const nestedResolution = makeResolution(
+        first.payload.itemId,
+        valid.payload.version.versionId,
+        valid.eventId,
+      );
+      expect(() => s.commit([nestedResolution])).toThrow(/same source event and item/);
+      expect(s.getEventById(nestedResolution.eventId)).toBeUndefined();
+      expect(s.listVersions(first.payload.itemId)).toHaveLength(3);
+      expect(s.readEvents(0).map((event) => event.eventId)).toEqual([
+        first.eventId, second.eventId, recovery.eventId, valid.eventId,
+      ]);
+      s.close();
+    });
+
     it("keeps staged events when a pending commit fails atomically", () => {
       const s = make(); const b = builder();
       const good = b.created("Good");
