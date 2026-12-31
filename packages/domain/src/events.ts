@@ -189,7 +189,7 @@ export function parseEvent(raw: RawEvent, registry: UpcasterRegistry = DEFAULT_U
         !isUuidV7(p["sourceRejectedEventId"]) ||
         !isUuidV7(p["sourceVersionId"]) ||
         (p["resolvesRecoveryEventId"] !== undefined && !isUuidV7(p["resolvesRecoveryEventId"])) ||
-        (p["resolutionNote"] !== undefined && (typeof p["resolutionNote"] !== "string" || p["resolutionNote"].trim().length === 0 || p["resolutionNote"].length > 512)) ||
+        (p["resolutionNote"] !== undefined && (p["resolvesRecoveryEventId"] === undefined || typeof p["resolutionNote"] !== "string" || p["resolutionNote"].trim().length === 0 || p["resolutionNote"].length > 512)) ||
         !isVersionPayload(p["version"]) ||
         p["version"].parentVersionId === null
       ) {
