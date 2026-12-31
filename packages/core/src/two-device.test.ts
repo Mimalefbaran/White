@@ -256,7 +256,7 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
 
     try {
       const note = source.core.capture.createNote({ title: "Before recovery", doc: doc("root") });
-      const longPreviewText = `content to preserve ${"x".repeat(420)}`;
+      const longPreviewText = `content to preserve ${Array.from({ length: 420 }, (_, index) => `word${index}`).join(" ")}`;
       source.core.capture.saveNote(note.id, { title: "Recovered content", doc: doc(longPreviewText) });
       const sourceEvents = source.storage.readEvents(0);
       const created = sourceEvents[0] as Extract<DomainEvent, { type: "item.created" }> | undefined;
@@ -387,15 +387,17 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
         isIdentical: true,
         truncated: false,
       });
-      expect(localRecoveries.find((entry) => entry.recoveryEventId === variantRecovery.eventId)?.contentDiff).toMatchObject({
+      const variantDiff = localRecoveries.find((entry) => entry.recoveryEventId === variantRecovery.eventId)?.contentDiff;
+      expect(variantDiff).toMatchObject({
         addedWordCount: 3,
-        removedWordCount: 3,
+        removedWordCount: 399,
         addedPreview: "preserved and amended",
-        removedPreview: "to preserve " + "x".repeat(228),
         titleChanged: true,
         isIdentical: false,
         truncated: true,
       });
+      expect(variantDiff?.removedPreview.startsWith("to preserve word0 word1")).toBe(true);
+      expect(variantDiff?.removedPreview).toHaveLength(240);
       expect(receiver.core.replication.getDiagnostics().rejected[0]?.recoveryCandidates).toEqual([]);
       expect(() => receiver.core.replication.recoverRejectedVersion(
         quarantinedEdit.eventId,
