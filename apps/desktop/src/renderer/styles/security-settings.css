@@ -2109,7 +2109,7 @@
 .security-settings__replication-resolution-note {
   margin: 4px 0 8px;
   padding: 8px 10px;
-  border-inline-start: 2px solid var(--border-strong);
+  border-inline-start: 2px solid var(--line-strong);
   color: var(--fg-muted);
   background: var(--surface-hover);
   border-radius: 6px;
