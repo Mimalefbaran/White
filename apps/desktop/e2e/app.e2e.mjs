@@ -158,258 +158,34 @@ const closeApp = async () => {
 try {
   app = await launch();
   let win = await app.firstWindow();
-  await win.waitForSelector('.security-screen[data-stage="intro"]', { timeout: 30_000 });
+  await win.waitForSelector(".note-body", { timeout: 30_000 });
 
-  await step("welcome visual fills the window, then moves aside to reveal the form behind a one-pixel divider", async () => {
-    const intro = await win.evaluate(() => {
-      const screen = document.querySelector(".security-screen");
-      const panel = document.querySelector(".security-panel");
-      const visual = document.querySelector(".security-visual");
-      if (!screen || !panel || !visual) throw new Error("The welcome composition is incomplete");
-      const bounds = visual.getBoundingClientRect();
-      const line = getComputedStyle(visual, "::before");
-      return {
-        stage: screen.getAttribute("data-stage"),
-        visualLeft: bounds.left,
-        visualWidth: bounds.width,
-        viewportWidth: screen.clientWidth,
-        lineLeft: Number.parseFloat(line.left),
-        lineWidth: Number.parseFloat(line.width),
-        lineColor: line.backgroundColor,
-        panelInert: panel.inert,
-      };
-    });
-    assert.equal(intro.stage, "intro");
-    assert.ok(Math.abs(intro.visualLeft) < 1, "The visual begins at the leading edge");
-    assert.ok(Math.abs(intro.visualWidth - intro.viewportWidth) < 1, "The welcome visual initially covers the full window");
-    assert.ok(intro.lineLeft >= 32 && intro.lineLeft <= 58, "The opening rule sits near the left edge like the reference");
-    assert.equal(intro.lineWidth, 1, "The opening rule is exactly one pixel");
-    assert.equal(intro.lineColor, "rgb(33, 33, 33)", "The opening rule uses White's #212121 divider");
-    assert.equal(intro.panelInert, true, "The hidden form cannot receive focus during the welcome");
-
-    await win.waitForSelector('.security-screen[data-stage="revealed"]', { timeout: 5_000 });
-    await win.waitForFunction(() => {
-      const screen = document.querySelector(".security-screen");
-      const panel = document.querySelector(".security-panel");
-      const visual = document.querySelector(".security-visual");
-      if (!screen || !panel || !visual || screen.getAttribute("data-stage") !== "revealed") return false;
-      const bounds = visual.getBoundingClientRect();
-      const visualStyle = getComputedStyle(visual);
-      const divider = getComputedStyle(visual, "::before");
-      const panelStyle = getComputedStyle(panel);
-      return Math.abs(bounds.left) < 1 &&
-        Math.abs(bounds.width - screen.clientWidth) < 1 &&
-        visualStyle.clipPath.includes("42%") &&
-        Number.parseFloat(divider.left) >= screen.clientWidth * 0.40 &&
-        divider.width === "1px" &&
-        divider.backgroundColor === "rgb(33, 33, 33)" &&
-        Number.parseFloat(panelStyle.opacity) > 0.99 &&
-        !panel.inert;
-    }, { timeout: 5_000 });
+  await step("first launch opens the note without requiring a passphrase", async () => {
+    assert.equal(await win.locator(".security-screen").count(), 0,
+      "An unprotected workspace does not show the blocking security gate");
+    assert.equal(await win.locator(".note-body").count(), 1,
+      "The note is immediately available on first launch");
+    assert.equal(await win.inputValue(".note-title"), "Untitled");
   });
 
-  await step("security gate uses a split sign-in layout with an architectural visual panel", async () => {
-    const layout = await win.evaluate(() => {
-      const card = document.querySelector(".security-card");
-      const heading = document.querySelector(".security-card h1");
-      const panel = document.querySelector(".security-panel");
-      const visual = document.querySelector(".security-visual");
-      const bars = Array.from(document.querySelectorAll(".security-visual__bar"));
-      return {
-        cardWidth: card?.getBoundingClientRect().width ?? 0,
-        headingSize: heading ? Number.parseFloat(getComputedStyle(heading).fontSize) : 0,
-        panelWidth: panel?.getBoundingClientRect().width ?? 0,
-        visualWidth: visual?.getBoundingClientRect().width ?? 0,
-        visualBackground: visual ? getComputedStyle(visual).backgroundColor : "",
-        barHeights: bars.map((bar) => bar.getBoundingClientRect().height),
-        hasSidebar: document.querySelector(".security-sidebar") !== null,
-      };
-    });
-    assert.ok(layout.cardWidth > 0 && layout.cardWidth <= 420);
-    assert.ok(layout.headingSize > 0, "The security heading is rendered");
-    assert.ok(layout.panelWidth > 380);
-    assert.ok(layout.visualWidth > 380);
-    assert.equal(layout.visualBackground, "rgb(0, 0, 0)");
-    assert.equal(layout.barHeights.length, 9);
-    assert.ok(layout.barHeights.every((height, index, values) => index === 0 || height > values[index - 1]));
-    assert.equal(layout.hasSidebar, false);
-  });
+  await step("passphrase protection can be enabled later from Settings", async () => {
+    await win.getByRole("button", { name: "Settings" }).click();
+    const settings = win.locator(".security-settings");
+    await settings.waitFor({ state: "visible" });
+    await settings.locator('[data-testid="settings-nav-security"]').click();
 
-  await step("security gate switches between English and Persian with matching text direction", async () => {
-    await win.waitForFunction(() =>
-      document.querySelector("#security-title")?.textContent === "A private space, protected.",
-    );
-    const languageSelect = win.locator('[data-testid="security-language"]');
-    assert.equal(await languageSelect.getAttribute("data-language"), "en");
-    await languageSelect.click();
-    const languageMenu = win.getByRole("listbox", { name: "Language" });
-    await languageMenu.waitFor({ state: "visible" });
-    const menuMetrics = await win.evaluate(() => {
-      const menu = document.querySelector(".security-language__menu");
-      const option = document.querySelector('[data-testid="security-language-option-en"]');
-      if (!menu || !option) throw new Error("The language menu is incomplete");
-      const menuStyle = getComputedStyle(menu);
-      const optionStyle = getComputedStyle(option);
-      return {
-        background: menuStyle.backgroundColor,
-        border: menuStyle.borderTopWidth,
-        borderColor: menuStyle.borderTopColor,
-        radius: menuStyle.borderTopLeftRadius,
-        shadow: menuStyle.boxShadow,
-        optionHeight: option.getBoundingClientRect().height,
-        optionBackground: optionStyle.backgroundColor,
-        optionCount: menu.querySelectorAll('[role="option"]').length,
-      };
-    });
-    assert.equal(menuMetrics.background, "rgb(17, 17, 17)");
-    assert.ok(
-      Math.abs(Number.parseFloat(menuMetrics.border) - 1) < 0.25,
-      "The 1px menu border remains visually one pixel at the current Windows display scale (computed " +
-        menuMetrics.border + ")",
-    );
-    assert.equal(menuMetrics.borderColor, "rgb(47, 47, 47)");
-    assert.equal(menuMetrics.radius, "6px");
-    assert.notEqual(menuMetrics.shadow, "none");
-    assert.ok(menuMetrics.optionHeight >= 39);
-    assert.equal(menuMetrics.optionCount, 2);
-    await win.getByRole("option", { name: /فارسی/ }).click();
-    await languageMenu.waitFor({ state: "hidden" });
-    assert.equal(await languageSelect.getAttribute("data-language"), "fa");
-    await win.waitForFunction(() => {
-      const screen = document.querySelector(".security-screen");
-      return screen?.getAttribute("dir") === "rtl" &&
-        document.querySelector("#security-title")?.textContent === "فضایی خصوصی، با حفاظت کامل.";
-    });
-    await win.waitForFunction(() => {
-      const screen = document.querySelector(".security-screen");
-      const visual = document.querySelector(".security-visual");
-      if (!screen || !visual || screen.getAttribute("data-stage") !== "revealed") return false;
-      return getComputedStyle(visual).clipPath.includes("42%");
-    }, { timeout: 5_000 });
-    // The RTL reveal is animated. Read its final computed inset after the 1320ms
-    // clip-path transition, not an intermediate animation frame.
-    await win.waitForTimeout(1_400);
-    const rtlMetrics = await win.evaluate(() => {
-      const panel = document.querySelector(".security-panel")?.getBoundingClientRect();
-      const visual = document.querySelector(".security-visual")?.getBoundingClientRect();
-      const password = document.querySelector('input[name="password"]');
-      return {
-        panelOnRight: Boolean(panel && visual && panel.left > visual.left),
-        passwordDirection: password ? getComputedStyle(password).direction : "",
-        visualClipPath: visual ? getComputedStyle(document.querySelector(".security-visual")).clipPath : "",
-        language: document.querySelector(".security-screen")?.getAttribute("lang"),
-      };
-    });
-    assert.equal(rtlMetrics.panelOnRight, true);
-    assert.ok(
-      rtlMetrics.visualClipPath.includes("42%"),
-      "Persian layout clips the opposite side and keeps the welcome visual on the left: " + rtlMetrics.visualClipPath,
-    );
-    assert.equal(rtlMetrics.passwordDirection, "ltr");
-    assert.equal(rtlMetrics.language, "fa");
+    const password = settings.locator('[data-testid="settings-new-password"]');
+    const reveal = settings.locator(".security-settings__show-password input");
+    await password.fill(FIRST_MASTER_PASSWORD);
+    await settings.locator('[data-testid="settings-confirm-password"]').fill(FIRST_MASTER_PASSWORD);
+    await reveal.check();
+    assert.equal(await password.getAttribute("type"), "text", "Passphrase visibility can be enabled");
+    await reveal.uncheck();
+    assert.equal(await password.getAttribute("type"), "password", "Passphrases are masked by default");
 
-    await languageSelect.focus();
-    await languageSelect.press("ArrowDown");
-    assert.equal(await languageSelect.getAttribute("aria-expanded"), "true");
-    assert.equal(await languageSelect.getAttribute("aria-activedescendant"), "security-language-option-fa");
-    await languageSelect.press("ArrowUp");
-    assert.equal(await languageSelect.getAttribute("aria-activedescendant"), "security-language-option-en");
-    await languageSelect.press("Enter");
-    await win.waitForFunction(() =>
-      document.querySelector(".security-screen")?.getAttribute("dir") === "ltr",
-    );
-    assert.equal(await languageSelect.getAttribute("data-language"), "en");
-  });
-
-  await step("security gate adapts without horizontal overflow across desktop, tablet and mobile widths", async () => {
-    const viewports = [
-      { width: 1440, height: 900, stacked: false },
-      { width: 1280, height: 800, stacked: false },
-      { width: 1024, height: 768, stacked: false },
-      { width: 960, height: 800, stacked: true },
-      { width: 768, height: 1024, stacked: true },
-      { width: 390, height: 844, stacked: true },
-      { width: 320, height: 700, stacked: true },
-    ];
-
-    for (const viewport of viewports) {
-      await win.setViewportSize({ width: viewport.width, height: viewport.height });
-      await win.waitForTimeout(40);
-      const metrics = await win.evaluate(() => {
-        const screen = document.querySelector(".security-screen");
-        const panel = document.querySelector(".security-panel");
-        const visual = document.querySelector(".security-visual");
-        const card = document.querySelector(".security-card");
-        if (!screen || !panel || !visual || !card) {
-          throw new Error("The security layout is incomplete");
-        }
-        const panelRect = panel.getBoundingClientRect();
-        const visualRect = visual.getBoundingClientRect();
-        const cardRect = card.getBoundingClientRect();
-        return {
-          viewportWidth: document.documentElement.clientWidth,
-          pageWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
-          panelRight: panelRect.right,
-          visualRight: visualRect.right,
-          panelBottom: panelRect.bottom,
-          visualTop: visualRect.top,
-          cardLeft: cardRect.left,
-          cardRight: cardRect.right,
-          stacked: visualRect.top >= panelRect.bottom - 1,
-        };
-      });
-
-      assert.ok(
-        metrics.pageWidth <= metrics.viewportWidth + 1,
-        `No horizontal overflow at ${viewport.width}px (content: ${metrics.pageWidth}px)`,
-      );
-      assert.ok(metrics.panelRight <= metrics.viewportWidth + 1);
-      assert.ok(metrics.visualRight <= metrics.viewportWidth + 1);
-      assert.ok(metrics.cardLeft >= -1 && metrics.cardRight <= metrics.viewportWidth + 1);
-      assert.equal(metrics.stacked, viewport.stacked, `Expected responsive composition at ${viewport.width}px`);
-    }
-
-    await win.setViewportSize({ width: 1280, height: 800 });
-    await win.waitForTimeout(40);
-  });
-
-  await step("passphrase can be shown or hidden and Caps Lock is reported", async () => {
-    const password = win.locator('[data-testid="security-password"]');
-    const reveal = win.locator('[data-testid="security-password-toggle"]');
-
-    await reveal.click();
-    assert.equal(await password.getAttribute("type"), "text", "Show reveals the passphrase");
-    assert.equal(await reveal.getAttribute("aria-pressed"), "true");
-    await reveal.click();
-    assert.equal(await password.getAttribute("type"), "password", "Hide masks the passphrase again");
-    assert.equal(await reveal.getAttribute("aria-pressed"), "false");
-
-    await password.evaluate((input) => {
-      const event = new KeyboardEvent("keydown", { key: "a", bubbles: true });
-      Object.defineProperty(event, "getModifierState", {
-        value: (modifier) => modifier === "CapsLock",
-      });
-      input.dispatchEvent(event);
-    });
-    await win.locator(".security-caps-lock").waitFor();
-    assert.match(await win.locator(".security-caps-lock").textContent(), /Caps Lock is on/);
-
-    await password.evaluate((input) => {
-      const event = new KeyboardEvent("keyup", { key: "a", bubbles: true });
-      Object.defineProperty(event, "getModifierState", {
-        value: () => false,
-      });
-      input.dispatchEvent(event);
-    });
-    await win.locator(".security-caps-lock").waitFor({ state: "detached" });
-  });
-
-  await step("first run secures the workspace and displays a one-time Recovery Key", async () => {
-    await win.locator('[data-testid="security-password"]').fill(FIRST_MASTER_PASSWORD);
-    await win.locator('input[name="confirmPassword"]').fill(FIRST_MASTER_PASSWORD);
-    await win.locator('[data-testid="security-create"]').click();
-    await win.waitForSelector('[data-testid="security-recovery-key"]');
-    recoveryKey = (await win.locator('[data-testid="security-recovery-key"]').textContent() ?? "").trim();
+    await settings.getByRole("button", { name: "Enable passphrase protection" }).click();
+    await settings.waitForSelector('[data-testid="settings-recovery-key"]');
+    recoveryKey = (await settings.locator('[data-testid="settings-recovery-key"]').textContent() ?? "").trim();
     assert.match(recoveryKey, /^[0-9A-F]{4}(-[0-9A-F]{4}){11}$/);
 
     const workspaceDir = join(dataDir, "workspace");
@@ -426,8 +202,9 @@ try {
       }
     }, "The workspace database must not be readable without its key");
 
-    await win.locator('[data-testid="security-recovery-saved"]').check();
-    await win.locator('[data-testid="security-continue"]').click();
+    await settings.locator(".security-settings__recovery input").check();
+    await settings.locator(".security-settings__recovery button").click();
+    await win.locator('[data-tab-id="note"]').click();
     await win.waitForSelector(".note-body", { timeout: 30_000 });
   });
 

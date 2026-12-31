@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3-multiple-ciphers";
 import { SqliteStorage } from "@kos/adapters-desktop";
 import {
+  getWorkspaceSecurityPreferences,
   getWorkspaceSecurityStatus,
   recoverWorkspace,
   setupWorkspace,
@@ -40,10 +41,21 @@ describe("workspace encryption and recovery", () => {
     );
   }
 
+  it("opens a fresh workspace without passphrase protection by default", () => {
+    expect(getWorkspaceSecurityStatus(workspaceDir)).toEqual({
+      state: "unprotected",
+      hasExistingWorkspace: false,
+    });
+    expect(getWorkspaceSecurityPreferences(workspaceDir)).toEqual({
+      passphraseEnabled: false,
+      autoLockMinutes: 0,
+    });
+  });
+
   it("encrypts an existing plaintext workspace without losing its contents", async () => {
     createLegacyWorkspace();
     expect(getWorkspaceSecurityStatus(workspaceDir)).toEqual({
-      state: "setup-required",
+      state: "unprotected",
       hasExistingWorkspace: true,
     });
 

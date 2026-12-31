@@ -13,21 +13,44 @@ import { App } from "./App";
 import { SecurityGate } from "./components/SecurityGate";
 
 function Root() {
-  const [unlocked, setUnlocked] = useState(false);
+  const [unlocked, setUnlocked] = useState<boolean | null>(null);
   const [workspaceRevision, setWorkspaceRevision] = useState(0);
   const onUnlocked = useCallback(() => setUnlocked(true), []);
 
   useEffect(() => {
+    let cancelled = false;
     const unsubscribeLocked = window.kos.security.onLocked(() => setUnlocked(false));
     const unsubscribeReload = window.kos.security.onWorkspaceReload(() => {
       setWorkspaceRevision((revision) => revision + 1);
     });
+
+    // Resolve the workspace mode before mounting the security gate. A fresh or
+    // legacy plaintext workspace opens directly into its note without briefly
+    // showing a passphrase setup screen.
+    window.kos.security.getStatus()
+      .then((status) => {
+        if (cancelled) return;
+        if (status.state === "unprotected") {
+          return window.kos.security.continueWithoutPassphrase()
+            .then(() => {
+              if (!cancelled) setUnlocked(true);
+            });
+        }
+        if (!cancelled) setUnlocked(status.state === "unlocked");
+      })
+      .catch((error: unknown) => {
+        console.error("[security] Could not initialize the workspace:", error);
+        if (!cancelled) setUnlocked(false);
+      });
+
     return () => {
+      cancelled = true;
       unsubscribeLocked();
       unsubscribeReload();
     };
   }, []);
 
+  if (unlocked === null) return null;
   return unlocked
     ? <App key={workspaceRevision} />
     : <SecurityGate onUnlocked={onUnlocked} />;
