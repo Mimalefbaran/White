@@ -28,8 +28,15 @@ export class SearchService {
         console.warn("[search] Skipped an unavailable note while rebuilding the local index:", item.id, error);
       }
     }
-    this.ctx.searchIndex.rebuildSearchIndex(documents);
-    return documents.length;
+    try {
+      this.ctx.searchIndex.rebuildSearchIndex(documents);
+      return documents.length;
+    } catch (error) {
+      // Search is derived data; an unavailable index must never prevent the
+      // canonical note workspace from opening or being edited.
+      console.warn("[search] Local index rebuild failed; note storage remains available:", error);
+      return 0;
+    }
   }
 
   /** Replaces or removes one note's derived document after a local mutation. */
