@@ -14,13 +14,17 @@ const APP_NAME = "AI Knowledge OS";
 const WINDOW_BACKGROUND = "#030303";
 const FLUSH_TIMEOUT_MS = 5000;
 
-function openAllowedExternalUrl(rawUrl: string): void {
+async function openAllowedExternalUrl(rawUrl: unknown): Promise<boolean> {
   const safeUrl = normalizeExternalUrl(rawUrl);
-  if (!safeUrl) return;
+  if (!safeUrl) return false;
 
-  void shell.openExternal(safeUrl).catch((error: unknown) => {
+  try {
+    await shell.openExternal(safeUrl);
+    return true;
+  } catch (error) {
     console.error("[external-link] Could not open URL:", error);
-  });
+    return false;
+  }
 }
 
 app.setName(APP_NAME);
@@ -166,10 +170,9 @@ function installNetworkLockdown(): void {
   );
 
   app.on("web-contents-created", (_event, contents) => {
-    contents.setWindowOpenHandler(({ url }) => {
-      // Renderer-created windows remain blocked. Explicit, validated links are
-      // handed to the operating system's default application instead.
-      openAllowedExternalUrl(url);
+    contents.setWindowOpenHandler(() => {
+      // New windows are never opened implicitly. External links go through the
+      // validated IPC path, which the renderer invokes only for modified clicks.
       return { action: "deny" };
     });
     contents.on("will-attach-webview", (e) => e.preventDefault());
@@ -239,6 +242,11 @@ void app.whenReady().then(() => {
     if (!contents.isFocused()) return;
     if (plainText === true) contents.pasteAndMatchStyle();
     else contents.paste();
+  });
+  ipcMain.handle(IPC.openExternalUrl, (event, rawUrl: unknown) => {
+    const contents = mainWindow?.webContents;
+    if (!contents || event.sender !== contents || event.senderFrame !== contents.mainFrame) return false;
+    return openAllowedExternalUrl(rawUrl);
   });
   registerSecurityIpc({
     workspaceDir,
