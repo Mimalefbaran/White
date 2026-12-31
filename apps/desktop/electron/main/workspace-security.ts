@@ -105,6 +105,42 @@ function cleanupStaleEncryptionTemps(workspaceDir: string): void {
       removeTemporaryDatabaseFiles(tempPath);
     }
   }
+
+  // A passphrase-removal operation stages a plaintext blob directory beside
+  // the protected one, then swaps the directories. Recover from process or
+  // power loss before the next workspace is opened:
+  // - while a vault still exists, the encrypted backup wins;
+  // - after the vault has been retired, the installed plaintext directory wins.
+  const retiredVaults = readdirSync(workspaceDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && /^security\.json(?:\.bak)?\..+\.disabled\.tmp$/.test(entry.name));
+  for (const entry of retiredVaults) rmSync(join(workspaceDir, entry.name), { force: true });
+
+  const hasActiveVault =
+    existsSync(vaultPath(workspaceDir)) || existsSync(`${vaultPath(workspaceDir)}.bak`);
+  const entries = readdirSync(workspaceDir, { withFileTypes: true });
+  const encryptedBackups = entries
+    .filter((entry) => entry.isDirectory() && /^blobs\..+\.encrypted\.tmp$/.test(entry.name))
+    .map((entry) => join(workspaceDir, entry.name));
+  const plaintextStages = entries
+    .filter((entry) => entry.isDirectory() && /^blobs\..+\.decrypted\.tmp$/.test(entry.name))
+    .map((entry) => join(workspaceDir, entry.name));
+
+  for (const stage of plaintextStages) rmSync(stage, { recursive: true, force: true });
+
+  const activeBlobs = join(workspaceDir, "blobs");
+  if (hasActiveVault && encryptedBackups.length > 0) {
+    // The vault is still authoritative. Discard any half-installed plaintext
+    // directory and put the encrypted original back where the adapter expects it.
+    const [restore, ...stale] = encryptedBackups;
+    rmSync(activeBlobs, { recursive: true, force: true });
+    renameSync(restore as string, activeBlobs);
+    for (const backup of stale) rmSync(backup, { recursive: true, force: true });
+    syncDirectory(workspaceDir);
+  } else {
+    // No active vault means the removal reached its commit point. The active
+    // directory (when present) is plaintext; encrypted rollback copies are stale.
+    for (const backup of encryptedBackups) rmSync(backup, { recursive: true, force: true });
+  }
 }
 
 export function getWorkspaceSecurityStatus(
@@ -568,8 +604,8 @@ export async function removeWorkspacePassphrase(
   const vaultBackupPathname = `${vaultPathname}.bak`;
   const suffix = `${process.pid}.${randomBytes(6).toString("hex")}.disabled.tmp`;
   const blobDirectory = join(workspaceDir, "blobs");
-  const plaintextBlobStage = `${blobDirectory}.${suffix}.decrypted`;
-  const encryptedBlobBackup = `${blobDirectory}.${suffix}.encrypted`;
+  const plaintextBlobStage = `${blobDirectory}.${suffix}.decrypted.tmp`;
+  const encryptedBlobBackup = `${blobDirectory}.${suffix}.encrypted.tmp`;
   const retiredVault = `${vaultPathname}.${suffix}`;
   const retiredVaultBackup = `${vaultBackupPathname}.${suffix}`;
   let primaryVaultRetired = false;
