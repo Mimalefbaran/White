@@ -235,7 +235,8 @@ export class ReplicationService {
       rejected: this.ctx.storage.readRejectedRemoteEvents().map(({ event, reason, rejectedAt }) => {
         const review = reviews.get(event.eventId);
         const recoveries = this.ctx.storage.listRecoveredRemoteEvents(event.eventId);
-        const sourceVersionSummary = event.type === "item.version_added"
+        const sourceVersionSummary = event.type === "item.version_added" &&
+          blake3Hex(event.payload.version.bodyRef) === event.payload.version.contentHash
           ? summarizeNoteVersion(event.payload.version.bodyRef)
           : null;
         const sourceVersion = event.type === "item.version_added" && sourceVersionSummary
@@ -266,7 +267,9 @@ export class ReplicationService {
           sourceVersion,
           recoveries: recoveries.map((recovery) => {
             const version = this.ctx.storage.getVersion(recovery.versionId);
-            const summary = version ? summarizeNoteVersion(version.bodyRef) : null;
+            const summary = version && blake3Hex(version.bodyRef) === version.contentHash
+              ? summarizeNoteVersion(version.bodyRef)
+              : null;
             return {
               recoveryEventId: recovery.recoveryEventId,
               versionId: recovery.versionId,
