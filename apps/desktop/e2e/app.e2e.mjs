@@ -269,7 +269,7 @@ try {
 
   await step("rail controls use 32px rounded hover and pressed targets", async () => {
     const buttons = win.locator(".rail__btn");
-    assert.equal(await buttons.count(), 6, "Both rails expose all six controls");
+    assert.equal(await buttons.count(), 7, "Both rails expose all seven controls, including Trash");
 
     const dimensions = await buttons.evaluateAll((elements) => elements.map((element) => {
       const rect = element.getBoundingClientRect();
