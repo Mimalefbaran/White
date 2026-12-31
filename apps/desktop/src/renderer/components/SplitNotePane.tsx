@@ -11,6 +11,7 @@ interface SplitNotePaneProps {
   notes: NoteSummaryDto[];
   onSelectNote: (noteId: string) => void;
   onCreateNote: () => void;
+  onTitleChange: (noteId: string, title: string) => void;
   onClose: () => void;
   onRegisterFlush: (flush: (() => Promise<void>) | null) => void;
 }
@@ -22,6 +23,7 @@ export function SplitNotePane({
   notes,
   onSelectNote,
   onCreateNote,
+  onTitleChange,
   onClose,
   onRegisterFlush,
 }: SplitNotePaneProps) {
@@ -43,6 +45,10 @@ export function SplitNotePane({
     onRegisterFlush(flushNow);
     return () => onRegisterFlush(null);
   }, [flushNow, onRegisterFlush]);
+
+  useEffect(() => {
+    if (note) onTitleChange(noteId, title);
+  }, [note?.id, noteId, title, onTitleChange]);
 
   const availableNotes = notes.filter((item) => item.id !== currentNoteId);
 
