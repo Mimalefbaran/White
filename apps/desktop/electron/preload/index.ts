@@ -6,6 +6,10 @@ const bridge: KosBridge = {
   paste: (plainText) => ipcRenderer.invoke(IPC.paste, plainText),
   openNote: () => ipcRenderer.invoke(IPC.openNote),
   saveNote: (request) => ipcRenderer.invoke(IPC.saveNote, request),
+  calendar: {
+    load: () => ipcRenderer.invoke(IPC.calendarLoad),
+    save: (items) => ipcRenderer.invoke(IPC.calendarSave, items),
+  },
   security: {
     getStatus: () => ipcRenderer.invoke(IPC.securityStatus),
     setup: (masterPassword) => ipcRenderer.invoke(IPC.securitySetup, masterPassword),

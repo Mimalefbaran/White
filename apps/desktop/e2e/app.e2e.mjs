@@ -53,6 +53,7 @@ const assertCssPixelNear = (actual, expected, label, tolerance = 0.25) => {
 const FIRST_MASTER_PASSWORD = "correct horse battery staple";
 const RECOVERED_MASTER_PASSWORD = "a different correct horse battery staple";
 let recoveryKey = "";
+let persistedCalendarEventTitle = "";
 
 
 const dropOnePixelImage = async (win, x = 240, y = 320) => {
@@ -459,6 +460,43 @@ try {
     assert.equal(await win.getByRole("button", { name: "Toggle properties" }).isDisabled(), true);
     assert.equal(await win.getByRole("button", { name: "New Property" }).isDisabled(), true);
     assert.equal(await win.locator(".note-toc").count(), 0);
+  });
+
+  await step("calendar month view is persisted in the encrypted workspace", async () => {
+    const calendarTab = win.locator('.tab[data-tab-id="calendar"]');
+    await calendarTab.click();
+    await win.waitForSelector(".calendar-main--embedded", { timeout: 10_000 });
+
+    const monthGrid = win.locator(".month-grid");
+    assert.equal(await monthGrid.locator(".month-cell").count(), 42);
+    assert.equal(await monthGrid.locator(".month-weekdays .month-weekday").count(), 7);
+
+    const initialMonth = (await win.locator(".calendar-heading h1").textContent())?.trim();
+    assert.ok(initialMonth);
+    await win.getByRole("button", { name: "Previous month" }).click();
+    await win.waitForFunction((previous) =>
+      document.querySelector(".calendar-heading h1")?.textContent?.trim() !== previous,
+    initialMonth);
+    await win.getByRole("button", { name: "Next month" }).click();
+    await win.waitForFunction((current) =>
+      document.querySelector(".calendar-heading h1")?.textContent?.trim() === current,
+    initialMonth);
+    await win.getByRole("button", { name: "Today" }).click();
+
+    persistedCalendarEventTitle = "Encrypted calendar event";
+    await monthGrid.locator(".month-date").first().click();
+    const editor = win.locator(".calendar-event-editor");
+    await editor.waitFor({ state: "visible" });
+    await editor.locator(".calendar-field input").first().fill(persistedCalendarEventTitle);
+    await editor.locator(".calendar-save").click();
+    await win.locator(".month-event--event", { hasText: persistedCalendarEventTitle }).waitFor({ state: "visible" });
+    await win.waitForFunction(() => document.querySelector(".calendar-main--embedded")?.getAttribute("data-save-status") === "saved");
+
+    const legacyValue = await win.evaluate(() => localStorage.getItem("white.calendar.events.v1"));
+    assert.ok(!legacyValue || !legacyValue.includes(persistedCalendarEventTitle),
+      "New calendar data must not be stored in renderer localStorage");
+    await win.locator('.tab[data-tab-id="note"]').click();
+    await win.waitForSelector(".note-body", { timeout: 5_000 });
   });
 
   await step("rail controls use 32px rounded hover and pressed targets", async () => {
@@ -4743,6 +4781,15 @@ try {
   await win.getByRole("button", { name: "Unlock workspace" }).click();
   await win.waitForSelector(".note-body", { timeout: 30_000 });
 
+  await step("calendar items survive an application restart", async () => {
+    await win.locator('.tab[data-tab-id="calendar"]').click();
+    await win.waitForSelector(".calendar-main--embedded", { timeout: 10_000 });
+    await win.waitForFunction(() => document.querySelector(".calendar-main--embedded")?.getAttribute("data-save-status") === "saved");
+    await win.locator(".month-event--event", { hasText: persistedCalendarEventTitle }).waitFor({ state: "visible" });
+    await win.locator('.tab[data-tab-id="note"]').click();
+    await win.waitForSelector(".note-body", { timeout: 5_000 });
+  });
+
   await step("position, dimensions and crop survive an application restart", async () => {
     const image = win.locator(".page-image");
     await image.waitFor({ timeout: 10_000 });
@@ -4797,7 +4844,7 @@ try {
       process: typeof process,
       require: typeof require,
     }));
-    assert.deepEqual(info.keys, ["flushDone", "flushFailed", "onFlushRequest", "openNote", "paste", "saveNote", "security"]);
+    assert.deepEqual(info.keys, ["calendar", "flushDone", "flushFailed", "onFlushRequest", "openNote", "paste", "saveNote", "security"]);
     assert.equal(info.process, "undefined");
     assert.equal(info.require, "undefined");
   });

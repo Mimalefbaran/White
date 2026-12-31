@@ -4,6 +4,8 @@ import type { NoteBanner, NotePageImage, PMNode } from "@kos/domain";
 export const IPC = {
   openNote: "kos:note:open",
   saveNote: "kos:note:save",
+  calendarLoad: "kos:calendar:load",
+  calendarSave: "kos:calendar:save",
   paste: "kos:edit:paste",
   securityStatus: "kos:security:status",
   securitySetup: "kos:security:setup",
@@ -49,6 +51,22 @@ export interface SaveNoteResponse {
   changed: boolean;
 }
 
+export type CalendarCategory = "study" | "work" | "game";
+export type CalendarItemKind = "task" | "event";
+
+export interface CalendarItem {
+  id: string;
+  date: string;
+  endDate: string;
+  time: string;
+  title: string;
+  category: CalendarCategory;
+  allDay: boolean;
+  kind: CalendarItemKind;
+  completed: boolean;
+  reminderAt: string | null;
+}
+
 export type SecurityStatus =
   | { state: "setup-required"; hasExistingWorkspace: boolean }
   | { state: "locked"; hasExistingWorkspace: boolean }
@@ -83,6 +101,11 @@ export interface KosBridge {
   paste(plainText: boolean): Promise<void>;
   openNote(): Promise<NoteDto>;
   saveNote(request: SaveNoteRequest): Promise<SaveNoteResponse>;
+  /** Calendar data is stored inside the encrypted workspace database. */
+  calendar: {
+    load(): Promise<CalendarItem[]>;
+    save(items: CalendarItem[]): Promise<void>;
+  };
   security: {
     getStatus(): Promise<SecurityStatus>;
     setup(masterPassword: string): Promise<SecuritySetupResponse>;
