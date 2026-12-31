@@ -4681,7 +4681,7 @@ await step("page images remain visible and selectable when placed after a table"
     }));
     assert.deepEqual(info.keys, [
       "createNote", "deleteNote", "flushDone", "flushFailed", "listNotes", "listTrash",
-      "onFlushRequest", "openNote", "paste", "replication", "restoreNote", "saveNote", "security",
+      "onFlushRequest", "openExternalUrl", "openNote", "paste", "replication", "restoreNote", "saveNote", "security",
     ]);
     assert.deepEqual(info.replicationKeys, [
       "getDiagnostics", "markRejectedReviewed", "recoverRejectedVersion", "resolveRecoveryBranch", "retryPending",
