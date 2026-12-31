@@ -195,6 +195,11 @@ export const CORE_DB_MIGRATIONS: readonly Migration[] = [
         CHECK (resolution_note IS NULL OR length(trim(resolution_note)) BETWEEN 1 AND 512);
     `,
   },
+  {
+    version: 9,
+    description: "rebuildable local full-text index for current live note heads",
+    up: "CREATE VIRTUAL TABLE note_search USING fts5(item_id UNINDEXED, version_id UNINDEXED, updated_hlc UNINDEXED, title, keywords, body, tokenize='unicode61 remove_diacritics 2');",
+  },
 ];
 
 export const LATEST_CORE_DB_VERSION = CORE_DB_MIGRATIONS[CORE_DB_MIGRATIONS.length - 1]!.version;

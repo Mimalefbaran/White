@@ -11,6 +11,7 @@ import {
   type NoteImageMediaType,
   type RawEvent,
   type VersionPayload,
+  buildFtsMatchQuery,
 } from "@kos/domain";
 import type {
   CommitResult,
@@ -23,6 +24,9 @@ import type {
   StoragePort,
   StoredEvent,
   VersionRecord,
+  SearchDocument,
+  SearchHit,
+  SearchIndexPort,
 } from "@kos/ports";
 import { CORE_DB_MIGRATIONS, LATEST_CORE_DB_VERSION, type Migration } from "./migrations.js";
 
@@ -162,13 +166,15 @@ const toVersion = (r: VersionRow): VersionRecord => ({
 });
 
 /** core.db: the system of record (architecture §3.3). */
-export class SqliteStorage implements StoragePort {
+export class SqliteStorage implements StoragePort, SearchIndexPort {
   private readonly stmts: ReturnType<typeof prepare>;
   private readonly commitTx: (events: readonly DomainEvent[]) => CommitResult;
   private readonly stageRemoteTx: (events: readonly DomainEvent[]) => StageRemoteEventsResult;
   private readonly commitPendingTx: (events: readonly DomainEvent[]) => CommitResult;
   private readonly rejectPendingTx: (rejections: readonly PendingRemoteEventRejection[]) => number;
   private readonly reviewRejectedTx: (eventId: string, reviewedByDeviceId: string, note: string | null) => void;
+  private readonly replaceSearchDocumentTx: (document: SearchDocument) => void;
+  private readonly rebuildSearchIndexTx: (documents: readonly SearchDocument[]) => void;
 
   private constructor(
     private readonly db: Db,
@@ -182,6 +188,16 @@ export class SqliteStorage implements StoragePort {
       this.rejectPendingInTx(rejections));
     this.reviewRejectedTx = db.transaction((eventId: string, reviewedByDeviceId: string, note: string | null) =>
       this.reviewRejectedInTx(eventId, reviewedByDeviceId, note));
+    this.replaceSearchDocumentTx = db.transaction((document: SearchDocument) => {
+      this.stmts.deleteSearchDocument.run(document.itemId);
+      this.stmts.insertSearchDocument.run(document.itemId, document.versionId, document.updatedHlc, document.title, document.keywords, document.body);
+    });
+    this.rebuildSearchIndexTx = db.transaction((documents: readonly SearchDocument[]) => {
+      this.stmts.clearSearchIndex.run();
+      for (const document of documents) {
+        this.stmts.insertSearchDocument.run(document.itemId, document.versionId, document.updatedHlc, document.title, document.keywords, document.body);
+      }
+    });
   }
 
   static open(options: SqliteStorageOptions): SqliteStorage {
@@ -658,6 +674,25 @@ export class SqliteStorage implements StoragePort {
     return (this.stmts.listVersions.all(itemId) as VersionRow[]).map(toVersion);
   }
 
+  replaceSearchDocument(document: SearchDocument): void {
+    this.replaceSearchDocumentTx(document);
+  }
+
+  removeSearchDocument(itemId: string): void {
+    this.stmts.deleteSearchDocument.run(itemId);
+  }
+
+  rebuildSearchIndex(documents: readonly SearchDocument[]): void {
+    this.rebuildSearchIndexTx(documents);
+  }
+
+  searchNotes(query: string, limit = 25): SearchHit[] {
+    const match = buildFtsMatchQuery(query);
+    if (!match) return [];
+    const safeLimit = Number.isInteger(limit) ? Math.max(1, Math.min(50, limit)) : 25;
+    return this.stmts.searchNotes.all(match, safeLimit) as SearchHit[];
+  }
+
   close(): void {
     try {
       this.db.close();
@@ -697,6 +732,10 @@ function prepare(db: Db) {
     getVersion: db.prepare("SELECT * FROM item_versions WHERE id = ?"),
     listItems: db.prepare("SELECT * FROM items ORDER BY created_hlc ASC"),
     listVersions: db.prepare("SELECT * FROM item_versions WHERE item_id = ? ORDER BY hlc ASC"),
+    deleteSearchDocument: db.prepare("DELETE FROM note_search WHERE item_id = ?"),
+    clearSearchIndex: db.prepare("DELETE FROM note_search"),
+    insertSearchDocument: db.prepare("INSERT INTO note_search (item_id, version_id, updated_hlc, title, keywords, body) VALUES (?, ?, ?, ?, ?, ?)"),
+    searchNotes: db.prepare("SELECT item_id AS itemId, version_id AS versionId, updated_hlc AS updatedHlc, title, snippet(note_search, 5, char(57344), char(57345), ' … ', 18) AS snippet FROM note_search WHERE note_search MATCH ? ORDER BY bm25(note_search, 0.0, 0.0, 0.0, 6.0, 2.5, 1.0) ASC, updated_hlc DESC LIMIT ?"),
     readEvents: db.prepare("SELECT * FROM events WHERE seq > ? ORDER BY seq ASC LIMIT ?"),
     insertPendingEvent: db.prepare(
       "INSERT INTO pending_remote_events (event_id, workspace_id, device_id, hlc, actor, type, schema_version, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
