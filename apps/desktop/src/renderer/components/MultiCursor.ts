@@ -536,6 +536,9 @@ export const MultiCursor = Extension.create({
       dragCleanup?.();
       dragCleanup = null;
     };
+    const onVisibilityChange = () => {
+      if (document.hidden) resetAltKey();
+    };
 
     return [
       new Plugin<SecondarySelection[]>({
@@ -888,15 +891,14 @@ export const MultiCursor = Extension.create({
           ownerDocument.addEventListener("keydown", onAltKeyDown, true);
           ownerDocument.addEventListener("keyup", onAltKeyUp, true);
           ownerWindow?.addEventListener("blur", resetAltKey);
-          ownerDocument.addEventListener("visibilitychange", () => {
-            if (ownerDocument.hidden) resetAltKey();
-          });
+          ownerDocument.addEventListener("visibilitychange", onVisibilityChange);
 
           return {
             destroy() {
               ownerDocument.removeEventListener("keydown", onAltKeyDown, true);
               ownerDocument.removeEventListener("keyup", onAltKeyUp, true);
               ownerWindow?.removeEventListener("blur", resetAltKey);
+              ownerDocument.removeEventListener("visibilitychange", onVisibilityChange);
               dragCleanup?.();
               dragCleanup = null;
               altKeyHeld = false;
