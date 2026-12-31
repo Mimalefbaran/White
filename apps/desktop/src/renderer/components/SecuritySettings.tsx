@@ -149,7 +149,7 @@ const COPY = {
     recycleBinTitle: "Recycle Bin",
     recycleBinCopy: "Restore notes that you have deleted from the workspace.",
     replicationTitle: "Replication diagnostics",
-    replicationCopy: "Inspect delayed and rejected remote events. Recovered branches show bounded text previews; raw event payloads are not exposed.",
+    replicationCopy: "Inspect delayed and rejected remote events. Recovered branches show bounded word-level changes against the quarantined source; raw event payloads are not exposed.",
     replicationPending: "Waiting for dependencies",
     replicationRejected: "Quarantined events",
     replicationRefresh: "Refresh diagnostics",
@@ -297,7 +297,7 @@ const COPY = {
     recycleBinTitle: "سطل بازیافت",
     recycleBinCopy: "یادداشت‌هایی را که از فضای کاری حذف کرده‌اید بازگردانید.",
     replicationTitle: "گزارش همگام‌سازی",
-    replicationCopy: "رویدادهای دریافتیِ منتظر یا ردشده را بررسی کنید. شاخه‌های بازیابی‌شده فقط پیش‌نمایش متنی محدودی دارند و متن کامل یادداشت نمایش داده نمی‌شود.",
+    replicationCopy: "رویدادهای دریافتیِ منتظر یا ردشده را بررسی کنید. شاخه‌های بازیابی‌شده اختلاف واژه‌ای محدودی با نسخهٔ اصلیِ قرنطینه‌شده نشان می‌دهند؛ متن کامل یادداشت نمایش داده نمی‌شود.",
     replicationPending: "در انتظار پیش‌نیاز",
     replicationRejected: "رویدادهای قرنطینه‌شده",
     replicationRefresh: "به‌روزرسانی گزارش",
@@ -1136,6 +1136,7 @@ export function SecuritySettings({
                                   <strong>{t.replicationSourceVersion}</strong>
                                   <span>{item.sourceVersion.title}</span>
                                   <p>{item.sourceVersion.preview || t.replicationNoPreview}</p>
+                                  <code>{item.sourceVersion.versionId}</code>
                                   <code>{item.sourceVersion.contentHash}</code>
                                 </div>
                               )}
