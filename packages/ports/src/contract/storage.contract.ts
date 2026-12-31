@@ -156,9 +156,17 @@ export function storageContract(name: string, make: () => StoragePort): void {
       s.close();
     });
 
-    it("is idempotent by eventId", () => {
+    it("is idempotent only for an identical eventId and rejects conflicting reuse atomically", () => {
       const s = make(); const b = builder();
       const e = b.created();
+      const collision: DomainEvent = { ...e, actor: "different-actor" };
+
+      // Both records are in one transaction: rejecting the second must roll
+      // back the first so the batch can never be partially accepted.
+      expect(() => s.commit([e, collision])).toThrow(/Conflicting eventId/);
+      expect(s.readEvents(0)).toHaveLength(0);
+      expect(s.listItems()).toHaveLength(0);
+
       expect(s.commit([e])).toEqual({ appended: 1, duplicates: 0 });
       expect(s.commit([e])).toEqual({ appended: 0, duplicates: 1 });
       expect(s.readEvents(0)).toHaveLength(1);
