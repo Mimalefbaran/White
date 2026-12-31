@@ -107,17 +107,46 @@ function cleanupStaleEncryptionTemps(workspaceDir: string): void {
   }
   if (!existsSync(workspaceDir)) return;
 
-  // A passphrase-removal operation stages a plaintext blob directory beside
-  // the protected one, then swaps the directories. Recover from process or
-  // power loss before the next workspace is opened:
-  // - while a vault still exists, the encrypted backup wins;
-  // - after the vault has been retired, the installed plaintext directory wins.
+  // Decide recovery from the vault names before deleting retired names. If
+  // neither active vault exists, retirement was reached only after every
+  // database and blob swap had succeeded, so the plaintext workspace won.
+  const hasActiveVault =
+    existsSync(vaultPath(workspaceDir)) || existsSync(`${vaultPath(workspaceDir)}.bak`);
+
+  // A passphrase-removal operation stages each database/snapshot and the blob
+  // directory beside the protected originals. If a vault is still active,
+  // restore every encrypted backup before allowing the workspace to unlock.
+  const databaseDirs = [workspaceDir, join(workspaceDir, "snapshots")];
+  const encryptedDatabaseBackups: Array<{ original: string; backup: string; directory: string }> = [];
+  const databaseBackupPattern = /^(.+\.db)\.\d+\.[0-9a-f]{12}\.disabled\.tmp\.encrypted$/;
+  for (const directory of databaseDirs) {
+    if (!existsSync(directory)) continue;
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const match = databaseBackupPattern.exec(entry.name);
+      if (!match) continue;
+      encryptedDatabaseBackups.push({
+        original: join(directory, match[1] as string),
+        backup: join(directory, entry.name),
+        directory,
+      });
+    }
+  }
+
+  for (const item of encryptedDatabaseBackups) {
+    if (hasActiveVault) {
+      rmSync(item.original, { force: true });
+      renameSync(item.backup, item.original);
+    } else {
+      rmSync(item.backup, { force: true });
+    }
+    syncDirectory(item.directory);
+  }
+
   const retiredVaults = readdirSync(workspaceDir, { withFileTypes: true })
     .filter((entry) => entry.isFile() && /^security\.json(?:\.bak)?\..+\.disabled\.tmp$/.test(entry.name));
   for (const entry of retiredVaults) rmSync(join(workspaceDir, entry.name), { force: true });
 
-  const hasActiveVault =
-    existsSync(vaultPath(workspaceDir)) || existsSync(`${vaultPath(workspaceDir)}.bak`);
   const entries = readdirSync(workspaceDir, { withFileTypes: true });
   const encryptedBackups = entries
     .filter((entry) => entry.isDirectory() && /^blobs\..+\.encrypted\.tmp$/.test(entry.name))
