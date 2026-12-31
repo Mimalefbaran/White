@@ -518,11 +518,11 @@
 .month-cell--outside:hover,
 .month-cell--today:hover {
   background: var(--surface-hover);
-  border-left: 2px solid color-mix(in srgb, var(--accent) 60%, var(--fg) 40%);
+  border-left: 2px solid var(--calendar-accent-contrast);
 }
 .month-cell--today {
   background: var(--accent-soft);
-  border-right: 2px solid color-mix(in srgb, var(--accent) 60%, var(--fg) 40%);
+  border-right: 2px solid var(--calendar-accent-contrast);
 }
 .month-cell--outside {
   color: var(--fg-subtle);
@@ -592,5 +592,19 @@
   color: var(--fg);
 }
 .calendar-cell-context-menu > button svg {
+  color: var(--fg-muted);
+}
+
+
+/* Reuse the accessible accent tint for small category indicators as well. */
+.calendar-main--embedded {
+  --calendar-accent-contrast: color-mix(in srgb, var(--accent) 60%, var(--fg) 40%);
+}
+.calendar-legend .study,
+.month-event--task .event-dot--study,
+.task-checkbox__dot--study {
+  background: var(--calendar-accent-contrast);
+}
+.calendar-add {
   color: var(--fg-muted);
 }
