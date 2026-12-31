@@ -49,6 +49,9 @@ function activateWorkspace(rawDatabaseKey?: Buffer): void {
     ...(rawDatabaseKey ? { encryptionKey: rawDatabaseKey } : {}),
   });
   try {
+    // requestSingleInstanceLock above guarantees no concurrent workspace writer
+    // can publish a blob while this startup reachability sweep is running.
+    nextStorage.pruneUnreferencedBlobs();
     const nextCore = createCore({
       storage: nextStorage,
       clock: systemClock,
