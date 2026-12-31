@@ -255,16 +255,20 @@ export class SqliteStorage implements StoragePort {
 
     // better-sqlite3 iterators keep large version histories out of JS arrays.
     const versions = this.db.prepare(
-      "SELECT body_ref FROM item_versions",
+      "SELECT body_ref FROM item_versions WHERE instr(body_ref, 'blob:') > 0",
     ).iterate() as Iterable<{ body_ref: string }>;
     for (const version of versions) {
       collectBlobReferences(version.body_ref, referenced);
     }
 
+    // Canonical event JSON stores UTF-8 payload bytes; filtering for the
+    // ASCII marker in SQLite avoids materialising image-free inbox histories.
     const remotePayloads = this.db.prepare(`
       SELECT payload FROM pending_remote_events
+        WHERE instr(payload, X'626C6F623A') > 0
       UNION ALL
       SELECT payload FROM rejected_remote_events
+        WHERE instr(payload, X'626C6F623A') > 0
     `).iterate() as Iterable<{ payload: Buffer }>;
     for (const row of remotePayloads) {
       // Fail closed: malformed durable data must never cause destructive GC.
