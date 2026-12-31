@@ -8,6 +8,7 @@ import { EditingToolbar } from "./components/EditingToolbar";
 import { NoteEditor } from "./components/NoteEditor";
 import { NewTabPage } from "./components/NewTabPage";
 import { SecuritySettings } from "./components/SecuritySettings";
+import { TrashPage } from "./components/TrashPage";
 import { TableOfContents } from "./components/TableOfContents";
 import { NoteHeader } from "./components/NoteHeader";
 import { PageImageElement } from "./components/PageImageElement";
@@ -50,7 +51,10 @@ interface TabState {
 }
 
 export function App() {
-  const { note, title, images, direction: noteDirection, saveError, retrySave, setTitle, setDoc, setImages } = useNote();
+  const {
+    note, title, images, direction: noteDirection, saveError, retrySave,
+    flushNow, reloadNote, setTitle, setDoc, setImages,
+  } = useNote();
   const [tabState, setTabState] = useState<TabState>({
     openTabs: ["note"],
     activeTab: "note",
@@ -59,6 +63,8 @@ export function App() {
   const [editorBinding, setEditorBinding] = useState<{ noteId: string | null; editor: Editor | null }>({ noteId: null, editor: null });
   const [commentSidebar, setCommentSidebar] = useState<{ noteId: string | null; visible: boolean }>({ noteId: null, visible: false });
   const [autoLockMinutes, setAutoLockMinutes] = useState(0);
+  const [isMovingToTrash, setIsMovingToTrash] = useState(false);
+  const [noteActionError, setNoteActionError] = useState<string | null>(null);
   const [uiLanguage, setUiLanguage] = useState<"en" | "fa">(() =>
     window.localStorage.getItem("kos-language") === "fa" ? "fa" : "en",
   );
@@ -189,19 +195,22 @@ export function App() {
 
   const label = title.trim() === "" ? UNTITLED : title;
   const isSettingsActive = tabState.activeTab === "settings";
-  const isNewTabActive = tabState.activeTab !== "note" && !isSettingsActive;
+  const isTrashActive = tabState.activeTab === "trash";
+  const isNewTabActive = tabState.activeTab !== "note" && !isSettingsActive && !isTrashActive;
   const showNoteTab = tabState.openTabs.includes("note");
   const settingsLabel = uiLanguage === "fa" ? "تنظیمات" : "Settings";
   const nonNoteTabs = tabState.openTabs.filter((id) => id !== "note");
-  const newTabIds = nonNoteTabs.filter((id) => id !== "settings");
+  const newTabIds = nonNoteTabs.filter((id) => id !== "settings" && id !== "trash");
   const newTabs = nonNoteTabs.map((id) => id === "settings"
     ? { id, kind: "settings", label: settingsLabel }
-    : {
-        id,
-        kind: "new-tab",
-        label: newTabIds.indexOf(id) === 0 ? "New tab" : "New tab " + (newTabIds.indexOf(id) + 1),
-      });
-  const otherTabs = tabState.openTabs.every((id) => id === "note" || id === "settings") && showNoteTab
+    : id === "trash"
+      ? { id, kind: "trash", label: "Trash" }
+      : {
+          id,
+          kind: "new-tab",
+          label: newTabIds.indexOf(id) === 0 ? "New tab" : "New tab " + (newTabIds.indexOf(id) + 1),
+        });
+  const otherTabs = tabState.openTabs.every((id) => id === "note" || id === "settings" || id === "trash") && showNoteTab
     ? DESIGN_FIXTURE.otherTabs
     : [];
 
@@ -248,6 +257,41 @@ export function App() {
         ? current.openTabs
         : [...current.openTabs, "settings"],
       activeTab: "settings",
+    }));
+  };
+
+  const openTrashTab = () => {
+    setTabState((current) => ({
+      ...current,
+      openTabs: current.openTabs.includes("trash")
+        ? current.openTabs
+        : [...current.openTabs, "trash"],
+      activeTab: "trash",
+    }));
+  };
+
+  const moveCurrentNoteToTrash = async () => {
+    if (!note || isMovingToTrash) return;
+    setIsMovingToTrash(true);
+    setNoteActionError(null);
+    try {
+      await flushNow();
+      await window.kos.deleteNote(note.id);
+      await reloadNote();
+      openTrashTab();
+    } catch (cause) {
+      setNoteActionError(cause instanceof Error ? cause.message : "Could not move this note to Trash.");
+    } finally {
+      setIsMovingToTrash(false);
+    }
+  };
+
+  const openRestoredNote = async (noteId: string) => {
+    await reloadNote(noteId);
+    setTabState((current) => ({
+      ...current,
+      openTabs: current.openTabs.includes("note") ? current.openTabs : [...current.openTabs, "note"],
+      activeTab: "note",
     }));
   };
 
@@ -653,7 +697,7 @@ export function App() {
       <RightSidebarToggle />
 
 
-      <LeftRail onSettings={openSettingsTab} />
+      <LeftRail onSettings={openSettingsTab} onTrash={openTrashTab} />
       <main
         className={"main" + mainBannerClass}
         style={{ ...mainBannerStyle, "--page-image-space": `${PAGE_IMAGE_SPACE}px` } as CSSProperties}
@@ -669,6 +713,8 @@ export function App() {
             accentColor={uiAccentColor}
             onAccentColorChange={changeUiAccentColor}
           />
+        ) : isTrashActive ? (
+          <TrashPage onOpenRestored={openRestoredNote} />
         ) : isNewTabActive ? (
           <NewTabPage />
         ) : (
@@ -677,6 +723,15 @@ export function App() {
         <EditorContextMenu editor={editor} />
         <div className="editor-toolbar-row">
           <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
+          <button
+            type="button"
+            className="note-move-to-trash"
+            disabled={isMovingToTrash || Boolean(saveError)}
+            onClick={() => void moveCurrentNoteToTrash()}
+          >
+            {isMovingToTrash ? "Moving…" : "Move to Trash"}
+          </button>
+          {noteActionError && <span className="note-action-error" role="alert">{noteActionError}</span>}
           <EditingToolbar
             key={note.id}
             editor={editor}
