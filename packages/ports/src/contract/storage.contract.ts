@@ -87,6 +87,29 @@ export function storageContract(name: string, make: () => StoragePort): void {
       s.close();
     });
 
+    it("projects item.deleted to a tombstone without deleting source history", () => {
+      const s = make(); const b = builder();
+      const created = b.created("To delete") as Extract<DomainEvent, { type: "item.created" }>;
+      s.commit([created]);
+      const deleted: DomainEvent = {
+        eventId: b.newId(),
+        workspaceId: b.workspaceId,
+        deviceId: b.deviceId,
+        hlc: b.clock.tick(),
+        actor: "user",
+        type: "item.deleted",
+        schemaVersion: 1,
+        payload: { itemId: created.payload.itemId },
+      };
+
+      expect(s.commit([deleted])).toEqual({ appended: 1, duplicates: 0 });
+      expect(s.getItem(created.payload.itemId)?.deletedHlc).toBe(deleted.hlc);
+      expect(s.listVersions(created.payload.itemId)).toHaveLength(1);
+      expect(s.readEvents(0).map((event) => event.type)).toEqual(["item.created", "item.deleted"]);
+      expect(s.commit([deleted])).toEqual({ appended: 0, duplicates: 1 });
+      s.close();
+    });
+
     it("moves the head to the version with the greatest HLC", () => {
       const s = make(); const b = builder();
       const c = b.created() as Extract<DomainEvent, { type: "item.created" }>;
