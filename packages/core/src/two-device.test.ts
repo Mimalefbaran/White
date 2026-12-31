@@ -54,6 +54,29 @@ describe("two-device convergence (Day-One Contract: two-device test)", () => {
     expect(event).not.toHaveProperty("seq");
   });
 
+  it("reorders a reversed remote batch into causal order before projection", () => {
+    const a = openReplica({ clock: fakeClock(1_800_000_000_000) });
+    const b = openReplica({ clock: fakeClock(1_800_000_000_017), joinWorkspaceId: a.core.workspaceId });
+    const note = a.core.capture.createNote({ title: "Before", doc: doc("initial") });
+    a.core.capture.saveNote(note.id, { title: "After", doc: doc("edited") });
+    a.core.capture.deleteNote(note.id);
+    a.core.capture.restoreNote(note.id);
+
+    const events = a.core.replication.exportEvents(0);
+    expect(events.map((event) => event.type)).toEqual([
+      "item.created", "item.version_added", "item.deleted", "item.restored",
+    ]);
+
+    expect(b.core.replication.applyRemote([...events].reverse())).toEqual({
+      appended: 4,
+      duplicates: 0,
+    });
+    expect(snapshotOf(b)).toEqual(snapshotOf(a));
+    expect(b.core.capture.getNote(note.id)?.title).toBe("After");
+    expect(b.storage.getItem(note.id)?.deletedHlc).toBeNull();
+    expect(b.storage.listVersions(note.id)).toHaveLength(2);
+  });
+
   it("replicates tombstones and converges when deletion races with an offline edit", () => {
     const a = openReplica({ clock: fakeClock(1_800_000_000_000) });
     const b = openReplica({ clock: fakeClock(1_800_000_000_017), joinWorkspaceId: a.core.workspaceId });
