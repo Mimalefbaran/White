@@ -73,6 +73,8 @@ interface TabStripProps {
   onSelectTab: (id: string) => void;
   onCloseTab: (id: string) => void;
   onNewTab: () => void;
+  searchOpen: boolean;
+  onOpenSearch: () => void;
 }
 
 const GROUP_COLORS = ["#6d6ff4", "#b86b4e", "#287e78", "#5876c9", "#9463b7"] as const;
@@ -233,12 +235,49 @@ export function SidebarToggle() {
   );
 }
 
+/** Search field displayed in the top bar while the results pane is open. */
+interface SearchFieldProps {
+  query: string;
+  onQueryChange: (query: string) => void;
+  onClose: () => void;
+}
+
+export function SearchField({ query, onQueryChange, onClose }: SearchFieldProps) {
+  return (
+    <div className="topbar__search-field">
+      <Glyph icon={Search} size={18} />
+      <input
+        className="topbar__search-input"
+        dir="auto"
+        type="text"
+        maxLength={200}
+        placeholder="Search"
+        aria-label="Search"
+        value={query}
+        onChange={(event) => onQueryChange(event.target.value)}
+        autoComplete="off"
+        spellCheck={false}
+        autoFocus
+      />
+      <button
+        type="button"
+        className="topbar__search-close"
+        aria-label="Close search"
+        title="Close search"
+        onClick={onClose}
+      >
+        <Glyph icon={X} size={18} />
+      </button>
+    </div>
+  );
+}
+
 /**
  * Tab strip with independent compact and expanded groups.
  * Group membership remains presentation state; note data and persistence are
  * deliberately kept in their existing application layers.
  */
-export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab, onSelectTab, onCloseTab, onNewTab }: TabStripProps) {
+export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab, onSelectTab, onCloseTab, onNewTab, searchOpen, onOpenSearch }: TabStripProps) {
   const [groups, setGroups] = useState<TabGroup[]>([]);
   const [tabs, setTabs] = useState<TabItem[]>([
     ...(showNoteTab ? [{ id: "note", kind: "note", label: noteLabel, groupId: null }] : []),
@@ -711,9 +750,17 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
 
   return (
     <div className="topbar__strip">
-      <button type="button" className="icon-btn topbar__search" aria-label="Search">
-        <Glyph icon={Search} />
-      </button>
+      {!searchOpen && (
+        <button
+          type="button"
+          className="icon-btn topbar__search"
+          aria-label="Search"
+          title="Search notes (Ctrl+K)"
+          onClick={onOpenSearch}
+        >
+          <Glyph icon={Search} />
+        </button>
+      )}
 
       <div
         className={[
