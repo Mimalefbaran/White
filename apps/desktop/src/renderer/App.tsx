@@ -1006,7 +1006,7 @@ export function App() {
         );
 
   return (
-    <div className="app">
+    <div className={searchOpen ? "app app--search-open" : "app"}>
       <SidebarToggle />
       <TabStrip
         noteLabel={label}
