@@ -30,6 +30,15 @@ import { useNote } from "./useNote";
 import { EditorContextMenu } from "./components/EditorContextMenu";
 import { PAGE_IMAGE_SPACE } from "./components/page-image-spacing";
 import { InactivityLock } from "./inactivity-lock";
+import { SearchPanel, type SearchFilter } from "./components/SearchPanel";
+import { SearchField } from "./components/TopBar";
+import type { SearchNoteDto } from "../shared/ipc";
+import {
+  addRecentSearch,
+  parseRecentSearches,
+  RECENT_SEARCHES_STORAGE_KEY,
+  removeRecentSearch,
+} from "./search-history.js";
 import {
   ACCENT_COLOR_STORAGE_KEY,
   applyAccentColor,
@@ -50,7 +59,7 @@ interface TabState {
 }
 
 export function App() {
-  const { note, title, images, direction: noteDirection, saveError, retrySave, setTitle, setDoc, setImages } = useNote();
+  const { note, title, images, direction: noteDirection, saveError, retrySave, setTitle, setDoc, setImages, openNote } = useNote();
   const [tabState, setTabState] = useState<TabState>({
     openTabs: ["note"],
     activeTab: "note",
@@ -68,6 +77,21 @@ export function App() {
   const [uiAccentColor, setUiAccentColor] = useState(() =>
     normalizeAccentColor(window.localStorage.getItem(ACCENT_COLOR_STORAGE_KEY)),
   );
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchFilter, setSearchFilter] = useState<SearchFilter>("all");
+  const [searchResults, setSearchResults] = useState<SearchNoteDto[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchContentRevision, setSearchContentRevision] = useState(0);
+  const searchContentChangedRef = useRef(false);
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
+    try {
+      return parseRecentSearches(window.localStorage.getItem(RECENT_SEARCHES_STORAGE_KEY));
+    } catch {
+      return [];
+    }
+  });
 
   useEffect(() => {
     applyAccentColor(document.documentElement.style, uiAccentColor, uiTheme);
@@ -123,6 +147,75 @@ export function App() {
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [autoLockMinutes]);
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(RECENT_SEARCHES_STORAGE_KEY, JSON.stringify(recentSearches));
+    } catch {
+      // Search history is a convenience; searching should still work when storage is unavailable.
+    }
+  }, [recentSearches]);
+
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      const modifierPressed = event.metaKey || event.ctrlKey;
+      if (modifierPressed && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchOpen(true);
+      } else if (event.key === "Escape" && searchOpen) {
+        event.preventDefault();
+        setSearchOpen(false);
+        setSearchError(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [searchOpen]);
+
+  useEffect(() => {
+    const normalizedQuery = searchQuery.trim().replace(/\s+/gu, " ");
+    if (!searchOpen || !normalizedQuery) return;
+    const historyTimer = window.setTimeout(() => {
+      setRecentSearches((current) => addRecentSearch(current, normalizedQuery));
+    }, 650);
+    return () => window.clearTimeout(historyTimer);
+  }, [searchOpen, searchQuery]);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    if (!searchQuery.trim()) {
+      setSearchResults([]);
+      setSearchLoading(false);
+      setSearchError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setSearchLoading(true);
+    setSearchError(null);
+    const delay = searchContentChangedRef.current ? 950 : 140;
+    const timer = window.setTimeout(() => {
+      searchContentChangedRef.current = false;
+      window.kos.searchNotes(searchQuery)
+        .then((results) => {
+          if (cancelled) return;
+          setSearchResults(results);
+          setSearchLoading(false);
+        })
+        .catch((error: unknown) => {
+          if (cancelled) return;
+          const message = error instanceof Error
+            ? error.message.replace(/^Error invoking remote method '[^']+':\s*/, "").replace(/^Error:\s*/, "")
+            : "Search is unavailable";
+          setSearchError(message);
+          setSearchLoading(false);
+        });
+    }, delay);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [searchOpen, searchQuery, searchContentRevision]);
+
   const onEditorReady = useCallback((instance: Editor | null) => {
     setEditorBinding({ noteId: note?.id ?? null, editor: instance });
   }, [note?.id]);
@@ -630,16 +723,40 @@ export function App() {
   };
 
   const handleTitleChange = (next: string) => {
+    searchContentChangedRef.current = true;
     setTitle(next);
+    setSearchContentRevision((revision) => revision + 1);
   };
 
   const handleDocChange = (doc: Parameters<typeof setDoc>[0]) => {
+    searchContentChangedRef.current = true;
     setDoc(doc);
+    setSearchContentRevision((revision) => revision + 1);
+  };
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setSearchError(null);
+  };
+
+  const openSearchResult = (id: string) => {
+    void openNote(id)
+      .then(() => closeSearch())
+      .catch((error: unknown) => {
+        setSearchError(error instanceof Error ? error.message : "The note could not be opened");
+      });
   };
 
   return (
-    <div className="app">
+    <div className={searchOpen ? "app app--search-open" : "app"}>
       <SidebarToggle />
+      {searchOpen && (
+        <SearchField
+          query={searchQuery}
+          onQueryChange={setSearchQuery}
+          onClose={closeSearch}
+        />
+      )}
       <TabStrip
         noteLabel={label}
         otherTabs={otherTabs}
@@ -649,11 +766,35 @@ export function App() {
         onSelectTab={selectTab}
         onCloseTab={closeTab}
         onNewTab={openNewTab}
+        searchOpen={searchOpen}
+        onOpenSearch={() => setSearchOpen(true)}
       />
       <RightSidebarToggle />
 
 
       <LeftRail onSettings={openSettingsTab} />
+      {searchOpen && (
+        <>
+          <SearchPanel
+            query={searchQuery}
+            results={searchResults}
+            activeFilter={searchFilter}
+            selectedResultId={note.id}
+            loading={searchLoading}
+            error={searchError}
+            onFilterChange={setSearchFilter}
+            recentSearches={recentSearches}
+            onSelectRecentSearch={setSearchQuery}
+            onClearRecentSearches={() => setRecentSearches([])}
+            onRemoveRecentSearch={(query) => setRecentSearches((current) => removeRecentSearch(current, query))}
+            onOpenResult={openSearchResult}
+            matchCount={0}
+            activeMatchIndex={0}
+            onNavigateMatch={() => {}}
+          />
+          <div className="line--v-search" role="separator" aria-label="Search panel divider" />
+        </>
+      )}
       <main
         className={"main" + mainBannerClass}
         style={{ ...mainBannerStyle, "--page-image-space": `${PAGE_IMAGE_SPACE}px` } as CSSProperties}
