@@ -32,18 +32,6 @@ function openNote(core: Core, noteId?: string): NoteDto {
     images: note.images,
     ...(note.banner ? { banner: note.banner } : {}),
   };
-  ipcMain.handle(IPC.searchNotes, (e, rawQuery: unknown): SearchNoteDto[] => {
-    if (!trusted(e)) throw new Error("Untrusted sender");
-    const query = parseSearchQuery(rawQuery);
-    return core.search.searchNotes(query).map((result) => ({
-      id: result.id,
-      title: result.title,
-      excerpt: result.excerpt,
-      matchCount: result.matchCount,
-      updatedHlc: result.updatedHlc,
-    }));
-  });
-
 }
 
 /**
@@ -72,5 +60,17 @@ export function registerNoteIpc(core: Core, trustedContents: () => WebContents |
       ...(req.banner ? { banner: req.banner } : {}),
     });
     return { changed };
+  });
+
+  ipcMain.handle(IPC.searchNotes, (e, rawQuery: unknown): SearchNoteDto[] => {
+    if (!trusted(e)) throw new Error("Untrusted sender");
+    const query = parseSearchQuery(rawQuery);
+    return core.search.searchNotes(query).map((result) => ({
+      id: result.id,
+      title: result.title,
+      excerpt: result.excerpt,
+      matchCount: result.matchCount,
+      updatedHlc: result.updatedHlc,
+    }));
   });
 }
