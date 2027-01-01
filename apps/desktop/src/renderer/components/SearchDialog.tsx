@@ -151,6 +151,7 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
       data-loading={String(loading)}
       data-history-loaded={String(history.loaded)}
       data-recent-search-count={recentSearches.length}
+      data-recent-searches={JSON.stringify(recentSearches)}
       data-error={error ?? ""}
     >
       <FullScreenSearch
