@@ -1196,64 +1196,66 @@ export function PageImageElement({
       <span className="page-image__announcer" role="status" aria-live="polite" aria-atomic="true">
         {accessibilityAnnouncement}
       </span>
-      <img
-        className="page-image__content"
-        src={image.src}
-        alt={image.alt}
-        aria-hidden={failedImageSource === image.src}
-        draggable={false}
-        onError={() => setFailedImageSource(image.src)}
-        onLoad={(event) => {
-          if (failedImageSource === image.src) setFailedImageSource(null);
-          const target = event.currentTarget;
-          if (target.naturalWidth > 0 && target.naturalHeight > 0) {
-            const sourceSize = { width: target.naturalWidth, height: target.naturalHeight };
-            setNaturalSize(sourceSize);
-            onNaturalSizeChange?.(sourceSize);
-          }
-        }}
-        style={failedImageSource === image.src
-          ? { ...imageStyle, visibility: "hidden" }
-          : imageStyle}
-      />
-      {failedImageSource === image.src && (
-        <div
-          className="page-image__unavailable"
-          role="img"
-          aria-label={`Image unavailable: ${image.alt || "untitled image"}`}
-        >
-          <Glyph icon={ImageIcon} size={22} />
-          <span>Image unavailable</span>
-        </div>
-      )}
-      {selected && cropping && !image.locked && <span className="page-image__guides" aria-hidden="true" />}
+      <div className="page-image__viewport">
+        <img
+          className="page-image__content"
+          src={image.src}
+          alt={image.alt}
+          aria-hidden={failedImageSource === image.src}
+          draggable={false}
+          onError={() => setFailedImageSource(image.src)}
+          onLoad={(event) => {
+            if (failedImageSource === image.src) setFailedImageSource(null);
+            const target = event.currentTarget;
+            if (target.naturalWidth > 0 && target.naturalHeight > 0) {
+              const sourceSize = { width: target.naturalWidth, height: target.naturalHeight };
+              setNaturalSize(sourceSize);
+              onNaturalSizeChange?.(sourceSize);
+            }
+          }}
+          style={failedImageSource === image.src
+            ? { ...imageStyle, visibility: "hidden" }
+            : imageStyle}
+        />
+        {failedImageSource === image.src && (
+          <div
+            className="page-image__unavailable"
+            role="img"
+            aria-label={`Image unavailable: ${image.alt || "untitled image"}`}
+          >
+            <Glyph icon={ImageIcon} size={22} />
+            <span>Image unavailable</span>
+          </div>
+        )}
+        {selected && cropping && !image.locked && <span className="page-image__guides" aria-hidden="true" />}
+      </div>
       {selected && cropping && !image.locked && !image.banner && (
         <>
           <button type="button" role="slider"
             className="page-image__radius-handle page-image__radius-handle--top-left"
             data-radius="top-left"
-            style={{ top: 10, left: 10 }}
+            style={{ top: cornerRadii.topLeft, left: cornerRadii.topLeft }}
             aria-label="Top-left corner radius" aria-valuemin={0} aria-valuemax={maximumCornerRadius}
             aria-valuenow={cornerRadii.topLeft} aria-valuetext={Math.round(cornerRadii.topLeft) + " pixels"}
             aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} />
           <button type="button" role="slider"
             className="page-image__radius-handle page-image__radius-handle--top-right"
             data-radius="top-right"
-            style={{ top: 10, right: 10 }}
+            style={{ top: cornerRadii.topRight, right: cornerRadii.topRight }}
             aria-label="Top-right corner radius" aria-valuemin={0} aria-valuemax={maximumCornerRadius}
             aria-valuenow={cornerRadii.topRight} aria-valuetext={Math.round(cornerRadii.topRight) + " pixels"}
             aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} />
           <button type="button" role="slider"
             className="page-image__radius-handle page-image__radius-handle--bottom-right"
             data-radius="bottom-right"
-            style={{ right: 10, bottom: 10 }}
+            style={{ right: cornerRadii.bottomRight, bottom: cornerRadii.bottomRight }}
             aria-label="Bottom-right corner radius" aria-valuemin={0} aria-valuemax={maximumCornerRadius}
             aria-valuenow={cornerRadii.bottomRight} aria-valuetext={Math.round(cornerRadii.bottomRight) + " pixels"}
             aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} />
           <button type="button" role="slider"
             className="page-image__radius-handle page-image__radius-handle--bottom-left"
             data-radius="bottom-left"
-            style={{ bottom: 10, left: 10 }}
+            style={{ bottom: cornerRadii.bottomLeft, left: cornerRadii.bottomLeft }}
             aria-label="Bottom-left corner radius" aria-valuemin={0} aria-valuemax={maximumCornerRadius}
             aria-valuenow={cornerRadii.bottomLeft} aria-valuetext={Math.round(cornerRadii.bottomLeft) + " pixels"}
             aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} />
