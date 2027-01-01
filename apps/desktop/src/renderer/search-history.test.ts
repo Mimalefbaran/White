@@ -24,6 +24,13 @@ describe("recent search history", () => {
     expect(addRecentSearch(["existing"], "   ")).toEqual(["existing"]);
   });
 
+  it("deduplicates Persian Arabic-letter variants and joiner variants", () => {
+    expect(addRecentSearch(["مديريت کسب‌وکار"], "مدیریت کسبوکار"))
+      .toEqual(["مدیریت کسبوکار"]);
+    expect(removeRecentSearch(["مديريت کسب‌وکار", "project plan"], "مدیریت کسبوکار"))
+      .toEqual(["project plan"]);
+  });
+
   it("loads valid history while dropping malformed entries and duplicates", () => {
     expect(parseRecentSearches(JSON.stringify(["  first   query ", 42, "FIRST QUERY", "", "second query"])))
       .toEqual(["first query", "second query"]);
