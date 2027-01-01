@@ -176,6 +176,21 @@ try {
       const matches = await window.kos.searchNotes("مدیریت");
       return matches.some((match) => match.matchCount === 3);
     });
+    const searchStateBeforeOpen = await win.evaluate(async () => {
+      const notes = await window.kos.listNotes();
+      const note = notes[0] ? await window.kos.openNote(notes[0].id) : null;
+      const collect = (node) => [
+        ...(typeof node?.text === "string" ? [node.text] : []),
+        ...(node?.content ?? []).flatMap((child) => collect(child)),
+      ].join(" ");
+      const matches = await window.kos.searchNotes("مدیریت");
+      return {
+        notes: notes.map((item) => ({ id: item.id, title: item.title })),
+        openedTitle: note?.title ?? null,
+        bodyText: note ? collect(note.doc) : "",
+        matches: matches.map((item) => ({ itemId: item.itemId, matchCount: item.matchCount, versionId: item.versionId })),
+      };
+    });
 
     await win.locator(".topbar__search").click();
     const search = win.getByRole("searchbox", { name: "Search notes" });
@@ -193,8 +208,26 @@ try {
         loading: element.getAttribute("data-loading"),
         error: element.getAttribute("data-error"),
       }));
-      const apiMatches = await win.evaluate(() => window.kos.searchNotes("مدیریت"));
-      throw new Error("Search UI returned no result: " + JSON.stringify({ diagnostics, apiResultCount: apiMatches.length }));
+      const afterState = await win.evaluate(async () => {
+        const notes = await window.kos.listNotes();
+        const note = notes[0] ? await window.kos.openNote(notes[0].id) : null;
+        const collect = (node) => [
+          ...(typeof node?.text === "string" ? [node.text] : []),
+          ...(node?.content ?? []).flatMap((child) => collect(child)),
+        ].join(" ");
+        const matches = await window.kos.searchNotes("مدیریت");
+        return {
+          notes: notes.map((item) => ({ id: item.id, title: item.title })),
+          openedTitle: note?.title ?? null,
+          bodyText: note ? collect(note.doc) : "",
+          matches: matches.map((item) => ({ itemId: item.itemId, matchCount: item.matchCount, versionId: item.versionId })),
+        };
+      });
+      throw new Error("Search UI returned no result: " + JSON.stringify({
+        diagnostics,
+        beforeOpen: searchStateBeforeOpen,
+        afterOpen: afterState,
+      }));
     }
     await result.waitFor({ state: "visible" });
     assert.equal(await result.locator(".search-result__count").textContent(), "3 matches");
