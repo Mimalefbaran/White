@@ -2,8 +2,11 @@ import { useEffect, useState } from "react";
 import type { SearchResultDto } from "../../shared/ipc";
 import {
   addRecentSearch,
+  parseRecentSearches,
+  RECENT_SEARCHES_STORAGE_KEY,
   removeRecentSearch,
 } from "../search-history.js";
+import { normalizeSearchText } from "@kos/domain/search";
 import { FullScreenSearch } from "./FullScreenSearch";
 import type { SearchFilter, SearchNoteResult } from "./SearchPanel";
 
@@ -27,15 +30,22 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
 
   useEffect(() => {
     let cancelled = false;
+    const legacyHistory = (() => {
+      try {
+        const legacy = parseRecentSearches(window.localStorage.getItem(RECENT_SEARCHES_STORAGE_KEY));
+        window.localStorage.removeItem(RECENT_SEARCHES_STORAGE_KEY);
+        return legacy;
+      } catch {
+        return [];
+      }
+    })();
     window.kos.getRecentSearches().then((queries) => {
       if (!cancelled) {
         setHistory((current) => {
           const merged = [...current.queries];
-          for (const query of queries) {
-            const key = query.trim().replace(/\\s+/gu, " ").toLocaleLowerCase();
-            if (key && !merged.some((item) =>
-              item.trim().replace(/\\s+/gu, " ").toLocaleLowerCase() === key
-            )) merged.push(query);
+          for (const query of [...queries, ...legacyHistory]) {
+            const key = normalizeSearchText(query);
+            if (key && !merged.some((item) => normalizeSearchText(item) === key)) merged.push(query);
           }
           return { loaded: true, queries: merged.slice(0, 10) };
         });
@@ -43,7 +53,7 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
     }).catch((cause: unknown) => {
       // History is optional; its absence must never block searching notes.
       console.warn("[search] Could not load recent searches:", cause);
-      if (!cancelled) setHistory({ loaded: true, queries: [] });
+      if (!cancelled) setHistory({ loaded: true, queries: legacyHistory });
     });
     return () => { cancelled = true; };
   }, []);
