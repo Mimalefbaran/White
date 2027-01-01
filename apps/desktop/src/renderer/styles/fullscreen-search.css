@@ -187,3 +187,30 @@
     transition: none !important;
   }
 }
+
+
+/* Match the search-view reference palette while retaining light-theme tokens. */
+:root:not([data-theme="light"]) .search-fullscreen__back { color: #9a9a9a; }
+:root:not([data-theme="light"]) .search-fullscreen__back:hover {
+  background: #202020;
+  color: #fff;
+}
+:root:not([data-theme="light"]) .search-fullscreen__field { color: #93cda0; }
+:root:not([data-theme="light"]) .search-fullscreen__field:focus-within {
+  border-color: #557760;
+  background: #161a17;
+}
+:root:not([data-theme="light"]) .search-fullscreen__input { color: #f4f4f4; }
+:root:not([data-theme="light"]) .search-fullscreen__input::placeholder { color: #797979; }
+:root:not([data-theme="light"]) .search-fullscreen__hint { color: #747474; }
+:root:not([data-theme="light"]) .search-fullscreen__hint kbd {
+  border-color: #383838;
+  background: #191919;
+  color: #aaa;
+}
+:root:not([data-theme="light"]) .search-panel__empty-state-icon {
+  background: #171717;
+  color: #bcbcbc;
+}
+:root:not([data-theme="light"]) .search-panel__empty-state-title { color: #ededed; }
+:root:not([data-theme="light"]) .search-panel__empty-state-hint { color: #858585; }
