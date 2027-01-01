@@ -43,6 +43,33 @@ export interface SecurityIpcOptions {
 
 /** Security operations are available only to the main frame of the app window. */
 export function registerSecurityIpc(options: SecurityIpcOptions): void {
+  const channels = [
+    IPC.securityStatus,
+    IPC.securityContinueWithoutPassphrase,
+    IPC.securitySetup,
+    IPC.securityUnlock,
+    IPC.securityFreshWorkspace,
+    IPC.securityRecover,
+    IPC.securityRemovePassphrase,
+    IPC.securityGetPreferences,
+    IPC.securityUpdatePreferences,
+    IPC.securityChangePassword,
+    IPC.securityRotateRecoveryKey,
+    IPC.securityLock,
+    IPC.securityCreateBackup,
+    IPC.securityRestoreBackup,
+  ] as const;
+  const seenChannels = new Set<string>();
+  for (const channel of channels) {
+    if (typeof channel !== "string" || channel.length === 0) {
+      throw new Error("A security IPC channel is missing from the shared IPC contract.");
+    }
+    if (seenChannels.has(channel)) {
+      throw new Error("A security IPC channel is registered more than once: " + channel);
+    }
+    seenChannels.add(channel);
+  }
+
   let securityOperationInProgress = false;
   const trusted = (event: IpcMainInvokeEvent): boolean => {
     const contents = options.trustedContents();

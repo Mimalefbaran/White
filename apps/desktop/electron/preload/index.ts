@@ -23,11 +23,34 @@ const bridge: KosBridge = {
   },
   security: {
     getStatus: () => ipcRenderer.invoke(IPC.securityStatus),
+    continueWithoutPassphrase: () => ipcRenderer.invoke(IPC.securityContinueWithoutPassphrase),
     setup: (masterPassword) => ipcRenderer.invoke(IPC.securitySetup, masterPassword),
+    removePassphrase: (currentPassword) => ipcRenderer.invoke(IPC.securityRemovePassphrase, currentPassword),
     unlock: (masterPassword) => ipcRenderer.invoke(IPC.securityUnlock, masterPassword),
     recover: (recoveryKey, newMasterPassword) =>
       ipcRenderer.invoke(IPC.securityRecover, recoveryKey, newMasterPassword),
     startFreshWorkspace: () => ipcRenderer.invoke(IPC.securityFreshWorkspace),
+    lock: () => ipcRenderer.invoke(IPC.securityLock),
+    getPreferences: () => ipcRenderer.invoke(IPC.securityGetPreferences),
+    updatePreferences: (preferences) =>
+      ipcRenderer.invoke(IPC.securityUpdatePreferences, preferences),
+    changeMasterPassword: (currentPassword, newPassword) =>
+      ipcRenderer.invoke(IPC.securityChangePassword, currentPassword, newPassword),
+    rotateRecoveryKey: (currentPassword) =>
+      ipcRenderer.invoke(IPC.securityRotateRecoveryKey, currentPassword),
+    createBackup: () => ipcRenderer.invoke(IPC.securityCreateBackup),
+    restoreBackup: (credentialType, credential) =>
+      ipcRenderer.invoke(IPC.securityRestoreBackup, credentialType, credential),
+    onLocked(handler) {
+      const listener = () => handler();
+      ipcRenderer.on(IPC.securityLocked, listener);
+      return () => ipcRenderer.removeListener(IPC.securityLocked, listener);
+    },
+    onWorkspaceReload(handler) {
+      const listener = () => handler();
+      ipcRenderer.on(IPC.workspaceReload, listener);
+      return () => ipcRenderer.removeListener(IPC.workspaceReload, listener);
+    },
   },
   onFlushRequest(handler) {
     const listener = () => handler();
@@ -37,6 +60,7 @@ const bridge: KosBridge = {
     };
   },
   flushDone: () => ipcRenderer.send(IPC.flushDone),
+  flushFailed: (message) => ipcRenderer.send(IPC.flushFailed, message),
 };
 
 contextBridge.exposeInMainWorld("kos", bridge);

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, session, shell, type Session } from "electron";
+import { app, BrowserWindow, ipcMain, session, shell, type IpcMainEvent, type Session } from "electron";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { AllowlistPolicy, SqliteStorage, createSystemIdPort, systemClock, type AllowRule } from "@kos/adapters-desktop";
@@ -40,16 +40,17 @@ let storage: SqliteStorage | undefined;
 let core: Core | undefined;
 let browserSession: Session | undefined;
 let browserView: SearchBrowserView | undefined;
+let activeDatabaseKey: Buffer | undefined;
 
 const workspaceDir = join(app.getPath("userData"), "workspace");
 
-function activateWorkspace(databaseKey: Buffer): void {
+function activateWorkspace(databaseKey?: Buffer): void {
   if (core) return;
   mkdirSync(join(workspaceDir, "snapshots"), { recursive: true, mode: 0o700 });
   const nextStorage = SqliteStorage.open({
     path: join(workspaceDir, "core.db"),
     snapshotDir: join(workspaceDir, "snapshots"),
-    encryptionKey: databaseKey,
+    ...(databaseKey ? { encryptionKey: databaseKey } : {}),
   });
   try {
     const nextCore = createCore({
@@ -60,9 +61,86 @@ function activateWorkspace(databaseKey: Buffer): void {
     registerNoteIpc(nextCore, () => mainWindow?.webContents);
     storage = nextStorage;
     core = nextCore;
+    activeDatabaseKey?.fill(0);
+    activeDatabaseKey = databaseKey ? Buffer.from(databaseKey) : undefined;
   } catch (error) {
     nextStorage.close();
     throw error;
+  }
+}
+
+function deactivateWorkspace(): void {
+  if (storage) {
+    const checkpoint = storage.unsafeRawHandle().pragma("wal_checkpoint(TRUNCATE)") as Array<{ busy: number }>;
+    if (checkpoint[0]?.busy) {
+      throw new Error("The workspace could not be checkpointed safely.");
+    }
+  }
+
+  const currentStorage = storage;
+  storage = undefined;
+  core = undefined;
+  ipcMain.removeHandler(IPC.openNote);
+  ipcMain.removeHandler(IPC.saveNote);
+  ipcMain.removeHandler(IPC.searchNotes);
+  try {
+    currentStorage?.close();
+  } finally {
+    activeDatabaseKey?.fill(0);
+    activeDatabaseKey = undefined;
+  }
+}
+
+function copyActiveDatabaseKey(): Buffer | undefined {
+  return activeDatabaseKey ? Buffer.from(activeDatabaseKey) : undefined;
+}
+
+function flushWorkspace(): Promise<void> {
+  const win = mainWindow;
+  if (!core || !win || win.isDestroyed()) return Promise.resolve();
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      clearTimeout(timeout);
+      ipcMain.removeListener(IPC.flushDone, onDone);
+      ipcMain.removeListener(IPC.flushFailed, onFailed);
+    };
+    const onDone = (event: IpcMainEvent) => {
+      if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) return;
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve();
+    };
+    const onFailed = (event: IpcMainEvent, message: unknown) => {
+      if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) return;
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error(typeof message === "string" ? message : "The pending note could not be saved."));
+    };
+    const timeout = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error("Timed out while saving the current note. The workspace remains unlocked."));
+    }, FLUSH_TIMEOUT_MS);
+    ipcMain.on(IPC.flushDone, onDone);
+    ipcMain.on(IPC.flushFailed, onFailed);
+    win.webContents.send(IPC.flushRequest);
+  });
+}
+
+function notifyWorkspaceLocked(): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(IPC.securityLocked);
+  }
+}
+
+function notifyWorkspaceReload(): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(IPC.workspaceReload);
   }
 }
 
@@ -127,12 +205,9 @@ function createWindow(): void {
       win.close();
       return;
     }
-    const flushed = new Promise<void>((resolve) => {
-      ipcMain.once(IPC.flushDone, () => resolve());
-      setTimeout(resolve, FLUSH_TIMEOUT_MS);
-    });
-    win.webContents.send(IPC.flushRequest);
-    void flushed.then(() => win.close());
+    void flushWorkspace()
+      .catch((error: unknown) => console.error("[shutdown] Pending note flush failed:", error))
+      .finally(() => win.close());
   });
   win.on("closed", () => {
     browserView?.destroy();
@@ -169,6 +244,11 @@ void app.whenReady().then(() => {
     trustedContents: () => mainWindow?.webContents,
     isWorkspaceUnlocked: () => Boolean(core),
     onWorkspaceUnlocked: activateWorkspace,
+    flushWorkspace,
+    deactivateWorkspace,
+    copyDatabaseKey: copyActiveDatabaseKey,
+    notifyWorkspaceLocked,
+    notifyWorkspaceReload,
   });
   createWindow();
 
