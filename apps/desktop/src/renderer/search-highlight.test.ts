@@ -20,7 +20,7 @@ describe("search result highlighting", () => {
     const text = "Project planning for a team";
     expect(findTextHighlightRanges(text, "team planning")).toEqual([
       { from: 8, to: 16 },
-      { from: 22, to: 26 },
+      { from: 23, to: 27 },
     ]);
   });
 
