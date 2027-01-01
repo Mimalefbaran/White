@@ -47,7 +47,7 @@ describe("SqliteStorage: rebuildable FTS5 note index", () => {
     const matches = storage.searchNotes("secure architect");
     expect(matches.map((match) => match.itemId)).toEqual(["title-match", "body-match"]);
     expect(matches[0]?.matchCount).toBe(2);
-    expect(matches[0]?.snippet).toContain("\\uE000");
+    expect(matches[0]?.snippet).toContain("\uE000");
     expect(storage.searchNotes("secure missing")).toHaveLength(0);
   });
 
