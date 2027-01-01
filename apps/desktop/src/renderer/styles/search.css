@@ -500,3 +500,106 @@
     animation: none !important;
   }
 }
+
+
+/* Keep the search-view reference palette in dark mode without disabling the
+   destination branch's semantic colors and light-theme support. */
+:root:not([data-theme="light"]) .search-panel { background: #101010; }
+:root:not([data-theme="light"]) .search-filter { color: #aaa; }
+:root:not([data-theme="light"]) .search-filter:hover { background: #191919; }
+:root:not([data-theme="light"]) .search-filter--active {
+  color: #8bc99d;
+  background: #202020;
+}
+:root:not([data-theme="light"]) .search-filter:focus-visible,
+:root:not([data-theme="light"]) .search-result:focus-visible { outline-color: #777; }
+:root:not([data-theme="light"]) .search-panel__match-position { color: #b7edc4; }
+:root:not([data-theme="light"]) .search-panel__match-button {
+  border-color: #333;
+  background: #191919;
+  color: #c8c8c8;
+}
+:root:not([data-theme="light"]) .search-panel__match-button:hover {
+  border-color: #527b5d;
+  background: #202b23;
+  color: #b7edc4;
+}
+:root:not([data-theme="light"]) .search-panel__match-button:focus-visible { outline-color: #8bc99d; }
+:root:not([data-theme="light"]) .search-result { color: #f0f0f0; }
+:root:not([data-theme="light"]) .search-result:hover { background: #191919; }
+:root:not([data-theme="light"]) .search-result--active,
+:root:not([data-theme="light"]) .search-result--active:hover { background: #1e1e1e; }
+:root:not([data-theme="light"]) .search-result__count {
+  background: #1b2920;
+  color: #98cfa5;
+}
+:root:not([data-theme="light"]) .search-result__match {
+  background: rgba(91, 166, 112, 0.2);
+  color: #b7edc4;
+}
+:root:not([data-theme="light"]) .search-result__section { color: #b0b0b0; }
+:root:not([data-theme="light"]) .search-panel__empty { color: #858585; }
+:root:not([data-theme="light"]) .search-panel__recent-heading,
+:root:not([data-theme="light"]) .search-panel__clear-recent { color: #858585; }
+:root:not([data-theme="light"]) .search-panel__clear-recent:hover {
+  background: #202020;
+  color: #dedede;
+}
+:root:not([data-theme="light"]) .search-panel__recent-select { color: #bcbcbc; }
+:root:not([data-theme="light"]) .search-panel__recent-select svg { color: #858585; }
+:root:not([data-theme="light"]) .search-panel__remove-recent { color: #858585; }
+:root:not([data-theme="light"]) .search-panel__recent-item:hover { background: #1b1b1b; }
+:root:not([data-theme="light"]) .search-panel__recent-item:hover .search-panel__recent-select { color: #f0f0f0; }
+:root:not([data-theme="light"]) .search-panel__recent-item:hover .search-panel__recent-select svg { color: #9bd5aa; }
+:root:not([data-theme="light"]) .search-panel__remove-recent:hover {
+  background: #382323;
+  color: #ff9a9a;
+}
+:root:not([data-theme="light"]) .search-panel__recent-select:focus-visible,
+:root:not([data-theme="light"]) .search-panel__remove-recent:focus-visible,
+:root:not([data-theme="light"]) .search-panel__clear-recent:focus-visible { outline-color: #8bc99d; }
+
+:root:not([data-theme="light"]) .search-browser { color: #ededed; }
+:root:not([data-theme="light"]) .search-browser__button,
+:root:not([data-theme="light"]) .search-browser__close,
+:root:not([data-theme="light"]) .search-browser__go { color: #bcbcbc; }
+:root:not([data-theme="light"]) .search-browser__button:hover:not(:disabled),
+:root:not([data-theme="light"]) .search-browser__close:hover,
+:root:not([data-theme="light"]) .search-browser__go:hover {
+  background: #292929;
+  color: #fff;
+}
+:root:not([data-theme="light"]) .search-browser__button:disabled { color: #555; }
+:root:not([data-theme="light"]) .search-browser__button:focus-visible,
+:root:not([data-theme="light"]) .search-browser__close:focus-visible,
+:root:not([data-theme="light"]) .search-browser__go:focus-visible,
+:root:not([data-theme="light"]) .search-browser__address:focus-visible { outline-color: #8bc99d; }
+:root:not([data-theme="light"]) .search-browser__address-form {
+  border-color: #353535;
+  background: #0c0c0c;
+  color: #999;
+}
+:root:not([data-theme="light"]) .search-browser__address-form:focus-within {
+  border-color: #527b5d;
+  background: #111612;
+}
+:root:not([data-theme="light"]) .search-browser__address { color: #ededed; }
+:root:not([data-theme="light"]) .search-browser__address::placeholder { color: #777; }
+:root:not([data-theme="light"]) .search-browser__page-title { color: #858585; }
+:root:not([data-theme="light"]) .search-browser__close { border-color: #353535; }
+:root:not([data-theme="light"]) .search-browser__error {
+  border-bottom-color: #573c31;
+  background: #251b17;
+  color: #edb79e;
+}
+:root:not([data-theme="light"]) .search-browser__viewport { background: #fff; }
+:root:not([data-theme="light"]) .search-browser__welcome {
+  background: #101010;
+  color: #dedede;
+}
+:root:not([data-theme="light"]) .search-browser__welcome-icon {
+  border-color: #343434;
+  background: #171717;
+  color: #a4d3ad;
+}
+:root:not([data-theme="light"]) .search-browser__welcome > span:last-child { color: #858585; }
