@@ -200,6 +200,17 @@ export const CORE_DB_MIGRATIONS: readonly Migration[] = [
     description: "rebuildable local full-text index for current live note heads",
     up: "CREATE VIRTUAL TABLE note_search USING fts5(item_id UNINDEXED, version_id UNINDEXED, updated_hlc UNINDEXED, display_title UNINDEXED, title, keywords, body, tokenize='unicode61 remove_diacritics 2');",
   },
+  {
+    version: 10,
+    description: "keep recent local search queries inside the workspace database",
+    up: `
+      CREATE TABLE search_history (
+        position         INTEGER PRIMARY KEY CHECK (position BETWEEN 0 AND 9),
+        query            TEXT NOT NULL CHECK (length(trim(query)) BETWEEN 1 AND 200),
+        normalized_query TEXT NOT NULL UNIQUE CHECK (length(trim(normalized_query)) BETWEEN 1 AND 200)
+      ) STRICT;
+    `,
+  },
 ];
 
 export const LATEST_CORE_DB_VERSION = CORE_DB_MIGRATIONS[CORE_DB_MIGRATIONS.length - 1]!.version;
