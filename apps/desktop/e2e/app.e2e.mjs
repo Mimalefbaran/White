@@ -282,6 +282,8 @@ try {
     await win.keyboard.press("Control+k");
     const reopenedSearch = win.getByRole("searchbox", { name: "Search notes" });
     await reopenedSearch.waitFor({ state: "visible" });
+    assert.equal(await reopenedSearch.inputValue(), "", "a newly opened search dialog starts with an empty query");
+    await reopenedSearch.fill("");
     const reopenedBackdrop = win.locator('[data-testid="search-dialog-backdrop"]');
     await win.waitForFunction(() =>
       document.querySelector('[data-testid="search-dialog-backdrop"]')
