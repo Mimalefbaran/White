@@ -292,11 +292,19 @@ try {
     const recentState = await reopenedBackdrop.evaluate((element) => ({
       count: element.getAttribute("data-recent-search-count"),
       query: element.getAttribute("data-query"),
+      historyLoaded: element.getAttribute("data-history-loaded"),
+      queries: JSON.parse(element.getAttribute("data-recent-searches") || "[]"),
+      rendered: Array.from(element.querySelectorAll("[data-recent-search]"))
+        .map((item) => item.getAttribute("data-recent-search")),
     }));
-    assert.ok(Number(recentState.count) >= 1,
-      "recent-search history must be available after reopening: " + JSON.stringify({
-        recentState,
-        persisted: await win.evaluate(() => window.kos.getRecentSearches()),
+    const persistedRecentSearches = await win.evaluate(() => window.kos.getRecentSearches());
+    assert.ok(recentState.queries.includes("مدیریت"),
+      "the reopened search state must contain the saved query: " + JSON.stringify({
+        recentState, persistedRecentSearches,
+      }));
+    assert.ok(recentState.rendered.includes("مدیریت"),
+      "the reopened search panel must render the saved query: " + JSON.stringify({
+        recentState, persistedRecentSearches,
       }));
     const recentSearch = win.locator('[data-recent-search="مدیریت"]');
     await recentSearch.waitFor({ state: "visible" });
