@@ -3659,6 +3659,7 @@ await step("page images remain visible and selectable when placed after a table"
     // Keep the top-left radius control clear of the sticky breadcrumb toolbar.
     // Its visible center remains on the arc; the test fixture moves the frame
     // down so the toolbar cannot intercept that exact center point.
+    const radiusTestOriginalTop = await image.evaluate((element) => Number.parseFloat(element.style.top));
     await image.focus();
     for (let step = 0; step < 4; step += 1) await image.press("ArrowDown");
     const toolbarGap = await image.evaluate((element) => {
@@ -3882,6 +3883,15 @@ await step("page images remain visible and selectable when placed after a table"
       return element instanceof HTMLElement &&
         !element.classList.contains("page-image--cropping");
     }, { timeout: 5_000 });
+
+    // Restore the fixture's original position before subsequent flow/resize tests.
+    await image.focus();
+    for (let step = 0; step < 4; step += 1) await image.press("ArrowUp");
+    await win.waitForFunction((originalTop) => {
+      const element = document.querySelector(".page-image");
+      return element instanceof HTMLElement &&
+        Number.parseFloat(element.style.top) === originalTop;
+    }, radiusTestOriginalTop);
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
