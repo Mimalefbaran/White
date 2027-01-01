@@ -97,7 +97,7 @@ export function App() {
     }
   }, [recentSearches]);
 
-  const defaultSearchPanelWidth = Math.min(358, Math.max(240, window.innerWidth * 0.28));
+  const defaultSearchPanelWidth = Math.min(420, Math.max(240, window.innerWidth * 0.28));
   const [maxSearchPanelWidth, setMaxSearchPanelWidth] = useState(measureMaxSearchPanelWidth);
   const currentSearchPanelWidth = searchPanelWidth ?? defaultSearchPanelWidth;
   // Browser mode pins the width chosen when it was opened. A larger window
@@ -410,11 +410,10 @@ export function App() {
       {searchOpen && !fullScreenSearchOpen && (
         <SearchField
           query={searchQuery}
-          activeFilter={searchFilter}
           browserAvailable={browserAvailable}
           onQueryChange={setSearchQuery}
-          onFilterChange={setSearchFilter}
           onOpenBrowser={openSearchBrowser}
+          onClose={closeSearch}
         />
       )}
       <TabStrip

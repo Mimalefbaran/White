@@ -10,7 +10,6 @@ import {
   Calendar,
   ChevronDown,
   File,
-  Filter,
   Globe,
   GalleryVerticalEnd,
   LayoutDashboard,
@@ -22,7 +21,6 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Glyph } from "./Glyph";
-import type { SearchFilter } from "./SearchPanel";
 
 interface TabItem {
   id: string;
@@ -140,55 +138,24 @@ function Tab({
   );
 }
 
-const SEARCH_FILTERS: readonly { id: SearchFilter; label: string }[] = [
-  { id: "all", label: "All results" },
-  { id: "pages", label: "Pages" },
-  { id: "canvases", label: "Canvases" },
-];
-
 interface SearchFieldProps {
   query: string;
-  activeFilter: SearchFilter;
   browserAvailable: boolean;
   onQueryChange: (query: string) => void;
-  onFilterChange: (filter: SearchFilter) => void;
   onOpenBrowser: () => void;
+  onClose: () => void;
 }
 
-/** Search input and result-type filter shown in the top bar. */
+/** Search field displayed in the top bar while the results pane is open. */
 export function SearchField({
   query,
-  activeFilter,
   browserAvailable,
   onQueryChange,
-  onFilterChange,
   onOpenBrowser,
+  onClose,
 }: SearchFieldProps) {
-  const [filterOpen, setFilterOpen] = useState(false);
-  const filterRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!filterOpen) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !filterRef.current?.contains(event.target)) {
-        setFilterOpen(false);
-      }
-    };
-    window.addEventListener("pointerdown", onPointerDown);
-    return () => window.removeEventListener("pointerdown", onPointerDown);
-  }, [filterOpen]);
-
   return (
-    <div
-      className="topbar__search-field"
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && filterOpen) {
-          event.preventDefault();
-          event.stopPropagation();
-          setFilterOpen(false);
-        }
-      }}
-    >
+    <div className="topbar__search-field">
       <Glyph icon={Search} size={18} />
       <input
         className="topbar__search-input"
@@ -203,44 +170,6 @@ export function SearchField({
         spellCheck={false}
         autoFocus
       />
-      <div className="topbar__search-filter" ref={filterRef}>
-        <button
-          type="button"
-          className={filterOpen || activeFilter !== "all"
-            ? "topbar__search-filter-button topbar__search-filter-button--active"
-            : "topbar__search-filter-button"}
-          aria-label="Filter search results"
-          aria-haspopup="menu"
-          aria-expanded={filterOpen}
-          aria-pressed={activeFilter !== "all"}
-          title="Filter search results"
-          onClick={() => setFilterOpen((open) => !open)}
-        >
-          <Glyph icon={Filter} size={18} />
-        </button>
-        {filterOpen && (
-          <div className="topbar__search-filter-menu" role="menu" aria-label="Search filters">
-            {SEARCH_FILTERS.map((filter) => (
-              <button
-                key={filter.id}
-                type="button"
-                role="menuitemradio"
-                aria-checked={activeFilter === filter.id}
-                className={activeFilter === filter.id
-                  ? "topbar__search-filter-option topbar__search-filter-option--active"
-                  : "topbar__search-filter-option"}
-                onClick={() => {
-                  onFilterChange(filter.id);
-                  setFilterOpen(false);
-                }}
-              >
-                <span>{filter.label}</span>
-                {activeFilter === filter.id && <span aria-hidden="true">✓</span>}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
       {browserAvailable && (
         <button
           type="button"
@@ -252,6 +181,15 @@ export function SearchField({
           <Glyph icon={Globe} size={18} />
         </button>
       )}
+      <button
+        type="button"
+        className="topbar__search-close"
+        aria-label="Close search"
+        title="Close search"
+        onClick={onClose}
+      >
+        <Glyph icon={X} size={18} />
+      </button>
     </div>
   );
 }

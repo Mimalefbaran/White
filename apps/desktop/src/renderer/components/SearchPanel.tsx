@@ -131,6 +131,13 @@ export function SearchPanel({
         </div>
       )}
 
+      {query.trim() && !loading && !error && (
+        <div className="search-panel__summary" aria-live="polite">
+          <span>{visibleResults.length} {visibleResults.length === 1 ? "result" : "results"}</span>
+          <span>Best match first</span>
+        </div>
+      )}
+
       <div className="search-panel__results" role="list">
         {showRecentSearches && (
           <section className="search-panel__recent" aria-label="Recent searches">
