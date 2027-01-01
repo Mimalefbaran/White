@@ -51,8 +51,8 @@
   transition: border-color 140ms ease, background 140ms ease;
 }
 .search-fullscreen__field:focus-within {
-  border-color: #557760;
-  background: #161a17;
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
 }
 .search-fullscreen__input {
   all: unset;
