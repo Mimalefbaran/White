@@ -75,6 +75,9 @@ interface TabStripProps {
   onNewTab: () => void;
   searchOpen: boolean;
   onOpenSearch: () => void;
+  searchQuery: string;
+  onSearchQueryChange: (query: string) => void;
+  onCloseSearch: () => void;
 }
 
 const GROUP_COLORS = ["#6d6ff4", "#b86b4e", "#287e78", "#5876c9", "#9463b7"] as const;
@@ -277,7 +280,21 @@ export function SearchField({ query, onQueryChange, onClose }: SearchFieldProps)
  * Group membership remains presentation state; note data and persistence are
  * deliberately kept in their existing application layers.
  */
-export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab, onSelectTab, onCloseTab, onNewTab, searchOpen, onOpenSearch }: TabStripProps) {
+export function TabStrip({
+  noteLabel,
+  otherTabs,
+  showNoteTab,
+  newTabs,
+  activeTab,
+  onSelectTab,
+  onCloseTab,
+  onNewTab,
+  searchOpen,
+  onOpenSearch,
+  searchQuery,
+  onSearchQueryChange,
+  onCloseSearch,
+}: TabStripProps) {
   const [groups, setGroups] = useState<TabGroup[]>([]);
   const [tabs, setTabs] = useState<TabItem[]>([
     ...(showNoteTab ? [{ id: "note", kind: "note", label: noteLabel, groupId: null }] : []),
@@ -750,7 +767,13 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
 
   return (
     <div className="topbar__strip">
-      {!searchOpen && (
+      {searchOpen ? (
+        <SearchField
+          query={searchQuery}
+          onQueryChange={onSearchQueryChange}
+          onClose={onCloseSearch}
+        />
+      ) : (
         <button
           type="button"
           className="icon-btn topbar__search"

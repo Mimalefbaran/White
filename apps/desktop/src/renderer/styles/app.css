@@ -744,13 +744,13 @@
 .topbar__search-field {
   position: relative;
   z-index: 22;
-  grid-column: 3;
-  grid-row: 1;
-  align-self: center;
   display: flex;
+  flex: 0 1 280px;
   align-items: center;
-  gap: 10px;
+  width: 280px;
+  max-width: calc(100% - 14px);
   min-width: 0;
+  gap: 10px;
   height: 32px;
   margin-inline: 7px;
   padding: 0 10px;

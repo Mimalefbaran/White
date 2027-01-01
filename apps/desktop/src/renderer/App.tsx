@@ -31,7 +31,6 @@ import { EditorContextMenu } from "./components/EditorContextMenu";
 import { PAGE_IMAGE_SPACE } from "./components/page-image-spacing";
 import { InactivityLock } from "./inactivity-lock";
 import { SearchPanel, type SearchFilter } from "./components/SearchPanel";
-import { SearchField } from "./components/TopBar";
 import type { SearchNoteDto } from "../shared/ipc";
 import {
   addRecentSearch,
@@ -750,13 +749,6 @@ export function App() {
   return (
     <div className="app">
       <SidebarToggle />
-      {searchOpen && (
-        <SearchField
-          query={searchQuery}
-          onQueryChange={setSearchQuery}
-          onClose={closeSearch}
-        />
-      )}
       <TabStrip
         noteLabel={label}
         otherTabs={otherTabs}
@@ -768,6 +760,9 @@ export function App() {
         onNewTab={openNewTab}
         searchOpen={searchOpen}
         onOpenSearch={() => setSearchOpen(true)}
+        searchQuery={searchQuery}
+        onSearchQueryChange={setSearchQuery}
+        onCloseSearch={closeSearch}
       />
       <RightSidebarToggle />
 
