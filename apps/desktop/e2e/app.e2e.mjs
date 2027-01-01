@@ -1701,6 +1701,11 @@ try {
       await win.mouse.up();
     }
 
+    // Pressing the Search button now opens the search pane; close it before
+    // measuring the default top-bar cell geometry below.
+    await win.getByRole("button", { name: "Close search" }).click();
+    await win.locator(".topbar__search").waitFor({ state: "visible" });
+
     const dividerMetrics = await win.evaluate(() => {
       const surfaceGap = (element, dividerSide) => {
         if (!(element instanceof HTMLElement)) throw new Error("A top-bar control is missing");
