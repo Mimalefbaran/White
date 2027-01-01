@@ -518,6 +518,16 @@
   z-index: 23;
 }
 
+/* Floating results cover the editor without resizing or reflowing its grid. */
+.search-panel--floating {
+  position: absolute;
+  top: calc(var(--topbar-h) + 8px);
+  left: calc(var(--rail-left-w) + 8px);
+  width: min(var(--search-panel-w), calc(100vw - var(--rail-left-w) - var(--rail-right-w) - 32px));
+  max-width: calc(100vw - var(--rail-left-w) - var(--rail-right-w) - 32px);
+  margin: 0;
+}
+
 .search-panel__filters {
   height: 28px;
   gap: 4px;

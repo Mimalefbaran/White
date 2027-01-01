@@ -1,5 +1,6 @@
 /* ---------- Frame: 5 columns x 3 rows (all values in CSS px) ---------- */
 .app {
+  position: relative;
   display: grid;
   width: 100vw;
   height: 100vh;
@@ -739,66 +740,22 @@
   }
 }
 
-/* ---------- Local and full-screen note search ---------- */
-.app {
-  transition: grid-template-columns 280ms cubic-bezier(.22, 1, .36, 1);
-}
-.app--search-open {
-  grid-template-columns: var(--rail-left-w) 1px var(--search-panel-w) 1px minmax(0, 1fr) 1px var(--rail-right-w);
-}
-.app--search-open .topbar__strip,
-.app--search-open .main {
-  grid-column: 5;
-}
-.app--search-open .topbar__sidebar--right,
-.app--search-open .rail--right {
-  grid-column: 7;
-}
-.line--v-search {
-  position: relative;
-  z-index: 20;
-  grid-column: 4;
-  grid-row: 1 / -1;
-  width: 12px;
-  margin-left: -6px;
-  background: transparent;
-  cursor: col-resize;
-  touch-action: none;
-  user-select: none;
-  outline: none;
-}
-.line--v-search::after {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 6px;
-  width: 1px;
-  background: var(--line);
-  pointer-events: none;
-  transition: background 130ms ease, opacity 130ms ease;
-}
-.line--v-search:hover::after,
-.line--v-search:focus-visible::after,
-.line--v-search--resizing::after {
-  background: var(--accent);
-}
-.line--v-search:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
-}
-.app--search-resizing {
-  transition: none !important;
-}
+/* Search results float over the editor; opening search never changes app columns. */
 .topbar__search-field {
   position: relative;
   z-index: 22;
   grid-column: 3;
   grid-row: 1;
+  align-self: center;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
-  height: var(--topbar-h);
-  padding: 0 15px;
+  height: 32px;
+  margin-inline: 7px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border-radius: 8px;
   color: var(--fg-muted);
   overflow: visible;
   background: #101010;
@@ -906,14 +863,8 @@
   to { opacity: 1; transform: translateX(0); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .app,
-  .topbar__search-field,
-  .line--v-search::after {
+  .topbar__search-field {
     transition: none !important;
     animation: none !important;
   }
-}
-
-.app--search-open .topbar__search {
-  display: none;
 }

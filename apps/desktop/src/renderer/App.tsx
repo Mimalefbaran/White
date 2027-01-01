@@ -748,7 +748,7 @@ export function App() {
   };
 
   return (
-    <div className={searchOpen ? "app app--search-open" : "app"}>
+    <div className="app">
       <SidebarToggle />
       {searchOpen && (
         <SearchField
@@ -792,7 +792,7 @@ export function App() {
             activeMatchIndex={0}
             onNavigateMatch={() => {}}
           />
-          <div className="line--v-search" role="separator" aria-label="Search panel divider" />
+
         </>
       )}
       <main

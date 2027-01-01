@@ -90,7 +90,7 @@ export function SearchPanel({
 
   return (
     <aside
-      className={presentation === "fullscreen" ? "search-panel search-panel--fullscreen" : "search-panel"}
+      className={presentation === "fullscreen" ? "search-panel search-panel--fullscreen" : "search-panel search-panel--floating"}
       aria-label="Search results"
       aria-busy={loading}
     >
