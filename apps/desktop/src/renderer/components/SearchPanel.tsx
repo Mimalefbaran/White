@@ -135,6 +135,13 @@ export function SearchPanel({
         </div>
       )}
 
+      {query.trim() && !loading && !error && (
+        <div className="search-panel__summary" aria-live="polite">
+          <span>{visibleResults.length} {visibleResults.length === 1 ? "result" : "results"}</span>
+          <span>Best match first</span>
+        </div>
+      )}
+
       <div className="search-panel__results" role="list">
         {showRecentSearches && (
           <section className="search-panel__recent" aria-label="Recent searches">
@@ -180,9 +187,6 @@ export function SearchPanel({
                 <span className="search-result__heading">
                   <span className="search-result__title">
                     <HighlightedText text={result.title || "Untitled"} query={query} />
-                  </span>
-                  <span className="search-result__count">
-                    {result.matchCount} {result.matchCount === 1 ? "match" : "matches"}
                   </span>
                 </span>
                 <span className="search-result__section">
