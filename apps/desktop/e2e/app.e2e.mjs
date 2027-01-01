@@ -3683,11 +3683,32 @@ await step("page images remain visible and selectable when placed after a table"
       x: radiusGrip.x + radiusGrip.width / 2,
       y: radiusGrip.y + radiusGrip.height / 2,
     };
-    const initialRadiusHitTarget = await win.evaluate(({ x, y }) =>
-      document.elementFromPoint(x, y)?.closest("[data-radius]")?.getAttribute("data-radius") ?? null,
-    radiusCenter);
-    assert.equal(initialRadiusHitTarget, "top-left",
-      "the visible corner-radius dot remains pointer-hit-testable at zero radius");
+    const radiusHitDiagnostic = await win.evaluate(({ x, y }) => {
+      const root = document.querySelector(".page-image--cropping");
+      const handle = root?.querySelector('[data-radius="top-left"]');
+      const dot = handle?.querySelector(".page-image__radius-dot");
+      const target = document.elementFromPoint(x, y);
+      const rect = (element) => {
+        if (!element) return null;
+        const value = element.getBoundingClientRect();
+        return { left: value.left, top: value.top, right: value.right, bottom: value.bottom, width: value.width, height: value.height };
+      };
+      return {
+        targetTag: target?.tagName ?? null,
+        targetClass: typeof target?.className === "string" ? target.className : null,
+        targetRadius: target?.closest("[data-radius]")?.getAttribute("data-radius") ?? null,
+        rootRect: rect(root),
+        handleRect: rect(handle),
+        dotRect: rect(dot),
+        rootOverflow: root ? getComputedStyle(root).overflow : null,
+        handlePointerEvents: handle ? getComputedStyle(handle).pointerEvents : null,
+        dotPointerEvents: dot ? getComputedStyle(dot).pointerEvents : null,
+        hitCoordinates: { x, y },
+      };
+    }, radiusCenter);
+    assert.equal(radiusHitDiagnostic.targetRadius, "top-left",
+      "the visible corner-radius dot remains pointer-hit-testable at zero radius: " +
+      JSON.stringify(radiusHitDiagnostic));
     await win.mouse.move(radiusCenter.x, radiusCenter.y);
     await win.mouse.down();
     await win.waitForFunction(() =>
