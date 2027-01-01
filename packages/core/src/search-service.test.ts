@@ -22,7 +22,9 @@ describe("SearchService", () => {
       },
     });
 
-    expect(core.search.searchNotes("مدیریت")).toMatchObject([{ itemId: note.id, title: "برنامه‌ریزی کانبان" }]);
+    expect(core.search.searchNotes("مدیریت")).toMatchObject([
+      { itemId: note.id, title: "برنامه‌ریزی کانبان", matchCount: 1 },
+    ]);
     expect(core.search.searchNotes("زمانبندی")).toHaveLength(1);
 
     core.capture.saveNote(note.id, {
@@ -82,6 +84,28 @@ describe("SearchService", () => {
       source.storage.close();
       receiver.storage.close();
     }
+  });
+
+
+  it("counts matching occurrences across the current title and body", () => {
+    active = openReplica();
+    const note = active.core.capture.createNote({
+      title: "مدیریت دانش",
+      doc: {
+        type: "doc",
+        content: [{
+          type: "paragraph",
+          content: [{
+            type: "text",
+            text: "مديريت پروژه و مدیریت منابع؛ مدیریت دانش تیم",
+          }],
+        }],
+      },
+    });
+
+    expect(active.core.search.searchNotes("مدیریت")).toMatchObject([
+      { itemId: note.id, matchCount: 4 },
+    ]);
   });
 
   it("does not add an index entry for deleted notes during a rebuild", () => {

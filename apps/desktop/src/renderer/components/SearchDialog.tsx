@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
 import type { SearchResultDto } from "../../shared/ipc";
+import {
+  addRecentSearch,
+  parseRecentSearches,
+  RECENT_SEARCHES_STORAGE_KEY,
+  removeRecentSearch,
+} from "../search-history.js";
 import { FullScreenSearch } from "./FullScreenSearch";
 import type { SearchFilter, SearchNoteResult } from "./SearchPanel";
 
@@ -15,6 +21,30 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<SearchFilter>("all");
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
+    try {
+      return parseRecentSearches(window.localStorage.getItem(RECENT_SEARCHES_STORAGE_KEY));
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(RECENT_SEARCHES_STORAGE_KEY, JSON.stringify(recentSearches));
+    } catch {
+      // Search history is optional and must not block local search.
+    }
+  }, [recentSearches]);
+
+  useEffect(() => {
+    const normalizedQuery = query.trim().replace(/\s+/gu, " ");
+    if (!normalizedQuery) return;
+    const timer = window.setTimeout(() => {
+      setRecentSearches((current) => addRecentSearch(current, normalizedQuery));
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [query]);
 
   useEffect(() => {
     const value = query.trim();
@@ -27,6 +57,7 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
 
     let cancelled = false;
     setLoading(true);
+    setResults([]);
     setError(null);
     const timer = window.setTimeout(() => {
       window.kos.searchNotes(value).then((matches) => {
@@ -61,7 +92,7 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
     id: result.itemId,
     title: result.title,
     excerpt: result.snippet.replace(/[\uE000\uE001]/g, ""),
-    matchCount: 1,
+    matchCount: result.matchCount,
   }));
 
   return (
@@ -76,10 +107,10 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
         onQueryChange={setQuery}
         onFilterChange={setFilter}
         onOpenResult={onSelectNote}
-        recentSearches={[]}
+        recentSearches={recentSearches}
         onSelectRecentSearch={setQuery}
-        onClearRecentSearches={() => undefined}
-        onRemoveRecentSearch={() => undefined}
+        onClearRecentSearches={() => setRecentSearches([])}
+        onRemoveRecentSearch={(recent) => setRecentSearches((current) => removeRecentSearch(current, recent))}
         matchCount={0}
         activeMatchIndex={0}
         onNavigateMatch={() => undefined}

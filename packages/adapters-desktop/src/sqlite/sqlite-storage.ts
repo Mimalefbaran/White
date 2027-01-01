@@ -735,7 +735,7 @@ function prepare(db: Db) {
     deleteSearchDocument: db.prepare("DELETE FROM note_search WHERE item_id = ?"),
     clearSearchIndex: db.prepare("DELETE FROM note_search"),
     insertSearchDocument: db.prepare("INSERT INTO note_search (item_id, version_id, updated_hlc, display_title, title, keywords, body) VALUES (?, ?, ?, ?, ?, ?, ?)"),
-    searchNotes: db.prepare("SELECT item_id AS itemId, version_id AS versionId, updated_hlc AS updatedHlc, display_title AS title, snippet(note_search, -1, char(57344), char(57345), ' … ', 18) AS snippet FROM note_search WHERE note_search MATCH ? ORDER BY bm25(note_search, 0.0, 0.0, 0.0, 0.0, 6.0, 2.5, 1.0) ASC, updated_hlc DESC LIMIT ?"),
+    searchNotes: db.prepare("SELECT item_id AS itemId, version_id AS versionId, updated_hlc AS updatedHlc, display_title AS title, ((length(highlight(note_search, 4, char(57344), char(57345))) - length(replace(highlight(note_search, 4, char(57344), char(57345)), char(57344), ''))) + (length(highlight(note_search, 6, char(57344), char(57345))) - length(replace(highlight(note_search, 6, char(57344), char(57345)), char(57344), '')))) AS matchCount, snippet(note_search, -1, char(57344), char(57345), ' … ', 18) AS snippet FROM note_search WHERE note_search MATCH ? ORDER BY bm25(note_search, 0.0, 0.0, 0.0, 0.0, 6.0, 2.5, 1.0) ASC, updated_hlc DESC LIMIT ?"),
     readEvents: db.prepare("SELECT * FROM events WHERE seq > ? ORDER BY seq ASC LIMIT ?"),
     insertPendingEvent: db.prepare(
       "INSERT INTO pending_remote_events (event_id, workspace_id, device_id, hlc, actor, type, schema_version, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",

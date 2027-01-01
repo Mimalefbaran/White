@@ -16,6 +16,8 @@ export interface SearchHit {
   versionId: string;
   updatedHlc: string;
   title: string;
+  /** Number of matching token occurrences across the title and note body. */
+  matchCount: number;
   /** Plain text excerpt; private-use markers delimit matched terms. */
   snippet: string;
 }

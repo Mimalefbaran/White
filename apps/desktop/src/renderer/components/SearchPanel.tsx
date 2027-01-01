@@ -7,22 +7,7 @@ export interface SearchNoteResult {
   matchCount: number;
 }
 import { Glyph } from "./Glyph";
-function findTextHighlightRanges(text: string, query: string): Array<{ from: number; to: number }> {
-  const needle = query.trim().toLocaleLowerCase();
-  if (!needle) return [];
-  const haystack = text.toLocaleLowerCase();
-  const ranges: Array<{ from: number; to: number }> = [];
-  let offset = 0;
-  while (offset < haystack.length) {
-    const from = haystack.indexOf(needle, offset);
-    if (from < 0) break;
-    const to = from + needle.length;
-    ranges.push({ from, to });
-    offset = Math.max(to, from + 1);
-  }
-  return ranges;
-}
-
+import { findTextHighlightRanges } from "../search-highlight.js";
 export type SearchFilter = "all" | "pages" | "canvases";
 type SearchPresentation = "panel" | "fullscreen";
 
@@ -179,6 +164,7 @@ export function SearchPanel({
             </div>
           </section>
         )}
+        {loading && <p className="search-panel__empty" role="status">Searching…</p>}
         {error && <p className="search-panel__empty" role="alert">{error}</p>}
         {!error && visibleResults.map((result) => {
           const selected = selectedResultId === result.id;

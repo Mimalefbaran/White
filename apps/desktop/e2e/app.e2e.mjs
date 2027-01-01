@@ -168,12 +168,23 @@ try {
     assert.equal(await win.inputValue(".note-title"), "Untitled");
   });
 
-  await step("the existing top-bar search control finds and opens a note", async () => {
+  await step("Persian-aware text search counts matches and opens the matching note", async () => {
+    const body = win.locator(".note-body");
+    await body.click();
+    await win.keyboard.type("مديريت پروژه و مدیریت منابع؛ مدیریت دانش تیم");
+    await win.waitForFunction(async () => {
+      const matches = await window.kos.searchNotes("مدیریت");
+      return matches.some((match) => match.matchCount === 3);
+    });
+
     await win.locator(".topbar__search").click();
     const search = win.getByRole("searchbox", { name: "Search notes" });
-    await search.fill("Untitled");
+    await search.fill("مدیریت");
     const result = win.locator('[data-testid="search-result"]').first();
     await result.waitFor({ state: "visible" });
+    assert.equal(await result.locator(".search-result__count").textContent(), "3 matches");
+    assert.ok(await result.locator(".search-result__match").count() >= 1,
+      "Persian and Arabic letter variants are highlighted consistently with the search index");
     await result.click();
     await win.locator('[data-testid="search-dialog"]').waitFor({ state: "detached" });
     assert.equal(await win.inputValue(".note-title"), "Untitled");

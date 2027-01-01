@@ -17,17 +17,20 @@ const ENGLISH_STOP_WORDS = new Set([
   "which", "who", "why", "will", "with", "would", "you", "your",
 ]);
 
-/** Search-only normalization; canonical note content and its hash are untouched. */
-export function normalizeSearchText(value: string): string {
+/** Normalizes one grapheme-like segment for search and match highlighting. */
+export function normalizeSearchTextSegment(value: string): string {
   return value
     .normalize("NFKC")
     .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
     .replace(/[\u200C-\u200F\u202A-\u202E\u2066-\u2069]/g, "")
     .replace(/[يى]/g, "ی")
     .replace(/ك/g, "ک")
-    .toLocaleLowerCase("fa")
-    .replace(/\s+/g, " ")
-    .trim();
+    .toLocaleLowerCase("fa");
+}
+
+/** Search-only normalization; canonical note content and its hash are untouched. */
+export function normalizeSearchText(value: string): string {
+  return normalizeSearchTextSegment(value).replace(/\s+/g, " ").trim();
 }
 
 /** Unicode-aware tokens shared by keyword extraction and safe FTS query building. */
