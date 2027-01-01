@@ -56,6 +56,7 @@ export interface SearchResultDto {
   versionId: string;
   updatedHlc: string;
   title: string;
+  matchCount: number;
   snippet: string;
 }
 
