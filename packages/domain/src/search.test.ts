@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildFtsMatchQuery,
+  MAX_SEARCH_QUERY_LENGTH,
   extractNoteSearchContent,
   extractPlainText,
   extractSearchKeywords,
@@ -18,6 +19,9 @@ describe("local search text analysis", () => {
     expect(tokenizeSearchText("مديريت پروژه roadmap")).toEqual(["مدیریت", "پروژه", "roadmap"]);
     expect(buildFtsMatchQuery('مديريت "پروژه"')).toBe('"مدیریت"* AND "پروژه"*');
     expect(buildFtsMatchQuery("!!!")).toBe("");
+    const manyTerms = Array.from({ length: 14 }, (_, index) => "token" + index).join(" ");
+    expect(buildFtsMatchQuery(manyTerms).split(" AND ")).toHaveLength(14);
+    expect(buildFtsMatchQuery("x".repeat(MAX_SEARCH_QUERY_LENGTH + 1))).toBe("");
   });
 
   it("extracts text from structured editor nodes and visible image descriptions", () => {
