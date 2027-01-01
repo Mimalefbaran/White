@@ -28,4 +28,7 @@ export interface SearchIndexPort {
   removeSearchDocument(itemId: string): void;
   rebuildSearchIndex(documents: readonly SearchDocument[]): void;
   searchNotes(query: string, limit?: number): SearchHit[];
+  /** Device-local query history stored alongside the encrypted workspace database. */
+  getRecentSearches(): string[];
+  replaceRecentSearches(queries: readonly string[]): void;
 }
