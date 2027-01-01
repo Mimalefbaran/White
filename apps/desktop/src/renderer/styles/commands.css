@@ -1,5 +1,6 @@
 /* Search palette anchored to the top bar; all surfaces follow the active theme. */
 .command-palette__backdrop {
+  --command-palette-width: min(632px, calc(100vw - var(--rail-left-w) - var(--rail-right-w) - 16px));
   position: fixed;
   z-index: 100;
   inset: 0;
@@ -21,10 +22,10 @@
   color: var(--fg);
 }
 .command-palette__search--topbar {
-  flex: 0 1 420px;
-  width: 420px;
+  flex: 0 0 var(--command-palette-width);
+  width: var(--command-palette-width);
   min-width: 46px;
-  max-width: min(420px, calc(100vw - var(--rail-left-w) - var(--rail-right-w) - 94px));
+  max-width: var(--command-palette-width);
   height: var(--topbar-h);
   min-height: var(--topbar-h);
   padding: 0;
@@ -88,7 +89,7 @@
   position: absolute;
   top: calc(var(--topbar-h) + 1px);
   left: calc(var(--rail-left-w) + 1px);
-  width: min(632px, calc(100vw - var(--rail-left-w) - var(--rail-right-w) - 16px));
+  width: var(--command-palette-width);
   max-height: calc(100dvh - var(--topbar-h) - 16px);
   display: flex;
   flex-direction: column;
@@ -270,10 +271,6 @@
 }
 
 @media (max-width: 640px) {
-  .command-palette__search--topbar {
-    flex-basis: min(420px, calc(100vw - 140px));
-    width: min(420px, calc(100vw - 140px));
-  }
   .command-palette {
     width: calc(100vw - var(--rail-left-w) - var(--rail-right-w) - 16px);
     max-height: calc(100dvh - var(--topbar-h) - 12px);
