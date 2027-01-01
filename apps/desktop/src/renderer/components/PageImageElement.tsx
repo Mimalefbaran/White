@@ -809,7 +809,7 @@ export function PageImageElement({
     }
 
     const radiusHandle = target.closest<HTMLElement>("[data-radius]")?.dataset.radius as RadiusHandle | undefined;
-    if (radiusHandle && !image.locked && !image.banner) {
+    if (radiusHandle && !image.locked) {
       const radii = normalizePageImageBorderRadius(image.borderRadius, image.width, image.height);
       const property = RADIUS_PROPERTY[radiusHandle];
       const step = event.shiftKey ? 32 : 8;
@@ -1050,10 +1050,10 @@ export function PageImageElement({
   const instructionsId = "page-image-instructions-" + image.id;
   const imageInstructions = image.locked
     ? "Press Enter or Space to open the article image viewer. Press Shift+F10 for image actions."
-    : image.banner
-      ? "Use the resize control with arrow keys. Press Shift+F10 for image actions."
-      : cropping
-        ? "Drag the image to adjust its crop. Tab to a corner-radius handle and use arrow keys to adjust the selected corner."
+    : cropping
+      ? "Drag the image to adjust its crop. Tab to a corner-radius handle and use arrow keys to adjust the selected corner."
+      : image.banner
+        ? "Use the resize control with arrow keys. Press Shift+F10 for image actions."
         : "Use arrow keys to move this image. Tab to a resize handle and use arrow keys to resize. Press Shift+F10 for image actions.";
   const describedBy = [
     instructionsId,
@@ -1229,7 +1229,7 @@ export function PageImageElement({
         )}
         {selected && cropping && !image.locked && <span className="page-image__guides" aria-hidden="true" />}
       </div>
-      {selected && cropping && !image.locked && !image.banner && (
+      {selected && cropping && !image.locked && (
         <>
           <button type="button" role="slider"
             className="page-image__radius-handle page-image__radius-handle--top-left"
