@@ -3473,7 +3473,7 @@ await step("page images remain visible and selectable when placed after a table"
     await horizontalRadius.press("Home");
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await activateMenuItem(menu, "Exit crop mode");
+    await activateMenuItem(menu, "Exit");
 
     // Locking a banner also disables its dedicated resize grip.
     await image.click({ button: "right" });
