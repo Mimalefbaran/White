@@ -29,6 +29,36 @@ describe("SqliteStorage: rebuildable FTS5 note index", () => {
     expect(storage.searchNotes("بودجه")).toHaveLength(0);
   });
 
+  it("requires all query terms and ranks title matches above body-only matches", () => {
+    storage = SqliteStorage.open({ path: ":memory:" });
+    storage.replaceSearchDocument({
+      itemId: "title-match", versionId: "title-v1",
+      updatedHlc: "00000000000000000001:000000:test",
+      displayTitle: "Secure architecture", title: "secure architecture",
+      keywords: "secure architecture", body: "A reference note.",
+    });
+    storage.replaceSearchDocument({
+      itemId: "body-match", versionId: "body-v1",
+      updatedHlc: "00000000000000000002:000000:test",
+      displayTitle: "Reference", title: "reference",
+      keywords: "reference", body: "Secure architecture.",
+    });
+
+    const matches = storage.searchNotes("secure architect");
+    expect(matches.map((match) => match.itemId)).toEqual(["title-match", "body-match"]);
+    expect(matches[0]?.matchCount).toBe(2);
+    expect(matches[0]?.snippet).toContain("\\uE000");
+    expect(storage.searchNotes("secure missing")).toHaveLength(0);
+  });
+
+  it("stores bounded local search history in insertion order", () => {
+    storage = SqliteStorage.open({ path: ":memory:" });
+    storage.replaceRecentSearches(["first query", "second query", "first query", ""]);
+    expect(storage.getRecentSearches()).toEqual(["first query", "second query"]);
+    storage.replaceRecentSearches(["newest query"]);
+    expect(storage.getRecentSearches()).toEqual(["newest query"]);
+  });
+
   it("atomically rebuilds the derived index from the supplied live-note snapshot", () => {
     storage = SqliteStorage.open({ path: ":memory:" });
     storage.replaceSearchDocument({
