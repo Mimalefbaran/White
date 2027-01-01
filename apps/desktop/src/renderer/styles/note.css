@@ -2139,7 +2139,9 @@
      and their pointer/keyboard handles stay reachable. */
   z-index: 2;
   box-sizing: border-box;
-  overflow: hidden;
+  /* The frame itself must not clip the corner-radius controls. The image and
+     editing guides are clipped by the inner viewport instead. */
+  overflow: visible;
   border: 0;
   border-radius: 1px;
   background: var(--surface);
@@ -2167,6 +2169,15 @@
   cursor: grab;
   outline: 1px solid var(--guide-outline);
   outline-offset: 1px;
+}
+
+.page-image__viewport {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
 }
 
 .page-image__content {
@@ -2427,6 +2438,9 @@
   border-radius: 50%;
   background: var(--selection-outline);
   box-shadow: 0 1px 4px var(--overlay);
+  /* Position this grip by its center: it marks the center of the circle that
+     defines the corresponding quarter-circle border arc. */
+  transform: translate(-50%, -50%);
   touch-action: none;
 }
 
