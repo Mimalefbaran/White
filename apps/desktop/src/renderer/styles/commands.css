@@ -1,6 +1,10 @@
+/* Shared by the top-bar search field and the results panel. */
+:root {
+  --command-palette-width: min(632px, calc(100vw - var(--rail-left-w) - var(--rail-right-w) - 16px));
+}
+
 /* Search palette anchored to the top bar; all surfaces follow the active theme. */
 .command-palette__backdrop {
-  --command-palette-width: min(632px, calc(100vw - var(--rail-left-w) - var(--rail-right-w) - 16px));
   position: fixed;
   z-index: 100;
   inset: 0;
@@ -22,6 +26,7 @@
   color: var(--fg);
 }
 .command-palette__search--topbar {
+  box-sizing: border-box;
   flex: 0 0 var(--command-palette-width);
   width: var(--command-palette-width);
   min-width: 46px;
@@ -86,6 +91,7 @@
 
 /* Results panel drops directly below the expanded search field. */
 .command-palette {
+  box-sizing: border-box;
   position: absolute;
   top: calc(var(--topbar-h) + 1px);
   left: calc(var(--rail-left-w) + 1px);
@@ -272,7 +278,6 @@
 
 @media (max-width: 640px) {
   .command-palette {
-    width: calc(100vw - var(--rail-left-w) - var(--rail-right-w) - 16px);
     max-height: calc(100dvh - var(--topbar-h) - 12px);
     border-radius: 0 0 10px 10px;
   }
