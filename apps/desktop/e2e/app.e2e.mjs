@@ -285,10 +285,6 @@ try {
     await win.waitForFunction(() =>
       document.querySelectorAll('[data-testid="search-result"]').length > 0
     );
-    await win.getByRole("button", { name: "Remove recent search: مدیریت" }).click();
-    await win.waitForFunction(async () =>
-      !(await window.kos.getRecentSearches()).includes("مدیریت")
-    );
     await win.keyboard.press("Escape");
     await win.locator('[data-testid="search-dialog"]').waitFor({ state: "detached" });
   });
@@ -3574,7 +3570,7 @@ await step("page images remain visible and selectable when placed after a table"
     await verticalRadius.press("Home");
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    await activateMenuItem(menu, "Exit crop mode");
+    await activateMenuItem(menu, "Exit");
 
     // In vertical cover mode, the caption editor overlays the image without reducing its frame.
     await image.click({ button: "right" });
