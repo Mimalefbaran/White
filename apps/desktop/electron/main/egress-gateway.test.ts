@@ -56,6 +56,32 @@ describe("egress gateway (Day-One Contract #9)", () => {
     expect(audit.map((a) => a.allowed)).toEqual([true, false]);
   });
 
+  it("allows Vite HMR WebSockets only when their HTTP(S) origin is allowlisted", async () => {
+    const { s, session } = fakeSession();
+    const audit: AuditEntry[] = [];
+    const policy = new AllowlistPolicy([{ purpose: "renderer", origin: "http://localhost:5173" }]);
+    installEgressGateway(session, policy, { record: (e) => audit.push(e) });
+
+    expect(await request(s, "ws://localhost:5173/?token=hmr")).toEqual({ cancel: false });
+    expect(await request(s, "ws://localhost:9999/?token=hmr")).toEqual({ cancel: true });
+    expect(await request(s, "wss://example.com/hmr")).toEqual({ cancel: true });
+    expect(audit.map((entry) => [entry.scheme, entry.allowed])).toEqual([
+      ["ws", true],
+      ["ws", false],
+      ["wss", false],
+    ]);
+  });
+
+  it("maps a secure HMR WebSocket to its matching HTTPS origin", async () => {
+    const { s, session } = fakeSession();
+    const audit: AuditEntry[] = [];
+    const policy = new AllowlistPolicy([{ purpose: "renderer", origin: "https://localhost:5443" }]);
+    installEgressGateway(session, policy, { record: (e) => audit.push(e) });
+
+    expect(await request(s, "wss://localhost:5443/?token=hmr")).toEqual({ cancel: false });
+    expect(audit).toMatchObject([{ scheme: "wss", host: "localhost:5443", allowed: true }]);
+  });
+
   it("cancels unparseable URLs", async () => {
     const { s, session } = fakeSession();
     installEgressGateway(session, denyAllPolicy, { record: () => undefined });
