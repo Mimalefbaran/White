@@ -45,6 +45,23 @@ export interface SaveResult {
   changed: boolean;
 }
 
+function collectPlainText(node: PMNode, parts: string[]): void {
+  if (typeof node.text === "string") parts.push(node.text);
+  for (const child of node.content ?? []) collectPlainText(child, parts);
+}
+
+function countMatches(source: string, query: string): number {
+  let count = 0;
+  let offset = 0;
+  while (offset <= source.length - query.length) {
+    const index = source.indexOf(query, offset);
+    if (index < 0) break;
+    count += 1;
+    offset = index + query.length;
+  }
+  return count;
+}
+
 const MAX_TITLE_LENGTH = 1000;
 const ACTOR_USER = "user";
 const IMAGE_DATA_URL = /^data:(image\/(?:webp|png|jpeg));base64,([A-Za-z0-9+/]+={0,2})$/;
@@ -205,6 +222,56 @@ export class CaptureService {
       .listItems()
       .filter((i) => i.kind === "note" && !i.deletedHlc)
       .map((i) => i.id);
+  }
+
+  /** Searches live notes by title and body text; results are ranked by match count. */
+  searchNotes(query: string): Array<{
+    id: string;
+    title: string;
+    excerpt: string;
+    matchCount: number;
+    updatedHlc: string;
+  }> {
+    const normalizedQuery = query.trim().toLocaleLowerCase();
+    if (!normalizedQuery) return [];
+
+    const results = this.listNoteIds().flatMap((id) => {
+      const note = this.getNote(id);
+      if (!note) return [];
+
+      const parts: string[] = [];
+      collectPlainText(note.doc, parts);
+      const bodyText = parts.join(" ").replace(/\s+/gu, " ").trim();
+      const titleLower = note.title.toLocaleLowerCase();
+      const bodyLower = bodyText.toLocaleLowerCase();
+      const titleMatches = countMatches(titleLower, normalizedQuery);
+      const bodyMatches = countMatches(bodyLower, normalizedQuery);
+      const matchCount = titleMatches + bodyMatches;
+      if (matchCount === 0) return [];
+
+      const matchAt = bodyLower.indexOf(normalizedQuery);
+      const excerptSource = bodyText || note.title;
+      const excerptStart = matchAt >= 0 ? Math.max(0, matchAt - 56) : 0;
+      const excerptEnd = Math.min(
+        excerptSource.length,
+        (matchAt >= 0 ? matchAt : 0) + normalizedQuery.length + 112,
+      );
+      const excerpt = (excerptStart > 0 ? "…" : "") +
+        excerptSource.slice(excerptStart, excerptEnd).trim() +
+        (excerptEnd < excerptSource.length ? "…" : "");
+
+      return [{
+        id: note.id,
+        title: note.title,
+        excerpt,
+        matchCount,
+        updatedHlc: note.updatedHlc,
+      }];
+    });
+
+    return results.sort((a, b) =>
+      b.matchCount - a.matchCount || b.updatedHlc.localeCompare(a.updatedHlc),
+    );
   }
 
   /* ---------------------------------------------------------------- */
