@@ -169,9 +169,27 @@ try {
   });
 
   await step("Persian-aware text search counts matches and opens the matching note", async () => {
-    const body = win.locator(".note-body");
-    await body.click();
-    await win.keyboard.type("مديريت پروژه و مدیریت منابع؛ مدیریت دانش تیم");
+    const typedSearchText = "مديريت پروژه و مدیریت منابع؛ مدیریت دانش تیم";
+    const paragraph = win.locator(".note-body p").first();
+    await paragraph.click();
+    await win.keyboard.press("ControlOrMeta+End");
+    await win.keyboard.press("Enter");
+    await win.keyboard.type(typedSearchText);
+    await win.waitForFunction((expected) => {
+      return document.querySelector(".note-body")?.textContent?.includes(expected) ?? false;
+    }, typedSearchText);
+
+    // Search only after the text has reached an immutable note version. This
+    // avoids treating a transient derived-index entry as proof of persistence.
+    await win.waitForFunction(async (expected) => {
+      const notes = await window.kos.listNotes();
+      const saved = notes[0] ? await window.kos.openNote(notes[0].id) : null;
+      const collect = (node) => [
+        ...(typeof node?.text === "string" ? [node.text] : []),
+        ...(node?.content ?? []).flatMap((child) => collect(child)),
+      ].join(" ");
+      return saved ? collect(saved.doc).includes(expected) : false;
+    }, typedSearchText);
     await win.waitForFunction(async () => {
       const matches = await window.kos.searchNotes("مدیریت");
       return matches.some((match) => match.matchCount === 3);
