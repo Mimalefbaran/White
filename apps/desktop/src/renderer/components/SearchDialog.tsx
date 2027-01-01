@@ -174,7 +174,7 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
         query={query}
         results={viewResults}
         activeFilter={filter}
-        selectedResultId=""
+        selectedResultId={viewResults[0]?.id ?? ""}
         loading={loading}
         error={error}
         onQueryChange={setQuery}
