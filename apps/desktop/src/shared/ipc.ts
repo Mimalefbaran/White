@@ -44,7 +44,6 @@ export const IPC = {
 export interface NoteDto {
   id: string;
   title: string;
-  matchCount: number;
   doc: PMNode;
   images?: NotePageImage[];
   /** Legacy cover field returned only while old notes are being migrated. */
