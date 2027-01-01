@@ -23,6 +23,12 @@ type ResizeHandle =
   | "top" | "right" | "bottom" | "left"
   | "top-left" | "top-right" | "bottom-right" | "bottom-left";
 type RadiusHandle = "top-left" | "top-right" | "bottom-right" | "bottom-left";
+const RADIUS_PROPERTY: Record<RadiusHandle, "topLeft" | "topRight" | "bottomRight" | "bottomLeft"> = {
+  "top-left": "topLeft",
+  "top-right": "topRight",
+  "bottom-right": "bottomRight",
+  "bottom-left": "bottomLeft",
+};
 type DragKind = "move" | "crop" | "locked" | ResizeHandle | `radius-${RadiusHandle}`
   | "banner-horizontal" | "banner-vertical-left" | "banner-vertical-right";
 
@@ -371,17 +377,18 @@ export function PageImageElement({
 
     if (origin.kind.startsWith("radius-")) {
       const corner = origin.kind.slice("radius-".length) as RadiusHandle;
+      const property = RADIUS_PROPERTY[corner];
       const radii = normalizePageImageBorderRadius(original.borderRadius, original.width, original.height);
       const inwardX = corner.endsWith("left") ? dx : -dx;
       const inwardY = corner.startsWith("top") ? dy : -dy;
       const nextRadius = Math.round(clamp(
-        radii[corner] + (inwardX + inwardY) / 2,
+        radii[property] + (inwardX + inwardY) / 2,
         0,
         getMaxPageImageBorderRadius(original.width, original.height),
       ));
       onChange({
         ...original,
-        borderRadius: { ...radii, [corner]: nextRadius },
+        borderRadius: { ...radii, [property]: nextRadius },
       });
       return;
     }
@@ -765,8 +772,9 @@ export function PageImageElement({
     const radiusHandle = target.closest<HTMLElement>("[data-radius]")?.dataset.radius as RadiusHandle | undefined;
     if (radiusHandle && !image.locked && !image.banner && cropping) {
       const radii = normalizePageImageBorderRadius(image.borderRadius, image.width, image.height);
+      const property = RADIUS_PROPERTY[radiusHandle];
       const step = event.shiftKey ? 32 : 8;
-      let nextRadius = radii[radiusHandle];
+      let nextRadius = radii[property];
       if (event.key === "Home") nextRadius = 0;
       else if (event.key === "End") nextRadius = getMaxPageImageBorderRadius(image.width, image.height);
       else if (event.key === "ArrowRight" || event.key === "ArrowUp") nextRadius += step;
@@ -776,7 +784,7 @@ export function PageImageElement({
       nextRadius = Math.round(clamp(nextRadius, 0, getMaxPageImageBorderRadius(image.width, image.height)));
       event.preventDefault();
       event.stopPropagation();
-      onChange({ ...image, borderRadius: { ...radii, [radiusHandle]: nextRadius } });
+      onChange({ ...image, borderRadius: { ...radii, [property]: nextRadius } });
       setAccessibilityAnnouncement(`Image corner radius is ${nextRadius} pixels.`);
       return;
     }
