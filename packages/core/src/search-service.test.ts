@@ -122,6 +122,20 @@ describe("SearchService", () => {
       "مديريت",
       ...Array.from({ length: 8 }, (_, index) => "query " + index),
     ]);
+
+    search.recordRecentSearch("مدیریت");
+    expect(search.getRecentSearches().slice(0, 3)).toEqual([
+      "مدیریت",
+      "برنامه روزانه",
+      "query 0",
+    ]);
+    search.recordRecentSearch("!!!");
+    search.recordRecentSearch("x".repeat(201));
+    expect(search.getRecentSearches().slice(0, 3)).toEqual([
+      "مدیریت",
+      "برنامه روزانه",
+      "query 0",
+    ]);
     expect(search.searchNotes("x".repeat(201))).toEqual([]);
   });
 
