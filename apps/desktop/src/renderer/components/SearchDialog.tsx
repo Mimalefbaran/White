@@ -149,6 +149,8 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
       data-query={query}
       data-result-count={results.length}
       data-loading={String(loading)}
+      data-history-loaded={String(history.loaded)}
+      data-recent-search-count={recentSearches.length}
       data-error={error ?? ""}
     >
       <FullScreenSearch
