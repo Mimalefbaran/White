@@ -16,6 +16,29 @@ interface SearchDialogProps {
   onSelectNote: (noteId: string) => void;
 }
 
+/*
+ * Search dialogs unmount when a result is opened. Keep one renderer-level
+ * write queue so an older save cannot finish after a newer one and overwrite
+ * it. Reads also wait for queued writes, including writes from a just-closed
+ * dialog, before they hydrate the next instance.
+ */
+let recentSearchWriteQueue: Promise<void> = Promise.resolve();
+
+function loadPersistedRecentSearches(): Promise<string[]> {
+  return recentSearchWriteQueue
+    .catch(() => undefined)
+    .then(() => window.kos.getRecentSearches());
+}
+
+function persistRecentSearches(queries: readonly string[]): Promise<void> {
+  const nextQueries = [...queries];
+  const write = recentSearchWriteQueue
+    .catch(() => undefined)
+    .then(() => window.kos.saveRecentSearches(nextQueries));
+  recentSearchWriteQueue = write.catch(() => undefined);
+  return write;
+}
+
 /** Connects the existing search-view presentation to the local search service. */
 export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
   const [query, setQuery] = useState("");
@@ -43,7 +66,7 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
         return [];
       }
     })();
-    window.kos.getRecentSearches().then((queries) => {
+    loadPersistedRecentSearches().then((queries) => {
       if (!cancelled) {
         setHistory((current) => {
           const merged = [...current.queries];
@@ -70,7 +93,7 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
 
   useEffect(() => {
     if (!history.loaded || !history.canPersist) return;
-    window.kos.saveRecentSearches(history.queries).then(() => {
+    persistRecentSearches(history.queries).then(() => {
       try {
         // Keep the legacy copy until the encrypted workspace write succeeds.
         window.localStorage.removeItem(RECENT_SEARCHES_STORAGE_KEY);
