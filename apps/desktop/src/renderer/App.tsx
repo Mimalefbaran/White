@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import type { NotePageImage } from "@kos/domain";
 import { createUuidV7Generator, MAX_NOTE_PAGE_IMAGES } from "@kos/domain";
 import { Breadcrumb } from "./components/Breadcrumb";
+import { CommandPalette } from "./components/CommandPalette";
 import { EditingToolbar } from "./components/EditingToolbar";
 import { NoteEditor } from "./components/NoteEditor";
 import { NewTabPage } from "./components/NewTabPage";
@@ -51,6 +52,19 @@ interface TabState {
 
 export function App() {
   const { note, title, images, direction: noteDirection, saveError, retrySave, setTitle, setDoc, setImages } = useNote();
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === "/") {
+        event.preventDefault();
+        setCommandPaletteOpen(true);
+      }
+      if (event.key === "Escape") setCommandPaletteOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   const [tabState, setTabState] = useState<TabState>({
     openTabs: ["note"],
     activeTab: "note",
@@ -851,6 +865,7 @@ export function App() {
         document.body,
       )}
       <RightRail />
+      {commandPaletteOpen && <CommandPalette onClose={() => setCommandPaletteOpen(false)} />}
       {expandedImage && (
         <LockedImageFocusView
           image={expandedImage}
