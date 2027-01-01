@@ -581,7 +581,7 @@
 }
 :root:not([data-theme="light"]) .search-browser__address-form:focus-within {
   border-color: var(--accent-border);
-  background: #111612;
+  background: var(--accent-soft);
 }
 :root:not([data-theme="light"]) .search-browser__address { color: #ededed; }
 :root:not([data-theme="light"]) .search-browser__address::placeholder { color: #777; }
