@@ -108,6 +108,45 @@ describe("SearchService", () => {
     ]);
   });
 
+  it("keeps recent search history bounded, normalized and local to the workspace database", () => {
+    active = openReplica();
+    const { search } = active.core;
+    search.replaceRecentSearches([
+      "  برنامه   روزانه ",
+      "مديريت",
+      "مدیریت",
+      ...Array.from({ length: 12 }, (_, index) => "query " + index),
+    ]);
+    expect(search.getRecentSearches()).toEqual([
+      "برنامه روزانه",
+      "مديريت",
+      ...Array.from({ length: 8 }, (_, index) => "query " + index),
+    ]);
+    expect(search.searchNotes("x".repeat(201))).toEqual([]);
+  });
+
+  it("persists recent searches across a workspace restart without adding them to the event log", () => {
+    const dir = mkdtempSync(join(tmpdir(), "kos-search-history-"));
+    const path = join(dir, "core.db");
+    let first: ReturnType<typeof openReplica> | undefined;
+    let second: ReturnType<typeof openReplica> | undefined;
+    try {
+      first = openReplica({ path, snapshotDir: dir });
+      first.core.search.replaceRecentSearches(["مدیریت دانش", "project roadmap"]);
+      const eventCount = first.core.replication.exportEvents().length;
+      first.storage.close();
+      first = undefined;
+
+      second = openReplica({ path, snapshotDir: dir });
+      expect(second.core.search.getRecentSearches()).toEqual(["مدیریت دانش", "project roadmap"]);
+      expect(second.core.replication.exportEvents()).toHaveLength(eventCount);
+    } finally {
+      first?.storage.close();
+      second?.storage.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("does not add an index entry for deleted notes during a rebuild", () => {
     active = openReplica();
     const { core } = active;
