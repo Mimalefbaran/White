@@ -2,8 +2,6 @@ import { useEffect, useState } from "react";
 import type { SearchResultDto } from "../../shared/ipc";
 import {
   addRecentSearch,
-  parseRecentSearches,
-  RECENT_SEARCHES_STORAGE_KEY,
   removeRecentSearch,
 } from "../search-history.js";
 import { FullScreenSearch } from "./FullScreenSearch";
@@ -21,21 +19,28 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<SearchFilter>("all");
-  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
-    try {
-      return parseRecentSearches(window.localStorage.getItem(RECENT_SEARCHES_STORAGE_KEY));
-    } catch {
-      return [];
-    }
-  });
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(RECENT_SEARCHES_STORAGE_KEY, JSON.stringify(recentSearches));
-    } catch {
-      // Search history is optional and must not block local search.
-    }
-  }, [recentSearches]);
+    let cancelled = false;
+    window.kos.getRecentSearches().then((queries) => {
+      if (!cancelled) setRecentSearches(queries);
+    }).catch((cause: unknown) => {
+      // History is optional; its absence must never block searching notes.
+      console.warn("[search] Could not load recent searches:", cause);
+    }).finally(() => {
+      if (!cancelled) setHistoryLoaded(true);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!historyLoaded) return;
+    window.kos.saveRecentSearches(recentSearches).catch((cause: unknown) => {
+      console.warn("[search] Could not save recent searches:", cause);
+    });
+  }, [recentSearches, historyLoaded]);
 
   useEffect(() => {
     const normalizedQuery = query.trim().replace(/\s+/gu, " ");
