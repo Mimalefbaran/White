@@ -105,6 +105,7 @@
   --topbar-h: 46px;
   --rail-left-w: 46px;
   --rail-right-w: 46px;
+  --search-panel-w: clamp(240px, 28vw, 420px);
 }
 
 :root[data-theme="light"] {
