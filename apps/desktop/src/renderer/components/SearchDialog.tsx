@@ -19,34 +19,39 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<SearchFilter>("all");
-  const [recentSearches, setRecentSearches] = useState<string[]>([]);
-  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [history, setHistory] = useState<{ loaded: boolean; queries: string[] }>({
+    loaded: false,
+    queries: [],
+  });
+  const recentSearches = history.queries;
 
   useEffect(() => {
     let cancelled = false;
     window.kos.getRecentSearches().then((queries) => {
-      if (!cancelled) setRecentSearches(queries);
+      if (!cancelled) setHistory({ loaded: true, queries });
     }).catch((cause: unknown) => {
       // History is optional; its absence must never block searching notes.
       console.warn("[search] Could not load recent searches:", cause);
-    }).finally(() => {
-      if (!cancelled) setHistoryLoaded(true);
+      if (!cancelled) setHistory({ loaded: true, queries: [] });
     });
     return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
-    if (!historyLoaded) return;
-    window.kos.saveRecentSearches(recentSearches).catch((cause: unknown) => {
+    if (!history.loaded) return;
+    window.kos.saveRecentSearches(history.queries).catch((cause: unknown) => {
       console.warn("[search] Could not save recent searches:", cause);
     });
-  }, [recentSearches, historyLoaded]);
+  }, [history]);
 
   useEffect(() => {
     const normalizedQuery = query.trim().replace(/\s+/gu, " ");
     if (!normalizedQuery) return;
     const timer = window.setTimeout(() => {
-      setRecentSearches((current) => addRecentSearch(current, normalizedQuery));
+      setHistory((current) => ({
+        ...current,
+        queries: addRecentSearch(current.queries, normalizedQuery),
+      }));
     }, 650);
     return () => window.clearTimeout(timer);
   }, [query]);
@@ -120,8 +125,11 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
         onOpenResult={onSelectNote}
         recentSearches={recentSearches}
         onSelectRecentSearch={setQuery}
-        onClearRecentSearches={() => setRecentSearches([])}
-        onRemoveRecentSearch={(recent) => setRecentSearches((current) => removeRecentSearch(current, recent))}
+        onClearRecentSearches={() => setHistory((current) => ({ ...current, queries: [] }))}
+        onRemoveRecentSearch={(recent) => setHistory((current) => ({
+          ...current,
+          queries: removeRecentSearch(current.queries, recent),
+        }))}
         matchCount={0}
         activeMatchIndex={0}
         onNavigateMatch={() => undefined}
