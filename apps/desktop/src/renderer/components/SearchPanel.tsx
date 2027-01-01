@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { ArrowDown, ArrowUp, FileText, History, Search, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, ChevronDown, FileText, History, Search, X } from "lucide-react";
 import type { SearchNoteDto } from "../../shared/ipc";
 import { Glyph } from "./Glyph";
 import { findTextHighlightRanges } from "../search-highlight";
@@ -72,6 +72,13 @@ export function SearchPanel({
   // The current domain stores notes only; notes appear under Pages. Canvas
   // records become searchable here when that domain feature is introduced.
   const visibleResults = activeFilter === "canvases" ? [] : results;
+  const [sortOrder, setSortOrder] = useState<"best" | "recent">("best");
+  const sortedResults = [...visibleResults].sort((a, b) =>
+    sortOrder === "recent"
+      ? b.updatedHlc.localeCompare(a.updatedHlc)
+      : b.matchCount - a.matchCount || b.updatedHlc.localeCompare(a.updatedHlc),
+  );
+  const showResultSummary = query.trim().length > 0;
   const showRecentSearches = !query.trim() && recentSearches.length > 0;
   const showFullscreenEmptyState = presentation === "fullscreen" &&
     query.trim().length > 0 && !loading && !error && visibleResults.length === 0;
@@ -131,6 +138,29 @@ export function SearchPanel({
         </div>
       )}
 
+      {showResultSummary && (
+        <div className="search-panel__summary">
+          <span className="search-panel__result-total" aria-live="polite">
+            {visibleResults.length} {visibleResults.length === 1 ? "result" : "results"}
+          </span>
+          <label className="search-panel__sort">
+            <span className="visually-hidden">Sort search results</span>
+            <select
+              className="search-panel__sort-select"
+              aria-label="Sort search results"
+              value={sortOrder}
+              onChange={(event) => setSortOrder(event.target.value as "best" | "recent")}
+            >
+              <option value="best">Best match first</option>
+              <option value="recent">Most recent first</option>
+            </select>
+            <span className="search-panel__sort-icon" aria-hidden="true">
+              <Glyph icon={ChevronDown} size={12} stroke={1.7} />
+            </span>
+          </label>
+        </div>
+      )}
+
       <div className="search-panel__results" role="list">
         {showRecentSearches && (
           <section className="search-panel__recent" aria-label="Recent searches">
@@ -161,7 +191,7 @@ export function SearchPanel({
           </section>
         )}
         {error && <p className="search-panel__empty" role="alert">{error}</p>}
-        {!error && visibleResults.map((result) => {
+        {!error && sortedResults.map((result) => {
           const selected = selectedResultId === result.id;
           return (
             <div className="search-result__item" role="listitem" key={result.id}>
@@ -174,9 +204,6 @@ export function SearchPanel({
                 <span className="search-result__heading">
                   <span className="search-result__title">
                     <HighlightedText text={result.title || "Untitled"} query={query} />
-                  </span>
-                  <span className="search-result__count">
-                    {result.matchCount} {result.matchCount === 1 ? "match" : "matches"}
                   </span>
                 </span>
                 <span className="search-result__section">
