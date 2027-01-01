@@ -65,7 +65,7 @@ export function registerNoteIpc(core: Core, trustedContents: () => WebContents |
   ipcMain.handle(IPC.searchNotes, (e, rawQuery: unknown): SearchNoteDto[] => {
     if (!trusted(e)) throw new Error("Untrusted sender");
     const query = parseSearchQuery(rawQuery);
-    return core.search.searchNotes(query).map((result) => ({
+    return core.capture.searchNotes(query).map((result) => ({
       id: result.id,
       title: result.title,
       excerpt: result.excerpt,
