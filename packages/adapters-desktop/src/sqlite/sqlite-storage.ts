@@ -12,7 +12,7 @@ import {
   type RawEvent,
   type VersionPayload,
 } from "@kos/domain";
-import { buildFtsMatchQuery } from "@kos/domain/search";
+import { buildFtsMatchQuery, normalizeSearchText } from "@kos/domain/search";
 import type {
   CommitResult,
   ItemRecord,
@@ -175,6 +175,7 @@ export class SqliteStorage implements StoragePort, SearchIndexPort {
   private readonly reviewRejectedTx: (eventId: string, reviewedByDeviceId: string, note: string | null) => void;
   private readonly replaceSearchDocumentTx: (document: SearchDocument) => void;
   private readonly rebuildSearchIndexTx: (documents: readonly SearchDocument[]) => void;
+  private readonly replaceRecentSearchesTx: (queries: readonly string[]) => void;
 
   private constructor(
     private readonly db: Db,
@@ -196,6 +197,20 @@ export class SqliteStorage implements StoragePort, SearchIndexPort {
       this.stmts.clearSearchIndex.run();
       for (const document of documents) {
         this.stmts.insertSearchDocument.run(document.itemId, document.versionId, document.updatedHlc, document.displayTitle, document.title, document.keywords, document.body);
+      }
+    });
+    this.replaceRecentSearchesTx = db.transaction((queries: readonly string[]) => {
+      this.stmts.clearRecentSearches.run();
+      const seen = new Set<string>();
+      let position = 0;
+      for (const rawQuery of queries) {
+        if (position >= 10) break;
+        const query = typeof rawQuery === "string" ? rawQuery.trim().replace(/\\s+/gu, " ").slice(0, 200) : "";
+        const normalized = normalizeSearchText(query);
+        if (!query || !normalized || seen.has(normalized)) continue;
+        seen.add(normalized);
+        this.stmts.insertRecentSearch.run(position, query, normalized);
+        position += 1;
       }
     });
   }
@@ -693,6 +708,14 @@ export class SqliteStorage implements StoragePort, SearchIndexPort {
     return this.stmts.searchNotes.all(match, safeLimit) as SearchHit[];
   }
 
+  getRecentSearches(): string[] {
+    return (this.stmts.getRecentSearches.all() as Array<{ query: string }>).map((row) => row.query);
+  }
+
+  replaceRecentSearches(queries: readonly string[]): void {
+    this.replaceRecentSearchesTx(queries);
+  }
+
   close(): void {
     try {
       this.db.close();
@@ -736,6 +759,9 @@ function prepare(db: Db) {
     clearSearchIndex: db.prepare("DELETE FROM note_search"),
     insertSearchDocument: db.prepare("INSERT INTO note_search (item_id, version_id, updated_hlc, display_title, title, keywords, body) VALUES (?, ?, ?, ?, ?, ?, ?)"),
     searchNotes: db.prepare("SELECT item_id AS itemId, version_id AS versionId, updated_hlc AS updatedHlc, display_title AS title, ((length(highlight(note_search, 4, char(57344), char(57345))) - length(replace(highlight(note_search, 4, char(57344), char(57345)), char(57344), ''))) + (length(highlight(note_search, 6, char(57344), char(57345))) - length(replace(highlight(note_search, 6, char(57344), char(57345)), char(57344), '')))) AS matchCount, snippet(note_search, -1, char(57344), char(57345), ' … ', 18) AS snippet FROM note_search WHERE note_search MATCH ? ORDER BY bm25(note_search, 0.0, 0.0, 0.0, 0.0, 6.0, 2.5, 1.0) ASC, updated_hlc DESC LIMIT ?"),
+    clearRecentSearches: db.prepare("DELETE FROM search_history"),
+    getRecentSearches: db.prepare("SELECT query FROM search_history ORDER BY position ASC"),
+    insertRecentSearch: db.prepare("INSERT INTO search_history (position, query, normalized_query) VALUES (?, ?, ?)"),
     readEvents: db.prepare("SELECT * FROM events WHERE seq > ? ORDER BY seq ASC LIMIT ?"),
     insertPendingEvent: db.prepare(
       "INSERT INTO pending_remote_events (event_id, workspace_id, device_id, hlc, actor, type, schema_version, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
