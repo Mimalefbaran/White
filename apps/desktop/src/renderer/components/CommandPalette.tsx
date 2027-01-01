@@ -34,7 +34,7 @@ function HighlightNew({ children }: { children: string }) {
 export function CommandPalette({ onClose }: CommandPaletteProps) {
   return (
     <div className="command-palette__backdrop" role="presentation">
-      <section className="command-palette" role="dialog" aria-modal="true" aria-label="Search assistants and topics">
+      <section className="command-palette" role="dialog" aria-modal="false" aria-label="Search assistants and topics">
         <header className="command-palette__search">
           <Search size={19} strokeWidth={1.8} aria-hidden="true" />
           <div className="command-palette__query"><strong>New</strong><span>programming learning assistant</span></div>
