@@ -532,8 +532,8 @@
 }
 
 .search-filter--active {
-  color: #8fc99e;
-  background: #19211b;
+  color: var(--success-search-bright);
+  background: var(--success-search-surface);
 }
 
 .search-panel__summary {
