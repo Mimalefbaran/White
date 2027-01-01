@@ -21,7 +21,6 @@ interface FullScreenSearchProps {
   matchCount: number;
   activeMatchIndex: number;
   onNavigateMatch: (direction: -1 | 1) => void;
-  onClose: () => void;
 }
 
 /** Full-window search mode, opened from the Scan action in the command palette. */
@@ -42,7 +41,6 @@ export function FullScreenSearch({
   matchCount,
   activeMatchIndex,
   onNavigateMatch,
-  onClose,
 }: FullScreenSearchProps) {
   return (
     <section className="search-fullscreen" role="dialog" aria-modal="true" aria-label="Search notes" data-testid="search-dialog">
