@@ -32,9 +32,7 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
     let cancelled = false;
     const legacyHistory = (() => {
       try {
-        const legacy = parseRecentSearches(window.localStorage.getItem(RECENT_SEARCHES_STORAGE_KEY));
-        window.localStorage.removeItem(RECENT_SEARCHES_STORAGE_KEY);
-        return legacy;
+        return parseRecentSearches(window.localStorage.getItem(RECENT_SEARCHES_STORAGE_KEY));
       } catch {
         return [];
       }
@@ -65,7 +63,14 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
 
   useEffect(() => {
     if (!history.loaded) return;
-    window.kos.saveRecentSearches(history.queries).catch((cause: unknown) => {
+    window.kos.saveRecentSearches(history.queries).then(() => {
+      try {
+        // Keep the legacy copy until the encrypted workspace write succeeds.
+        window.localStorage.removeItem(RECENT_SEARCHES_STORAGE_KEY);
+      } catch {
+        // A stale legacy copy is harmless; it will be merged and retried next time.
+      }
+    }).catch((cause: unknown) => {
       console.warn("[search] Could not save recent searches:", cause);
     });
   }, [history]);
