@@ -4,6 +4,7 @@ import type { NoteBanner, NotePageImage, PMNode } from "@kos/domain";
 export const IPC = {
   openNote: "kos:note:open",
   saveNote: "kos:note:save",
+  searchNotes: "kos:note:search",
   paste: "kos:edit:paste",
   securityStatus: "kos:security:status",
   securityContinueWithoutPassphrase: "kos:security:continue-without-passphrase",
@@ -46,6 +47,14 @@ export interface SaveNoteRequest {
   banner?: NoteBanner;
 }
 
+export interface SearchNoteDto {
+  id: string;
+  title: string;
+  excerpt: string;
+  matchCount: number;
+  updatedHlc: string;
+}
+
 export interface SaveNoteResponse {
   /** False when the content was identical to the stored head. */
   changed: boolean;
@@ -86,8 +95,9 @@ export interface BackupRestoreResponse {
 export interface KosBridge {
   /** Pastes into the focused field. The renderer is never granted clipboard access. */
   paste(plainText: boolean): Promise<void>;
-  openNote(): Promise<NoteDto>;
+  openNote(id?: string): Promise<NoteDto>;
   saveNote(request: SaveNoteRequest): Promise<SaveNoteResponse>;
+  searchNotes(query: string): Promise<SearchNoteDto[]>;
   security: {
     getStatus(): Promise<SecurityStatus>;
     continueWithoutPassphrase(): Promise<void>;
