@@ -235,39 +235,43 @@ export class CaptureService {
     const normalizedQuery = query.trim().toLocaleLowerCase();
     if (!normalizedQuery) return [];
 
-    const results = this.listNoteIds().flatMap((id) => {
-      const note = this.getNote(id);
-      if (!note) return [];
+    const results = this.ctx.storage.listItems()
+      .filter((item) => item.kind === "note" && !item.deletedHlc)
+      .flatMap((item) => {
+        const head = this.ctx.storage.getVersion(item.headVersionId);
+        if (!head) return [];
+        // Read only the canonical text body; search should never materialise
+        // image blobs or base64 payloads from every note.
+        const body = parseNoteBody(head.bodyRef);
+        const parts: string[] = [];
+        collectPlainText(body.doc, parts);
+        const bodyText = parts.join(" ").replace(/\s+/gu, " ").trim();
+        const titleLower = body.title.toLocaleLowerCase();
+        const bodyLower = bodyText.toLocaleLowerCase();
+        const titleMatches = countMatches(titleLower, normalizedQuery);
+        const bodyMatches = countMatches(bodyLower, normalizedQuery);
+        const matchCount = titleMatches + bodyMatches;
+        if (matchCount === 0) return [];
 
-      const parts: string[] = [];
-      collectPlainText(note.doc, parts);
-      const bodyText = parts.join(" ").replace(/\s+/gu, " ").trim();
-      const titleLower = note.title.toLocaleLowerCase();
-      const bodyLower = bodyText.toLocaleLowerCase();
-      const titleMatches = countMatches(titleLower, normalizedQuery);
-      const bodyMatches = countMatches(bodyLower, normalizedQuery);
-      const matchCount = titleMatches + bodyMatches;
-      if (matchCount === 0) return [];
+        const matchAt = bodyLower.indexOf(normalizedQuery);
+        const excerptSource = bodyText || body.title;
+        const excerptStart = matchAt >= 0 ? Math.max(0, matchAt - 56) : 0;
+        const excerptEnd = Math.min(
+          excerptSource.length,
+          (matchAt >= 0 ? matchAt : 0) + normalizedQuery.length + 112,
+        );
+        const excerpt = (excerptStart > 0 ? "…" : "") +
+          excerptSource.slice(excerptStart, excerptEnd).trim() +
+          (excerptEnd < excerptSource.length ? "…" : "");
 
-      const matchAt = bodyLower.indexOf(normalizedQuery);
-      const excerptSource = bodyText || note.title;
-      const excerptStart = matchAt >= 0 ? Math.max(0, matchAt - 56) : 0;
-      const excerptEnd = Math.min(
-        excerptSource.length,
-        (matchAt >= 0 ? matchAt : 0) + normalizedQuery.length + 112,
-      );
-      const excerpt = (excerptStart > 0 ? "…" : "") +
-        excerptSource.slice(excerptStart, excerptEnd).trim() +
-        (excerptEnd < excerptSource.length ? "…" : "");
-
-      return [{
-        id: note.id,
-        title: note.title,
-        excerpt,
-        matchCount,
-        updatedHlc: note.updatedHlc,
-      }];
-    });
+        return [{
+          id: item.id,
+          title: body.title,
+          excerpt,
+          matchCount,
+          updatedHlc: head.hlc,
+        }];
+      });
 
     return results.sort((a, b) =>
       b.matchCount - a.matchCount || b.updatedHlc.localeCompare(a.updatedHlc),
