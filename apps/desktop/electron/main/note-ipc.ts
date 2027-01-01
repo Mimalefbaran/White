@@ -62,6 +62,7 @@ export function registerNoteIpc(core: Core, trustedContents: () => WebContents |
   ipcMain.handle(IPC.searchNotes, (e, rawQuery: unknown) => {
     if (!trusted(e)) throw new Error("Untrusted sender");
     if (typeof rawQuery !== "string" || rawQuery.length > MAX_SEARCH_QUERY_LENGTH) throw new Error("Invalid search query");
+    core.search.recordRecentSearch(rawQuery);
     return core.search.searchNotes(rawQuery, 25);
   });
 
