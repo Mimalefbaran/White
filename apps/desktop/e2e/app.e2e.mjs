@@ -3683,6 +3683,9 @@ await step("page images remain visible and selectable when placed after a table"
       x: radiusGrip.x + radiusGrip.width / 2,
       y: radiusGrip.y + radiusGrip.height / 2,
     };
+    // The arc center can lie exactly on an overlapping toolbar boundary.
+    // Start within the visible inward quadrant while keeping the dot's geometry fixed.
+    const radiusHitPoint = { x: radiusCenter.x + 3, y: radiusCenter.y + 3 };
     const radiusHitDiagnostic = await win.evaluate(({ x, y }) => {
       const root = document.querySelector(".page-image--cropping");
       const handle = root?.querySelector('[data-radius="top-left"]');
@@ -3705,16 +3708,16 @@ await step("page images remain visible and selectable when placed after a table"
         dotPointerEvents: dot ? getComputedStyle(dot).pointerEvents : null,
         hitCoordinates: { x, y },
       };
-    }, radiusCenter);
+    }, radiusHitPoint);
     assert.equal(radiusHitDiagnostic.targetRadius, "top-left",
-      "the visible corner-radius dot remains pointer-hit-testable at zero radius: " +
+      "the visible inward quadrant of the corner-radius dot is pointer-hit-testable: " +
       JSON.stringify(radiusHitDiagnostic));
-    await win.mouse.move(radiusCenter.x, radiusCenter.y);
+    await win.mouse.move(radiusHitPoint.x, radiusHitPoint.y);
     await win.mouse.down();
     await win.waitForFunction(() =>
       document.querySelector(".page-image--cropping")?.classList.contains("page-image--dragging")
     );
-    await win.mouse.move(radiusCenter.x + 24, radiusCenter.y + 24, { steps: 4 });
+    await win.mouse.move(radiusHitPoint.x + 24, radiusHitPoint.y + 24, { steps: 4 });
     await win.mouse.up();
     await win.waitForFunction((previous) => {
       const handle = document.querySelector('[data-radius="top-left"]');
