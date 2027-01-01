@@ -3449,6 +3449,32 @@ await step("page images remain visible and selectable when placed after a table"
     assert.equal(await image.locator("[data-banner-resize]").count(), 1);
     assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 0);
 
+    // Corner-radius controls remain available while editing a horizontal cover.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Edit image");
+    const horizontalRadiusHandles = image.locator("[data-radius]");
+    await win.waitForFunction(() =>
+      document.querySelectorAll(".page-image--banner-horizontal.page-image--cropping [data-radius]").length === 4,
+    );
+    assert.equal(await horizontalRadiusHandles.count(), 4);
+    for (const handle of await horizontalRadiusHandles.all()) {
+      assert.equal(await handle.isVisible(), true, "horizontal cover radius controls are visible");
+      assert.ok(await handle.boundingBox(), "horizontal cover radius controls have a hit area");
+    }
+    const horizontalRadius = horizontalRadiusHandles.first();
+    await horizontalRadius.focus();
+    await horizontalRadius.press("End");
+    assert.equal(
+      Number(await horizontalRadius.getAttribute("aria-valuenow")),
+      Number(await horizontalRadius.getAttribute("aria-valuemax")),
+      "horizontal cover radius controls remain keyboard-adjustable",
+    );
+    await horizontalRadius.press("Home");
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Exit crop mode");
+
     // Locking a banner also disables its dedicated resize grip.
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
@@ -3496,6 +3522,32 @@ await step("page images remain visible and selectable when placed after a table"
       "the caption uses a black-to-transparent gradient over the image",
     );
     await assertBannerContentLane();
+
+    // The same radius controls are available on a vertical cover.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Edit image");
+    const verticalRadiusHandles = image.locator("[data-radius]");
+    await win.waitForFunction(() =>
+      document.querySelectorAll(".page-image--banner-vertical.page-image--cropping [data-radius]").length === 4,
+    );
+    assert.equal(await verticalRadiusHandles.count(), 4);
+    for (const handle of await verticalRadiusHandles.all()) {
+      assert.equal(await handle.isVisible(), true, "vertical cover radius controls are visible");
+      assert.ok(await handle.boundingBox(), "vertical cover radius controls have a hit area");
+    }
+    const verticalRadius = verticalRadiusHandles.first();
+    await verticalRadius.focus();
+    await verticalRadius.press("End");
+    assert.equal(
+      Number(await verticalRadius.getAttribute("aria-valuenow")),
+      Number(await verticalRadius.getAttribute("aria-valuemax")),
+      "vertical cover radius controls remain keyboard-adjustable",
+    );
+    await verticalRadius.press("Home");
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Exit crop mode");
 
     // In vertical cover mode, the caption editor overlays the image without reducing its frame.
     await image.click({ button: "right" });
