@@ -5054,8 +5054,8 @@ await step("page images remain visible and selectable when placed after a table"
       require: typeof require,
     }));
     assert.deepEqual(info.keys, [
-      "createNote", "deleteNote", "flushDone", "flushFailed", "listNotes", "listTrash",
-      "onFlushRequest", "openExternalUrl", "openNote", "paste", "replication", "restoreNote", "saveNote", "searchNotes", "security",
+      "createNote", "deleteNote", "flushDone", "flushFailed", "getRecentSearches", "listNotes", "listTrash",
+      "onFlushRequest", "openExternalUrl", "openNote", "paste", "replication", "restoreNote", "saveNote", "saveRecentSearches", "searchNotes", "security",
     ]);
     assert.deepEqual(info.replicationKeys, [
       "getDiagnostics", "markRejectedReviewed", "recoverRejectedVersion", "resolveRecoveryBranch", "retryPending",
