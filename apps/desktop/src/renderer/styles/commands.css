@@ -8,6 +8,7 @@
   justify-content: center;
   padding: clamp(72px, 12vh, 132px) 20px 24px;
   background: transparent;
+  pointer-events: none;
   animation: command-backdrop-in 120ms ease-out both;
 }
 
@@ -22,6 +23,7 @@
   background: var(--surface-raised);
   color: var(--fg);
   box-shadow: var(--shadow-dialog);
+  pointer-events: auto;
   animation: command-palette-in 160ms cubic-bezier(.2,.8,.2,1) both;
 }
 
