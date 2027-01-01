@@ -53,7 +53,14 @@ export function installEgressGateway(ses: Session, policy: PolicyPort, audit: Au
       callback({});
       return;
     }
-    const decision = policy.decideEgress({ url: details.url, purpose: "renderer" });
+    // Vite's development HMR channel uses WebSocket, while the renderer
+    // origin is allowlisted as HTTP(S). Treat ws(s) as the corresponding
+    // http(s) origin for policy matching; unrelated hosts remain deny-by-default.
+    const policyUrl = new URL(url);
+    if (policyUrl.protocol === "ws:") policyUrl.protocol = "http:";
+    else if (policyUrl.protocol === "wss:") policyUrl.protocol = "https:";
+
+    const decision = policy.decideEgress({ url: policyUrl.toString(), purpose: "renderer" });
     audit.record({
       at: new Date().toISOString(),
       scheme: url.protocol.replace(":", ""),
