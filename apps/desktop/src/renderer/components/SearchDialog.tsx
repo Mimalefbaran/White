@@ -198,7 +198,6 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
         matchCount={0}
         activeMatchIndex={0}
         onNavigateMatch={() => undefined}
-        onClose={onClose}
       />
     </div>
   );
