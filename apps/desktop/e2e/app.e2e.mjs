@@ -188,10 +188,10 @@ try {
     });
     if (await result.count() === 0) {
       const diagnostics = await win.locator('[data-testid="search-dialog-backdrop"]').evaluate((element) => ({
-        query: (element as HTMLElement).dataset.query,
-        resultCount: (element as HTMLElement).dataset.resultCount,
-        loading: (element as HTMLElement).dataset.loading,
-        error: (element as HTMLElement).dataset.error,
+        query: element.getAttribute("data-query"),
+        resultCount: element.getAttribute("data-result-count"),
+        loading: element.getAttribute("data-loading"),
+        error: element.getAttribute("data-error"),
       }));
       const apiMatches = await win.evaluate(() => window.kos.searchNotes("مدیریت"));
       throw new Error("Search UI returned no result: " + JSON.stringify({ diagnostics, apiResultCount: apiMatches.length }));
