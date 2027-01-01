@@ -23,7 +23,7 @@ interface FullScreenSearchProps {
   onNavigateMatch: (direction: -1 | 1) => void;
 }
 
-/** Full-window search mode, opened from the Scan action in the command palette. */
+/** Docked note search, shown beside the active workspace. */
 export function FullScreenSearch({
   query,
   results,
@@ -43,13 +43,12 @@ export function FullScreenSearch({
   onNavigateMatch,
 }: FullScreenSearchProps) {
   return (
-    <section className="search-fullscreen" role="dialog" aria-modal="true" aria-label="Search notes" data-testid="search-dialog">
+    <section className="search-fullscreen" role="region" aria-label="Search notes" data-testid="search-dialog">
       <header className="search-fullscreen__header">
         <span className="search-fullscreen__search-icon" aria-hidden="true">
           <Glyph icon={Search} size={19} />
         </span>
         <label className="search-fullscreen__field">
-          <Glyph icon={Search} size={19} />
           <input
             type="search"
             role="searchbox"
@@ -57,7 +56,7 @@ export function FullScreenSearch({
             dir="auto"
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
-            placeholder="Search all notes…"
+            placeholder="Search"
             aria-label="Search notes"
             autoComplete="off"
             spellCheck={false}
