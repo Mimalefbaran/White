@@ -8,6 +8,14 @@ export interface NotePageImageCrop {
   zoom: number;
 }
 
+/** Per-corner frame radii in CSS pixels. */
+export interface NotePageImageBorderRadius {
+  topLeft: number;
+  topRight: number;
+  bottomRight: number;
+  bottomLeft: number;
+}
+
 export type NotePageImageBannerLayout = "horizontal" | "vertical";
 export type NotePageImageBannerSide = "left" | "right";
 
@@ -36,6 +44,8 @@ export interface NotePageImage {
   width: number;
   height: number;
   crop?: NotePageImageCrop;
+  /** Optional independent corner radii, clamped against the current frame size. */
+  borderRadius?: NotePageImageBorderRadius;
   /** When present, the image is locked into a page banner frame. */
   banner?: NotePageImageBanner;
   /** Rotation clockwise, constrained to quarter turns. */
@@ -52,6 +62,11 @@ export const MAX_NOTE_PAGE_IMAGES = 50;
 export const MAX_NOTE_PAGE_IMAGE_DATA_URL_LENGTH = 3_800_000;
 export const NOTE_PAGE_IMAGE_MIN_SIZE = 32;
 export const NOTE_PAGE_IMAGE_MAX_SIZE = 8192;
+/** A corner can never consume more than 24% of the frame's shorter side. */
+export const NOTE_PAGE_IMAGE_BORDER_RADIUS_MAX_RATIO = 0.24;
+export const MAX_NOTE_PAGE_IMAGE_BORDER_RADIUS = Math.floor(
+  NOTE_PAGE_IMAGE_MAX_SIZE * NOTE_PAGE_IMAGE_BORDER_RADIUS_MAX_RATIO,
+);
 export const NOTE_PAGE_IMAGE_MIN_ZOOM = 1;
 export const NOTE_PAGE_IMAGE_MAX_ZOOM = 3;
 
@@ -67,6 +82,18 @@ export function isNotePageImageCrop(value: unknown): value is NotePageImageCrop 
     typeof crop["zoom"] === "number" && Number.isFinite(crop["zoom"]) &&
     crop["zoom"] >= NOTE_PAGE_IMAGE_MIN_ZOOM && crop["zoom"] <= NOTE_PAGE_IMAGE_MAX_ZOOM
   );
+}
+
+export function isNotePageImageBorderRadius(value: unknown): value is NotePageImageBorderRadius {
+  if (value === null || typeof value !== "object") return false;
+  const radius = value as Record<string, unknown>;
+  return (["topLeft", "topRight", "bottomRight", "bottomLeft"] as const).every((corner) => {
+    const cornerRadius = radius[corner];
+    return typeof cornerRadius === "number" &&
+      Number.isFinite(cornerRadius) &&
+      cornerRadius >= 0 &&
+      cornerRadius <= MAX_NOTE_PAGE_IMAGE_BORDER_RADIUS;
+  });
 }
 
 export function isNotePageImageBanner(value: unknown): value is NotePageImageBanner {
@@ -99,6 +126,7 @@ export function isNotePageImage(value: unknown): value is NotePageImage {
     typeof image["height"] === "number" && Number.isFinite(image["height"]) &&
     image["height"] >= NOTE_PAGE_IMAGE_MIN_SIZE && image["height"] <= NOTE_PAGE_IMAGE_MAX_SIZE &&
     (image["crop"] === undefined || isNotePageImageCrop(image["crop"])) &&
+    (image["borderRadius"] === undefined || isNotePageImageBorderRadius(image["borderRadius"])) &&
     (image["banner"] === undefined || isNotePageImageBanner(image["banner"])) &&
     (image["rotation"] === undefined || (
       typeof image["rotation"] === "number" &&

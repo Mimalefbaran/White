@@ -2411,6 +2411,45 @@
   outline-offset: -2px;
 }
 
+/* Four independent corner-radius controls, shown only in image-edit mode. */
+.page-image__radius-handle {
+  position: absolute;
+  z-index: 5;
+  display: block;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--selection-outline);
+  box-shadow: 0 1px 4px var(--overlay);
+  touch-action: none;
+}
+
+.page-image__radius-handle--top-left,
+.page-image__radius-handle--bottom-right {
+  cursor: nwse-resize;
+}
+
+.page-image__radius-handle--top-right,
+.page-image__radius-handle--bottom-left {
+  cursor: nesw-resize;
+}
+
+.page-image__radius-handle:hover {
+  filter: drop-shadow(0 0 2px var(--overlay-strong));
+}
+
+.page-image__radius-handle:focus-visible {
+  z-index: 6;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
 .page-image__announcer {
   position: absolute;
   width: 1px;

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isNotePageImage,
   isNotePageImageBanner,
+  MAX_NOTE_PAGE_IMAGE_BORDER_RADIUS,
   MAX_NOTE_PAGE_IMAGE_CAPTION_LENGTH,
 } from "./page-image.js";
 
@@ -38,6 +39,31 @@ describe("page image banner metadata", () => {
   it("accepts BLAKE3 blob references and rejects malformed references", () => {
     expect(isNotePageImage({ ...baseImage, src: "blob:" + "a".repeat(64) })).toBe(true);
     expect(isNotePageImage({ ...baseImage, src: "blob:not-a-hash" })).toBe(false);
+  });
+
+  it("accepts four finite, non-negative corner radii within the image-size ceiling", () => {
+    expect(isNotePageImage({
+      ...baseImage,
+      borderRadius: { topLeft: 12, topRight: 0, bottomRight: 24, bottomLeft: 1 },
+    })).toBe(true);
+    expect(isNotePageImage({
+      ...baseImage,
+      borderRadius: { topLeft: -1, topRight: 0, bottomRight: 0, bottomLeft: 0 },
+    })).toBe(false);
+    expect(isNotePageImage({
+      ...baseImage,
+      borderRadius: { topLeft: Number.NaN, topRight: 0, bottomRight: 0, bottomLeft: 0 },
+    })).toBe(false);
+    expect(isNotePageImage({
+      ...baseImage,
+      borderRadius: {
+        topLeft: MAX_NOTE_PAGE_IMAGE_BORDER_RADIUS + 1,
+        topRight: 0,
+        bottomRight: 0,
+        bottomLeft: 0,
+      },
+    })).toBe(false);
+    expect(isNotePageImage({ ...baseImage, borderRadius: 12 })).toBe(false);
   });
 
   it("accepts an optional boolean lock state", () => {

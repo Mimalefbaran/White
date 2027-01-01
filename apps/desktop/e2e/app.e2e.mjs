@@ -3558,6 +3558,55 @@ await step("page images remain visible and selectable when placed after a table"
       await image.evaluate((element) => element.classList.contains("page-image--cropping")),
       true,
     );
+    const radiusHandles = image.locator("[data-radius]");
+    assert.equal(await radiusHandles.count(), 4, "image-edit mode exposes one radius control per corner");
+    const topLeftRadius = image.locator('[data-radius="top-left"]');
+    assert.equal(await topLeftRadius.getAttribute("role"), "slider");
+    const initialRadius = Number(await topLeftRadius.getAttribute("aria-valuenow"));
+    const radiusGrip = await topLeftRadius.boundingBox();
+    assert.ok(radiusGrip);
+    const radiusCenter = {
+      x: radiusGrip.x + radiusGrip.width / 2,
+      y: radiusGrip.y + radiusGrip.height / 2,
+    };
+    await win.mouse.move(radiusCenter.x, radiusCenter.y);
+    await win.mouse.down();
+    await win.mouse.move(radiusCenter.x + 24, radiusCenter.y + 24, { steps: 4 });
+    await win.mouse.up();
+    await win.waitForFunction((previous) => {
+      const handle = document.querySelector('[data-radius="top-left"]');
+      return handle instanceof HTMLButtonElement &&
+        Number(handle.getAttribute("aria-valuenow")) > previous;
+    }, initialRadius);
+    const radiusAfterDrag = Number(await topLeftRadius.getAttribute("aria-valuenow"));
+    assert.ok(radiusAfterDrag > initialRadius, "dragging the corner point increases only that corner radius");
+
+    const capGrip = await topLeftRadius.boundingBox();
+    assert.ok(capGrip);
+    await win.mouse.move(capGrip.x + capGrip.width / 2, capGrip.y + capGrip.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(capGrip.x + capGrip.width / 2 + 500, capGrip.y + capGrip.height / 2 + 500, { steps: 5 });
+    await win.mouse.up();
+    const radiusCap = await image.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const handle = element.querySelector('[data-radius="top-left"]');
+      if (!(handle instanceof HTMLButtonElement)) throw new Error("Top-left radius handle is missing");
+      return {
+        value: Number(handle.getAttribute("aria-valuenow")),
+        maximum: Number(handle.getAttribute("aria-valuemax")),
+        shorterEdge: Math.min(rect.width, rect.height),
+        computed: getComputedStyle(element).borderTopLeftRadius,
+      };
+    });
+    assert.equal(radiusCap.value, radiusCap.maximum, "the drag stops at the configured radius ceiling");
+    assert.ok(radiusCap.value <= radiusCap.shorterEdge * 0.24,
+      "the radius remains well below a fully rounded half-edge");
+    assert.match(radiusCap.computed, /^\d+px$/);
+
+    await topLeftRadius.focus();
+    await topLeftRadius.press("Home");
+    assert.equal(Number(await topLeftRadius.getAttribute("aria-valuenow")), 0,
+      "the corner radius is keyboard-adjustable and can be reset to square");
 
     // Right-clicking in image-edit mode exposes the transform and crop tools,
     // with Exit kept as the final menu action.
