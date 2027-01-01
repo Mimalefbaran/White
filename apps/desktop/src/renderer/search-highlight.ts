@@ -1,4 +1,15 @@
-import { normalizeSearchText, normalizeSearchTextSegment } from "@kos/domain";
+function normalizeSearchTextSegment(value: string): string {
+  return value
+    .normalize("NFKC")
+    .replace(/[\u064B-\u065F\u0670\u0640]/gu, "")
+    .replace(/[يى]/gu, "ی")
+    .replace(/ك/gu, "ک")
+    .toLocaleLowerCase();
+}
+
+function normalizeSearchText(value: string): string {
+  return normalizeSearchTextSegment(value).replace(/\s+/gu, " ").trim();
+}
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 
 export interface SearchHighlightRange {
