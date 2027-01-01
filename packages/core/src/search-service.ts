@@ -3,8 +3,8 @@ import {
   extractNoteSearchContent,
   extractSearchKeywords,
   normalizeSearchText,
-  parseNoteBody,
-} from "@kos/domain";
+} from "@kos/domain/search";
+import { parseNoteBody } from "@kos/domain";
 import type { SearchDocument, SearchHit } from "@kos/ports";
 import type { ServiceContext } from "./context.js";
 
