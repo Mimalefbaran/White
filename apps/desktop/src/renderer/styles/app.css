@@ -779,10 +779,10 @@
 .line--v-search:hover::after,
 .line--v-search:focus-visible::after,
 .line--v-search--resizing::after {
-  background: #8bc99d;
+  background: var(--accent);
 }
 .line--v-search:focus-visible {
-  outline: 1px solid #8bc99d;
+  outline: 1px solid var(--accent);
   outline-offset: -1px;
 }
 .app--search-resizing {
@@ -846,7 +846,7 @@
 }
 .topbar__search-filter-button:focus-visible,
 .topbar__search-filter-option:focus-visible {
-  outline: 1px solid #8bc99d;
+  outline: 1px solid var(--accent);
   outline-offset: 2px;
 }
 .topbar__search-browser-button {
@@ -856,16 +856,16 @@
   height: 28px;
   place-items: center;
   border-radius: 6px;
-  color: #a4d3ad;
+  color: var(--accent);
   cursor: pointer;
   transition: background 130ms ease, color 130ms ease;
 }
 .topbar__search-browser-button:hover {
-  background: #202b23;
-  color: #d7f0dc;
+  background: var(--success-search-surface);
+  color: var(--success-search-soft);
 }
 .topbar__search-browser-button:focus-visible {
-  outline: 1px solid #8bc99d;
+  outline: 1px solid var(--accent);
   outline-offset: 2px;
 }
 .topbar__search-filter-menu {
@@ -899,7 +899,7 @@
   color: #f1f1f1;
 }
 .topbar__search-filter-option--active span:last-child {
-  color: #9bd6a9;
+  color: var(--accent-hover);
 }
 @keyframes search-field-in {
   from { opacity: 0; transform: translateX(-6px); }
