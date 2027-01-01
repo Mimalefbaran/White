@@ -3775,10 +3775,34 @@ await step("page images remain visible and selectable when placed after a table"
 
     const capGrip = await topLeftRadius.locator(".page-image__radius-dot").boundingBox();
     assert.ok(capGrip);
-    await win.mouse.move(capGrip.x + capGrip.width / 2, capGrip.y + capGrip.height / 2);
+    const capDragDistance = await topLeftRadius.evaluate((handle) =>
+      Math.max(1,
+        Number(handle.getAttribute("aria-valuemax")) -
+        Number(handle.getAttribute("aria-valuenow")) + 1
+      )
+    );
+    const capDragStart = {
+      x: capGrip.x + capGrip.width / 2,
+      y: capGrip.y + capGrip.height / 2,
+    };
+    await win.mouse.move(capDragStart.x, capDragStart.y);
     await win.mouse.down();
-    await win.mouse.move(capGrip.x + capGrip.width / 2 + 500, capGrip.y + capGrip.height / 2 + 500, { steps: 5 });
+    await win.waitForFunction(() =>
+      document.querySelector(".page-image--cropping")?.classList.contains("page-image--dragging")
+    );
+    // Move only far enough to exceed the radius ceiling. Large off-frame
+    // drags can trigger pointer cancellation and do not add coverage here.
+    await win.mouse.move(
+      capDragStart.x + capDragDistance,
+      capDragStart.y + capDragDistance,
+      { steps: 3 },
+    );
     await win.mouse.up();
+    await win.waitForFunction((maximum) => {
+      const handle = document.querySelector('[data-radius="top-left"]');
+      return handle instanceof HTMLButtonElement &&
+        Number(handle.getAttribute("aria-valuenow")) === maximum;
+    }, Number(await topLeftRadius.getAttribute("aria-valuemax")));
     const radiusCap = await image.evaluate((element) => {
       const rect = element.getBoundingClientRect();
       const handle = element.querySelector('[data-radius="top-left"]');
