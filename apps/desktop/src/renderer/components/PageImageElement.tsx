@@ -285,7 +285,11 @@ export function PageImageElement({
       pan = calculateCropPanLimits(frameWidth, frameHeight, naturalWidth, naturalHeight, crop.zoom);
     }
 
-    event.currentTarget.setPointerCapture(event.pointerId);
+    // Radius controls are independent buttons. Capture on the active control so
+    // pointer movement remains routed through it while the parent continues to
+    // handle the shared drag lifecycle.
+    const captureTarget = radiusTarget ?? event.currentTarget;
+    captureTarget.setPointerCapture(event.pointerId);
     pointerOrigin.current = {
       pointerId: event.pointerId,
       kind,
