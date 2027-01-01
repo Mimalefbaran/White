@@ -11,8 +11,8 @@ import {
   type NoteImageMediaType,
   type RawEvent,
   type VersionPayload,
-  buildFtsMatchQuery,
 } from "@kos/domain";
+import { buildFtsMatchQuery } from "@kos/domain/search";
 import type {
   CommitResult,
   ItemRecord,
