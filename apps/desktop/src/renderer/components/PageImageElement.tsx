@@ -15,8 +15,17 @@ import {
   type NotePageImageCrop,
 } from "@kos/domain";
 import { createPortal } from "react-dom";
-import { calculatePageImageBounds, clampPageImageX, type PageImageBounds } from "./page-image-bounds";
+import { calculatePageImageBounds, clampPageImageX } from "./page-image-bounds";
 import { calculateCropImageLayout, calculateCropPanLimits, normalizeImageCrop } from "./page-image-crop";
+
+interface PageImageBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  rightEdge: number;
+  bottomEdge: number;
+}
 
 type ResizeHandle =
   | "top" | "right" | "bottom" | "left"
