@@ -1188,7 +1188,7 @@ export function PageImageElement({
         </div>
       )}
       {selected && cropping && !image.locked && <span className="page-image__guides" aria-hidden="true" />}
-      {selected && !image.locked && !image.banner && (
+      {selected && cropping && !image.locked && !image.banner && (
         <>
           <button type="button" role="slider"
             className="page-image__radius-handle page-image__radius-handle--top-left"
