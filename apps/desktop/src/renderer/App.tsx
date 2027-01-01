@@ -663,6 +663,7 @@ export function App() {
         onSelectTab={selectTab}
         onCloseTab={closeTab}
         onNewTab={openNewTab}
+        onSearchClick={() => setCommandPaletteOpen(true)}
       />
       <RightSidebarToggle />
 
