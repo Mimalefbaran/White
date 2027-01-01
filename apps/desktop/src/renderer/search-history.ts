@@ -4,6 +4,8 @@ import {
   normalizeSearchText,
 } from "@kos/domain/search";
 
+export { MAX_RECENT_SEARCHES };
+
 export const RECENT_SEARCHES_STORAGE_KEY = "kos.recent-searches.v1";
 
 function normalizeSearchQuery(query: string): string {
