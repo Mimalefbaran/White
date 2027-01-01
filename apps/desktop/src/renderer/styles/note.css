@@ -2428,37 +2428,54 @@
   z-index: 5;
   display: block;
   box-sizing: border-box;
-  width: 12px;
-  height: 12px;
+  width: 24px;
+  height: 24px;
   min-width: 0;
   min-height: 0;
   margin: 0;
   padding: 0;
+  border: 0;
+  background: transparent;
+  touch-action: none;
+}
+
+/* Keep the visible dot centred on its circular arc while giving it a larger
+   hit area that extends into the image. This avoids edge-only hit testing
+   when a zero-radius handle sits exactly on a frame corner. */
+.page-image__radius-dot {
+  position: absolute;
+  display: block;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
   border: 2px solid var(--surface);
   border-radius: 50%;
   background: var(--selection-outline);
   box-shadow: 0 1px 4px var(--overlay);
-  /* Position this grip by its center: it marks the center of the circle that
-     defines the corresponding quarter-circle border arc. */
-  transform: translate(-50%, -50%);
-  touch-action: none;
+  pointer-events: none;
 }
 
-/* Each anchor is offset so the button center, not its edge, lands on the
-   corresponding circle center. Right/bottom anchors need the opposite shift. */
-.page-image__radius-handle--top-left {
+.page-image__radius-dot--top-left {
+  top: 8px;
+  left: 8px;
   transform: translate(-50%, -50%);
 }
 
-.page-image__radius-handle--top-right {
+.page-image__radius-dot--top-right {
+  top: 8px;
+  right: 8px;
   transform: translate(50%, -50%);
 }
 
-.page-image__radius-handle--bottom-right {
+.page-image__radius-dot--bottom-right {
+  right: 8px;
+  bottom: 8px;
   transform: translate(50%, 50%);
 }
 
-.page-image__radius-handle--bottom-left {
+.page-image__radius-dot--bottom-left {
+  bottom: 8px;
+  left: 8px;
   transform: translate(-50%, 50%);
 }
 
