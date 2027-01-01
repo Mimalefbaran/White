@@ -3656,6 +3656,23 @@ await step("page images remain visible and selectable when placed after a table"
     assert.equal(await image.getAttribute("aria-roledescription"), "movable image");
     assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 8);
 
+    // Keep the top-left radius control clear of the sticky breadcrumb toolbar.
+    // Its visible center remains on the arc; the test fixture moves the frame
+    // down so the toolbar cannot intercept that exact center point.
+    await image.focus();
+    for (let step = 0; step < 4; step += 1) await image.press("ArrowDown");
+    const toolbarGap = await image.evaluate((element) => {
+      const imageRect = element.getBoundingClientRect();
+      const toolbar = document.querySelector(".editor-toolbar-row");
+      const toolbarRect = toolbar?.getBoundingClientRect();
+      return {
+        imageTop: imageRect.top,
+        toolbarBottom: toolbarRect?.bottom ?? 0,
+      };
+    });
+    assert.ok(toolbarGap.imageTop > toolbarGap.toolbarBottom + 8,
+      "the image corner control is clear of the sticky toolbar before radius-drag testing");
+
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
     await activateMenuItem(menu, "Edit image");
@@ -3683,9 +3700,7 @@ await step("page images remain visible and selectable when placed after a table"
       x: radiusGrip.x + radiusGrip.width / 2,
       y: radiusGrip.y + radiusGrip.height / 2,
     };
-    // The arc center can lie exactly on an overlapping toolbar boundary.
-    // Start within the visible inward quadrant while keeping the dot's geometry fixed.
-    const radiusHitPoint = { x: radiusCenter.x + 3, y: radiusCenter.y + 3 };
+    const radiusHitPoint = radiusCenter;
     const radiusHitDiagnostic = await win.evaluate(({ x, y }) => {
       const root = document.querySelector(".page-image--cropping");
       const handle = root?.querySelector('[data-radius="top-left"]');
@@ -3710,7 +3725,7 @@ await step("page images remain visible and selectable when placed after a table"
       };
     }, radiusHitPoint);
     assert.equal(radiusHitDiagnostic.targetRadius, "top-left",
-      "the visible inward quadrant of the corner-radius dot is pointer-hit-testable: " +
+      "the corner-radius arc center is pointer-hit-testable when clear of the toolbar: " +
       JSON.stringify(radiusHitDiagnostic));
     await win.mouse.move(radiusHitPoint.x, radiusHitPoint.y);
     await win.mouse.down();
