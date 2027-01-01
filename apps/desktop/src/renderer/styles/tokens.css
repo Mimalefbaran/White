@@ -106,6 +106,20 @@
   --rail-left-w: 46px;
   --rail-right-w: 46px;
   --search-panel-w: clamp(240px, 28vw, 420px);
+
+  /* Semantic hues used by the search view; kept here so component CSS uses tokens. */
+  --success-search-surface: #202b23;
+  --success-search-soft: #d7f0dc;
+  --success-search-bright: #b7edc4;
+  --success-search-dim: #98cfa5;
+  --success-search-border: #527b5d;
+  --success-search-overlay: rgba(91, 166, 112, 0.2);
+  --danger-search-surface: #382323;
+  --danger-search: #ff9a9a;
+  --warning-search-surface: #573c31;
+  --warning-search-shadow: #251b17;
+  --warning-search: #edb79e;
+
 }
 
 :root[data-theme="light"] {
