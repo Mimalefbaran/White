@@ -205,7 +205,7 @@ export class SqliteStorage implements StoragePort, SearchIndexPort {
       let position = 0;
       for (const rawQuery of queries) {
         if (position >= 10) break;
-        const query = typeof rawQuery === "string" ? rawQuery.trim().replace(/\\s+/gu, " ").slice(0, 200) : "";
+        const query = typeof rawQuery === "string" ? rawQuery.trim().replace(/\s+/gu, " ").slice(0, 200) : "";
         const normalized = normalizeSearchText(query);
         if (!query || !normalized || seen.has(normalized)) continue;
         seen.add(normalized);
