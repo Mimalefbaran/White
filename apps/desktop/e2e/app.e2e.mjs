@@ -3562,6 +3562,15 @@ await step("page images remain visible and selectable when placed after a table"
     assert.equal(await radiusHandles.count(), 4, "image-edit mode exposes one radius control per corner");
     const topLeftRadius = image.locator('[data-radius="top-left"]');
     assert.equal(await topLeftRadius.getAttribute("role"), "slider");
+    // Start from a known non-maximum value so the drag assertion is
+    // deterministic regardless of the image fixture's persisted corner radius.
+    await topLeftRadius.focus();
+    await topLeftRadius.press("Home");
+    await win.waitForFunction(() => {
+      const handle = document.querySelector('[data-radius="top-left"]');
+      return handle instanceof HTMLButtonElement &&
+        Number(handle.getAttribute("aria-valuenow")) === 0;
+    });
     const initialRadius = Number(await topLeftRadius.getAttribute("aria-valuenow"));
     const radiusGrip = await topLeftRadius.boundingBox();
     assert.ok(radiusGrip);
