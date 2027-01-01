@@ -1200,28 +1200,28 @@ export function PageImageElement({
             style={{ top: 10, left: 10 }}
             aria-label="Top-left corner radius" aria-valuemin={0} aria-valuemax={maximumCornerRadius}
             aria-valuenow={cornerRadii.topLeft} aria-valuetext={Math.round(cornerRadii.topLeft) + " pixels"}
-            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} />
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} onPointerMove={(event) => { event.stopPropagation(); handlePointerMove(event as unknown as PointerEvent<HTMLDivElement>); }} onPointerUp={(event) => { event.stopPropagation(); finishPointer(event as unknown as PointerEvent<HTMLDivElement>); }} onPointerCancel={(event) => { event.stopPropagation(); cancelPointer(event as unknown as PointerEvent<HTMLDivElement>); }} />
           <button type="button" role="slider"
             className="page-image__radius-handle page-image__radius-handle--top-right"
             data-radius="top-right"
             style={{ top: 10, right: 10 }}
             aria-label="Top-right corner radius" aria-valuemin={0} aria-valuemax={maximumCornerRadius}
             aria-valuenow={cornerRadii.topRight} aria-valuetext={Math.round(cornerRadii.topRight) + " pixels"}
-            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} />
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} onPointerMove={(event) => { event.stopPropagation(); handlePointerMove(event as unknown as PointerEvent<HTMLDivElement>); }} onPointerUp={(event) => { event.stopPropagation(); finishPointer(event as unknown as PointerEvent<HTMLDivElement>); }} onPointerCancel={(event) => { event.stopPropagation(); cancelPointer(event as unknown as PointerEvent<HTMLDivElement>); }} />
           <button type="button" role="slider"
             className="page-image__radius-handle page-image__radius-handle--bottom-right"
             data-radius="bottom-right"
             style={{ right: 10, bottom: 10 }}
             aria-label="Bottom-right corner radius" aria-valuemin={0} aria-valuemax={maximumCornerRadius}
             aria-valuenow={cornerRadii.bottomRight} aria-valuetext={Math.round(cornerRadii.bottomRight) + " pixels"}
-            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} />
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} onPointerMove={(event) => { event.stopPropagation(); handlePointerMove(event as unknown as PointerEvent<HTMLDivElement>); }} onPointerUp={(event) => { event.stopPropagation(); finishPointer(event as unknown as PointerEvent<HTMLDivElement>); }} onPointerCancel={(event) => { event.stopPropagation(); cancelPointer(event as unknown as PointerEvent<HTMLDivElement>); }} />
           <button type="button" role="slider"
             className="page-image__radius-handle page-image__radius-handle--bottom-left"
             data-radius="bottom-left"
             style={{ bottom: 10, left: 10 }}
             aria-label="Bottom-left corner radius" aria-valuemin={0} aria-valuemax={maximumCornerRadius}
             aria-valuenow={cornerRadii.bottomLeft} aria-valuetext={Math.round(cornerRadii.bottomLeft) + " pixels"}
-            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} />
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} onPointerMove={(event) => { event.stopPropagation(); handlePointerMove(event as unknown as PointerEvent<HTMLDivElement>); }} onPointerUp={(event) => { event.stopPropagation(); finishPointer(event as unknown as PointerEvent<HTMLDivElement>); }} onPointerCancel={(event) => { event.stopPropagation(); cancelPointer(event as unknown as PointerEvent<HTMLDivElement>); }} />
         </>
       )}
       {selected && !cropping && !image.locked && image.banner?.layout === "horizontal" && (
