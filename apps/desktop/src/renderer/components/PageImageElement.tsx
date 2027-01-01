@@ -1234,31 +1234,39 @@ export function PageImageElement({
           <button type="button" role="slider"
             className="page-image__radius-handle page-image__radius-handle--top-left"
             data-radius="top-left"
-            style={{ top: cornerRadii.topLeft, left: cornerRadii.topLeft }}
+            style={{ top: cornerRadii.topLeft - 8, left: cornerRadii.topLeft - 8 }}
             aria-label="Top-left corner radius" aria-valuemin={0} aria-valuemax={maximumCornerRadius}
             aria-valuenow={cornerRadii.topLeft} aria-valuetext={Math.round(cornerRadii.topLeft) + " pixels"}
-            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} />
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0}>
+            <span className="page-image__radius-dot page-image__radius-dot--top-left" aria-hidden="true" />
+          </button>
           <button type="button" role="slider"
             className="page-image__radius-handle page-image__radius-handle--top-right"
             data-radius="top-right"
-            style={{ top: cornerRadii.topRight, right: cornerRadii.topRight }}
+            style={{ top: cornerRadii.topRight - 8, right: cornerRadii.topRight - 8 }}
             aria-label="Top-right corner radius" aria-valuemin={0} aria-valuemax={maximumCornerRadius}
             aria-valuenow={cornerRadii.topRight} aria-valuetext={Math.round(cornerRadii.topRight) + " pixels"}
-            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} />
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0}>
+            <span className="page-image__radius-dot page-image__radius-dot--top-right" aria-hidden="true" />
+          </button>
           <button type="button" role="slider"
             className="page-image__radius-handle page-image__radius-handle--bottom-right"
             data-radius="bottom-right"
-            style={{ right: cornerRadii.bottomRight, bottom: cornerRadii.bottomRight }}
+            style={{ right: cornerRadii.bottomRight - 8, bottom: cornerRadii.bottomRight - 8 }}
             aria-label="Bottom-right corner radius" aria-valuemin={0} aria-valuemax={maximumCornerRadius}
             aria-valuenow={cornerRadii.bottomRight} aria-valuetext={Math.round(cornerRadii.bottomRight) + " pixels"}
-            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} />
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0}>
+            <span className="page-image__radius-dot page-image__radius-dot--bottom-right" aria-hidden="true" />
+          </button>
           <button type="button" role="slider"
             className="page-image__radius-handle page-image__radius-handle--bottom-left"
             data-radius="bottom-left"
-            style={{ bottom: cornerRadii.bottomLeft, left: cornerRadii.bottomLeft }}
+            style={{ bottom: cornerRadii.bottomLeft - 8, left: cornerRadii.bottomLeft - 8 }}
             aria-label="Bottom-left corner radius" aria-valuemin={0} aria-valuemax={maximumCornerRadius}
             aria-valuenow={cornerRadii.bottomLeft} aria-valuetext={Math.round(cornerRadii.bottomLeft) + " pixels"}
-            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} />
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0}>
+            <span className="page-image__radius-dot page-image__radius-dot--bottom-left" aria-hidden="true" />
+          </button>
         </>
       )}
       {selected && !cropping && !image.locked && image.banner?.layout === "horizontal" && (
