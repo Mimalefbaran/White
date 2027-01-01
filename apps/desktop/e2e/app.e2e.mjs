@@ -3677,14 +3677,22 @@ await step("page images remain visible and selectable when placed after a table"
         Number(handle.getAttribute("aria-valuenow")) === 0;
     });
     const initialRadius = Number(await topLeftRadius.getAttribute("aria-valuenow"));
-    const radiusGrip = await topLeftRadius.boundingBox();
+    const radiusGrip = await topLeftRadius.locator(".page-image__radius-dot").boundingBox();
     assert.ok(radiusGrip);
     const radiusCenter = {
       x: radiusGrip.x + radiusGrip.width / 2,
       y: radiusGrip.y + radiusGrip.height / 2,
     };
+    const initialRadiusHitTarget = await win.evaluate(({ x, y }) =>
+      document.elementFromPoint(x, y)?.closest("[data-radius]")?.getAttribute("data-radius") ?? null,
+    radiusCenter);
+    assert.equal(initialRadiusHitTarget, "top-left",
+      "the visible corner-radius dot remains pointer-hit-testable at zero radius");
     await win.mouse.move(radiusCenter.x, radiusCenter.y);
     await win.mouse.down();
+    await win.waitForFunction(() =>
+      document.querySelector(".page-image--cropping")?.classList.contains("page-image--dragging")
+    );
     await win.mouse.move(radiusCenter.x + 24, radiusCenter.y + 24, { steps: 4 });
     await win.mouse.up();
     await win.waitForFunction((previous) => {
@@ -3698,7 +3706,9 @@ await step("page images remain visible and selectable when placed after a table"
     const radiusHandleGeometry = await image.evaluate((element) => {
       const imageRect = element.getBoundingClientRect();
       return Array.from(element.querySelectorAll("[data-radius]")).map((handle) => {
-        const handleRect = handle.getBoundingClientRect();
+        const dot = handle.querySelector(".page-image__radius-dot");
+        if (!(dot instanceof HTMLElement)) throw new Error("Corner radius dot is missing");
+        const handleRect = dot.getBoundingClientRect();
         const corner = handle.getAttribute("data-radius") ?? "";
         const radius = Number(handle.getAttribute("aria-valuenow"));
         const expectedX = corner.endsWith("left")
