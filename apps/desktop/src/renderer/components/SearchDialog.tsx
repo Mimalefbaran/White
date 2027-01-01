@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { SearchResultDto } from "../../shared/ipc";
 import {
   addRecentSearch,
+  MAX_RECENT_SEARCHES,
   parseRecentSearches,
   RECENT_SEARCHES_STORAGE_KEY,
   removeRecentSearch,
@@ -22,8 +23,13 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<SearchFilter>("all");
-  const [history, setHistory] = useState<{ loaded: boolean; queries: string[] }>({
+  const [history, setHistory] = useState<{
+    loaded: boolean;
+    canPersist: boolean;
+    queries: string[];
+  }>({
     loaded: false,
+    canPersist: false,
     queries: [],
   });
   const recentSearches = history.queries;
@@ -45,7 +51,7 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
             const key = normalizeSearchText(query);
             if (key && !merged.some((item) => normalizeSearchText(item) === key)) merged.push(query);
           }
-          return { loaded: true, queries: merged.slice(0, 10) };
+          return { loaded: true, canPersist: true, queries: merged.slice(0, MAX_RECENT_SEARCHES) };
         });
       }
     }).catch((cause: unknown) => {
@@ -54,7 +60,8 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
       if (!cancelled) {
         setHistory((current) => ({
           loaded: true,
-          queries: [...current.queries, ...legacyHistory].slice(0, 10),
+          canPersist: false,
+          queries: [...current.queries, ...legacyHistory].slice(0, MAX_RECENT_SEARCHES),
         }));
       }
     });
@@ -62,7 +69,7 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
   }, []);
 
   useEffect(() => {
-    if (!history.loaded) return;
+    if (!history.loaded || !history.canPersist) return;
     window.kos.saveRecentSearches(history.queries).then(() => {
       try {
         // Keep the legacy copy until the encrypted workspace write succeeds.
