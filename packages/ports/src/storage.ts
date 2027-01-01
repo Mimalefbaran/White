@@ -1,4 +1,4 @@
-import type { DomainEvent, ItemKind, VersionState } from "@kos/domain";
+import type { DomainEvent, ItemKind, NoteImageMediaType, VersionState } from "@kos/domain";
 
 /** An item row (the projection of its events). */
 export interface ItemRecord {
@@ -13,6 +13,12 @@ export interface ItemRecord {
 export type VersionRecord = VersionState;
 
 export type StoredEvent = DomainEvent & { seq: number };
+
+/** A single immutable raster payload addressed by the BLAKE3 hash of its bytes. */
+export interface StoredBlob {
+  mediaType: NoteImageMediaType;
+  bytes: Uint8Array;
+}
 
 export interface CommitResult {
   appended: number;
@@ -33,6 +39,11 @@ export interface CommitResult {
 export interface StoragePort {
   readMeta(key: string): string | undefined;
   writeMeta(key: string, value: string): void;
+
+  /** Store image bytes once; repeated identical content returns the same BLAKE3 key. */
+  putBlob(bytes: Uint8Array, mediaType: NoteImageMediaType): string;
+  /** Read an immutable blob by its 64-character lowercase BLAKE3 key. */
+  getBlob(hash: string): StoredBlob | undefined;
 
   commit(events: readonly DomainEvent[]): CommitResult;
   readEvents(afterSeq: number, limit?: number): StoredEvent[];

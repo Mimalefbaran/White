@@ -406,7 +406,17 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
       .then((nextStatus) => {
         if (cancelled) return;
         setStatus(nextStatus);
-        if (nextStatus.state === "setup-required") setMode("setup");
+        if (nextStatus.state === "unprotected") {
+          void window.kos.security.continueWithoutPassphrase()
+            .then(() => {
+              if (!cancelled) onUnlocked();
+            })
+            .catch((reason: unknown) => {
+              if (cancelled) return;
+              setError(localizedError(reason, t.statusReadError, language));
+              setMode("damaged");
+            });
+        } else if (nextStatus.state === "setup-required") setMode("setup");
         else if (nextStatus.state === "locked") setMode("unlock");
         else if (nextStatus.state === "unlocked") onUnlocked();
         else setMode("damaged");
@@ -464,13 +474,14 @@ export function SecurityGate({ onUnlocked }: SecurityGateProps) {
     setBusy(true);
     try {
       await window.kos.security.startFreshWorkspace();
-      setStatus({ state: "setup-required", hasExistingWorkspace: false });
+      await window.kos.security.continueWithoutPassphrase();
+      setStatus({ state: "unprotected", hasExistingWorkspace: false });
       setPassword("");
       setConfirmPassword("");
       setRecoveryInput("");
       setRecoveryKey("");
       setRecoverySaved(false);
-      setMode("setup");
+      onUnlocked();
     } catch (reason) {
       setError(localizedError(reason, t.newWorkspaceFailed, language));
     } finally {

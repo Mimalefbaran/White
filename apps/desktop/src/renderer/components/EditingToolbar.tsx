@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { Editor } from "@tiptap/core";
+import type { Editor, JSONContent } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
-import { NodeSelection, type Transaction } from "@tiptap/pm/state";
+import { NodeSelection, TextSelection, type Transaction } from "@tiptap/pm/state";
 import {
   AlignCenter,
   AlignJustify,
@@ -33,6 +33,7 @@ import {
   Sigma,
   Strikethrough,
   TextInitial,
+  Table2,
   Underline as UnderlineIcon,
   Undo2,
   X,
@@ -78,6 +79,10 @@ function HeadingToolbarIcon({ level }: { level: HeadingLevel | null }) {
 
 interface EditingToolbarProps {
   editor: Editor | null;
+  canRestoreImage?: boolean;
+  onRestoreImage?: () => void;
+  canUndoImageMove?: boolean;
+  onUndoImageMove?: () => void;
   onCommentsVisibilityChange: (visible: boolean) => void;
 }
 
@@ -97,6 +102,19 @@ interface MathTarget {
   from: number;
   to: number;
   isExistingNode: boolean;
+}
+
+function createTableContent(rows = 3, columns = 3): JSONContent {
+  return {
+    type: "table",
+    content: Array.from({ length: rows }, (_, rowIndex) => ({
+      type: "tableRow",
+      content: Array.from({ length: columns }, () => ({
+        type: rowIndex === 0 ? "tableHeader" : "tableCell",
+        content: [{ type: "paragraph" }],
+      })),
+    })),
+  };
 }
 
 const EMPTY_TOOLBAR_STATE = {
@@ -171,7 +189,7 @@ function activeListName(editor: Editor): ListName | null {
   return null;
 }
 
-function toggleList(editor: Editor, listName: ListName) {
+export function toggleList(editor: Editor, listName: ListName) {
   const view = getReadyEditorView(editor);
   if (!view) return;
 
@@ -388,6 +406,10 @@ function clearFormatting(editor: Editor) {
 
 export function EditingToolbar({
   editor,
+  canRestoreImage = false,
+  onRestoreImage,
+  canUndoImageMove = false,
+  onUndoImageMove,
   onCommentsVisibilityChange,
 }: EditingToolbarProps) {
   const [commentOpen, setCommentOpen] = useState(false);
@@ -777,7 +799,11 @@ export function EditingToolbar({
       replies: [],
       resolved: false,
     });
-    view.dispatch(state.tr.addMark(activeRange.from, activeRange.to, mark));
+    const transaction = state.tr.addMark(activeRange.from, activeRange.to, mark);
+    const caret = TextSelection.create(transaction.doc, activeRange.from);
+    transaction.setSelection(caret);
+    transaction.setStoredMarks(caret.$from.marks().filter((activeMark) => activeMark.type !== markType));
+    view.dispatch(transaction.scrollIntoView());
     view.focus();
     setSelectedCommentKey("id:" + commentId);
     setCommentDraft("");
@@ -991,27 +1017,48 @@ export function EditingToolbar({
       setCommentRailHeight((current) => Math.abs(current - nextHeight) < 1 ? current : nextHeight);
     };
 
-    const observer = new ResizeObserver(updatePositions);
-    observer.observe(host);
+    let pendingFrame: number | null = null;
+    const scheduleUpdatePositions = () => {
+      if (pendingFrame !== null) return;
+      pendingFrame = window.requestAnimationFrame(() => {
+        pendingFrame = null;
+        updatePositions();
+      });
+    };
+
+    const resizeObserver = new ResizeObserver(scheduleUpdatePositions);
+    const mutationObserver = new MutationObserver(scheduleUpdatePositions);
+    resizeObserver.observe(host);
 
     const observeEditorView = () => {
       const view = getReadyEditorView(editor);
       if (!view) return;
       try {
-        observer.observe(view.dom);
+        resizeObserver.observe(view.dom);
+        // Deleting text can move later blocks while .note-body keeps its
+        // min-height, so ResizeObserver alone does not report the new anchors.
+        mutationObserver.observe(view.dom, {
+          subtree: true,
+          childList: true,
+          characterData: true,
+        });
       } catch {
         // The editor view may be detached while a note is being replaced.
       }
-      updatePositions();
+      scheduleUpdatePositions();
     };
 
     editor.on("create", observeEditorView);
+    editor.on("transaction", scheduleUpdatePositions);
     observeEditorView();
-    window.addEventListener("resize", updatePositions);
+    window.addEventListener("resize", scheduleUpdatePositions);
     return () => {
       editor.off("create", observeEditorView);
-      observer.disconnect();
-      window.removeEventListener("resize", updatePositions);
+      editor.off("transaction", scheduleUpdatePositions);
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+      if (pendingFrame !== null) window.cancelAnimationFrame(pendingFrame);
+      window.removeEventListener("resize", scheduleUpdatePositions);
     };
   }, [
     editor,
@@ -1105,8 +1152,16 @@ export function EditingToolbar({
             label="Undo"
             shortcut="Ctrl/Cmd + Z"
             icon={<Undo2 size={19} />}
-            disabled={!editor || !state.canUndo}
+            disabled={(!editor && !(canRestoreImage && onRestoreImage) && !(canUndoImageMove && onUndoImageMove)) || (!state.canUndo && !(canRestoreImage && onRestoreImage) && !(canUndoImageMove && onUndoImageMove))}
             onClick={() => {
+              if (canUndoImageMove && onUndoImageMove) {
+                onUndoImageMove();
+                return;
+              }
+              if (canRestoreImage && onRestoreImage) {
+                onRestoreImage();
+                return;
+              }
               if (!editor || !getReadyEditorView(editor)) return;
               editor.chain().focus().undo().run();
             }}
@@ -1342,6 +1397,15 @@ export function EditingToolbar({
         <span className="editing-toolbar__separator" aria-hidden="true" />
 
         <div className="editing-toolbar__group" role="group" aria-label="Insert">
+          <ToolButton
+            label="Insert table"
+            icon={<Table2 size={19} />}
+            disabled={!editorReady}
+            onClick={() => {
+              if (!editor || !getReadyEditorView(editor)) return;
+              editor.chain().focus().insertContent(createTableContent()).run();
+            }}
+          />
           <ToolButton
             label="Link"
             icon={<Link size={18} />}

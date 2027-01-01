@@ -10,6 +10,7 @@ interface TableOfContentsHeading {
 
 interface TableOfContentsProps {
   editor: Editor | null;
+  direction: "rtl" | "ltr";
 }
 
 function summarizeText(text: string): string {
@@ -110,7 +111,7 @@ function readHeadings(editor: Editor): TableOfContentsHeading[] {
 }
 
 /** A live, scroll-aware outline generated from the note's actual heading nodes. */
-export function TableOfContents({ editor }: TableOfContentsProps) {
+export function TableOfContents({ editor, direction }: TableOfContentsProps) {
   const [headings, setHeadings] = useState<TableOfContentsHeading[]>([]);
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
   const [summaryHeadingId, setSummaryHeadingId] = useState<string | null>(null);
@@ -222,7 +223,17 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
       navigationTimerRef.current = window.setTimeout(finishNavigation, 500);
     };
 
-    const handleManualScrollIntent = () => {
+    const handleManualScrollIntent = (event: Event) => {
+      // Pointer events from a TOC link are part of heading navigation, not a
+      // request to interrupt it. In particular, the second pointerdown of a
+      // double-click must not release the destination lock mid-scroll.
+      if (
+        event.target instanceof Element &&
+        event.target.closest(".note-toc__link")
+      ) {
+        return;
+      }
+
       if (!navigationTargetRef.current) return;
       finishNavigation();
       updateActiveHeading();
@@ -303,7 +314,9 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
       finishNavigationRef.current();
     }, 2000);
 
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reducedMotion =
+      document.documentElement.dataset.reducedMotion === "true" ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     element.scrollIntoView({
       behavior: reducedMotion ? "auto" : "smooth",
       block: "center",
@@ -313,9 +326,9 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
   const summary = summaryHeading && editor ? summarizeHeading(editor, summaryHeading) : "";
 
   return (
-    <aside className="note-toc">
+    <aside className="note-toc" dir={direction}>
       <nav className="note-toc__nav" aria-label="Table of contents">
-        <ol className="note-toc__list" ref={tocListRef}>
+        <ol className="note-toc__list" ref={tocListRef} dir={direction}>
           <span
             className="note-toc__indicator"
             aria-hidden="true"
@@ -336,7 +349,6 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
                 onDoubleClick={() => setSummaryHeadingId(heading.id)}
                 aria-expanded={summaryHeadingId === heading.id}
                 title="Double-click to show a summary"
-                dir="auto"
               >
                 {heading.label}
               </button>
@@ -357,8 +369,8 @@ export function TableOfContents({ editor }: TableOfContentsProps) {
               ×
             </button>
           </div>
-          <p className="note-toc__summary-heading" dir="auto">{summaryHeading.label}</p>
-          <p className="note-toc__summary-text" dir="auto">
+          <p className="note-toc__summary-heading" dir={direction}>{summaryHeading.label}</p>
+          <p className="note-toc__summary-text" dir={direction}>
             {summary || "No paragraph under this heading yet."}
           </p>
         </section>

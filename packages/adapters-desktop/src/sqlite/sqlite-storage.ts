@@ -1,6 +1,15 @@
 import { chmodSync, copyFileSync } from "node:fs";
 import Database from "better-sqlite3-multiple-ciphers";
-import { canonicalJson, compareHlc, parseEvent, type DomainEvent, type RawEvent } from "@kos/domain";
+import { dirname, join } from "node:path";
+import { ContentAddressedBlobStore } from "./blob-store.js";
+import {
+  canonicalJson,
+  compareHlc,
+  parseEvent,
+  type DomainEvent,
+  type NoteImageMediaType,
+  type RawEvent,
+} from "@kos/domain";
 import type {
   CommitResult,
   ItemRecord,
@@ -18,6 +27,8 @@ export interface SqliteStorageOptions {
    * be migrated. Required for file databases that may already hold data.
    */
   snapshotDir?: string;
+  /** Optional content-addressed image directory; defaults to a sibling "blobs" directory. */
+  blobDir?: string;
   /** Test hook: replace the migration list. */
   migrations?: readonly Migration[];
   /** Raw 32-byte database key. Omit only for in-memory and legacy adapter tests. */
@@ -82,7 +93,10 @@ export class SqliteStorage implements StoragePort {
   private readonly stmts: ReturnType<typeof prepare>;
   private readonly commitTx: (events: readonly DomainEvent[]) => CommitResult;
 
-  private constructor(private readonly db: Db) {
+  private constructor(
+    private readonly db: Db,
+    private readonly blobs: ContentAddressedBlobStore,
+  ) {
     this.stmts = prepare(db);
     this.commitTx = db.transaction((events: readonly DomainEvent[]) => this.commitInTx(events));
   }
@@ -91,6 +105,11 @@ export class SqliteStorage implements StoragePort {
     if (options.encryptionKey && options.path === ":memory:") {
       throw new Error("SQLite in-memory databases cannot provide encryption at rest.");
     }
+    const blobs = new ContentAddressedBlobStore(
+      options.path === ":memory:"
+        ? undefined
+        : options.blobDir ?? join(dirname(options.path), "blobs"),
+    );
     const db = new Database(options.path);
     try {
       if (options.encryptionKey) {
@@ -114,7 +133,7 @@ export class SqliteStorage implements StoragePort {
       db.close();
       throw err;
     }
-    return new SqliteStorage(db);
+    return new SqliteStorage(db, blobs);
   }
 
   /* --------------------------- meta --------------------------- */
@@ -126,6 +145,14 @@ export class SqliteStorage implements StoragePort {
 
   writeMeta(key: string, value: string): void {
     this.stmts.putMeta.run(key, value);
+  }
+
+  putBlob(bytes: Uint8Array, mediaType: NoteImageMediaType): string {
+    return this.blobs.put(bytes, mediaType);
+  }
+
+  getBlob(hash: string) {
+    return this.blobs.get(hash);
   }
 
   /* ---------------------- events + projection ---------------------- */

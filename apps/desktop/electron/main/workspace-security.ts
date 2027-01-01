@@ -52,11 +52,13 @@ interface WorkspaceVault {
   cipher: typeof CIPHER;
   state: "pending" | "ready";
   databaseExpected: boolean;
+  autoLockMinutes?: number;
   password: KeyEnvelope;
   recovery: KeyEnvelope;
 }
 
 export type WorkspaceSecurityStatus =
+  | { state: "unprotected"; hasExistingWorkspace: boolean }
   | { state: "setup-required"; hasExistingWorkspace: boolean }
   | { state: "locked"; hasExistingWorkspace: boolean }
   | { state: "unlocked"; hasExistingWorkspace: boolean }
@@ -98,7 +100,7 @@ function cleanupStaleEncryptionTemps(workspaceDir: string): void {
   for (const dir of [workspaceDir, join(workspaceDir, "snapshots")]) {
     if (!existsSync(dir)) continue;
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (!entry.isFile() || !entry.name.includes(".encrypted.tmp")) continue;
+      if (!entry.isFile() || !/\.(?:encrypted|decrypted)\.tmp(?:-(?:journal|wal|shm))?$/.test(entry.name)) continue;
       const tempPath = join(dir, entry.name.replace(/-(?:journal|wal|shm)$/, ""));
       removeTemporaryDatabaseFiles(tempPath);
     }
@@ -115,8 +117,9 @@ export function getWorkspaceSecurityStatus(
 
   const path = vaultPath(workspaceDir);
   if (!existsSync(path) && !existsSync(`${path}.bak`)) {
-    // A plaintext legacy workspace has no vault yet; let setup encrypt it in place.
-    return { state: "setup-required", hasExistingWorkspace };
+    // Passphrase protection is opt-in. A missing vault means the plaintext
+    // workspace can be opened directly and protected later from Settings.
+    return { state: "unprotected", hasExistingWorkspace };
   }
 
   try {
@@ -265,6 +268,8 @@ function parseVault(text: string): WorkspaceVault {
     value["cipher"] !== CIPHER ||
     (value["state"] !== "pending" && value["state"] !== "ready") ||
     typeof value["databaseExpected"] !== "boolean" ||
+    (value["autoLockMinutes"] !== undefined &&
+      ![0, 1, 5, 10, 15, 30].includes(value["autoLockMinutes"] as number)) ||
     !isEnvelope(value["password"]) ||
     !isEnvelope(value["recovery"])
   ) {
@@ -471,6 +476,182 @@ function ensureEncryptedWorkspace(
   encryptLegacySnapshots(workspaceDir, databaseKey);
 }
 
+
+/**
+ * Create and verify a plaintext sibling copy of an encrypted SQLite database.
+ * The caller is responsible for atomically replacing the original file only
+ * after every workspace database and snapshot has been staged successfully.
+ */
+function createDecryptedDatabaseCopy(path: string, databaseKey: Buffer): string {
+  const stagingPath = path + "." + process.pid + "." + randomBytes(6).toString("hex") + ".decrypted.tmp";
+  const source = new Database(path);
+  const key = Buffer.from(databaseKey);
+  let sourceOpen = true;
+  let staging: Db | undefined;
+  try {
+    source.pragma(`cipher = '${CIPHER}'`);
+    source.key(key);
+    const integrity = source.pragma("quick_check") as Array<{ quick_check: string }>;
+    if (integrity[0]?.quick_check !== "ok") {
+      throw new Error("The encrypted database failed its integrity check.");
+    }
+    const checkpoint = source.pragma("wal_checkpoint(TRUNCATE)") as Array<{ busy: number }>;
+    if (checkpoint[0]?.busy) {
+      throw new Error("Could not checkpoint the encrypted database before removing passphrase protection.");
+    }
+    source.pragma("journal_mode = DELETE");
+    source.close();
+    sourceOpen = false;
+
+    copyFileSync(path, stagingPath);
+    chmodSync(stagingPath, 0o600);
+    staging = new Database(stagingPath);
+    staging.pragma(`cipher = '${CIPHER}'`);
+    staging.key(key);
+    staging.rekey(Buffer.alloc(0));
+    staging.close();
+    staging = undefined;
+
+    const plaintext = new Database(stagingPath);
+    try {
+      plaintext.prepare("SELECT name FROM sqlite_master LIMIT 1").all();
+      const after = plaintext.pragma("quick_check") as Array<{ quick_check: string }>;
+      if (after[0]?.quick_check !== "ok") {
+        throw new Error("The workspace could not be verified after removing passphrase protection.");
+      }
+    } finally {
+      plaintext.close();
+    }
+    return stagingPath;
+  } catch (error) {
+    removeTemporaryDatabaseFiles(stagingPath);
+    throw error;
+  } finally {
+    key.fill(0);
+    staging?.close();
+    if (sourceOpen) source.close();
+  }
+}
+
+/**
+ * Remove passphrase protection without discarding notes or snapshots. All
+ * encrypted databases are staged and verified before any original is
+ * replaced; encrypted originals are retained as rollback copies until the
+ * vault has been retired.
+ */
+export async function removeWorkspacePassphrase(
+  workspaceDir: string,
+  currentPassword: string,
+): Promise<void> {
+  if (
+    typeof currentPassword !== "string" ||
+    currentPassword.length === 0 ||
+    Buffer.byteLength(currentPassword, "utf8") > 1024
+  ) {
+    throw new Error("Enter your current master passphrase.");
+  }
+  if (!hasDatabase(workspaceDir)) throw new Error("The encrypted workspace database is missing.");
+  const vault = readVault(workspaceDir);
+  const databaseKey = await unwrapDatabaseKey(currentPassword, vault.password, "password");
+  const snapshotDir = join(workspaceDir, "snapshots");
+  const databasePaths = [databasePath(workspaceDir)];
+  if (existsSync(snapshotDir)) {
+    for (const entry of readdirSync(snapshotDir, { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.endsWith(".db")) {
+        databasePaths.push(join(snapshotDir, entry.name));
+      }
+    }
+  }
+
+  const staged: Array<{ original: string; plaintext: string; encryptedBackup: string }> = [];
+  const vaultPathname = vaultPath(workspaceDir);
+  const vaultBackupPathname = `${vaultPathname}.bak`;
+  const suffix = `${process.pid}.${randomBytes(6).toString("hex")}.disabled.tmp`;
+  const retiredVault = `${vaultPathname}.${suffix}`;
+  const retiredVaultBackup = `${vaultBackupPathname}.${suffix}`;
+  let primaryVaultRetired = false;
+  let backupVaultRetired = false;
+  try {
+    verifyEncryptedDatabase(databasePath(workspaceDir), databaseKey);
+    for (const original of databasePaths) {
+      // Main storage must always be encrypted. Older snapshot folders can
+      // contain legacy plaintext or damaged snapshots; only convert snapshots
+      // that validate against this workspace's active database key.
+      if (original !== databasePath(workspaceDir)) {
+        try {
+          verifyEncryptedDatabase(original, databaseKey);
+        } catch {
+          continue;
+        }
+      }
+      const plaintext = createDecryptedDatabaseCopy(original, databaseKey);
+      const encryptedBackup = original + "." + suffix + ".encrypted";
+      copyFileSync(original, encryptedBackup);
+      chmodSync(encryptedBackup, 0o600);
+      staged.push({ original, plaintext, encryptedBackup });
+    }
+
+    try {
+      for (const item of staged) {
+        // Windows does not reliably replace an existing file with renameSync.
+        // Move the encrypted original to its rollback path first, then install
+        // the already-verified plaintext staging copy.
+        rmSync(item.encryptedBackup, { force: true });
+        renameSync(item.original, item.encryptedBackup);
+        try {
+          renameSync(item.plaintext, item.original);
+          chmodSync(item.original, 0o600);
+          syncFile(item.original);
+        } catch (error) {
+          if (!existsSync(item.original) && existsSync(item.encryptedBackup)) {
+            renameSync(item.encryptedBackup, item.original);
+          }
+          throw error;
+        }
+      }
+      syncDirectory(workspaceDir);
+      if (existsSync(vaultPathname)) {
+        renameSync(vaultPathname, retiredVault);
+        primaryVaultRetired = true;
+      }
+      if (existsSync(vaultBackupPathname)) {
+        renameSync(vaultBackupPathname, retiredVaultBackup);
+        backupVaultRetired = true;
+      }
+      syncDirectory(workspaceDir);
+      // Flush the directory after retiring both vault names, then remove the
+      // retired copies. No later fallible filesystem operation may trigger a
+      // rollback after the only active vault has been deleted.
+      // Remove the backup first. If the process stops between these deletes,
+      // no active vault remains and the already-decrypted workspace is usable.
+      rmSync(retiredVaultBackup, { force: true });
+      rmSync(retiredVault, { force: true });
+    } catch (error) {
+      for (const item of [...staged].reverse()) {
+        if (existsSync(item.encryptedBackup)) {
+          rmSync(item.original, { force: true });
+          renameSync(item.encryptedBackup, item.original);
+          chmodSync(item.original, 0o600);
+        }
+      }
+      if (backupVaultRetired && existsSync(retiredVaultBackup)) {
+        renameSync(retiredVaultBackup, vaultBackupPathname);
+      }
+      if (primaryVaultRetired && existsSync(retiredVault)) {
+        renameSync(retiredVault, vaultPathname);
+      }
+      syncDirectory(workspaceDir);
+      throw error;
+    }
+  } finally {
+    for (const item of staged) {
+      removeTemporaryDatabaseFiles(item.plaintext);
+      rmSync(item.encryptedBackup, { force: true });
+    }
+    databaseKey.fill(0);
+  }
+}
+
 /**
  * Move the current workspace out of the active path without deleting any data.
  * The archived directory can be inspected or restored manually if needed.
@@ -570,6 +751,123 @@ export async function recoverWorkspace(
     // Validate and open the authoritative database before committing new credentials.
     ensureEncryptedWorkspace(workspaceDir, databaseKey, vault.state === "pending" && !vault.databaseExpected);
     writeVault(workspaceDir, { ...vault, state: "ready", databaseExpected: true, password: passwordEnvelope });
+    return databaseKey;
+  } catch (error) {
+    databaseKey.fill(0);
+    throw error;
+  }
+}
+
+
+export type BackupCredentialType = "password" | "recovery";
+
+export interface WorkspaceSecurityPreferences {
+  passphraseEnabled: boolean;
+  autoLockMinutes: number;
+}
+
+const AUTO_LOCK_CHOICES = [0, 1, 5, 10, 15, 30] as const;
+const DEFAULT_AUTO_LOCK_MINUTES = 5;
+
+export function getWorkspaceSecurityPreferences(
+  workspaceDir: string,
+): WorkspaceSecurityPreferences {
+  if (!existsSync(vaultPath(workspaceDir)) && !existsSync(`${vaultPath(workspaceDir)}.bak`)) {
+    return { passphraseEnabled: false, autoLockMinutes: 0 };
+  }
+  const vault = readVault(workspaceDir);
+  return {
+    passphraseEnabled: true,
+    autoLockMinutes: vault.autoLockMinutes ?? DEFAULT_AUTO_LOCK_MINUTES,
+  };
+}
+
+export function updateWorkspaceSecurityPreferences(
+  workspaceDir: string,
+  preferences: Pick<WorkspaceSecurityPreferences, "autoLockMinutes">,
+): void {
+  if (!AUTO_LOCK_CHOICES.includes(preferences.autoLockMinutes as (typeof AUTO_LOCK_CHOICES)[number])) {
+    throw new Error("Choose a supported automatic lock interval.");
+  }
+  const vault = readVault(workspaceDir);
+  writeVault(workspaceDir, { ...vault, autoLockMinutes: preferences.autoLockMinutes });
+}
+
+export async function changeMasterPassword(
+  workspaceDir: string,
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  if (
+    typeof currentPassword !== "string" ||
+    currentPassword.length === 0 ||
+    Buffer.byteLength(currentPassword, "utf8") > 1024
+  ) {
+    throw new Error("Enter your current master passphrase.");
+  }
+  validateMasterPassword(newPassword);
+  if (!hasDatabase(workspaceDir)) throw new Error("The encrypted workspace database is missing.");
+  const vault = readVault(workspaceDir);
+  const databaseKey = await unwrapDatabaseKey(currentPassword, vault.password, "password");
+  try {
+    verifyEncryptedDatabase(databasePath(workspaceDir), databaseKey);
+    const password = await wrapDatabaseKey(newPassword, databaseKey, "password");
+    writeVault(workspaceDir, { ...vault, password });
+  } finally {
+    databaseKey.fill(0);
+  }
+}
+
+export async function rotateRecoveryKey(
+  workspaceDir: string,
+  currentPassword: string,
+): Promise<string> {
+  if (
+    typeof currentPassword !== "string" ||
+    currentPassword.length === 0 ||
+    Buffer.byteLength(currentPassword, "utf8") > 1024
+  ) {
+    throw new Error("Enter your current master passphrase.");
+  }
+  if (!hasDatabase(workspaceDir)) throw new Error("The encrypted workspace database is missing.");
+  const vault = readVault(workspaceDir);
+  const databaseKey = await unwrapDatabaseKey(currentPassword, vault.password, "password");
+  const recoveryKey = formatRecoveryKey();
+  try {
+    verifyEncryptedDatabase(databasePath(workspaceDir), databaseKey);
+    const recovery = await wrapDatabaseKey(
+      normalizeRecoveryKey(recoveryKey),
+      databaseKey,
+      "recovery",
+    );
+    writeVault(workspaceDir, { ...vault, recovery });
+    return recoveryKey;
+  } finally {
+    databaseKey.fill(0);
+  }
+}
+
+/** Verify an encrypted backup using either credential without mutating its files. */
+export async function unlockBackupWorkspace(
+  workspaceDir: string,
+  credentialType: BackupCredentialType,
+  credential: string,
+): Promise<Buffer> {
+  if (typeof credential !== "string" || credential.length === 0 || Buffer.byteLength(credential, "utf8") > 1024) {
+    throw new Error("Enter the backup credential.");
+  }
+  const vault = readVault(workspaceDir);
+  const databaseKey = credentialType === "password"
+    ? await unwrapDatabaseKey(credential, vault.password, "password")
+    : await unwrapDatabaseKey(normalizeRecoveryKey(credential), vault.recovery, "recovery");
+  try {
+    if (!vault.databaseExpected || vault.state !== "ready") {
+      throw new Error("This backup does not contain a complete encrypted workspace.");
+    }
+    if (!hasDatabase(workspaceDir)) {
+      throw new Error("The encrypted database is missing from this backup.");
+    }
+    verifyEncryptedDatabase(databasePath(workspaceDir), databaseKey);
     return databaseKey;
   } catch (error) {
     databaseKey.fill(0);

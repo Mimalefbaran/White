@@ -1,0 +1,150 @@
+/* Match the page-image context menu's panel, rows and pointer guide. */
+.editor-context-menu {
+  position: fixed;
+  z-index: 3200;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  box-sizing: border-box;
+  min-width: 250px;
+  max-width: min(300px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: visible;
+  overscroll-behavior: contain;
+  padding: 7px;
+  border: 1px solid var(--menu-border);
+  border-radius: 9px;
+  background: var(--menu-bg);
+  box-shadow: var(--shadow-menu);
+  color: var(--fg);
+  outline: none;
+}
+
+.editor-context-menu::before {
+  position: absolute;
+  top: var(--menu-indicator-y, 42px);
+  left: -2px;
+  z-index: 4;
+  width: 4px;
+  height: 28px;
+  border-radius: 4px;
+  background: var(--drop-indicator);
+  box-shadow: var(--drop-indicator-shadow);
+  content: "";
+  pointer-events: none;
+  transition: top 140ms cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+
+.editor-context-menu__heading {
+  padding: 8px 10px 5px;
+  color: var(--fg-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.15px;
+  line-height: 1.25;
+}
+
+.editor-context-menu button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.editor-context-menu__item-main {
+  display: inline-flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.editor-context-menu__item-main > svg,
+.editor-context-menu button > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.editor-context-menu__shortcut {
+  flex: none;
+  margin-left: auto;
+  color: var(--fg-subtle);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.editor-context-menu button:hover:not(:disabled) {
+  outline: none;
+  background: var(--menu-hover);
+}
+
+.editor-context-menu button:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: -1px;
+  background: var(--menu-hover);
+}
+
+.editor-context-menu button:disabled {
+  color: var(--fg-muted);
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.editor-context-menu__separator {
+  flex: none;
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--line);
+}
+
+@media (max-height: 520px) {
+  .editor-context-menu {
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .editor-context-menu {
+    min-width: min(250px, calc(100vw - 16px));
+    max-width: calc(100vw - 16px);
+    padding: 6px;
+  }
+
+  .editor-context-menu button {
+    min-height: 40px;
+    padding-inline: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editor-context-menu::before {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .editor-context-menu {
+    animation: editor-context-menu-enter 90ms ease-out;
+  }
+
+  @keyframes editor-context-menu-enter {
+    from { opacity: 0; transform: translateY(2px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
