@@ -91,12 +91,11 @@
 
 /* Results panel drops directly below the expanded search field. */
 .command-palette {
-  --command-palette-panel-width: min(520px, calc(100vw - var(--rail-left-w) - var(--rail-right-w) - 16px));
   box-sizing: border-box;
   position: absolute;
   top: calc(var(--topbar-h) + 8px);
   left: calc(var(--rail-left-w) + 1px);
-  width: var(--command-palette-panel-width);
+  width: var(--command-palette-width);
   max-height: calc(100dvh - var(--topbar-h) - 16px);
   display: flex;
   flex-direction: column;
