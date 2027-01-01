@@ -96,7 +96,13 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
   }));
 
   return (
-    <div data-testid="search-dialog-backdrop">
+    <div
+      data-testid="search-dialog-backdrop"
+      data-query={query}
+      data-result-count={results.length}
+      data-loading={String(loading)}
+      data-error={error ?? ""}
+    >
       <FullScreenSearch
         query={query}
         results={viewResults}
