@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feature/new-search-view # Verify the latest app plus the integrated search pane.
       - feat/editing-toolbar
       - feat/note-table-of-contents
       - feat/encrypted-workspace-recovery
