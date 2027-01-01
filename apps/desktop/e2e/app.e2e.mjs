@@ -261,9 +261,36 @@ try {
     assert.equal(await result.locator(".search-result__count").textContent(), "3 matches");
     assert.ok(await result.locator(".search-result__match").count() >= 1,
       "Persian and Arabic letter variants are highlighted consistently with the search index");
+
+    // Query history is stored in the local encrypted workspace DB, not renderer localStorage.
+    await win.waitForFunction(async () =>
+      (await window.kos.getRecentSearches()).includes("مدیریت")
+    );
+    assert.equal(await win.evaluate(() =>
+      window.localStorage.getItem("kos.recent-searches.v1")
+    ), null, "recent searches are not persisted in renderer localStorage");
+
     await result.click();
     await win.locator('[data-testid="search-dialog"]').waitFor({ state: "detached" });
     assert.equal(await win.inputValue(".note-title"), "Untitled");
+
+    // Ctrl/Cmd+K reopens search and exposes the persisted recent query.
+    await win.keyboard.press("Control+k");
+    const reopenedSearch = win.getByRole("searchbox", { name: "Search notes" });
+    await reopenedSearch.waitFor({ state: "visible" });
+    const recentSearch = win.locator('[data-recent-search="مدیریت"]');
+    await recentSearch.waitFor({ state: "visible" });
+    await recentSearch.getByRole("button", { name: "Search again: مدیریت" }).click();
+    await reopenedSearch.fill("مدیریت");
+    await win.waitForFunction(() =>
+      document.querySelectorAll('[data-testid="search-result"]').length > 0
+    );
+    await win.getByRole("button", { name: "Remove recent search: مدیریت" }).click();
+    await win.waitForFunction(async () =>
+      !(await window.kos.getRecentSearches()).includes("مدیریت")
+    );
+    await win.keyboard.press("Escape");
+    await win.locator('[data-testid="search-dialog"]').waitFor({ state: "detached" });
   });
 
   await step("right-click Delete moves a note to Settings Recycle Bin and Restore keeps its content", async () => {
