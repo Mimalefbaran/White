@@ -28,7 +28,18 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
   useEffect(() => {
     let cancelled = false;
     window.kos.getRecentSearches().then((queries) => {
-      if (!cancelled) setHistory({ loaded: true, queries });
+      if (!cancelled) {
+        setHistory((current) => {
+          const merged = [...current.queries];
+          for (const query of queries) {
+            const key = query.trim().replace(/\\s+/gu, " ").toLocaleLowerCase();
+            if (key && !merged.some((item) =>
+              item.trim().replace(/\\s+/gu, " ").toLocaleLowerCase() === key
+            )) merged.push(query);
+          }
+          return { loaded: true, queries: merged.slice(0, 10) };
+        });
+      }
     }).catch((cause: unknown) => {
       // History is optional; its absence must never block searching notes.
       console.warn("[search] Could not load recent searches:", cause);
