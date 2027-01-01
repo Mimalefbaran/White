@@ -6,6 +6,8 @@ export const IPC = {
   createNote: "kos:note:create",
   listNotes: "kos:note:list",
   searchNotes: "kos:note:search",
+  searchHistoryGet: "kos:search:history:get",
+  searchHistorySave: "kos:search:history:save",
   saveNote: "kos:note:save",
   deleteNote: "kos:note:delete",
   listTrash: "kos:trash:list",
@@ -184,6 +186,8 @@ export interface KosBridge {
   createNote(): Promise<NoteSummaryDto>;
   listNotes(): Promise<NoteSummaryDto[]>;
   searchNotes(query: string): Promise<SearchResultDto[]>;
+  getRecentSearches(): Promise<string[]>;
+  saveRecentSearches(queries: string[]): Promise<void>;
   saveNote(request: SaveNoteRequest): Promise<SaveNoteResponse>;
   deleteNote(noteId: string): Promise<boolean>;
   listTrash(): Promise<TrashNoteDto[]>;
