@@ -3734,7 +3734,7 @@ await step("page images remain visible and selectable when placed after a table"
       assert.equal(point.isHitTarget, true, point.corner + " handle remains visible and hit-testable");
     }
 
-    const capGrip = await topLeftRadius.boundingBox();
+    const capGrip = await topLeftRadius.locator(".page-image__radius-dot").boundingBox();
     assert.ok(capGrip);
     await win.mouse.move(capGrip.x + capGrip.width / 2, capGrip.y + capGrip.height / 2);
     await win.mouse.down();
