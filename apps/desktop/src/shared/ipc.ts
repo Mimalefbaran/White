@@ -4,6 +4,7 @@ import type { PMNode } from "@kos/domain";
 export const IPC = {
   openNote: "kos:note:open",
   saveNote: "kos:note:save",
+  paste: "kos:edit:paste",
   searchNotes: "kos:note:search",
   browserNavigate: "kos:browser:navigate",
   browserBack: "kos:browser:back",
@@ -114,6 +115,7 @@ export interface BackupRestoreResponse {
 export interface KosBridge {
   openNote(id?: string): Promise<NoteDto>;
   saveNote(request: SaveNoteRequest): Promise<SaveNoteResponse>;
+  paste(plainText: boolean): Promise<void>;
   searchNotes(query: string): Promise<SearchNoteDto[]>;
   browser: {
     navigate(input: string): Promise<void>;
