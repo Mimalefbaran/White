@@ -154,6 +154,7 @@ export function PageImageElement({
   const rootRef = useRef<HTMLDivElement>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const pointerOrigin = useRef<PointerOrigin | null>(null);
+  const radiusPointerCleanup = useRef<(() => void) | null>(null);
   const [dragging, setDragging] = useState(false);
   const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
   const [failedImageSource, setFailedImageSource] = useState<string | null>(null);
@@ -183,6 +184,11 @@ export function PageImageElement({
   const cornerRadii = normalizePageImageBorderRadius(image.borderRadius, image.width, image.height);
   const maximumCornerRadius = getMaxPageImageBorderRadius(image.width, image.height);
   const borderRadiusCss = `${cornerRadii.topLeft}px ${cornerRadii.topRight}px ${cornerRadii.bottomRight}px ${cornerRadii.bottomLeft}px`;
+
+  useEffect(() => () => {
+    radiusPointerCleanup.current?.();
+    radiusPointerCleanup.current = null;
+  }, []);
 
   useEffect(() => {
     const element = rootRef.current;
@@ -285,11 +291,6 @@ export function PageImageElement({
       pan = calculateCropPanLimits(frameWidth, frameHeight, naturalWidth, naturalHeight, crop.zoom);
     }
 
-    // Radius controls are independent buttons. Capture on the active control so
-    // pointer movement remains routed through it while the parent continues to
-    // handle the shared drag lifecycle.
-    const captureTarget = radiusTarget ?? event.currentTarget;
-    captureTarget.setPointerCapture(event.pointerId);
     pointerOrigin.current = {
       pointerId: event.pointerId,
       kind,
@@ -302,6 +303,56 @@ export function PageImageElement({
       moveNotified: false,
     };
     setDragging(true);
+
+    if (kind.startsWith("radius-")) {
+      // Radius drags track on window rather than relying on pointer capture
+      // across a nested button and its image-frame parent.
+      const pointerId = event.pointerId;
+      const onMove = (pointerEvent: globalThis.PointerEvent) => {
+        const origin = pointerOrigin.current;
+        if (!origin || origin.pointerId !== pointerId || !origin.kind.startsWith("radius-")) return;
+        const corner = origin.kind.slice("radius-".length) as RadiusHandle;
+        const property = RADIUS_PROPERTY[corner];
+        const radii = normalizePageImageBorderRadius(origin.image.borderRadius, origin.image.width, origin.image.height);
+        const dx = pointerEvent.clientX - origin.clientX;
+        const dy = pointerEvent.clientY - origin.clientY;
+        const inwardX = corner.endsWith("left") ? dx : -dx;
+        const inwardY = corner.startsWith("top") ? dy : -dy;
+        const nextRadius = Math.round(clamp(
+          radii[property] + (inwardX + inwardY) / 2,
+          0,
+          getMaxPageImageBorderRadius(origin.image.width, origin.image.height),
+        ));
+        onChange({ ...origin.image, borderRadius: { ...radii, [property]: nextRadius } });
+      };
+      const cleanup = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onCancel);
+        if (radiusPointerCleanup.current === cleanup) radiusPointerCleanup.current = null;
+      };
+      const onUp = (pointerEvent: globalThis.PointerEvent) => {
+        if (pointerEvent.pointerId !== pointerId) return;
+        cleanup();
+        pointerOrigin.current = null;
+        setDragging(false);
+      };
+      const onCancel = (pointerEvent: globalThis.PointerEvent) => {
+        if (pointerEvent.pointerId !== pointerId) return;
+        const origin = pointerOrigin.current;
+        cleanup();
+        pointerOrigin.current = null;
+        setDragging(false);
+        if (origin) onChange(origin.image);
+      };
+      radiusPointerCleanup.current?.();
+      radiusPointerCleanup.current = cleanup;
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onCancel);
+    } else {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
   };
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
@@ -379,23 +430,7 @@ export function PageImageElement({
       return;
     }
 
-    if (origin.kind.startsWith("radius-")) {
-      const corner = origin.kind.slice("radius-".length) as RadiusHandle;
-      const property = RADIUS_PROPERTY[corner];
-      const radii = normalizePageImageBorderRadius(original.borderRadius, original.width, original.height);
-      const inwardX = corner.endsWith("left") ? dx : -dx;
-      const inwardY = corner.startsWith("top") ? dy : -dy;
-      const nextRadius = Math.round(clamp(
-        radii[property] + (inwardX + inwardY) / 2,
-        0,
-        getMaxPageImageBorderRadius(original.width, original.height),
-      ));
-      onChange({
-        ...original,
-        borderRadius: { ...radii, [property]: nextRadius },
-      });
-      return;
-    }
+    if (origin.kind.startsWith("radius-")) return;
 
     const handle = origin.kind;
     const isCorner = handle.includes("-");
@@ -1200,28 +1235,28 @@ export function PageImageElement({
             style={{ top: 10, left: 10 }}
             aria-label="Top-left corner radius" aria-valuemin={0} aria-valuemax={maximumCornerRadius}
             aria-valuenow={cornerRadii.topLeft} aria-valuetext={Math.round(cornerRadii.topLeft) + " pixels"}
-            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} onPointerMove={(event) => { event.stopPropagation(); handlePointerMove(event as unknown as PointerEvent<HTMLDivElement>); }} onPointerUp={(event) => { event.stopPropagation(); finishPointer(event as unknown as PointerEvent<HTMLDivElement>); }} onPointerCancel={(event) => { event.stopPropagation(); cancelPointer(event as unknown as PointerEvent<HTMLDivElement>); }} />
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} />
           <button type="button" role="slider"
             className="page-image__radius-handle page-image__radius-handle--top-right"
             data-radius="top-right"
             style={{ top: 10, right: 10 }}
             aria-label="Top-right corner radius" aria-valuemin={0} aria-valuemax={maximumCornerRadius}
             aria-valuenow={cornerRadii.topRight} aria-valuetext={Math.round(cornerRadii.topRight) + " pixels"}
-            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} onPointerMove={(event) => { event.stopPropagation(); handlePointerMove(event as unknown as PointerEvent<HTMLDivElement>); }} onPointerUp={(event) => { event.stopPropagation(); finishPointer(event as unknown as PointerEvent<HTMLDivElement>); }} onPointerCancel={(event) => { event.stopPropagation(); cancelPointer(event as unknown as PointerEvent<HTMLDivElement>); }} />
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} />
           <button type="button" role="slider"
             className="page-image__radius-handle page-image__radius-handle--bottom-right"
             data-radius="bottom-right"
             style={{ right: 10, bottom: 10 }}
             aria-label="Bottom-right corner radius" aria-valuemin={0} aria-valuemax={maximumCornerRadius}
             aria-valuenow={cornerRadii.bottomRight} aria-valuetext={Math.round(cornerRadii.bottomRight) + " pixels"}
-            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} onPointerMove={(event) => { event.stopPropagation(); handlePointerMove(event as unknown as PointerEvent<HTMLDivElement>); }} onPointerUp={(event) => { event.stopPropagation(); finishPointer(event as unknown as PointerEvent<HTMLDivElement>); }} onPointerCancel={(event) => { event.stopPropagation(); cancelPointer(event as unknown as PointerEvent<HTMLDivElement>); }} />
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} />
           <button type="button" role="slider"
             className="page-image__radius-handle page-image__radius-handle--bottom-left"
             data-radius="bottom-left"
             style={{ bottom: 10, left: 10 }}
             aria-label="Bottom-left corner radius" aria-valuemin={0} aria-valuemax={maximumCornerRadius}
             aria-valuenow={cornerRadii.bottomLeft} aria-valuetext={Math.round(cornerRadii.bottomLeft) + " pixels"}
-            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} onPointerMove={(event) => { event.stopPropagation(); handlePointerMove(event as unknown as PointerEvent<HTMLDivElement>); }} onPointerUp={(event) => { event.stopPropagation(); finishPointer(event as unknown as PointerEvent<HTMLDivElement>); }} onPointerCancel={(event) => { event.stopPropagation(); cancelPointer(event as unknown as PointerEvent<HTMLDivElement>); }} />
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0} />
         </>
       )}
       {selected && !cropping && !image.locked && image.banner?.layout === "horizontal" && (
