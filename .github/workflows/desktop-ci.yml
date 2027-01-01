@@ -8,6 +8,7 @@ on:
       - feat/note-table-of-contents
       - feat/encrypted-workspace-recovery
       - feature/search-view
+      - feature/new-search-view
   pull_request:
     branches:
       - main
