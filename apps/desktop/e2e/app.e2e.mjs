@@ -220,6 +220,9 @@ try {
       };
     });
 
+    await win.evaluate(() => {
+      window.localStorage.setItem("kos.recent-searches.v1", JSON.stringify(["یادداشت قدیمی"]));
+    });
     await win.locator(".topbar__search").click();
     const search = win.getByRole("searchbox", { name: "Search notes" });
     await search.fill("مدیریت");
@@ -263,12 +266,13 @@ try {
       "Persian and Arabic letter variants are highlighted consistently with the search index");
 
     // Query history is stored in the local encrypted workspace DB, not renderer localStorage.
-    await win.waitForFunction(async () =>
-      (await window.kos.getRecentSearches()).includes("مدیریت")
-    );
+    await win.waitForFunction(async () => {
+      const recent = await window.kos.getRecentSearches();
+      return recent.includes("مدیریت") && recent.includes("یادداشت قدیمی");
+    });
     assert.equal(await win.evaluate(() =>
       window.localStorage.getItem("kos.recent-searches.v1")
-    ), null, "recent searches are not persisted in renderer localStorage");
+    ), null, "legacy search history is migrated out of renderer localStorage");
 
     await result.click();
     await win.locator('[data-testid="search-dialog"]').waitFor({ state: "detached" });
@@ -280,6 +284,8 @@ try {
     await reopenedSearch.waitFor({ state: "visible" });
     const recentSearch = win.locator('[data-recent-search="مدیریت"]');
     await recentSearch.waitFor({ state: "visible" });
+    assert.equal(await win.locator('[data-recent-search="یادداشت قدیمی"]').count(), 1,
+      "legacy history remains available after migration");
     await recentSearch.getByRole("button", { name: "Search again: مدیریت" }).click();
     await reopenedSearch.fill("مدیریت");
     await win.waitForFunction(() =>
