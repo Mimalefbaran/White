@@ -10,7 +10,7 @@ interface TableOfContentsHeading {
 
 interface TableOfContentsProps {
   editor: Editor | null;
-  direction: "rtl" | "ltr";
+  direction?: "rtl" | "ltr";
 }
 
 function summarizeText(text: string): string {
@@ -111,7 +111,7 @@ function readHeadings(editor: Editor): TableOfContentsHeading[] {
 }
 
 /** A live, scroll-aware outline generated from the note's actual heading nodes. */
-export function TableOfContents({ editor, direction }: TableOfContentsProps) {
+export function TableOfContents({ editor, direction = "ltr" }: TableOfContentsProps) {
   const [headings, setHeadings] = useState<TableOfContentsHeading[]>([]);
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
   const [summaryHeadingId, setSummaryHeadingId] = useState<string | null>(null);

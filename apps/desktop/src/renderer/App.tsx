@@ -49,6 +49,7 @@ interface SearchHighlightRequest {
 
 export function App() {
   const { note, title, setTitle, setDoc, openNote } = useNote();
+  const pageRef = useRef<HTMLDivElement>(null);
   const [editorBinding, setEditorBinding] = useState<{
     noteId: string | null;
     editor: Editor | null;
@@ -484,13 +485,15 @@ export function App() {
             onCommentsVisibilityChange={onCommentsVisibilityChange}
           />
         </div>
-        <div className="page">
+        <div className="page" ref={pageRef}>
           <article className="note">
             <div className={commentsVisible ? "note-layout has-comments" : "note-layout"}>
               <TableOfContents editor={editor} />
               <div className="note-content">
                 <NoteHeader
                   title={title}
+                  images={[]}
+                  pageRef={pageRef}
                   onTitleChange={onTitleChanged}
                   folderNoteLabel={DESIGN_FIXTURE.folderNoteLabel}
                   tagLabel={DESIGN_FIXTURE.tagLabel}
