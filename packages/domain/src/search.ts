@@ -1,5 +1,8 @@
 import type { NoteBody, PMNode } from "./note.js";
 
+export const MAX_SEARCH_QUERY_LENGTH = 200;
+export const MAX_RECENT_SEARCHES = 10;
+
 const PERSIAN_STOP_WORDS = new Set([
   "از", "به", "در", "را", "با", "و", "یا", "تا", "که", "این", "آن", "یک", "هم",
   "من", "تو", "ما", "شما", "است", "هست", "بود", "باشد", "هستند", "شد", "شود",
@@ -49,8 +52,8 @@ export function tokenizeSearchText(value: string): string[] {
 
 /** Produces a conservative FTS5 AND-prefix query with safely quoted tokens. */
 export function buildFtsMatchQuery(value: string): string {
+  if (value.length > MAX_SEARCH_QUERY_LENGTH) return "";
   return tokenizeSearchText(value)
-    .slice(0, 12)
     .map((token) => '"' + token.replace(/"/g, '""') + '"*')
     .join(" AND ");
 }
