@@ -24,6 +24,7 @@ export interface NoteState {
   setTitle: (title: string) => void;
   setDoc: (doc: PMNode) => void;
   setImages: (images: NotePageImage[]) => void;
+  openNote: (id: string) => Promise<void>;
 }
 
 interface LatestNoteData {
@@ -184,6 +185,32 @@ export function useNote(): NoteState {
     };
   }, [flush]);
 
+  const openNoteById = useCallback(async (id: string): Promise<void> => {
+    await flush();
+    if (dirty.current) {
+      throw new Error("The current note could not be saved; switching was cancelled.");
+    }
+
+    const opened = await window.kos.openNote(id);
+    const savedImages = opened.images ?? [];
+    const migrated = savedImages.length > 0
+      ? savedImages
+      : opened.banner
+        ? [migrateLegacyBanner(opened.banner)]
+        : [];
+
+    noteId.current = opened.id;
+    latest.current = { title: opened.title, doc: opened.doc, images: migrated };
+    dirty.current = false;
+    setTitleState(opened.title);
+    setImagesState(migrated);
+    setNote({ ...opened, images: migrated });
+    setDirection(getNoteDirection(opened.doc));
+    setSaveError(null);
+
+    if (opened.banner && migrated.length > 0 && savedImages.length === 0) schedule();
+  }, [flush, schedule]);
+
   const retrySave = useCallback(() => {
     dirty.current = true;
     void flush().then(() => {
@@ -194,5 +221,5 @@ export function useNote(): NoteState {
     }).catch(() => undefined);
   }, [flush]);
 
-  return { note, title, images, direction, saveError, retrySave, setTitle, setDoc, setImages };
+  return { note, title, images, direction, saveError, retrySave, setTitle, setDoc, setImages, openNote: openNoteById };
 }
