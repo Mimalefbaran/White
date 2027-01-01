@@ -182,10 +182,9 @@ try {
     await search.fill("مدیریت");
     const result = win.locator('[data-testid="search-result"]').first();
     await win.waitForFunction(() => {
-      const dialog = document.querySelector<HTMLElement>('[data-testid="search-dialog-backdrop"]');
-      if (!dialog) return false;
-      return Number(dialog.dataset.resultCount ?? 0) > 0 ||
-        (dialog.dataset.loading === "false" && Boolean(dialog.dataset.error));
+      const dialog = document.querySelector('[data-testid="search-dialog-backdrop"]');
+      return dialog?.getAttribute("data-query") === "مدیریت" &&
+        dialog.getAttribute("data-loading") === "false";
     });
     if (await result.count() === 0) {
       const diagnostics = await win.locator('[data-testid="search-dialog-backdrop"]').evaluate((element) => ({
