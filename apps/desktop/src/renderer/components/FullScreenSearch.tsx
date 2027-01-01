@@ -1,4 +1,4 @@
-import { ArrowLeft, Scan } from "lucide-react";
+import { Command, Search } from "lucide-react";
 import type { SearchNoteResult } from "./SearchPanel";
 import type { SearchFilter } from "./SearchPanel";
 import { SearchPanel } from "./SearchPanel";
@@ -47,16 +47,11 @@ export function FullScreenSearch({
   return (
     <section className="search-fullscreen" role="dialog" aria-modal="true" aria-label="Search notes" data-testid="search-dialog">
       <header className="search-fullscreen__header">
-        <button
-          type="button"
-          className="search-fullscreen__back"
-          aria-label="Return to note"
-          onClick={onClose}
-        >
-          <Glyph icon={ArrowLeft} size={19} />
-        </button>
+        <span className="search-fullscreen__search-icon" aria-hidden="true">
+          <Glyph icon={Search} size={19} />
+        </span>
         <label className="search-fullscreen__field">
-          <Glyph icon={Scan} size={19} />
+          <Glyph icon={Search} size={19} />
           <input
             type="search"
             role="searchbox"
@@ -72,7 +67,7 @@ export function FullScreenSearch({
             autoFocus
           />
         </label>
-        <span className="search-fullscreen__hint"><kbd>Esc</kbd> to return</span>
+        <span className="search-fullscreen__hint" aria-hidden="true"><Glyph icon={Command} size={18} /></span>
       </header>
       <main className="search-fullscreen__body">
         <SearchPanel
