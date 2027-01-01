@@ -78,6 +78,7 @@ function deactivateWorkspace(): void {
   core = undefined;
   ipcMain.removeHandler(IPC.openNote);
   ipcMain.removeHandler(IPC.saveNote);
+  ipcMain.removeHandler(IPC.searchNotes);
   try {
     currentStorage?.close();
   } finally {
