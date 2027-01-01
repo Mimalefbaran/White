@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronDown, CornerUpLeft, MessageCircle, Search, SlidersHorizontal, Sparkles, X, Zap, BookOpen, Dna, PenLine } from "lucide-react";
+import { CalendarDays, ChevronDown, CornerUpLeft, MessageCircle, SlidersHorizontal, Sparkles, Zap, BookOpen, Dna, PenLine } from "lucide-react";
 
 export type SoftwareCommandId =
   | "search" | "bold" | "italic" | "underline" | "strikethrough"
@@ -6,8 +6,6 @@ export type SoftwareCommandId =
   | "heading-4" | "heading-5" | "heading-6" | "blockquote" | "bullet-list"
   | "numbered-list" | "checklist" | "align-left" | "align-center"
   | "align-right" | "align-justify" | "drop-cap" | "divider" | "undo" | "redo";
-
-interface CommandPaletteProps { onClose: () => void; }
 
 const assistants = [
   { icon: Sparkles, name: "New programming learning assistant", model: "gpt-4o-mini", time: "", kind: "open" },
@@ -31,17 +29,10 @@ function HighlightNew({ children }: { children: string }) {
 }
 
 /** Static visual mock of the assistant and topic search palette. */
-export function CommandPalette({ onClose }: CommandPaletteProps) {
+export function CommandPalette() {
   return (
     <div className="command-palette__backdrop" role="presentation">
       <section className="command-palette" role="dialog" aria-modal="false" aria-label="Search assistants and topics">
-        <header className="command-palette__search">
-          <Search size={19} strokeWidth={1.8} aria-hidden="true" />
-          <div className="command-palette__query"><strong>New</strong><span>programming learning assistant</span></div>
-          <button type="button" className="command-palette__close" aria-label="Close" onClick={onClose}><X size={16} /></button>
-          <button type="button" className="command-palette__menu" aria-label="More options"><SlidersHorizontal size={16} /></button>
-        </header>
-
         <div className="command-palette__filters" aria-label="Search filters">
           <button type="button"><SlidersHorizontal size={15} /><span>Sort</span><ChevronDown size={14} /></button>
           <button type="button"><MessageCircle size={16} /><span>Assistants</span><ChevronDown size={14} /></button>
