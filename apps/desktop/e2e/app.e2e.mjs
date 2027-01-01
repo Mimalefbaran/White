@@ -282,6 +282,20 @@ try {
     await win.keyboard.press("Control+k");
     const reopenedSearch = win.getByRole("searchbox", { name: "Search notes" });
     await reopenedSearch.waitFor({ state: "visible" });
+    const reopenedBackdrop = win.locator('[data-testid="search-dialog-backdrop"]');
+    await win.waitForFunction(() =>
+      document.querySelector('[data-testid="search-dialog-backdrop"]')
+        ?.getAttribute("data-history-loaded") === "true"
+    );
+    const recentState = await reopenedBackdrop.evaluate((element) => ({
+      count: element.getAttribute("data-recent-search-count"),
+      query: element.getAttribute("data-query"),
+    }));
+    assert.ok(Number(recentState.count) >= 1,
+      "recent-search history must be available after reopening: " + JSON.stringify({
+        recentState,
+        persisted: await win.evaluate(() => window.kos.getRecentSearches()),
+      }));
     const recentSearch = win.locator('[data-recent-search="مدیریت"]');
     await recentSearch.waitFor({ state: "visible" });
     assert.equal(await win.locator('[data-recent-search="یادداشت قدیمی"]').count(), 1,
