@@ -70,7 +70,7 @@ export function App() {
     if (!commandPaletteOpen) return;
     const onPointerDown = (event: globalThis.PointerEvent) => {
       const target = event.target;
-      if (target instanceof Element && target.closest(".command-palette")) return;
+      if (target instanceof Element && target.closest(".command-palette, .command-palette__search")) return;
       setCommandPaletteOpen(false);
     };
     document.addEventListener("pointerdown", onPointerDown, true);
@@ -674,7 +674,9 @@ export function App() {
         onSelectTab={selectTab}
         onCloseTab={closeTab}
         onNewTab={openNewTab}
+        searchOpen={commandPaletteOpen}
         onSearchClick={() => setCommandPaletteOpen(true)}
+        onSearchClose={() => setCommandPaletteOpen(false)}
       />
       <RightSidebarToggle />
 
@@ -877,7 +879,7 @@ export function App() {
         document.body,
       )}
       <RightRail />
-      {commandPaletteOpen && <CommandPalette onClose={() => setCommandPaletteOpen(false)} />}
+      {commandPaletteOpen && <CommandPalette />}
       {expandedImage && (
         <LockedImageFocusView
           image={expandedImage}
