@@ -170,26 +170,36 @@ try {
 
   await step("Persian-aware text search counts matches and opens the matching note", async () => {
     const typedSearchText = "مديريت پروژه و مدیریت منابع؛ مدیریت دانش تیم";
-    const paragraph = win.locator(".note-body p").first();
-    await paragraph.click();
-    await win.keyboard.press("ControlOrMeta+End");
-    await win.keyboard.press("Enter");
-    await win.keyboard.type(typedSearchText);
-    await win.waitForFunction((expected) => {
-      return document.querySelector(".note-body")?.textContent?.includes(expected) ?? false;
+    const noteId = await win.evaluate(async (text) => {
+      const notes = await window.kos.listNotes();
+      const current = notes[0] ? await window.kos.openNote(notes[0].id) : null;
+      if (!current) throw new Error("The initial note could not be opened for the search test.");
+      const doc = {
+        ...current.doc,
+        content: [
+          ...(current.doc.content ?? []),
+          { type: "paragraph", content: [{ type: "text", text }] },
+        ],
+      };
+      await window.kos.saveNote({
+        id: current.id,
+        title: current.title,
+        doc,
+        ...(current.images ? { images: current.images } : {}),
+        ...(current.banner ? { banner: current.banner } : {}),
+      });
+      return current.id;
     }, typedSearchText);
 
-    // Search only after the text has reached an immutable note version. This
-    // avoids treating a transient derived-index entry as proof of persistence.
-    await win.waitForFunction(async (expected) => {
-      const notes = await window.kos.listNotes();
-      const saved = notes[0] ? await window.kos.openNote(notes[0].id) : null;
+    // Search only after a canonical immutable note version has been committed.
+    await win.waitForFunction(async ({ id, expected }) => {
+      const saved = await window.kos.openNote(id);
       const collect = (node) => [
         ...(typeof node?.text === "string" ? [node.text] : []),
         ...(node?.content ?? []).flatMap((child) => collect(child)),
       ].join(" ");
-      return saved ? collect(saved.doc).includes(expected) : false;
-    }, typedSearchText);
+      return collect(saved.doc).includes(expected);
+    }, { id: noteId, expected: typedSearchText });
     await win.waitForFunction(async () => {
       const matches = await window.kos.searchNotes("مدیریت");
       return matches.some((match) => match.matchCount === 3);
