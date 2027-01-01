@@ -74,7 +74,7 @@ export class SearchService {
     const seen = new Set<string>();
     for (const rawQuery of queries) {
       if (typeof rawQuery !== "string") continue;
-      const query = rawQuery.trim().replace(/\\s+/gu, " ").slice(0, MAX_SEARCH_QUERY_LENGTH);
+      const query = rawQuery.trim().replace(/\s+/gu, " ").slice(0, MAX_SEARCH_QUERY_LENGTH);
       const normalized = normalizeSearchText(query);
       if (!query || !normalized || seen.has(normalized)) continue;
       seen.add(normalized);
