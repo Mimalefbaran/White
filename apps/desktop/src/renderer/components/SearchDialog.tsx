@@ -53,7 +53,12 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
     }).catch((cause: unknown) => {
       // History is optional; its absence must never block searching notes.
       console.warn("[search] Could not load recent searches:", cause);
-      if (!cancelled) setHistory({ loaded: true, queries: legacyHistory });
+      if (!cancelled) {
+        setHistory((current) => ({
+          loaded: true,
+          queries: [...current.queries, ...legacyHistory].slice(0, 10),
+        }));
+      }
     });
     return () => { cancelled = true; };
   }, []);
