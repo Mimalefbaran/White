@@ -2,6 +2,8 @@ import "@fontsource-variable/inter";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/app.css";
+import "./styles/fullscreen-search.css";
+import "./styles/search.css";
 import "./styles/new-tab.css";
 import "./styles/note.css";
 import "./styles/split-view.css";
