@@ -19,19 +19,19 @@ pnpm dev            # development (hot reload)
 pnpm build && pnpm start   # production build, run locally
 pnpm typecheck      # all packages
 pnpm test           # unit + contract + architecture-boundary tests
-pnpm build && pnpm test:e2e   # the real app end to end (23 checks)
+pnpm build && pnpm test:e2e   # the real app end to end
 ```
 
 The Electron binary is downloaded by Electron's package installer during `pnpm install`; the desktop postinstall script verifies the installed runtime.
 Renderer network requests are blocked. Explicitly activated external links are validated by Electron and handed to the operating system.
 
-Unit, contract and architecture-boundary tests cover the domain, adapters, core and desktop packages.
-There are also 11 end-to-end checks on the real app, including checklist state/style persistence,
-highlight palette replacement, comment anchoring and preservation, math editing, sandboxing,
-network lockdown, autosave, flush on close and restart persistence.
+Unit, contract and architecture-boundary tests cover the domain, adapters, core and desktop packages, including page-image placement and editing.
+The desktop end-to-end suite exercises the real Electron app, including workspace security, tab interactions, note editing, page-image operations, sandboxing, network lockdown, autosave, backup recovery and restart persistence.
 
-Data lives in the OS user-data folder under `workspace/core.db`
-(set `KOS_USER_DATA=<dir>` to use another folder, e.g. a throw-away one).
+Data lives in the OS user-data folder under `workspace/core.db` and
+`workspace/blobs/<BLAKE3-hash>` (set `KOS_USER_DATA=<dir>` to use another folder,
+e.g. a throw-away one). Back up or move the complete `workspace` directory;
+copying `core.db` alone does not include page-image blobs.
 
 On first launch, create a master passphrase and save the Recovery Key displayed by the
 app. The Recovery Key is shown once; store it in a trusted password manager or another
@@ -50,16 +50,24 @@ On a fresh install the app opens on the note shown in the design.
 | Area | What exists |
 |---|---|
 | **UI** | The screen in `Note.png`: top bar (sidebar toggle, search, tabs, new-tab, tab list, right-sidebar toggle), left and right rails, breadcrumb, editing toolbar, Add Icon / Add Banner, title, property chips, New Property, and rich-text body. |
+| **New tabs** | New Tab creates session-only tabs; the strip scrolls to keep the active tab visible. Closing the final open tab opens a fresh New Tab page, and Recent files returns to the note. |
 | **Tab groups** | All tabs start independent; no groups are created for a fresh session. Dropping one independent tab on the middle 52% of another creates a group; the first/last 24% reorder before/after. Dropping on a group header moves a tab into it, while dropping a grouped tab into unused strip space or outside tab/group targets ungroups it. Groups can be collapsed, resized, renamed, recoloured, and ungrouped. |
-| **Search** | The top-bar search opens a local results pane with All results / Pages / Canvases filters. It searches current note titles and rich-text bodies, ranks title matches higher, highlights terms, and opens a selected note. Drag the divider at the panel's right edge to resize it; the top search field follows the same width. The divider also supports arrow-key resizing when focused. |
-| **Commands** | Type `/` in the note body to open the full searchable editor-command list. `Ctrl+Shift+P` opens the global search launcher with recent searches, quick navigation to the current note or all-notes search, result filters, and common editing actions. Arrow keys navigate launcher items, Enter selects, and Escape closes. |
-| **Full-screen search** | Search can cover the app window, with a large search field, the same result filters, live local results, and a return-to-note control. |
+| **Page images** | Drop image files from Windows Explorer directly onto `div.page`. Each image is an independent, freely positioned element with four single-axis side grips and four L-shaped proportional corner grips, drag-to-move, double-click crop mode, guides, two-axis pan and zoom. Images are rasterised locally to bounded WebP data URLs, then stored once in the content-addressed blob directory using BLAKE3; note versions and events retain only `blob:<hash>` references. |
 
 | **Editing** | Rich-text formatting (headings, bold, italic, underline, strike, highlight, quotes, alignment, lists, circular checklists with selectable marker styles, links, inline code), undo/redo, inline LaTeX equations rendered as MathML, and anchored comments with edit/delete. The tab label and breadcrumb follow the title. |
 | **Saving** | Debounced autosave (800 ms), flush on close and when the window is hidden. A save with unchanged content writes nothing. Every real change is a new immutable version. |
-| **Persistence** | `core.db` (SQLite, WAL, `synchronous=FULL`): append-only `events`, `items`, `item_versions`, forward-only migrations with a pre-migration snapshot. |
-| **Workspace security** | On first run, a master passphrase protects a random 256-bit database key; SQLite pages and WAL are encrypted with the ChaCha20-Poly1305 (Sqleet) cipher. A separately wrapped Recovery Key can replace a forgotten passphrase without re-encrypting the database. |
+| **Persistence** | `core.db` (SQLite, WAL, `synchronous=FULL`): append-only `events`, `items`, `item_versions`, forward-only migrations with a pre-migration snapshot. Immutable image blobs are stored separately under `workspace/blobs`; keep that directory with the database in backups. |
+| **Workspace security** | On first run, a master passphrase protects a random 256-bit database key; SQLite pages and WAL are encrypted with the ChaCha20-Poly1305 (Sqleet) cipher. A separately wrapped Recovery Key can replace a forgotten passphrase without re-encrypting the database. The Settings tab manages English/Persian interface language, a high-contrast dark/light appearance preference, passphrase changes, Recovery Key rotation, inactivity locking, encrypted backups and verified restore. |
 | **Privacy posture** | Renderer is sandboxed (`contextIsolation`, no Node, typed bridge only), strict CSP (`connect-src 'none'`), egress gateway with a default-deny policy and a local audit log, all permissions refused, downloads and renderer-created windows blocked. Renderer fetch/XHR traffic is denied; explicitly activated http, https, mailto and tel links are validated in Electron before being opened by the operating system. |
+
+
+## Free page images
+
+Drop one or more supported image files (PNG, JPEG, WebP, GIF or AVIF) from Windows Explorer onto any point inside `div.page`. Each dropped image is prepared locally as bounded WebP data and placed around the drop point while retaining its source aspect ratio.
+
+Select an image to reveal four small white side grips and four white L-shaped corner grips. The left/right side grips change width only; the top/bottom grips change height only. Drag a corner grip to resize the frame proportionally. Drag the image itself to move it around the page. Double-click the image to enter crop mode: the frame stays in place, thirds guides appear, and dragging pans the image inside the frame (a small zoom is added automatically when needed to make both axes movable). Use the mouse wheel to zoom while cropping, double-click again or press Escape to leave crop mode. Delete/Backspace removes the selected image.
+
+Position, dimensions and crop state are part of the note's immutable version and are restored on restart. Existing notes that still contain a legacy horizontal or vertical banner are migrated to an ordinary page image the first time the note is opened and saved; no image is discarded.
 
 ## How it follows the architecture
 
@@ -81,7 +89,7 @@ Repository layout:
 ```
 packages/domain            pure TypeScript: ids, HLC, events, note format, fold
 packages/ports             interfaces (Storage, Clock, Id, Policy) + storage contract suite
-packages/core              application services (CaptureService, SearchService, ReplicationService)
+packages/core              application services (CaptureService, ReplicationService)
 packages/adapters-desktop  SQLite storage, clock, ids, egress policy
 apps/desktop               Electron main/preload (shell + IPC) and the React renderer
 docs/design                the reference screenshot
@@ -108,13 +116,11 @@ one-line addition if you do want it drawn.
 ## What is not built yet
 
 Rendered as designed but **inert** (no behaviour is defined for them yet):
-sidebar toggles, tab switching / closing / new tab, tab list, back and
-forward, Add Icon, Add Banner, the property chips and toggle, New Property, the
-more-options and new-note buttons, and the three bottom-left rail buttons.
+sidebar toggles, search, tab list, back and
+forward, Add Icon, the property chips and toggle, New Property, the more-options
+and new-note buttons, and the three bottom-left rail buttons.
 The Calendar and Canvas tabs have no content designed, so switching to them
 does not change the note editor content.
-
-Search currently scans the latest locally stored note versions through the core SearchService; note content is not sent over the network. The current domain model stores notes only, so the Pages filter contains notes and the Canvases filter remains empty. A persistent SQLite FTS index, Canvas records, folders, and path metadata are not implemented yet.
 
 The following are deliberately deferred until their designs and data models are ready:
 
@@ -141,9 +147,6 @@ passphrase and Recovery Key are lost, the encrypted database cannot be recovered
 * **Window:** native OS frame; the design is the client area (1280 × 800).
 * **Core runs in the Electron main process** behind the ports, so it can move to its own
   process later without touching the domain.
-* **Search** runs in the core process against the latest local note versions. It ranks title matches above body matches, requires all query terms, returns a short excerpt, and sorts empty-query results by most recently updated. The first implementation scans notes in memory; a persistent FTS index is deferred. Persian normalization accounts for Arabic/Persian character variants and diacritics. Canvas search stays empty until Canvas records are designed.
-* **Slash commands** only expose actions that already exist in the editor; they call the same editor commands as the keyboard shortcuts rather than adding unsupported page or canvas actions.
-* **Motion** uses short panel, palette and result transitions and respects `prefers-reduced-motion`.
 * **Versions:** Electron 45 (current stable; the report names 44 as of Aug 2026).
   `lucide-react` is pinned to 1.82.0, because the newest release was under the
   supply-chain minimum age.

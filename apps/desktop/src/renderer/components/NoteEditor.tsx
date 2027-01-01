@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import {
   Extension,
@@ -7,10 +7,6 @@ import {
   mergeAttributes,
   type Editor,
 } from "@tiptap/core";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
-import { liftListItem, wrapInList } from "@tiptap/pm/schema-list";
-import type { SoftwareCommandId } from "./CommandPalette";
-import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { Document } from "@tiptap/extension-document";
 import { Paragraph } from "@tiptap/extension-paragraph";
 import { Text } from "@tiptap/extension-text";
@@ -18,15 +14,90 @@ import { Bold } from "@tiptap/extension-bold";
 import { HorizontalRule } from "@tiptap/extension-horizontal-rule";
 import { UniqueID } from "@tiptap/extension-unique-id";
 import { TrailingNode, UndoRedo } from "@tiptap/extensions";
-import { createUuidV7Generator, type PMNode } from "@kos/domain";
+import { createUuidV7Generator, type NotePageImage, type PMNode } from "@kos/domain";
 import { MathExpression } from "./MathExpression";
 import { MultiCursor } from "./MultiCursor";
-import { findSearchHighlightRanges, type SearchHighlightRange } from "../search-highlight";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { layoutPageImageFlow } from "./page-image-flow-layout";
+import { type PageImageTextWrap } from "./page-image-text-flow";
+import { getRenderedPageImageX } from "./page-image-bounds";
+import { splitListItem } from "@tiptap/pm/schema-list";
+import { goToNextCell, tableEditing } from "@tiptap/pm/tables";
+import { Fragment, Slice } from "@tiptap/pm/model";
+import { parseMarkdownDocumentWithTables } from "./markdown-table-paste";
+import { getNoteDirection } from "../note-direction";
 
 const newBlockId = createUuidV7Generator({
   nowMs: () => Date.now(),
   randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
 });
+
+function sameWraps(a: PageImageTextWrap[], b: PageImageTextWrap[]): boolean {
+  return a.length === b.length && a.every((item, index) => {
+    const other = b[index];
+    if (other === undefined) return false;
+
+    return item.id === other.id &&
+      item.side === other.side &&
+      item.position === other.position &&
+      item.width === other.width &&
+      item.height === other.height &&
+      item.shapeOutside === other.shapeOutside;
+  });
+}
+
+function createImageFlowExtension(wrapsRef: { current: PageImageTextWrap[] }) {
+  const pluginKey = new PluginKey("noteImageTextFlow");
+  const extension = Extension.create({
+    name: "noteImageTextFlow",
+    addProseMirrorPlugins() {
+      return [
+        new Plugin({
+          key: pluginKey,
+          props: {
+            decorations(state) {
+              const decorations = wrapsRef.current.map((wrap) =>
+                Decoration.widget(wrap.position ?? 0, () => {
+                  const spacer = document.createElement("span");
+                  spacer.className = "note-body__image-exclusion";
+                  spacer.setAttribute("aria-hidden", "true");
+                  spacer.style.display = "block";
+                  spacer.style.cssFloat = wrap.side;
+                  spacer.style.width = `${wrap.width}px`;
+                  spacer.style.height = `${wrap.height}px`;
+                  spacer.style.margin = "0";
+                  // Never beside an earlier section's float on the same side.
+                  spacer.style.clear = wrap.side;
+                  spacer.dataset.flowWrap = wrap.id;
+                  spacer.style.shapeOutside = wrap.shapeOutside;
+                  spacer.style.visibility = "hidden";
+                  spacer.style.pointerEvents = "none";
+                  spacer.style.userSelect = "none";
+                  return spacer;
+                }, {
+                  key: [
+                    wrap.id,
+                    wrap.side,
+                    wrap.position ?? 0,
+                    wrap.width,
+                    wrap.height,
+                    wrap.shapeOutside,
+                  ].join(":"),
+                  side: -1,
+                }),
+              );
+              return DecorationSet.create(state.doc, decorations);
+            },
+          },
+        }),
+      ];
+    },
+  });
+
+  return { extension, pluginKey };
+}
+
 
 const ItalicMark = Mark.create({
   name: "italic",
@@ -227,7 +298,7 @@ const Heading = TiptapNode.create({
   ],
   renderHTML: ({ node, HTMLAttributes }) => [
     "h" + String(node.attrs.level),
-    mergeAttributes(HTMLAttributes),
+    mergeAttributes(HTMLAttributes, { dir: "auto" }),
     0,
   ],
 });
@@ -238,13 +309,28 @@ const Blockquote = TiptapNode.create({
   content: "block+",
   defining: true,
   parseHTML: () => [{ tag: "blockquote" }],
-  renderHTML: ({ HTMLAttributes }) => ["blockquote", mergeAttributes(HTMLAttributes), 0],
+  renderHTML: ({ HTMLAttributes }) => [
+    "blockquote",
+    mergeAttributes(HTMLAttributes),
+    0,
+  ],
 });
 
 const ListItem = TiptapNode.create({
   name: "listItem",
   content: "paragraph block*",
   defining: true,
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => {
+        const view = this.editor.view;
+        const itemType = view.state.schema.nodes.listItem;
+        return itemType
+          ? splitListItem(itemType)(view.state, view.dispatch)
+          : false;
+      },
+    };
+  },
   parseHTML: () => [{ tag: "li:not([data-type='taskItem'])" }],
   renderHTML: ({ HTMLAttributes }) => ["li", mergeAttributes(HTMLAttributes), 0],
 });
@@ -288,6 +374,107 @@ const OrderedList = TiptapNode.create({
   ],
 });
 
+const TableRoles = Extension.create({
+  name: "tableRoles",
+  extendNodeSchema(extension) {
+    const roles: Record<string, string> = {
+      table: "table",
+      tableRow: "row",
+      tableCell: "cell",
+      tableHeader: "header",
+    };
+    const tableRole = roles[extension.name];
+    return tableRole ? { tableRole } : {};
+  },
+});
+
+const TableRow = TiptapNode.create({
+  name: "tableRow",
+  content: "(tableCell | tableHeader)+",
+  parseHTML: () => [{ tag: "tr" }],
+  renderHTML: ({ HTMLAttributes }) => ["tr", mergeAttributes(HTMLAttributes), 0],
+});
+
+function createTableCellExtension(
+  name: "tableCell" | "tableHeader",
+  tag: "td" | "th",
+  tableRole: "cell" | "header",
+) {
+  return TiptapNode.create({
+    name,
+    content: "block+",
+    isolating: true,
+    addAttributes() {
+      return {
+        colspan: {
+          default: 1,
+          parseHTML: (element) => Number(element.getAttribute("colspan")) || 1,
+          renderHTML: (attributes) => attributes.colspan > 1
+            ? { colspan: attributes.colspan }
+            : {},
+        },
+        rowspan: {
+          default: 1,
+          parseHTML: (element) => Number(element.getAttribute("rowspan")) || 1,
+          renderHTML: (attributes) => attributes.rowspan > 1
+            ? { rowspan: attributes.rowspan }
+            : {},
+        },
+        colwidth: {
+          default: null,
+          parseHTML: (element) => {
+            const raw = element.getAttribute("data-colwidth");
+            if (!raw) return null;
+            const widths = raw.split(",").map((value) => Number(value));
+            return widths.length > 0 && widths.every((width) => Number.isFinite(width) && width > 0)
+              ? widths
+              : null;
+          },
+          renderHTML: (attributes) => Array.isArray(attributes.colwidth) && attributes.colwidth.length > 0
+            ? { "data-colwidth": attributes.colwidth.join(",") }
+            : {},
+        },
+      };
+    },
+    parseHTML: () => [{ tag }],
+    renderHTML: ({ HTMLAttributes }) => [tag, mergeAttributes(HTMLAttributes), 0],
+  });
+}
+
+const TableCell = createTableCellExtension("tableCell", "td", "cell");
+const TableHeader = createTableCellExtension("tableHeader", "th", "header");
+
+const Table = TiptapNode.create({
+  name: "table",
+  group: "block",
+  content: "tableRow+",
+  isolating: true,
+  parseHTML: () => [{
+    tag: "table",
+    contentElement: (element) => element.querySelector("tbody") ?? element,
+  }],
+  renderHTML: ({ HTMLAttributes }) => [
+    "table",
+    mergeAttributes(HTMLAttributes, { class: "note-table" }),
+    ["tbody", 0],
+  ],
+  addProseMirrorPlugins() {
+    return [tableEditing()];
+  },
+  addKeyboardShortcuts() {
+    return {
+      Tab: () => {
+        const { state, view } = this.editor;
+        return goToNextCell(1)(state, view.dispatch);
+      },
+      "Shift-Tab": () => {
+        const { state, view } = this.editor;
+        return goToNextCell(-1)(state, view.dispatch);
+      },
+    };
+  },
+});
+
 const TASK_CHECK_STYLES = ["circle", "square", "check"] as const;
 type TaskCheckStyle = (typeof TASK_CHECK_STYLES)[number];
 
@@ -309,6 +496,7 @@ const TaskItem = TiptapNode.create({
     return {
       checked: {
         default: false,
+        keepOnSplit: false,
         parseHTML: (element) => element.getAttribute("data-checked") === "true",
         renderHTML: (attributes) => ({ "data-checked": String(Boolean(attributes.checked)) }),
       },
@@ -323,6 +511,41 @@ const TaskItem = TiptapNode.create({
             ? attributes.checkStyle
             : "circle",
         }),
+      },
+    };
+  },
+  addKeyboardShortcuts() {
+    return {
+      // TaskItem uses a custom NodeView and its own node type, so the standard
+      // ListItem Enter shortcut (which targets "listItem") cannot split it.
+      Enter: () => {
+        const view = this.editor.view;
+        const itemType = view.state.schema.nodes.taskItem;
+        if (!itemType) return false;
+
+        // ProseMirror's splitListItem copies the source item's attributes.
+        // For checklists, the new task must always start unchecked even when
+        // the item being split was already completed.
+        return splitListItem(itemType)(view.state, (transaction) => {
+          const $from = transaction.selection.$from;
+          let taskDepth = $from.depth;
+          while (taskDepth > 0 && $from.node(taskDepth).type !== itemType) {
+            taskDepth -= 1;
+          }
+
+          if (taskDepth > 0) {
+            const taskPosition = $from.before(taskDepth);
+            const splitItem = transaction.doc.nodeAt(taskPosition);
+            if (splitItem?.type === itemType) {
+              transaction.setNodeMarkup(taskPosition, itemType, {
+                ...splitItem.attrs,
+                checked: false,
+              });
+            }
+          }
+
+          view.dispatch(transaction);
+        });
       },
     };
   },
@@ -695,139 +918,6 @@ const TaskList = TiptapNode.create({
   ],
 });
 
-interface SearchHighlightDecorationMeta {
-  ranges: readonly SearchHighlightRange[];
-  activeIndex: number;
-}
-
-const searchHighlightPluginKey = new PluginKey<DecorationSet>("noteSearchHighlight");
-
-const SearchHighlight = Extension.create({
-  name: "searchHighlight",
-  addProseMirrorPlugins() {
-    return [
-      new Plugin<DecorationSet>({
-        key: searchHighlightPluginKey,
-        state: {
-          init: () => DecorationSet.empty,
-          apply(transaction, current) {
-            const highlight = transaction.getMeta(searchHighlightPluginKey) as
-              | SearchHighlightDecorationMeta
-              | undefined;
-            if (highlight) {
-              return DecorationSet.create(
-                transaction.doc,
-                highlight.ranges.map(({ from, to }, index) =>
-                  Decoration.inline(from, to, {
-                    class: index === highlight.activeIndex
-                      ? "note-search-highlight note-search-highlight--active"
-                      : "note-search-highlight",
-                  }),
-                ),
-              );
-            }
-            return current.map(transaction.mapping, transaction.doc);
-          },
-        },
-        props: {
-          decorations(state) {
-            return searchHighlightPluginKey.getState(state) ?? DecorationSet.empty;
-          },
-        },
-      }),
-    ];
-  },
-});
-
-type PaletteListName = "bulletList" | "orderedList" | "taskList";
-
-function getActivePaletteList(editor: Editor): PaletteListName | null {
-  const { $from } = editor.state.selection;
-  for (let depth = $from.depth; depth > 0; depth -= 1) {
-    const name = $from.node(depth).type.name;
-    if (name === "bulletList" || name === "orderedList" || name === "taskList") {
-      return name;
-    }
-  }
-  return null;
-}
-
-function togglePaletteList(editor: Editor, listName: PaletteListName) {
-  const activeList = getActivePaletteList(editor);
-  const activeItemName = activeList === "taskList" ? "taskItem" : "listItem";
-  const activeItemType = editor.state.schema.nodes[activeItemName];
-
-  if (activeList === listName) {
-    if (!activeItemType) return;
-    editor.chain().focus()
-      .command(({ state, dispatch }) => liftListItem(activeItemType)(state, dispatch))
-      .run();
-    return;
-  }
-
-  if (activeList && activeList !== "taskList" && listName !== "taskList") {
-    editor.chain().focus().command(({ state, dispatch }) => {
-      const targetType = state.schema.nodes[listName];
-      if (!targetType) return false;
-      const { $from } = state.selection;
-      for (let depth = $from.depth; depth > 0; depth -= 1) {
-        const node = $from.node(depth);
-        if (node.type.name !== activeList) continue;
-        if (dispatch) dispatch(state.tr.setNodeMarkup($from.before(depth), targetType, node.attrs));
-        return true;
-      }
-      return false;
-    }).run();
-    return;
-  }
-
-  if (activeList && activeItemType) {
-    const lifted = editor.chain().focus()
-      .command(({ state, dispatch }) => liftListItem(activeItemType)(state, dispatch))
-      .run();
-    if (!lifted) return;
-  }
-
-  editor.chain().focus().command(({ state, dispatch }) => {
-    const targetType = state.schema.nodes[listName];
-    return targetType ? wrapInList(targetType)(state, dispatch) : false;
-  }).run();
-}
-
-function togglePaletteDropCap(editor: Editor) {
-  const { $from } = editor.state.selection;
-  for (let depth = $from.depth; depth > 0; depth -= 1) {
-    const paragraph = $from.node(depth);
-    if (paragraph.type.name !== "paragraph") continue;
-
-    const paragraphStart = $from.before(depth);
-    const ranges: Array<{ from: number; to: number; active: boolean }> = [];
-    paragraph.descendants((node, offset) => {
-      if (ranges.length > 0 || !node.isText || !node.text) return;
-      const firstText = /\\S/u.exec(node.text);
-      if (!firstText) return;
-      const character = Array.from(node.text.slice(firstText.index))[0];
-      if (!character) return;
-      const from = paragraphStart + 1 + offset + firstText.index;
-      ranges.push({
-        from,
-        to: from + character.length,
-        active: node.marks.some((mark) => mark.type.name === "dropCap"),
-      });
-    });
-
-    const range = ranges[0];
-    if (!range) return;
-    const markType = editor.state.schema.marks.dropCap;
-    if (!markType) return;
-    const transaction = editor.state.tr;
-    if (range.active) transaction.removeMark(range.from, range.to, markType);
-    else transaction.addMark(range.from, range.to, markType.create());
-    editor.view.dispatch(transaction.scrollIntoView());
-    return;
-  }
-}
-
 const TextAlignment = Extension.create({
   name: "textAlignment",
   addGlobalAttributes() {
@@ -851,33 +941,41 @@ const TextAlignment = Extension.create({
 
 interface NoteEditorProps {
   initialDoc: PMNode;
+  direction: "rtl" | "ltr";
+  images: NotePageImage[];
+  pageRef: RefObject<HTMLDivElement | null>;
+  /** Re-measure when content above the editor changes its vertical position. */
+  layoutVersion: string;
   onChange: (doc: PMNode) => void;
   onEditorReady: (editor: Editor | null) => void;
-  searchHighlight: { query: string; requestId: number; activeIndex: number } | null;
-  onSearchMatchCountChange: (query: string, count: number) => void;
 }
 
 /**
  * The note body and its persisted Tiptap schema. Every block keeps a stable
  * UUIDv7 id; inline formatting is stored as ordinary ProseMirror marks/nodes.
  */
-export function NoteEditor({
-  initialDoc,
-  onChange,
-  onEditorReady,
-  searchHighlight,
-  onSearchMatchCountChange,
-}: NoteEditorProps) {
-  const editor = useEditor({
-    extensions: [
+export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersion, onChange, onEditorReady }: NoteEditorProps) {
+  const wrapsRef = useRef<PageImageTextWrap[]>([]);
+  const imagesRef = useRef(images);
+  const measureRef = useRef<() => void>(() => {});
+  imagesRef.current = images;
+  const { extension: imageFlowExtension, pluginKey } = useMemo(
+    () => createImageFlowExtension(wrapsRef),
+    [],
+  );
+  const extensions = useMemo(() => [
       MultiCursor,
-      SearchHighlight,
       Document,
       Paragraph.configure({ HTMLAttributes: { dir: "auto" } }),
       Heading,
       Blockquote,
       BulletList,
       OrderedList,
+      TableRoles,
+      Table,
+      TableRow,
+      TableCell,
+      TableHeader,
       ListItem,
       TaskList,
       TaskItem,
@@ -908,175 +1006,142 @@ export function NoteEditor({
           "taskList",
           "taskItem",
           "horizontalRule",
+          "table",
         ],
         attributeName: "id",
         generateID: () => newBlockId(),
       }),
-    ],
+      imageFlowExtension,
+    ], [imageFlowExtension]);
+
+  const editor = useEditor({
+    extensions,
     content: initialDoc,
     editorProps: {
-      attributes: { class: "note-body", spellcheck: "false", "aria-label": "Note body" },
-      handleKeyDown: (view, event) => {
-        if (
-          event.key === "/" &&
-          view.state.selection.empty &&
-          view.state.selection.$from.parent.isTextblock &&
-          view.state.selection.$from.parent.textContent.trim().length === 0
-        ) {
-          window.dispatchEvent(new CustomEvent("kos:open-command-palette"));
+      handlePaste: (view, event) => {
+        const markdown = event.clipboardData?.getData("text/plain") ?? "";
+        const content = parseMarkdownDocumentWithTables(markdown);
+        if (!content?.length) return false;
+
+        try {
+          const nodes = content.map((block) => view.state.schema.nodeFromJSON(block));
+          const pastedSlice = new Slice(Fragment.fromArray(nodes), 0, 0);
+          event.preventDefault();
+          view.dispatch(view.state.tr.replaceSelection(pastedSlice).scrollIntoView());
           return true;
+        } catch {
+          // Invalid or unsupported pasted content falls back to ProseMirror's
+          // normal clipboard parser rather than interrupting the paste.
+          return false;
         }
-        return false;
+      },
+      attributes: {
+        class: "note-body",
+        dir: direction,
+        spellcheck: "false",
+        "aria-label": "Note body",
       },
     },
-    onUpdate: ({ editor: ed }) => onChange(ed.getJSON() as PMNode),
+    onUpdate: ({ editor: ed }) => {
+      const doc = ed.getJSON() as PMNode;
+      // Update the editable root before the browser places the next caret.
+      // React's state/effect cycle is too late for the first character in a
+      // newly RTL note or paragraph.
+      ed.view.dom.setAttribute("dir", getNoteDirection(doc));
+      onChange(doc);
+    },
   });
 
   useEffect(() => {
-    if (!editor) return;
-    let singleMatchTimeout: number | undefined;
+    if (!editor || editor.isDestroyed) return;
+    // Keep ProseMirror's live DOM in sync when the note's first strong character changes.
+    editor.view.dom.setAttribute("dir", direction);
+  }, [editor, direction]);
 
-    const clearHighlights = () => {
-      if (singleMatchTimeout !== undefined) {
-        window.clearTimeout(singleMatchTimeout);
-        singleMatchTimeout = undefined;
-      }
-      if (!editor.isDestroyed) {
-        editor.view.dispatch(editor.state.tr.setMeta(searchHighlightPluginKey, {
-          ranges: [],
-          activeIndex: 0,
-        } satisfies SearchHighlightDecorationMeta));
-      }
-    };
+  useLayoutEffect(() => {
+    if (!editor || editor.isDestroyed) return;
 
-    const updateHighlights = () => {
-      if (singleMatchTimeout !== undefined) {
-        window.clearTimeout(singleMatchTimeout);
-        singleMatchTimeout = undefined;
-      }
-      if (!searchHighlight?.query.trim()) {
-        clearHighlights();
-        return;
-      }
+    const measure = () => {
+      const page = pageRef.current;
+      const textRoot = editor.view.dom;
+      if (!page || !textRoot.isConnected) return;
 
-      const ranges = findSearchHighlightRanges(editor.state.doc, searchHighlight.query);
-      onSearchMatchCountChange(searchHighlight.query, ranges.length);
-      const activeIndex = ranges.length > 0
-        ? Math.min(Math.max(searchHighlight.activeIndex, 0), ranges.length - 1)
-        : 0;
+      const pageRect = page.getBoundingClientRect();
+      const main = page.closest<HTMLElement>(".main");
+      const mainRect = main?.getBoundingClientRect();
+      const boundsInput = main && mainRect
+        ? {
+            pageLeft: pageRect.left,
+            pageWidth: page.clientWidth,
+            pageHeight: page.clientHeight,
+            mainLeft: mainRect.left,
+            mainClientLeft: main.clientLeft,
+            mainClientWidth: main.clientWidth,
+          }
+        : null;
 
-      editor.view.dispatch(editor.state.tr.setMeta(searchHighlightPluginKey, {
-        ranges,
-        activeIndex,
-      } satisfies SearchHighlightDecorationMeta));
-
-      if (ranges.length === 0) return;
-      const activeRange = ranges[activeIndex]!;
-      const startNode = editor.view.domAtPos(activeRange.from).node;
-      const target = startNode.nodeType === Node.ELEMENT_NODE
-        ? startNode as Element
-        : startNode.parentElement;
-      const activeHighlight = target?.closest(".note-search-highlight") ?? target;
-      activeHighlight?.scrollIntoView({
-        block: "center",
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      // Mirror PageImageElement's render-only X clamp. Using image.x here
+      // would make text flow ignore a frame that has moved to the visible edge
+      // on 760px/600px layouts and allow text to run behind that image.
+      const flowImages = imagesRef.current.map((image) => {
+        if (image.banner || !boundsInput) return image;
+        const renderedX = getRenderedPageImageX(
+          image.x,
+          image.width,
+          image.height,
+          boundsInput,
+        );
+        return renderedX === image.x ? image : { ...image, x: renderedX };
       });
-
-      // A single match is a brief confirmation; multiple matches remain
-      // available for navigation until the query changes or the panel closes.
-      if (ranges.length === 1) {
-        singleMatchTimeout = window.setTimeout(clearHighlights, 2400);
-      }
+      const apply = (next: PageImageTextWrap[]) => {
+        if (sameWraps(wrapsRef.current, next)) return;
+        wrapsRef.current = next;
+        editor.view.dispatch(editor.state.tr.setMeta(pluginKey, "refresh-image-wraps"));
+      };
+      // The layout steps temporarily shorten the note; keep the reader in place.
+      const scrollTop = main?.scrollTop;
+      layoutPageImageFlow(editor.view, flowImages, pageRect, apply);
+      if (main && scrollTop !== undefined) main.scrollTop = scrollTop;
     };
 
-    updateHighlights();
-    editor.on("update", updateHighlights);
+    measureRef.current = measure;
+    measure();
+
+    let pendingMeasureFrame: number | null = null;
+    const scheduleMeasure = () => {
+      if (pendingMeasureFrame !== null) return;
+      pendingMeasureFrame = window.requestAnimationFrame(() => {
+        pendingMeasureFrame = null;
+        measure();
+      });
+    };
+    const onTransaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+      if (transaction.docChanged) scheduleMeasure();
+    };
+    editor.on("transaction", onTransaction);
+
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(scheduleMeasure);
+    if (observer && pageRef.current) {
+      observer.observe(pageRef.current);
+      const main = pageRef.current.closest<HTMLElement>(".main");
+      if (main) observer.observe(main);
+    }
+    if (observer) observer.observe(editor.view.dom);
+    window.addEventListener("resize", scheduleMeasure);
+
     return () => {
-      editor.off("update", updateHighlights);
-      clearHighlights();
+      observer?.disconnect();
+      editor.off("transaction", onTransaction);
+      if (pendingMeasureFrame !== null) window.cancelAnimationFrame(pendingMeasureFrame);
+      window.removeEventListener("resize", scheduleMeasure);
+      measureRef.current = () => {};
     };
-  }, [
-    editor,
-    searchHighlight?.query,
-    searchHighlight?.requestId,
-    searchHighlight?.activeIndex,
-    onSearchMatchCountChange,
-  ]);
+  }, [editor, pageRef, layoutVersion, pluginKey]);
 
-  useEffect(() => {
-    if (!editor) return;
-    const runCommand = (event: Event) => {
-      const command = (event as CustomEvent<SoftwareCommandId>).detail;
-      const chain = editor.chain().focus();
-      switch (command) {
-        case "search":
-          return;
-        case "bold":
-          chain.toggleBold().run();
-          break;
-        case "italic":
-          chain.toggleMark("italic").run();
-          break;
-        case "underline":
-          chain.toggleMark("underline").run();
-          break;
-        case "strikethrough":
-          chain.toggleMark("strike").run();
-          break;
-        case "highlight":
-          chain.toggleMark("highlight", { color: "rgba(204, 169, 79, 0.38)" }).run();
-          break;
-        case "inline-code":
-          chain.toggleMark("code").run();
-          break;
-        case "heading-1":
-        case "heading-2":
-        case "heading-3":
-        case "heading-4":
-        case "heading-5":
-        case "heading-6": {
-          const level = Number(command.slice("heading-".length));
-          chain.setNode("heading", { level }).run();
-          break;
-        }
-        case "blockquote":
-          chain.toggleWrap("blockquote").run();
-          break;
-        case "bullet-list":
-          togglePaletteList(editor, "bulletList");
-          break;
-        case "numbered-list":
-          togglePaletteList(editor, "orderedList");
-          break;
-        case "checklist":
-          togglePaletteList(editor, "taskList");
-          break;
-        case "align-left":
-        case "align-center":
-        case "align-right":
-        case "align-justify": {
-          const textAlign = command.slice("align-".length);
-          const nodeName = editor.isActive("heading") ? "heading" : "paragraph";
-          chain.updateAttributes(nodeName, { textAlign }).run();
-          break;
-        }
-        case "drop-cap":
-          togglePaletteDropCap(editor);
-          break;
-        case "undo":
-          chain.undo().run();
-          break;
-        case "redo":
-          chain.redo().run();
-          break;
-        case "divider":
-          chain.setHorizontalRule().run();
-          break;
-      }
-    };
-    window.addEventListener("kos:editor-command", runCommand);
-    return () => window.removeEventListener("kos:editor-command", runCommand);
-  }, [editor]);
+  // Recalculate when image geometry changes, without recreating the observer.
+  useLayoutEffect(() => {
+    measureRef.current();
+  }, [images]);
 
   useEffect(() => {
     onEditorReady(editor);

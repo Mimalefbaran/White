@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Session } from "electron";
 import { AllowlistPolicy, denyAllPolicy } from "@kos/adapters-desktop";
-import { installBrowserEgressGateway, installEgressGateway, type AuditEntry } from "./egress-gateway";
+import { installEgressGateway, type AuditEntry } from "./egress-gateway";
 
 type Handler = (details: { url: string }, cb: (r: { cancel?: boolean }) => void) => void;
 
@@ -72,24 +72,5 @@ describe("egress gateway (Day-One Contract #9)", () => {
     let prevented = false;
     s.listeners["will-download"]!({ preventDefault: () => { prevented = true; } });
     expect(prevented).toBe(true);
-  });
-});
-
-
-describe("isolated browser egress gateway", () => {
-  it("allows HTTP(S), local page data and blobs, but rejects other protocols", async () => {
-    const { s, session } = fakeSession();
-    const audit: AuditEntry[] = [];
-    installBrowserEgressGateway(session, { record: (entry) => audit.push(entry) });
-
-    expect(await request(s, "https://example.com/page")).toEqual({ cancel: false });
-    expect(await request(s, "http://example.com/image.png")).toEqual({ cancel: false });
-    expect(await request(s, "wss://example.com/socket")).toEqual({ cancel: false });
-    expect(await request(s, "ws://example.com/socket")).toEqual({ cancel: false });
-    expect(await request(s, "data:image/svg+xml,<svg/>")).toEqual({});
-    expect(await request(s, "blob:https://example.com/id")).toEqual({});
-    expect(await request(s, "file:///etc/passwd")).toEqual({ cancel: true });
-    expect(await request(s, "javascript:alert(1)")).toEqual({ cancel: true });
-    expect(audit.map((entry) => entry.allowed)).toEqual([true, true, true, true, false, false]);
   });
 });

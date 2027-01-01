@@ -1,20 +1,10 @@
-import type { PMNode } from "@kos/domain";
+import type { NoteBanner, NotePageImage, PMNode } from "@kos/domain";
 
 /** IPC contract between the renderer (UI) and the core process. */
 export const IPC = {
   openNote: "kos:note:open",
   saveNote: "kos:note:save",
   paste: "kos:edit:paste",
-  searchNotes: "kos:note:search",
-  browserNavigate: "kos:browser:navigate",
-  browserBack: "kos:browser:back",
-  browserForward: "kos:browser:forward",
-  browserReload: "kos:browser:reload",
-  browserStop: "kos:browser:stop",
-  browserSetBounds: "kos:browser:set-bounds",
-  browserHide: "kos:browser:hide",
-  browserGetState: "kos:browser:get-state",
-  browserState: "kos:browser:state",
   securityStatus: "kos:security:status",
   securityContinueWithoutPassphrase: "kos:security:continue-without-passphrase",
   securitySetup: "kos:security:setup",
@@ -43,36 +33,17 @@ export interface NoteDto {
   id: string;
   title: string;
   doc: PMNode;
-}
-
-export interface SearchNoteDto {
-  id: string;
-  title: string;
-  excerpt: string;
-  matchCount: number;
-  updatedHlc: string;
-}
-
-export interface BrowserBounds {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export interface BrowserState {
-  url: string;
-  title: string;
-  loading: boolean;
-  canGoBack: boolean;
-  canGoForward: boolean;
-  error: string | null;
+  images?: NotePageImage[];
+  /** Legacy cover field returned only while old notes are being migrated. */
+  banner?: NoteBanner;
 }
 
 export interface SaveNoteRequest {
   id: string;
   title: string;
   doc: PMNode;
+  images?: NotePageImage[];
+  banner?: NoteBanner;
 }
 
 export interface SaveNoteResponse {
@@ -113,21 +84,10 @@ export interface BackupRestoreResponse {
 
 /** What the preload script exposes as window.kos. */
 export interface KosBridge {
-  openNote(id?: string): Promise<NoteDto>;
-  saveNote(request: SaveNoteRequest): Promise<SaveNoteResponse>;
+  /** Pastes into the focused field. The renderer is never granted clipboard access. */
   paste(plainText: boolean): Promise<void>;
-  searchNotes(query: string): Promise<SearchNoteDto[]>;
-  browser: {
-    navigate(input: string): Promise<void>;
-    back(): void;
-    forward(): void;
-    reload(): void;
-    stop(): void;
-    setBounds(bounds: BrowserBounds): void;
-    hide(): void;
-    getState(): Promise<BrowserState>;
-    onStateChange(handler: (state: BrowserState) => void): () => void;
-  };
+  openNote(): Promise<NoteDto>;
+  saveNote(request: SaveNoteRequest): Promise<SaveNoteResponse>;
   security: {
     getStatus(): Promise<SecurityStatus>;
     continueWithoutPassphrase(): Promise<void>;

@@ -1,7 +1,7 @@
 import { CalendarDays, CircleHelp, EllipsisVertical, Settings, Settings2, SquarePen } from "lucide-react";
 import { Glyph } from "./Glyph";
 
-export function LeftRail({ onSettings }: { onSettings?: () => void } = {}) {
+export function LeftRail({ onSettings }: { onSettings: () => void }) {
   return (
     <nav className="rail rail--left" aria-label="Workspace">
       <button type="button" className="icon-btn rail__btn" aria-label="Customize">

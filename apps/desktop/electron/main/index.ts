@@ -1,20 +1,18 @@
-import { app, BrowserWindow, ipcMain, session, shell, type IpcMainEvent, type Session } from "electron";
+import { app, BrowserWindow, ipcMain, session, shell } from "electron";
+import type { IpcMainEvent } from "electron";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { AllowlistPolicy, SqliteStorage, createSystemIdPort, systemClock, type AllowRule } from "@kos/adapters-desktop";
 import { createCore, type Core } from "@kos/core";
 import { IPC } from "../../src/shared/ipc";
-import { fileAuditSink, installBrowserEgressGateway, installEgressGateway } from "./egress-gateway";
+import { fileAuditSink, installEgressGateway } from "./egress-gateway";
 import { registerNoteIpc } from "./note-ipc";
 import { registerSecurityIpc } from "./security-ipc";
 import { normalizeExternalUrl } from "./external-url";
-import { registerBrowserIpc } from "./browser-ipc";
-import { SearchBrowserView } from "./browser-view";
-import { normalizeBrowserUrl } from "./browser-url";
 
 const APP_NAME = "AI Knowledge OS";
 const WINDOW_BACKGROUND = "#030303";
-const FLUSH_TIMEOUT_MS = 2000;
+const FLUSH_TIMEOUT_MS = 5000;
 
 function openAllowedExternalUrl(rawUrl: string): void {
   const safeUrl = normalizeExternalUrl(rawUrl);
@@ -38,19 +36,17 @@ const devServerUrl = process.env["ELECTRON_RENDERER_URL"];
 let mainWindow: BrowserWindow | undefined;
 let storage: SqliteStorage | undefined;
 let core: Core | undefined;
-let browserSession: Session | undefined;
-let browserView: SearchBrowserView | undefined;
 let activeDatabaseKey: Buffer | undefined;
 
 const workspaceDir = join(app.getPath("userData"), "workspace");
 
-function activateWorkspace(databaseKey?: Buffer): void {
+function activateWorkspace(rawDatabaseKey?: Buffer): void {
   if (core) return;
   mkdirSync(join(workspaceDir, "snapshots"), { recursive: true, mode: 0o700 });
   const nextStorage = SqliteStorage.open({
     path: join(workspaceDir, "core.db"),
     snapshotDir: join(workspaceDir, "snapshots"),
-    ...(databaseKey ? { encryptionKey: databaseKey } : {}),
+    ...(rawDatabaseKey ? { encryptionKey: rawDatabaseKey } : {}),
   });
   try {
     const nextCore = createCore({
@@ -62,7 +58,7 @@ function activateWorkspace(databaseKey?: Buffer): void {
     storage = nextStorage;
     core = nextCore;
     activeDatabaseKey?.fill(0);
-    activeDatabaseKey = databaseKey ? Buffer.from(databaseKey) : undefined;
+    activeDatabaseKey = rawDatabaseKey ? Buffer.from(rawDatabaseKey) : undefined;
   } catch (error) {
     nextStorage.close();
     throw error;
@@ -82,7 +78,6 @@ function deactivateWorkspace(): void {
   core = undefined;
   ipcMain.removeHandler(IPC.openNote);
   ipcMain.removeHandler(IPC.saveNote);
-  ipcMain.removeHandler(IPC.searchNotes);
   try {
     currentStorage?.close();
   } finally {
@@ -156,16 +151,13 @@ function installNetworkLockdown(): void {
 
   app.on("web-contents-created", (_event, contents) => {
     contents.setWindowOpenHandler(({ url }) => {
-      if (browserView?.owns(contents)) browserView.openFromPage(url);
-      else openAllowedExternalUrl(url);
+      // Renderer-created windows remain blocked. Explicit, validated links are
+      // handed to the operating system's default application instead.
+      openAllowedExternalUrl(url);
       return { action: "deny" };
     });
     contents.on("will-attach-webview", (e) => e.preventDefault());
     contents.on("will-navigate", (e, url) => {
-      if (browserView?.owns(contents)) {
-        if (!normalizeBrowserUrl(url)) e.preventDefault();
-        return;
-      }
       const own = devServerUrl ? url.startsWith(devServerUrl) : url.startsWith("file://");
       if (!own) e.preventDefault();
     });
@@ -191,11 +183,9 @@ function createWindow(): void {
     },
   });
   mainWindow = win;
-  if (!browserSession) throw new Error("Browser session is not ready");
-  browserView = new SearchBrowserView(win, browserSession);
   win.once("ready-to-show", () => win.show());
 
-  // Save a pending edit before the window goes away.
+  // Save any pending edit before the window goes away.
   let closing = false;
   win.on("close", (event) => {
     if (closing) return;
@@ -210,8 +200,6 @@ function createWindow(): void {
       .finally(() => win.close());
   });
   win.on("closed", () => {
-    browserView?.destroy();
-    browserView = undefined;
     mainWindow = undefined;
   });
 
@@ -228,16 +216,6 @@ app.on("second-instance", () => {
 
 void app.whenReady().then(() => {
   installNetworkLockdown();
-  browserSession = session.fromPartition("persist:kos-web-browser");
-  installBrowserEgressGateway(
-    browserSession,
-    fileAuditSink(join(app.getPath("userData"), "browser-egress-audit.log")),
-  );
-  registerBrowserIpc(
-    () => browserView,
-    () => mainWindow?.webContents,
-    () => Boolean(core),
-  );
   mkdirSync(workspaceDir, { recursive: true, mode: 0o700 });
   ipcMain.handle(IPC.paste, (event, plainText: unknown) => {
     const contents = mainWindow?.webContents;
@@ -270,4 +248,8 @@ app.on("window-all-closed", () => {
 
 app.on("will-quit", () => {
   storage?.close();
+  storage = undefined;
+  core = undefined;
+  activeDatabaseKey?.fill(0);
+  activeDatabaseKey = undefined;
 });
