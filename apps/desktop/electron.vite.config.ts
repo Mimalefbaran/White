@@ -15,7 +15,7 @@ function contentSecurityPolicy(): Plugin {
     transformIndexHtml(html, ctx) {
       const dev = Boolean(ctx.server);
       const policy = dev
-        ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ws://localhost:* http://localhost:*; object-src 'none'; base-uri 'none'"
+        ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ws://localhost:* http://localhost:* ws://127.0.0.1:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'"
         : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'";
       return html.replace("<head>", `<head>\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`);
     },
@@ -39,6 +39,12 @@ export default defineConfig({
   },
   renderer: {
     root: resolve(__dirname, "src/renderer"),
+    server: {
+      host: "127.0.0.1",
+      port: 5173,
+      strictPort: true,
+      hmr: { host: "127.0.0.1", protocol: "ws", clientPort: 5173 },
+    },
     plugins: [react(), contentSecurityPolicy()],
     build: {
       rollupOptions: { input: { index: resolve(__dirname, "src/renderer/index.html") } },
