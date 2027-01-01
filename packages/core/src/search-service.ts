@@ -2,6 +2,8 @@ import {
   buildFtsMatchQuery,
   extractNoteSearchContent,
   extractSearchKeywords,
+  MAX_RECENT_SEARCHES,
+  MAX_SEARCH_QUERY_LENGTH,
   normalizeSearchText,
 } from "@kos/domain/search";
 import { parseNoteBody } from "@kos/domain";
@@ -57,8 +59,29 @@ export class SearchService {
   }
 
   searchNotes(query: string, limit = DEFAULT_SEARCH_LIMIT): SearchHit[] {
-    if (typeof query !== "string" || query.length > 256 || !buildFtsMatchQuery(query)) return [];
+    if (typeof query !== "string" || query.length > MAX_SEARCH_QUERY_LENGTH || !buildFtsMatchQuery(query)) return [];
     return this.ctx.searchIndex.searchNotes(query, limit);
+  }
+
+  /** Returns this device's recent searches from the encrypted local database. */
+  getRecentSearches(): string[] {
+    return this.ctx.searchIndex.getRecentSearches();
+  }
+
+  /** Replaces local history with normalized, bounded, de-duplicated user queries. */
+  replaceRecentSearches(queries: readonly string[]): void {
+    const recent: string[] = [];
+    const seen = new Set<string>();
+    for (const rawQuery of queries) {
+      if (typeof rawQuery !== "string") continue;
+      const query = rawQuery.trim().replace(/\\s+/gu, " ").slice(0, MAX_SEARCH_QUERY_LENGTH);
+      const normalized = normalizeSearchText(query);
+      if (!query || !normalized || seen.has(normalized)) continue;
+      seen.add(normalized);
+      recent.push(query);
+      if (recent.length >= MAX_RECENT_SEARCHES) break;
+    }
+    this.ctx.searchIndex.replaceRecentSearches(recent);
   }
 
   private documentFor(itemId: string): SearchDocument | undefined {
