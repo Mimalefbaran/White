@@ -43,7 +43,7 @@ export default defineConfig({
       host: "127.0.0.1",
       port: 5173,
       strictPort: true,
-      hmr: { host: "127.0.0.1", protocol: "ws", clientPort: 5173 },
+      ws: { host: "127.0.0.1", protocol: "ws", clientPort: 5173 },
     },
     plugins: [react(), contentSecurityPolicy()],
     build: {
