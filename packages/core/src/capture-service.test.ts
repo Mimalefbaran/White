@@ -40,6 +40,33 @@ describe("CaptureService", () => {
     expect(events[0]!.workspaceId).toBe(core.workspaceId);
   });
 
+  it("lists live note summaries without resolving image blobs", () => {
+    const { core, storage } = openReplica();
+    const image: NotePageImage = {
+      id: "summary-image",
+      src: "data:image/webp;base64,AA==",
+      alt: "summary.webp",
+      x: 0,
+      y: 0,
+      width: 160,
+      height: 90,
+    };
+    const first = core.capture.createNote({ title: "First note", doc: doc("first"), images: [image] });
+    const second = core.capture.createNote({ title: "Second note", doc: doc("second") });
+    const getBlob = vi.spyOn(storage, "getBlob");
+
+    expect(core.capture.listNoteSummaries()).toEqual([
+      { id: first.id, title: "First note", updatedHlc: first.updatedHlc },
+      { id: second.id, title: "Second note", updatedHlc: second.updatedHlc },
+    ]);
+    expect(getBlob).not.toHaveBeenCalled();
+
+    core.capture.deleteNote(first.id);
+    expect(core.capture.listNoteSummaries()).toEqual([
+      { id: second.id, title: "Second note", updatedHlc: second.updatedHlc },
+    ]);
+  });
+
   it("assigns stable block ids and keeps them across saves", () => {
     const { core } = openReplica();
     const n = core.capture.createNote({ title: "T", doc: doc("a") });
@@ -258,6 +285,35 @@ describe("CaptureService", () => {
     expect(() => core.capture.createNote({ title: "T", doc: doc("a"), banner: { layout: "invalid" } as unknown as NoteBanner })).toThrow(/banner/);
     expect(() => core.capture.saveNote("01900000-0000-7000-8000-000000000001", { title: "T", doc: doc("a") })).toThrow(/not found/);
     expect(core.capture.getNote("nope")).toBeUndefined();
+  });
+
+  it("records soft deletion as a replayable tombstone and makes repeated deletes idempotent", () => {
+    const { core, storage } = openReplica();
+    const note = core.capture.createNote({ title: "To delete", doc: doc("keep history") });
+
+    expect(core.capture.deleteNote(note.id)).toBe(true);
+    const deleted = storage.getItem(note.id)!;
+    expect(deleted.deletedHlc).toBe(storage.maxHlc());
+    expect(core.capture.getNote(note.id)).toBeUndefined();
+    expect(core.capture.listNoteIds()).toEqual([]);
+    expect(core.capture.deleteNote(note.id)).toBe(false);
+    expect(storage.readEvents(0).map((event) => event.type)).toEqual(["item.created", "item.deleted"]);
+    expect(storage.listVersions(note.id)).toHaveLength(1);
+    expect(fold(storage.readEvents(0)).items[note.id]!.deletedHlc).toBe(deleted.deletedHlc);
+    expect(() => core.capture.saveNote(note.id, { title: "resurrect", doc: doc("no") })).toThrow(/deleted/);
+    expect(core.capture.listTrashNotes()).toEqual([{ id: note.id, title: "To delete", deletedHlc: deleted.deletedHlc! }]);
+
+    expect(core.capture.restoreNote(note.id)).toBe(true);
+    const restored = storage.getItem(note.id)!;
+    expect(restored.deletedHlc).toBeNull();
+    expect(restored.lifecycleHlc).toBe(storage.maxHlc());
+    expect(core.capture.getNote(note.id)?.title).toBe("To delete");
+    expect(core.capture.listTrashNotes()).toEqual([]);
+    expect(core.capture.restoreNote(note.id)).toBe(false);
+    expect(storage.readEvents(0).map((event) => event.type)).toEqual([
+      "item.created", "item.deleted", "item.restored",
+    ]);
+    expect(fold(storage.readEvents(0)).items[note.id]!.deletedHlc).toBeNull();
   });
 
   it("lists live notes oldest first", () => {

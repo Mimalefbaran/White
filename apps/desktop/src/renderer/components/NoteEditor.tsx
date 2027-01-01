@@ -27,6 +27,7 @@ import { goToNextCell, tableEditing } from "@tiptap/pm/tables";
 import { Fragment, Slice } from "@tiptap/pm/model";
 import { parseMarkdownDocumentWithTables } from "./markdown-table-paste";
 import { getNoteDirection } from "../note-direction";
+import { getExternalUrlForModifiedClick, isExternalLinkHref } from "../external-link";
 
 const newBlockId = createUuidV7Generator({
   nowMs: () => Date.now(),
@@ -232,7 +233,6 @@ const LinkMark = Mark.create({
     "a",
     mergeAttributes(HTMLAttributes, {
       class: "note-link",
-      target: "_blank",
       rel: "noopener noreferrer",
     }),
     0,
@@ -948,13 +948,14 @@ interface NoteEditorProps {
   layoutVersion: string;
   onChange: (doc: PMNode) => void;
   onEditorReady: (editor: Editor | null) => void;
+  editable?: boolean;
 }
 
 /**
  * The note body and its persisted Tiptap schema. Every block keeps a stable
  * UUIDv7 id; inline formatting is stored as ordinary ProseMirror marks/nodes.
  */
-export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersion, onChange, onEditorReady }: NoteEditorProps) {
+export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersion, onChange, onEditorReady, editable = true }: NoteEditorProps) {
   const wrapsRef = useRef<PageImageTextWrap[]>([]);
   const imagesRef = useRef(images);
   const measureRef = useRef<() => void>(() => {});
@@ -1017,7 +1018,33 @@ export function NoteEditor({ initialDoc, direction, images, pageRef, layoutVersi
   const editor = useEditor({
     extensions,
     content: initialDoc,
+    editable,
     editorProps: {
+      handleClick: (_view, _position, event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return false;
+        const anchor = target.closest<HTMLAnchorElement>("a[href]");
+        if (!anchor) return false;
+
+        const href = anchor.getAttribute("href");
+        const currentUrl = window.location.href;
+        if (!isExternalLinkHref(href, currentUrl)) return false;
+
+        // A normal click must never navigate away from the note. A modified
+        // click is the only path that may ask the main process to open a link.
+        event.preventDefault();
+        const externalUrl = getExternalUrlForModifiedClick(
+          href,
+          event.ctrlKey || event.metaKey,
+          currentUrl,
+        );
+        if (!externalUrl) return true;
+
+        void window.kos.openExternalUrl(externalUrl).catch((error: unknown) => {
+          console.error("[external-link] Could not open link:", error);
+        });
+        return true;
+      },
       handlePaste: (view, event) => {
         const markdown = event.clipboardData?.getData("text/plain") ?? "";
         const content = parseMarkdownDocumentWithTables(markdown);

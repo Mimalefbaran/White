@@ -1,0 +1,91 @@
+import { Command, Search } from "lucide-react";
+import type { SearchNoteResult } from "./SearchPanel";
+import type { SearchFilter } from "./SearchPanel";
+import { SearchPanel } from "./SearchPanel";
+import { Glyph } from "./Glyph";
+
+interface FullScreenSearchProps {
+  query: string;
+  results: readonly SearchNoteResult[];
+  activeFilter: SearchFilter;
+  selectedResultId: string;
+  loading: boolean;
+  error: string | null;
+  onQueryChange: (query: string) => void;
+  onFilterChange: (filter: SearchFilter) => void;
+  onOpenResult: (id: string) => void;
+  recentSearches: readonly string[];
+  onSelectRecentSearch: (query: string) => void;
+  onClearRecentSearches: () => void;
+  onRemoveRecentSearch: (query: string) => void;
+  matchCount: number;
+  activeMatchIndex: number;
+  onNavigateMatch: (direction: -1 | 1) => void;
+}
+
+/** Docked note search, shown beside the active workspace. */
+export function FullScreenSearch({
+  query,
+  results,
+  activeFilter,
+  selectedResultId,
+  loading,
+  error,
+  onQueryChange,
+  onFilterChange,
+  onOpenResult,
+  recentSearches,
+  onSelectRecentSearch,
+  onClearRecentSearches,
+  onRemoveRecentSearch,
+  matchCount,
+  activeMatchIndex,
+  onNavigateMatch,
+}: FullScreenSearchProps) {
+  return (
+    <section className="search-fullscreen" role="region" aria-label="Search notes" data-testid="search-dialog">
+      <header className="search-fullscreen__header">
+        <span className="search-fullscreen__search-icon" aria-hidden="true">
+          <Glyph icon={Search} size={19} />
+        </span>
+        <label className="search-fullscreen__field">
+          <input
+            type="search"
+            role="searchbox"
+            className="search-fullscreen__input"
+            dir="auto"
+            value={query}
+            onChange={(event) => onQueryChange(event.target.value)}
+            placeholder="Search"
+            aria-label="Search notes"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={200}
+            autoFocus
+          />
+        </label>
+        <span className="search-fullscreen__hint" aria-hidden="true"><Glyph icon={Command} size={18} /></span>
+      </header>
+      <main className="search-fullscreen__body">
+        <SearchPanel
+          query={query}
+          results={results}
+          activeFilter={activeFilter}
+          selectedResultId={selectedResultId}
+          loading={loading}
+          error={error}
+          onFilterChange={onFilterChange}
+          onOpenResult={onOpenResult}
+          recentSearches={recentSearches}
+          onSelectRecentSearch={onSelectRecentSearch}
+          onClearRecentSearches={onClearRecentSearches}
+          onRemoveRecentSearch={onRemoveRecentSearch}
+          matchCount={matchCount}
+          activeMatchIndex={activeMatchIndex}
+          onNavigateMatch={onNavigateMatch}
+          presentation="fullscreen"
+        />
+      </main>
+    </section>
+  );
+}

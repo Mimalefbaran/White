@@ -15,13 +15,21 @@ import {
   type NotePageImageCrop,
 } from "@kos/domain";
 import { createPortal } from "react-dom";
-import { calculatePageImageBounds, clampPageImageX, type PageImageBounds } from "./page-image-bounds";
+import { calculatePageImageBounds, clampPageImageX, type PageImageBounds } from "./page-image-bounds.js";
 import { calculateCropImageLayout, calculateCropPanLimits, normalizeImageCrop } from "./page-image-crop";
+import { getMaxPageImageBorderRadius, normalizePageImageBorderRadius } from "./page-image-radius";
 
 type ResizeHandle =
   | "top" | "right" | "bottom" | "left"
   | "top-left" | "top-right" | "bottom-right" | "bottom-left";
-type DragKind = "move" | "crop" | "locked" | ResizeHandle
+type RadiusHandle = "top-left" | "top-right" | "bottom-right" | "bottom-left";
+const RADIUS_PROPERTY: Record<RadiusHandle, "topLeft" | "topRight" | "bottomRight" | "bottomLeft"> = {
+  "top-left": "topLeft",
+  "top-right": "topRight",
+  "bottom-right": "bottomRight",
+  "bottom-left": "bottomLeft",
+};
+type DragKind = "move" | "crop" | "locked" | ResizeHandle | `radius-${RadiusHandle}`
   | "banner-horizontal" | "banner-vertical-left" | "banner-vertical-right";
 
 interface PointerOrigin {
@@ -50,6 +58,7 @@ interface PageImageElementProps {
   onDuplicate: () => void;
   onCopy: () => void;
   onPaste: () => void;
+  onReplace: (file: File) => void;
   onBannerAction: (banner: NotePageImage["banner"] | null) => void;
   onMoveStart?: (imageId: string) => void;
   onMovePosition?: (imageId: string, clientX: number, clientY: number) => void;
@@ -135,6 +144,7 @@ export function PageImageElement({
   onDuplicate,
   onCopy,
   onPaste,
+  onReplace,
   onBannerAction,
   onMoveStart,
   onMovePosition,
@@ -142,7 +152,9 @@ export function PageImageElement({
   onMoveCancel,
 }: PageImageElementProps) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const replaceInputRef = useRef<HTMLInputElement>(null);
   const pointerOrigin = useRef<PointerOrigin | null>(null);
+  const radiusPointerCleanup = useRef<(() => void) | null>(null);
   const [dragging, setDragging] = useState(false);
   const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
   const [failedImageSource, setFailedImageSource] = useState<string | null>(null);
@@ -169,6 +181,14 @@ export function PageImageElement({
   const crop = normalizeImageCrop(image.crop ?? DEFAULT_CROP);
   const frameWidth = frameSize.width || image.width;
   const frameHeight = frameSize.height || image.height;
+  const cornerRadii = normalizePageImageBorderRadius(image.borderRadius, image.width, image.height);
+  const maximumCornerRadius = getMaxPageImageBorderRadius(image.width, image.height);
+  const borderRadiusCss = `${cornerRadii.topLeft}px ${cornerRadii.topRight}px ${cornerRadii.bottomRight}px ${cornerRadii.bottomLeft}px`;
+
+  useEffect(() => () => {
+    radiusPointerCleanup.current?.();
+    radiusPointerCleanup.current = null;
+  }, []);
 
   useEffect(() => {
     const element = rootRef.current;
@@ -226,13 +246,17 @@ export function PageImageElement({
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
     const resizeHandle = target.closest<HTMLElement>("[data-resize]")?.dataset.resize as ResizeHandle | undefined;
+    const radiusTarget = target.closest<HTMLElement>("[data-radius]");
+    const radiusHandle = radiusTarget?.dataset.radius as RadiusHandle | undefined;
     const bannerResizeTarget = target.closest<HTMLElement>("[data-banner-resize]");
     const bannerResize = bannerResizeTarget?.dataset.bannerResize;
     const kind: DragKind = image.locked
       ? "locked"
-      : cropping
-        ? "crop"
-        : image.banner
+      : radiusHandle
+        ? `radius-${radiusHandle}`
+        : cropping
+          ? "crop"
+          : image.banner
         ? bannerResize === "horizontal"
           ? "banner-horizontal"
           : bannerResize === "vertical-left"
@@ -246,10 +270,11 @@ export function PageImageElement({
     event.stopPropagation();
     onSelect();
     if (bannerResizeTarget) bannerResizeTarget.focus();
+    else if (radiusTarget) radiusTarget.focus();
     else event.currentTarget.focus();
     if (kind === "locked") return;
 
-    const bounds = kind === "crop" || kind.startsWith("banner-")
+    const bounds = kind === "crop" || kind.startsWith("banner-") || kind.startsWith("radius-")
       ? null
       : getImageBounds(event.currentTarget, image);
     const startImage: NotePageImage = {
@@ -266,7 +291,6 @@ export function PageImageElement({
       pan = calculateCropPanLimits(frameWidth, frameHeight, naturalWidth, naturalHeight, crop.zoom);
     }
 
-    event.currentTarget.setPointerCapture(event.pointerId);
     pointerOrigin.current = {
       pointerId: event.pointerId,
       kind,
@@ -279,6 +303,56 @@ export function PageImageElement({
       moveNotified: false,
     };
     setDragging(true);
+
+    if (kind.startsWith("radius-")) {
+      // Radius drags track on window rather than relying on pointer capture
+      // across a nested button and its image-frame parent.
+      const pointerId = event.pointerId;
+      const onMove = (pointerEvent: globalThis.PointerEvent) => {
+        const origin = pointerOrigin.current;
+        if (!origin || origin.pointerId !== pointerId || !origin.kind.startsWith("radius-")) return;
+        const corner = origin.kind.slice("radius-".length) as RadiusHandle;
+        const property = RADIUS_PROPERTY[corner];
+        const radii = normalizePageImageBorderRadius(origin.image.borderRadius, origin.image.width, origin.image.height);
+        const dx = pointerEvent.clientX - origin.clientX;
+        const dy = pointerEvent.clientY - origin.clientY;
+        const inwardX = corner.endsWith("left") ? dx : -dx;
+        const inwardY = corner.startsWith("top") ? dy : -dy;
+        const nextRadius = Math.round(clamp(
+          radii[property] + (inwardX + inwardY) / 2,
+          0,
+          getMaxPageImageBorderRadius(origin.image.width, origin.image.height),
+        ));
+        onChange({ ...origin.image, borderRadius: { ...radii, [property]: nextRadius } });
+      };
+      const cleanup = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onCancel);
+        if (radiusPointerCleanup.current === cleanup) radiusPointerCleanup.current = null;
+      };
+      const onUp = (pointerEvent: globalThis.PointerEvent) => {
+        if (pointerEvent.pointerId !== pointerId) return;
+        cleanup();
+        pointerOrigin.current = null;
+        setDragging(false);
+      };
+      const onCancel = (pointerEvent: globalThis.PointerEvent) => {
+        if (pointerEvent.pointerId !== pointerId) return;
+        const origin = pointerOrigin.current;
+        cleanup();
+        pointerOrigin.current = null;
+        setDragging(false);
+        if (origin) onChange(origin.image);
+      };
+      radiusPointerCleanup.current?.();
+      radiusPointerCleanup.current = cleanup;
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onCancel);
+    } else {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
   };
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
@@ -355,6 +429,8 @@ export function PageImageElement({
       });
       return;
     }
+
+    if (origin.kind.startsWith("radius-")) return;
 
     const handle = origin.kind;
     const isCorner = handle.includes("-");
@@ -437,14 +513,14 @@ export function PageImageElement({
     pointerOrigin.current = null;
     setDragging(false);
     if (origin.kind === "move" && origin.moveNotified) onMoveCancel?.(origin.image.id);
-    else if (origin.kind.startsWith("banner-")) onChange(origin.image);
+    else if (origin.kind.startsWith("banner-") || origin.kind.startsWith("radius-")) onChange(origin.image);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
   };
 
   const handleDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
-    if (image.locked || (event.target as HTMLElement).closest("[data-resize], [data-banner-resize]")) {
+    if (image.locked || (event.target as HTMLElement).closest("[data-resize], [data-radius], [data-banner-resize]")) {
       event.preventDefault();
       event.stopPropagation();
       return;
@@ -732,6 +808,26 @@ export function PageImageElement({
       return;
     }
 
+    const radiusHandle = target.closest<HTMLElement>("[data-radius]")?.dataset.radius as RadiusHandle | undefined;
+    if (radiusHandle && !image.locked) {
+      const radii = normalizePageImageBorderRadius(image.borderRadius, image.width, image.height);
+      const property = RADIUS_PROPERTY[radiusHandle];
+      const step = event.shiftKey ? 32 : 8;
+      let nextRadius = radii[property];
+      if (event.key === "Home") nextRadius = 0;
+      else if (event.key === "End") nextRadius = getMaxPageImageBorderRadius(image.width, image.height);
+      else if (event.key === "ArrowRight" || event.key === "ArrowUp") nextRadius += step;
+      else if (event.key === "ArrowLeft" || event.key === "ArrowDown") nextRadius -= step;
+      else return;
+
+      nextRadius = Math.round(clamp(nextRadius, 0, getMaxPageImageBorderRadius(image.width, image.height)));
+      event.preventDefault();
+      event.stopPropagation();
+      onChange({ ...image, borderRadius: { ...radii, [property]: nextRadius } });
+      setAccessibilityAnnouncement(`Image corner radius is ${nextRadius} pixels.`);
+      return;
+    }
+
     const resizeHandle = target.closest<HTMLElement>("[data-resize]")?.dataset.resize as ResizeHandle | undefined;
     if (resizeHandle && !image.locked && !image.banner && !cropping) {
       const step = event.shiftKey ? 32 : 8;
@@ -954,9 +1050,11 @@ export function PageImageElement({
   const instructionsId = "page-image-instructions-" + image.id;
   const imageInstructions = image.locked
     ? "Press Enter or Space to open the article image viewer. Press Shift+F10 for image actions."
-    : image.banner
-      ? "Use the resize control with arrow keys. Press Shift+F10 for image actions."
-      : "Use arrow keys to move this image. Tab to a resize handle and use arrow keys to resize. Press Shift+F10 for image actions.";
+    : cropping
+      ? "Drag the image to adjust its crop. Tab to a corner-radius handle and use arrow keys to adjust the selected corner."
+      : image.banner
+        ? "Use the resize control with arrow keys. Press Shift+F10 for image actions."
+        : "Use arrow keys to move this image. Tab to a resize handle and use arrow keys to resize. Press Shift+F10 for image actions.";
   const describedBy = [
     instructionsId,
     !captionEditorOpen && image.caption?.trim() ? "page-image-caption-" + image.id : null,
@@ -1017,14 +1115,15 @@ export function PageImageElement({
       ].filter(Boolean).join(" ")}
       style={image.banner
         ? image.banner.layout === "horizontal"
-          ? { width: "100%", height: image.height, zIndex: selected ? 8 : 0 }
-          : { width: image.width, height: "auto", zIndex: selected ? 8 : 0 }
+          ? { width: "100%", height: image.height, zIndex: selected ? 8 : 0, borderRadius: borderRadiusCss }
+          : { width: image.width, height: "auto", zIndex: selected ? 8 : 0, borderRadius: borderRadiusCss }
         : {
             left: renderedX,
             top: image.y,
             width: image.width,
             height: image.height,
             zIndex: selected ? 8 : 3,
+            borderRadius: borderRadiusCss,
           }}
       role={image.locked ? "button" : "group"}
       data-image-id={image.id}
@@ -1055,7 +1154,7 @@ export function PageImageElement({
         pointerOrigin.current = null;
         setDragging(false);
         if (origin?.kind === "move" && origin.moveNotified) onMoveCancel?.(origin.image.id);
-        else if (origin?.kind.startsWith("banner-")) onChange(origin.image);
+        else if (origin?.kind.startsWith("banner-") || origin?.kind.startsWith("radius-")) onChange(origin.image);
       }}
       onDoubleClick={handleDoubleClick}
       onContextMenu={handleContextMenu}
@@ -1065,46 +1164,111 @@ export function PageImageElement({
       }}
       onClick={(event) => {
         event.stopPropagation();
+        const radiusTarget = (event.target as HTMLElement).closest<HTMLElement>("[data-radius]");
+        if (radiusTarget) {
+          radiusTarget.focus();
+          onSelect();
+          return;
+        }
         event.currentTarget.focus();
         onSelect();
         if (image.locked) openImageViewer();
       }}
     >
+      <input
+        ref={replaceInputRef}
+        type="file"
+        accept=".png,.jpg,.jpeg,.webp,.gif,.avif,image/png,image/jpeg,image/webp,image/gif,image/avif"
+        data-image-replacement
+        data-image-id={image.id}
+        hidden
+        tabIndex={-1}
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (file) {
+            onReplace(file);
+            rootRef.current?.focus();
+          }
+        }}
+      />
       <span id={instructionsId} className="visually-hidden">{imageInstructions}</span>
       <span className="page-image__announcer" role="status" aria-live="polite" aria-atomic="true">
         {accessibilityAnnouncement}
       </span>
-      <img
-        className="page-image__content"
-        src={image.src}
-        alt={image.alt}
-        aria-hidden={failedImageSource === image.src}
-        draggable={false}
-        onError={() => setFailedImageSource(image.src)}
-        onLoad={(event) => {
-          if (failedImageSource === image.src) setFailedImageSource(null);
-          const target = event.currentTarget;
-          if (target.naturalWidth > 0 && target.naturalHeight > 0) {
-            const sourceSize = { width: target.naturalWidth, height: target.naturalHeight };
-            setNaturalSize(sourceSize);
-            onNaturalSizeChange?.(sourceSize);
-          }
-        }}
-        style={failedImageSource === image.src
-          ? { ...imageStyle, visibility: "hidden" }
-          : imageStyle}
-      />
-      {failedImageSource === image.src && (
-        <div
-          className="page-image__unavailable"
-          role="img"
-          aria-label={`Image unavailable: ${image.alt || "untitled image"}`}
-        >
-          <Glyph icon={ImageIcon} size={22} />
-          <span>Image unavailable</span>
-        </div>
+      <div className="page-image__viewport">
+        <img
+          className="page-image__content"
+          src={image.src}
+          alt={image.alt}
+          aria-hidden={failedImageSource === image.src}
+          draggable={false}
+          onError={() => setFailedImageSource(image.src)}
+          onLoad={(event) => {
+            if (failedImageSource === image.src) setFailedImageSource(null);
+            const target = event.currentTarget;
+            if (target.naturalWidth > 0 && target.naturalHeight > 0) {
+              const sourceSize = { width: target.naturalWidth, height: target.naturalHeight };
+              setNaturalSize(sourceSize);
+              onNaturalSizeChange?.(sourceSize);
+            }
+          }}
+          style={failedImageSource === image.src
+            ? { ...imageStyle, visibility: "hidden" }
+            : imageStyle}
+        />
+        {failedImageSource === image.src && (
+          <div
+            className="page-image__unavailable"
+            role="img"
+            aria-label={`Image unavailable: ${image.alt || "untitled image"}`}
+          >
+            <Glyph icon={ImageIcon} size={22} />
+            <span>Image unavailable</span>
+          </div>
+        )}
+        {selected && cropping && !image.locked && <span className="page-image__guides" aria-hidden="true" />}
+      </div>
+      {selected && cropping && !image.locked && (
+        <>
+          <button type="button" role="slider"
+            className="page-image__radius-handle page-image__radius-handle--top-left"
+            data-radius="top-left"
+            style={{ top: cornerRadii.topLeft - 8, left: cornerRadii.topLeft - 8 }}
+            aria-label="Top-left corner radius" aria-valuemin={0} aria-valuemax={maximumCornerRadius}
+            aria-valuenow={cornerRadii.topLeft} aria-valuetext={Math.round(cornerRadii.topLeft) + " pixels"}
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0}>
+            <span className="page-image__radius-dot page-image__radius-dot--top-left" aria-hidden="true" />
+          </button>
+          <button type="button" role="slider"
+            className="page-image__radius-handle page-image__radius-handle--top-right"
+            data-radius="top-right"
+            style={{ top: cornerRadii.topRight - 8, right: cornerRadii.topRight - 8 }}
+            aria-label="Top-right corner radius" aria-valuemin={0} aria-valuemax={maximumCornerRadius}
+            aria-valuenow={cornerRadii.topRight} aria-valuetext={Math.round(cornerRadii.topRight) + " pixels"}
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0}>
+            <span className="page-image__radius-dot page-image__radius-dot--top-right" aria-hidden="true" />
+          </button>
+          <button type="button" role="slider"
+            className="page-image__radius-handle page-image__radius-handle--bottom-right"
+            data-radius="bottom-right"
+            style={{ right: cornerRadii.bottomRight - 8, bottom: cornerRadii.bottomRight - 8 }}
+            aria-label="Bottom-right corner radius" aria-valuemin={0} aria-valuemax={maximumCornerRadius}
+            aria-valuenow={cornerRadii.bottomRight} aria-valuetext={Math.round(cornerRadii.bottomRight) + " pixels"}
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0}>
+            <span className="page-image__radius-dot page-image__radius-dot--bottom-right" aria-hidden="true" />
+          </button>
+          <button type="button" role="slider"
+            className="page-image__radius-handle page-image__radius-handle--bottom-left"
+            data-radius="bottom-left"
+            style={{ bottom: cornerRadii.bottomLeft - 8, left: cornerRadii.bottomLeft - 8 }}
+            aria-label="Bottom-left corner radius" aria-valuemin={0} aria-valuemax={maximumCornerRadius}
+            aria-valuenow={cornerRadii.bottomLeft} aria-valuetext={Math.round(cornerRadii.bottomLeft) + " pixels"}
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" tabIndex={0}>
+            <span className="page-image__radius-dot page-image__radius-dot--bottom-left" aria-hidden="true" />
+          </button>
+        </>
       )}
-      {selected && cropping && !image.locked && <span className="page-image__guides" aria-hidden="true" />}
       {selected && !cropping && !image.locked && image.banner?.layout === "horizontal" && (
         <div
           className="page-image__banner-resize page-image__banner-resize--horizontal"
@@ -1602,6 +1766,21 @@ export function PageImageElement({
             <span className="page-image-context-menu__item-main">
               <Glyph icon={image.locked ? Unlock : Lock} size={18} />
               <span>{image.locked ? "Unlock image" : "Lock image"}</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setContextMenu(null);
+              setCoverSubmenuOpen(false);
+              setVerticalSubmenuOpen(false);
+              replaceInputRef.current?.click();
+            }}
+          >
+            <span className="page-image-context-menu__item-main">
+              <Glyph icon={RefreshCw} size={18} />
+              <span>Replace image</span>
             </span>
           </button>
 

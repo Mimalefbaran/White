@@ -1,4 +1,5 @@
-import { isHlc } from "./hlc.js";
+import { canonicalJson } from "./canonical.js";
+import { isHlc, parseHlc } from "./hlc.js";
 import { isUuidV7 } from "./ids.js";
 
 /**
@@ -45,15 +46,54 @@ export interface ItemVersionAddedPayload {
   version: VersionPayload;
 }
 
+export interface ItemVersionRecoveredPayload {
+  itemId: string;
+  /** The immutable identity of the quarantined source event. */
+  sourceRejectedEventId: string;
+  /** The version identity carried by that rejected source event. */
+  sourceVersionId: string;
+  /** When present, this version explicitly resolves a previously recovered branch. */
+  resolvesRecoveryEventId?: string;
+  /** Optional immutable operator rationale for an explicit branch reconciliation. */
+  resolutionNote?: string;
+  /** A new version identity, linked to a valid parent chosen during recovery. */
+  version: VersionPayload;
+}
+
 export type ItemCreatedEvent = EventEnvelope<"item.created", ItemCreatedPayload>;
 export type ItemVersionAddedEvent = EventEnvelope<"item.version_added", ItemVersionAddedPayload>;
-export type DomainEvent = ItemCreatedEvent | ItemVersionAddedEvent;
+export type ItemVersionRecoveredEvent = EventEnvelope<"item.version_recovered", ItemVersionRecoveredPayload>;
+export interface ItemDeletedPayload { itemId: string; }
+export type ItemDeletedEvent = EventEnvelope<"item.deleted", ItemDeletedPayload>;
+export interface ItemRestoredPayload { itemId: string; }
+export type ItemRestoredEvent = EventEnvelope<"item.restored", ItemRestoredPayload>;
+export type DomainEvent = ItemCreatedEvent | ItemVersionAddedEvent | ItemVersionRecoveredEvent | ItemDeletedEvent | ItemRestoredEvent;
 export type DomainEventType = DomainEvent["type"];
+
+/**
+ * Canonical identity comparison for the event envelope and payload.
+ * Adapter-local metadata (for example SQLite's append sequence) is excluded.
+ */
+export function canonicalEventJson(event: DomainEvent): string {
+  return canonicalJson({
+    eventId: event.eventId,
+    workspaceId: event.workspaceId,
+    deviceId: event.deviceId,
+    hlc: event.hlc,
+    actor: event.actor,
+    type: event.type,
+    schemaVersion: event.schemaVersion,
+    payload: event.payload,
+  });
+}
 
 /** Current payload schema version of each event type. */
 export const CURRENT_EVENT_SCHEMA: Readonly<Record<DomainEventType, number>> = {
   "item.created": 1,
   "item.version_added": 1,
+  "item.version_recovered": 1,
+  "item.deleted": 1,
+  "item.restored": 1,
 };
 
 /* ------------------------------------------------------------------ */
@@ -87,6 +127,9 @@ export const DEFAULT_UPCASTERS: UpcasterRegistry = {
 };
 
 export function upcastEvent(raw: RawEvent, registry: UpcasterRegistry = DEFAULT_UPCASTERS): RawEvent {
+  if (!Number.isSafeInteger(raw.schemaVersion) || raw.schemaVersion < 1) {
+    throw new Error(`Invalid event schema version: ${String(raw.schemaVersion)}`);
+  }
   const target = registry.current[raw.type];
   if (target === undefined) throw new Error(`Unknown event type: ${raw.type}`);
   if (raw.schemaVersion > target) {
@@ -128,6 +171,12 @@ export function parseEvent(raw: RawEvent, registry: UpcasterRegistry = DEFAULT_U
   if (!isUuidV7(e.eventId) || !isUuidV7(e.workspaceId) || !isUuidV7(e.deviceId) || !isHlc(e.hlc) || !isStr(e.actor)) {
     throw new Error(`Malformed event envelope: ${raw.eventId}`);
   }
+  // The device suffix participates in the HLC total order. It must identify
+  // the same replica as the immutable event envelope, or a malformed event
+  // could claim one author while sorting as another device.
+  if (parseHlc(e.hlc).deviceId !== e.deviceId) {
+    throw new Error(`Mismatched HLC device id in event envelope: ${raw.eventId}`);
+  }
   const p = e.payload;
   switch (e.type) {
     case "item.created": {
@@ -141,6 +190,33 @@ export function parseEvent(raw: RawEvent, registry: UpcasterRegistry = DEFAULT_U
         throw new Error(`Malformed item.version_added payload: ${raw.eventId}`);
       }
       return e as ItemVersionAddedEvent;
+    }
+    case "item.version_recovered": {
+      if (
+        !isObj(p) ||
+        !isUuidV7(p["itemId"]) ||
+        !isUuidV7(p["sourceRejectedEventId"]) ||
+        !isUuidV7(p["sourceVersionId"]) ||
+        (p["resolvesRecoveryEventId"] !== undefined && !isUuidV7(p["resolvesRecoveryEventId"])) ||
+        (p["resolutionNote"] !== undefined && (p["resolvesRecoveryEventId"] === undefined || typeof p["resolutionNote"] !== "string" || p["resolutionNote"].trim().length === 0 || p["resolutionNote"].length > 512)) ||
+        !isVersionPayload(p["version"]) ||
+        p["version"].parentVersionId === null
+      ) {
+        throw new Error(`Malformed item.version_recovered payload: ${raw.eventId}`);
+      }
+      return e as ItemVersionRecoveredEvent;
+    }
+    case "item.deleted": {
+      if (!isObj(p) || !isUuidV7(p["itemId"])) {
+        throw new Error(`Malformed item.deleted payload: ${raw.eventId}`);
+      }
+      return e as ItemDeletedEvent;
+    }
+    case "item.restored": {
+      if (!isObj(p) || !isUuidV7(p["itemId"])) {
+        throw new Error(`Malformed item.restored payload: ${raw.eventId}`);
+      }
+      return e as ItemRestoredEvent;
     }
     default:
       throw new Error(`Unknown event type: ${e.type}`);

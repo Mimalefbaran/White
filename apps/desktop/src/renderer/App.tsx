@@ -23,11 +23,14 @@ import {
   type PageImageSnapBounds,
   type PageImageSnapZone,
 } from "./components/page-image-snap";
-import { LeftRail, RightRail } from "./components/Rails";
+import { LeftRail, RightRail } from "./components/WorkspaceRails";
 import { RightSidebarToggle, SidebarToggle, TabStrip } from "./components/TopBar";
 import { DESIGN_FIXTURE, UNTITLED } from "./design";
 import { useNote } from "./useNote";
 import { EditorContextMenu } from "./components/EditorContextMenu";
+import { SplitNotePane } from "./components/SplitNotePane";
+import { SearchDialog } from "./components/SearchDialog";
+import type { NoteSummaryDto } from "../shared/ipc";
 import { PAGE_IMAGE_SPACE } from "./components/page-image-spacing";
 import { InactivityLock } from "./inactivity-lock";
 import {
@@ -50,15 +53,25 @@ interface TabState {
 }
 
 export function App() {
-  const { note, title, images, direction: noteDirection, saveError, retrySave, setTitle, setDoc, setImages } = useNote();
+  const {
+    note, title, images, direction: noteDirection, saveError, retrySave,
+    flushNow, reloadNote, setTitle, setDoc, setImages,
+  } = useNote(undefined, false);
   const [tabState, setTabState] = useState<TabState>({
     openTabs: ["note"],
     activeTab: "note",
     nextNewTabId: 1,
   });
+  const [noteSummaries, setNoteSummaries] = useState<NoteSummaryDto[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [splitNoteId, setSplitNoteId] = useState<string | null>(null);
+  const splitNoteFlushRef = useRef<(() => Promise<void>) | null>(null);
   const [editorBinding, setEditorBinding] = useState<{ noteId: string | null; editor: Editor | null }>({ noteId: null, editor: null });
   const [commentSidebar, setCommentSidebar] = useState<{ noteId: string | null; visible: boolean }>({ noteId: null, visible: false });
   const [autoLockMinutes, setAutoLockMinutes] = useState(0);
+  const [settingsInitialSection, setSettingsInitialSection] = useState<"general" | "recycle-bin" | "replication">("general");
+  const [isDeletingNote, setIsDeletingNote] = useState(false);
+  const [noteActionError, setNoteActionError] = useState<string | null>(null);
   const [uiLanguage, setUiLanguage] = useState<"en" | "fa">(() =>
     window.localStorage.getItem("kos-language") === "fa" ? "fa" : "en",
   );
@@ -72,6 +85,45 @@ export function App() {
   useEffect(() => {
     applyAccentColor(document.documentElement.style, uiAccentColor, uiTheme);
   }, [uiAccentColor, uiTheme]);
+
+  useEffect(() => {
+    const onShortcut = (event: globalThis.KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    window.kos.listNotes().then((items) => {
+      if (!cancelled) setNoteSummaries(items);
+    }).catch((error: unknown) => {
+      console.error("[notes] Could not load note summaries:", error);
+    });
+    return () => { cancelled = true; };
+  }, [note?.id]);
+
+  useEffect(() => {
+    const off = window.kos.onFlushRequest(() => {
+      const pending = [flushNow()];
+      if (splitNoteFlushRef.current) pending.push(splitNoteFlushRef.current());
+      void Promise.all(pending).then(() => {
+        window.kos.flushDone();
+      }).catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : "The pending notes could not be saved.";
+        window.kos.flushFailed(message);
+      });
+    });
+    return off;
+  }, [flushNow]);
+
+  useEffect(() => {
+    if (splitNoteId && splitNoteId === note?.id) setSplitNoteId(null);
+  }, [note?.id, splitNoteId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -185,6 +237,28 @@ export function App() {
     ? { "--note-banner-vertical-width": bannerImage.width + "px" } as CSSProperties
     : undefined;
 
+  const registerSplitFlush = useCallback((flush: (() => Promise<void>) | null) => {
+    splitNoteFlushRef.current = flush;
+  }, []);
+
+  const updateSplitNoteTitle = useCallback((noteId: string, nextTitle: string) => {
+    setNoteSummaries((current) => current.map((item) =>
+      item.id === noteId ? { ...item, title: nextTitle } : item,
+    ));
+  }, []);
+  useEffect(() => {
+    if (tabState.activeTab !== "note" && splitNoteId) {
+      void (async () => {
+        try {
+          await splitNoteFlushRef.current?.();
+          setSplitNoteId(null);
+        } catch (error) {
+          setNoteActionError(error instanceof Error ? error.message : "Could not save the second note.");
+        }
+      })();
+    }
+  }, [tabState.activeTab, splitNoteId]);
+
   if (!note) return null;
 
   const label = title.trim() === "" ? UNTITLED : title;
@@ -205,13 +279,48 @@ export function App() {
     ? DESIGN_FIXTURE.otherTabs
     : [];
 
-  const selectTab = (tabId: string) => {
+  // Finish both editors before navigating away from the split note surface.
+  // This keeps transient split layout classes from wrapping New Tab or Settings.
+  const flushAndCloseSplitForNavigation = async (): Promise<boolean> => {
+    if (!splitNoteId) return true;
+    try {
+      await Promise.all([
+        flushNow(),
+        splitNoteFlushRef.current?.() ?? Promise.resolve(),
+      ]);
+      setSplitNoteId(null);
+      return true;
+    } catch (error) {
+      setNoteActionError(error instanceof Error ? error.message : "Could not save both notes.");
+      return false;
+    }
+  };
+
+  const openSearchResult = async (noteId: string) => {
+    if (!(await flushAndCloseSplitForNavigation())) return;
+    try {
+      await reloadNote(noteId);
+      setTabState((current) => ({
+        ...current,
+        openTabs: current.openTabs.includes("note") ? current.openTabs : [...current.openTabs, "note"],
+        activeTab: "note",
+      }));
+      setSearchOpen(false);
+    } catch (error) {
+      setNoteActionError(error instanceof Error ? error.message : "Could not open the selected search result.");
+      setSearchOpen(false);
+    }
+  };
+
+  const selectTab = async (tabId: string) => {
+    if (tabId !== "note" && !(await flushAndCloseSplitForNavigation())) return;
     setTabState((current) =>
       current.openTabs.includes(tabId) ? { ...current, activeTab: tabId } : current,
     );
   };
 
-  const openNewTab = () => {
+  const openNewTab = async () => {
+    if (!(await flushAndCloseSplitForNavigation())) return;
     setTabState((current) => {
       const id = "new-tab-" + current.nextNewTabId;
       return {
@@ -241,7 +350,9 @@ export function App() {
     setUiAccentColor(normalized);
   };
 
-  const openSettingsTab = () => {
+  const openSettingsTab = async (section: "general" | "recycle-bin" | "replication" = "general") => {
+    if (!(await flushAndCloseSplitForNavigation())) return;
+    setSettingsInitialSection(section);
     setTabState((current) => ({
       ...current,
       openTabs: current.openTabs.includes("settings")
@@ -251,7 +362,33 @@ export function App() {
     }));
   };
 
-  const closeTab = (tabId: string) => {
+  const deleteCurrentNote = async () => {
+    if (!note || isDeletingNote) return;
+    setIsDeletingNote(true);
+    setNoteActionError(null);
+    try {
+      await flushNow();
+      await window.kos.deleteNote(note.id);
+      await reloadNote();
+      await openSettingsTab("recycle-bin");
+    } catch (cause) {
+      setNoteActionError(cause instanceof Error ? cause.message : "Could not delete this note.");
+    } finally {
+      setIsDeletingNote(false);
+    }
+  };
+
+  const openRestoredNote = async (noteId: string) => {
+    await reloadNote(noteId);
+    setTabState((current) => ({
+      ...current,
+      openTabs: current.openTabs.includes("note") ? current.openTabs : [...current.openTabs, "note"],
+      activeTab: "note",
+    }));
+  };
+
+  const closeTab = async (tabId: string) => {
+    if (tabId === "note" && !(await flushAndCloseSplitForNavigation())) return;
     setTabState((current) => {
       if (!current.openTabs.includes(tabId)) return current;
       const openTabs = current.openTabs.filter((openTab) => openTab !== tabId);
@@ -304,6 +441,30 @@ export function App() {
     const updated = imagesRef.current.map((image) => image.id === next.id ? next : image);
     imagesRef.current = updated;
     setImages(updated);
+  };
+
+  const replaceImage = async (imageId: string, file: File) => {
+    setImageError(null);
+    try {
+      const prepared = await preparePageImage(file);
+      const current = imagesRef.current.find((image) => image.id === imageId);
+      if (!current) return;
+      // Keep the existing frame and layout; only replace its source metadata.
+      updateImage({
+        ...current,
+        src: prepared.src,
+        alt: prepared.alt,
+        crop: undefined,
+        rotation: 0,
+        flipX: false,
+        flipY: false,
+      });
+      imageNaturalSizesRef.current.delete(imageId);
+      setCroppingImageId(null);
+      setSelectedImageId(imageId);
+    } catch (error) {
+      setImageError(error instanceof Error ? error.message : "Could not replace this image.");
+    }
   };
 
   const removeImage = (id: string) => {
@@ -637,29 +798,56 @@ export function App() {
     setDoc(doc);
   };
 
-  return (
-    <div className="app">
-      <SidebarToggle />
-      <TabStrip
-        noteLabel={label}
-        otherTabs={otherTabs}
-        showNoteTab={showNoteTab}
-        newTabs={newTabs}
-        activeTab={tabState.activeTab}
-        onSelectTab={selectTab}
-        onCloseTab={closeTab}
-        onNewTab={openNewTab}
-      />
-      <RightSidebarToggle />
+
+  const closeSplitView = async () => {
+    try {
+      await splitNoteFlushRef.current?.();
+      setSplitNoteId(null);
+    } catch (error) {
+      setNoteActionError(error instanceof Error ? error.message : "Could not save the second note.");
+    }
+  };
+
+  const selectSplitNote = async (nextNoteId: string) => {
+    if (!nextNoteId || nextNoteId === note.id || nextNoteId === splitNoteId) return;
+    try {
+      await splitNoteFlushRef.current?.();
+      setSplitNoteId(nextNoteId);
+    } catch (error) {
+      setNoteActionError(error instanceof Error ? error.message : "Could not save the second note.");
+    }
+  };
+
+  const createSplitNote = async () => {
+    try {
+      await splitNoteFlushRef.current?.();
+      const created = await window.kos.createNote();
+      setNoteSummaries((current) => [
+        ...current.filter((item) => item.id !== created.id),
+        created,
+      ]);
+      setSplitNoteId(created.id);
+    } catch (error) {
+      setNoteActionError(error instanceof Error ? error.message : "Could not create the second note.");
+    }
+  };
+
+  const toggleSplitView = () => {
+    if (splitNoteId) {
+      void closeSplitView();
+      return;
+    }
+    const candidate = noteSummaries.find((item) => item.id !== note.id);
+    if (candidate) setSplitNoteId(candidate.id);
+    else void createSplitNote();
+  };
 
 
-      <LeftRail onSettings={openSettingsTab} />
-      <main
-        className={"main" + mainBannerClass}
-        style={{ ...mainBannerStyle, "--page-image-space": `${PAGE_IMAGE_SPACE}px` } as CSSProperties}
-      >
-        {isSettingsActive ? (
+  const currentMainContent = isSettingsActive ? (
           <SecuritySettings
+            key={settingsInitialSection}
+            initialSection={settingsInitialSection}
+            onOpenRestored={openRestoredNote}
             autoLockMinutes={autoLockMinutes}
             onAutoLockChange={setAutoLockMinutes}
             language={uiLanguage}
@@ -674,9 +862,10 @@ export function App() {
         ) : (
           <>
 
-        <EditorContextMenu editor={editor} />
+        <EditorContextMenu editor={editor} onDeleteNote={deleteCurrentNote} deleteDisabled={isDeletingNote || Boolean(saveError)} />
         <div className="editor-toolbar-row">
           <Breadcrumb folderName={DESIGN_FIXTURE.folderName} title={label} />
+          {noteActionError && <span className="note-action-error" role="alert">{noteActionError}</span>}
           <EditingToolbar
             key={note.id}
             editor={editor}
@@ -751,6 +940,7 @@ export function App() {
               onDuplicate={() => duplicateImage(image.id)}
               onCopy={() => copyImage(image.id)}
               onPaste={() => pasteImage(image.id)}
+              onReplace={(file) => { void replaceImage(image.id, file); }}
               onBannerAction={(banner) => setImageBanner(image.id, banner)}
               onMoveStart={beginPageImageMove}
               onMovePosition={updatePageImageSnapTarget}
@@ -813,7 +1003,49 @@ export function App() {
         </div>
 
           </>
-        )}
+        );
+
+  return (
+    <div className={searchOpen ? "app app--search-open" : "app"}>
+      <SidebarToggle />
+      <TabStrip
+        noteLabel={label}
+        otherTabs={otherTabs}
+        showNoteTab={showNoteTab}
+        newTabs={newTabs}
+        activeTab={tabState.activeTab}
+        onSelectTab={selectTab}
+        onCloseTab={closeTab}
+        onNewTab={openNewTab}
+        splitViewActive={splitNoteId !== null}
+        splitViewAvailable={tabState.activeTab === "note"}
+        onToggleSplitView={toggleSplitView}
+        onOpenSearch={() => setSearchOpen(true)}
+      />
+      <RightSidebarToggle />
+
+
+      <LeftRail onSettings={() => openSettingsTab()} />
+      <main
+        className={"main" + mainBannerClass + (splitNoteId ? " main--split-shell" : "")}
+        style={{ ...mainBannerStyle, "--page-image-space": `${PAGE_IMAGE_SPACE}px` } as CSSProperties}
+      >
+                {splitNoteId ? (
+          <div className="split-view">
+            <div className="main main--split-primary">{currentMainContent}</div>
+            <SplitNotePane
+              key={splitNoteId}
+              noteId={splitNoteId}
+              currentNoteId={note.id}
+              notes={noteSummaries}
+              onSelectNote={(nextId) => { void selectSplitNote(nextId); }}
+              onCreateNote={() => { void createSplitNote(); }}
+              onTitleChange={updateSplitNoteTitle}
+              onClose={() => { void closeSplitView(); }}
+              onRegisterFlush={registerSplitFlush}
+            />
+          </div>
+        ) : currentMainContent}
       </main>
       {draggingPageImageId && snapOverlayBounds && createPortal(
         <div
@@ -849,6 +1081,12 @@ export function App() {
           </div>
         </div>,
         document.body,
+      )}
+      {searchOpen && (
+        <SearchDialog
+          onClose={() => setSearchOpen(false)}
+          onSelectNote={(noteId) => { void openSearchResult(noteId); }}
+        />
       )}
       <RightRail />
       {expandedImage && (

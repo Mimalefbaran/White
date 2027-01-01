@@ -21,7 +21,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import Database from "better-sqlite3-multiple-ciphers";
-import { SqliteStorage } from "@kos/adapters-desktop";
+import { ContentAddressedBlobStore, SqliteStorage } from "@kos/adapters-desktop";
 
 type Db = InstanceType<typeof Database>;
 
@@ -104,6 +104,72 @@ function cleanupStaleEncryptionTemps(workspaceDir: string): void {
       const tempPath = join(dir, entry.name.replace(/-(?:journal|wal|shm)$/, ""));
       removeTemporaryDatabaseFiles(tempPath);
     }
+  }
+  if (!existsSync(workspaceDir)) return;
+
+  // Decide recovery from the vault names before deleting retired names. If
+  // neither active vault exists, retirement was reached only after every
+  // database and blob swap had succeeded, so the plaintext workspace won.
+  const hasActiveVault =
+    existsSync(vaultPath(workspaceDir)) || existsSync(`${vaultPath(workspaceDir)}.bak`);
+
+  // A passphrase-removal operation stages each database/snapshot and the blob
+  // directory beside the protected originals. If a vault is still active,
+  // restore every encrypted backup before allowing the workspace to unlock.
+  const databaseDirs = [workspaceDir, join(workspaceDir, "snapshots")];
+  const encryptedDatabaseBackups: Array<{ original: string; backup: string; directory: string }> = [];
+  const databaseBackupPattern = /^(.+\.db)\.\d+\.[0-9a-f]{12}\.disabled\.tmp\.encrypted$/;
+  for (const directory of databaseDirs) {
+    if (!existsSync(directory)) continue;
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const match = databaseBackupPattern.exec(entry.name);
+      if (!match) continue;
+      encryptedDatabaseBackups.push({
+        original: join(directory, match[1] as string),
+        backup: join(directory, entry.name),
+        directory,
+      });
+    }
+  }
+
+  for (const item of encryptedDatabaseBackups) {
+    if (hasActiveVault) {
+      rmSync(item.original, { force: true });
+      renameSync(item.backup, item.original);
+    } else {
+      rmSync(item.backup, { force: true });
+    }
+    syncDirectory(item.directory);
+  }
+
+  const retiredVaults = readdirSync(workspaceDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && /^security\.json(?:\.bak)?\..+\.disabled\.tmp$/.test(entry.name));
+  for (const entry of retiredVaults) rmSync(join(workspaceDir, entry.name), { force: true });
+
+  const entries = readdirSync(workspaceDir, { withFileTypes: true });
+  const encryptedBackups = entries
+    .filter((entry) => entry.isDirectory() && /^blobs\..+\.encrypted\.tmp$/.test(entry.name))
+    .map((entry) => join(workspaceDir, entry.name));
+  const plaintextStages = entries
+    .filter((entry) => entry.isDirectory() && /^blobs\..+\.decrypted\.tmp$/.test(entry.name))
+    .map((entry) => join(workspaceDir, entry.name));
+
+  for (const stage of plaintextStages) rmSync(stage, { recursive: true, force: true });
+
+  const activeBlobs = join(workspaceDir, "blobs");
+  if (hasActiveVault && encryptedBackups.length > 0) {
+    // The vault is still authoritative. Discard any half-installed plaintext
+    // directory and put the encrypted original back where the adapter expects it.
+    const [restore, ...stale] = encryptedBackups;
+    rmSync(activeBlobs, { recursive: true, force: true });
+    renameSync(restore as string, activeBlobs);
+    for (const backup of stale) rmSync(backup, { recursive: true, force: true });
+    syncDirectory(workspaceDir);
+  } else {
+    // No active vault means the removal reached its commit point. The active
+    // directory (when present) is plaintext; encrypted rollback copies are stale.
+    for (const backup of encryptedBackups) rmSync(backup, { recursive: true, force: true });
   }
 }
 
@@ -567,12 +633,30 @@ export async function removeWorkspacePassphrase(
   const vaultPathname = vaultPath(workspaceDir);
   const vaultBackupPathname = `${vaultPathname}.bak`;
   const suffix = `${process.pid}.${randomBytes(6).toString("hex")}.disabled.tmp`;
+  const blobDirectory = join(workspaceDir, "blobs");
+  const plaintextBlobStage = `${blobDirectory}.${suffix}.decrypted.tmp`;
+  const encryptedBlobBackup = `${blobDirectory}.${suffix}.encrypted.tmp`;
   const retiredVault = `${vaultPathname}.${suffix}`;
   const retiredVaultBackup = `${vaultBackupPathname}.${suffix}`;
   let primaryVaultRetired = false;
   let backupVaultRetired = false;
+  let blobDirectoryRetired = false;
+  let passphraseRemoved = false;
   try {
     verifyEncryptedDatabase(databasePath(workspaceDir), databaseKey);
+
+    // Images live outside core.db. Stage a fully verified plaintext copy before
+    // replacing the encrypted directory, so disabling protection cannot leave
+    // image blobs unreadable by the now-unprotected workspace.
+    mkdirSync(blobDirectory, { recursive: true, mode: 0o700 });
+    rmSync(plaintextBlobStage, { recursive: true, force: true });
+    const encryptedBlobs = new ContentAddressedBlobStore(blobDirectory, databaseKey);
+    try {
+      encryptedBlobs.copyTo(plaintextBlobStage);
+    } finally {
+      encryptedBlobs.close();
+    }
+
     for (const original of databasePaths) {
       // Main storage must always be encrypted. Older snapshot folders can
       // contain legacy plaintext or damaged snapshots; only convert snapshots
@@ -609,6 +693,20 @@ export async function removeWorkspacePassphrase(
           throw error;
         }
       }
+
+      rmSync(encryptedBlobBackup, { recursive: true, force: true });
+      renameSync(blobDirectory, encryptedBlobBackup);
+      blobDirectoryRetired = true;
+      try {
+        renameSync(plaintextBlobStage, blobDirectory);
+        syncDirectory(workspaceDir);
+      } catch (error) {
+        if (!existsSync(blobDirectory) && existsSync(encryptedBlobBackup)) {
+          renameSync(encryptedBlobBackup, blobDirectory);
+          blobDirectoryRetired = false;
+        }
+        throw error;
+      }
       syncDirectory(workspaceDir);
       if (existsSync(vaultPathname)) {
         renameSync(vaultPathname, retiredVault);
@@ -626,7 +724,13 @@ export async function removeWorkspacePassphrase(
       // no active vault remains and the already-decrypted workspace is usable.
       rmSync(retiredVaultBackup, { force: true });
       rmSync(retiredVault, { force: true });
+      passphraseRemoved = true;
     } catch (error) {
+      if (blobDirectoryRetired && existsSync(encryptedBlobBackup)) {
+        rmSync(blobDirectory, { recursive: true, force: true });
+        renameSync(encryptedBlobBackup, blobDirectory);
+        blobDirectoryRetired = false;
+      }
       for (const item of [...staged].reverse()) {
         if (existsSync(item.encryptedBackup)) {
           rmSync(item.original, { force: true });
@@ -647,6 +751,17 @@ export async function removeWorkspacePassphrase(
     for (const item of staged) {
       removeTemporaryDatabaseFiles(item.plaintext);
       rmSync(item.encryptedBackup, { force: true });
+    }
+    rmSync(plaintextBlobStage, { recursive: true, force: true });
+    if (passphraseRemoved) {
+      // The workspace is already usable without a vault. A leftover encrypted
+      // copy is only a stale rollback artifact, so cleanup must not undo success.
+      try {
+        rmSync(encryptedBlobBackup, { recursive: true, force: true });
+      } catch {
+        // Best-effort cleanup; never report a failed migration after the vault
+        // has been retired and the plaintext workspace is authoritative.
+      }
     }
     databaseKey.fill(0);
   }

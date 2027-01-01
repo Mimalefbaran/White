@@ -1729,3 +1729,494 @@
 .security-settings .security-settings__toc-nav .note-toc__link {
   border-radius: 9999px !important;
 }
+
+
+/* Replication diagnostics: show technical metadata without rendering event payloads. */
+.security-settings__replication-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 20px 0 18px;
+}
+
+.security-settings__replication-counts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0;
+}
+
+.security-settings__replication-counts > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 56px;
+  padding: 12px 16px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
+.security-settings__replication-counts strong {
+  color: var(--fg);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.security-settings__replication-note,
+.security-settings__replication-empty {
+  margin: 18px 0;
+  color: var(--fg-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.security-settings__replication-list {
+  display: grid;
+  gap: 12px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.security-settings__replication-item {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.security-settings__replication-item-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.security-settings__replication-item-heading strong {
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.security-settings__replication-item-heading time {
+  color: var(--fg-subtle);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.security-settings__replication-item dl {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.security-settings__replication-item dl > div {
+  display: grid;
+  grid-template-columns: minmax(90px, 120px) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.security-settings__replication-item dt {
+  color: var(--fg-subtle);
+  font-size: 11px;
+}
+
+.security-settings__replication-item dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--fg);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.security-settings__replication-item code {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+}
+
+@media (max-width: 560px) {
+  .security-settings__replication-counts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .security-settings__replication-item dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}
+
+
+.security-settings__replication-review-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px 14px;
+  margin-top: 16px;
+}
+
+.security-settings__replication-review-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+
+.security-settings__replication-review-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 9999px;
+  color: var(--fg);
+  background: var(--input-bg);
+  font: 12px var(--font);
+  box-sizing: border-box;
+}
+
+.security-settings__replication-review {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-inline-start: 2px solid var(--line-strong);
+  background: var(--surface-pressed);
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+
+.security-settings__replication-review strong {
+  color: var(--fg);
+  font-size: 12px;
+}
+
+.security-settings__replication-review time,
+.security-settings__replication-review code {
+  overflow-wrap: anywhere;
+  font-size: 10px;
+}
+
+.security-settings__replication-review p {
+  margin: 4px 0 0;
+  color: var(--fg);
+  line-height: 1.5;
+}
+
+@media (max-width: 560px) {
+  .security-settings__replication-review-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+
+.security-settings__replication-recovery-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--surface-pressed);
+}
+
+.security-settings__replication-recovery-form > strong {
+  color: var(--fg);
+  font-size: 12px;
+}
+
+.security-settings__replication-recovery-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+
+.security-settings__replication-recovery-form select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  color: var(--fg);
+  background: var(--input-bg);
+  font: 12px var(--font);
+}
+
+.security-settings__replication-recovery-form p {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.security-settings__replication-recovery {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-inline-start: 2px solid var(--line-strong);
+  background: var(--surface-pressed);
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+
+.security-settings__replication-recovery strong {
+  color: var(--fg);
+  font-size: 12px;
+}
+
+.security-settings__replication-recovery code,
+.security-settings__replication-recovery time {
+  overflow-wrap: anywhere;
+  font-size: 10px;
+}
+
+
+.security-settings__replication-branch-compare {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.security-settings__replication-branch-compare h4 {
+  margin: 0;
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.security-settings__replication-recoveries {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 10px;
+}
+
+.security-settings__replication-recovery {
+  min-width: 0;
+  margin-top: 0;
+  border: 1px solid var(--line-soft);
+  border-inline-start: 2px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface-pressed);
+  overflow-wrap: anywhere;
+}
+
+.security-settings__replication-branch-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.security-settings__replication-branch-heading strong {
+  min-width: 0;
+}
+
+.security-settings__replication-branch-heading span {
+  padding: 3px 7px;
+  border-radius: 9999px;
+  color: var(--fg);
+  background: var(--surface-hover);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.security-settings__replication-recovery > p {
+  margin: 2px 0 6px;
+  color: var(--fg);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.security-settings__replication-recovery dl {
+  display: grid;
+  gap: 7px;
+  margin: 4px 0;
+}
+
+.security-settings__replication-recovery dl > div {
+  min-width: 0;
+}
+
+.security-settings__replication-recovery dt {
+  margin-bottom: 2px;
+  color: var(--fg-muted);
+  font-size: 9px;
+}
+
+.security-settings__replication-recovery dd {
+  margin: 0;
+  color: var(--fg);
+  font-size: 10px;
+}
+
+.security-settings__replication-resolution-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 4px;
+  padding: 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: var(--surface-pressed);
+}
+
+.security-settings__replication-resolution-form > strong {
+  color: var(--fg);
+  font-size: 12px;
+}
+
+.security-settings__replication-resolution-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+
+.security-settings__replication-resolution-form select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  color: var(--fg);
+  background: var(--input-bg);
+  font: 12px var(--font);
+}
+
+.security-settings__replication-resolution-form p {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+@media (max-width: 680px) {
+  .security-settings__replication-recoveries {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.security-settings__replication-resolution-note {
+  margin: 4px 0 8px;
+  padding: 8px 10px;
+  border-inline-start: 2px solid var(--line-strong);
+  color: var(--fg-muted);
+  background: var(--surface-hover);
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.security-settings__replication-resolution-note strong {
+  color: var(--fg);
+}
+
+.security-settings__replication-resolution-note-field {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.security-settings__replication-resolution-note-field textarea {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+}
+
+.security-settings__replication-source-version {
+  display: grid;
+  gap: 5px;
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft);
+  border-inline-start: 2px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface-hover);
+  overflow-wrap: anywhere;
+}
+
+.security-settings__replication-source-version > strong,
+.security-settings__replication-content-diff-heading strong {
+  color: var(--fg);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.security-settings__replication-source-version > span {
+  color: var(--fg);
+  font-size: 12px;
+}
+
+.security-settings__replication-source-version > p {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.security-settings__replication-source-version > code {
+  color: var(--fg-muted);
+  font-size: 9px;
+}
+
+.security-settings__replication-content-diff {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 9px 10px;
+  border-radius: 7px;
+  background: var(--surface-hover);
+  overflow-wrap: anywhere;
+}
+
+.security-settings__replication-content-diff-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.security-settings__replication-content-diff-heading span {
+  color: var(--fg-muted);
+  font-size: 10px;
+}
+
+.security-settings__replication-content-diff > p {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.security-settings__replication-content-diff ins {
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 2px;
+}
+
+.security-settings__replication-content-diff del {
+  color: var(--fg-muted);
+  text-decoration-thickness: 1px;
+}
+
+.security-settings__replication-content-diff small {
+  color: var(--fg-muted);
+  font-size: 9px;
+}
+
+.security-settings__replication-diff-title {
+  font-size: 10px !important;
+}

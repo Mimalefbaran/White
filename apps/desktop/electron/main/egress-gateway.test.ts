@@ -56,6 +56,19 @@ describe("egress gateway (Day-One Contract #9)", () => {
     expect(audit.map((a) => a.allowed)).toEqual([true, false]);
   });
 
+  it("allows same-origin Vite HMR WebSocket upgrades without widening the allowlist", async () => {
+    const { s, session } = fakeSession();
+    const audit: AuditEntry[] = [];
+    const policy = new AllowlistPolicy([{ purpose: "renderer", origin: "http://localhost:5173" }]);
+    installEgressGateway(session, policy, { record: (e) => audit.push(e) });
+
+    expect(await request(s, "ws://localhost:5173/?token=hmr-secret")).toEqual({ cancel: false });
+    expect(await request(s, "ws://localhost:5174/")).toEqual({ cancel: true });
+    expect(audit.map((entry) => entry.allowed)).toEqual([true, false]);
+    expect(audit[0]).toMatchObject({ scheme: "ws", host: "localhost:5173" });
+    expect(JSON.stringify(audit)).not.toContain("hmr-secret");
+  });
+
   it("cancels unparseable URLs", async () => {
     const { s, session } = fakeSession();
     installEgressGateway(session, denyAllPolicy, { record: () => undefined });

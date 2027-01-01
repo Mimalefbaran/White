@@ -1,4 +1,5 @@
 import {
+  compareHlc,
   ensureBlockIds,
   hashNoteBody,
   isNoteBanner,
@@ -14,6 +15,7 @@ import {
   type PMNode,
 } from "@kos/domain";
 import type { ServiceContext } from "./context.js";
+import type { SearchService } from "./search-service.js";
 
 export interface NoteInput {
   title: string;
@@ -43,6 +45,18 @@ export interface SaveResult {
   note: NoteView;
   /** False when the content equals the head version (no new version written). */
   changed: boolean;
+}
+
+export interface TrashNoteSummary {
+  id: string;
+  title: string;
+  deletedHlc: string;
+}
+
+export interface NoteSummary {
+  id: string;
+  title: string;
+  updatedHlc: string;
 }
 
 const MAX_TITLE_LENGTH = 1000;
@@ -83,7 +97,7 @@ export class CaptureService {
   private readonly imageSourceCache = new Map<string, string>();
   private imageSourceCacheChars = 0;
 
-  constructor(private readonly ctx: ServiceContext) {}
+  constructor(private readonly ctx: ServiceContext, private readonly search: SearchService) {}
 
   createNote(input: NoteInput): NoteView {
     const body = this.normalise(input);
@@ -94,7 +108,9 @@ export class CaptureService {
       type: "item.created",
       payload: { itemId, kind: "note", version: { versionId, contentHash, bodyRef, parentVersionId: null } },
     });
-    return this.viewFromBody(itemId, body, event.payload.version.versionId, contentHash, event.hlc, input);
+    const note = this.viewFromBody(itemId, body, event.payload.version.versionId, contentHash, event.hlc, input);
+    this.refreshSearchIndex(itemId);
+    return note;
   }
 
   saveNote(itemId: string, input: NoteInput): SaveResult {
@@ -106,6 +122,7 @@ export class CaptureService {
     const { bodyRef, contentHash } = hashNoteBody(body);
     const head = this.ctx.storage.getVersion(item.headVersionId);
     if (head && head.contentHash === contentHash) {
+      this.refreshSearchIndex(itemId);
       return {
         note: this.viewFromBody(itemId, body, head.id, head.contentHash, head.hlc, input),
         changed: false,
@@ -118,17 +135,47 @@ export class CaptureService {
         version: { versionId: this.ctx.ids.newId(), contentHash, bodyRef, parentVersionId: item.headVersionId },
       },
     });
-    return {
-      note: this.viewFromBody(
-        itemId,
-        body,
-        event.payload.version.versionId,
-        contentHash,
-        event.hlc,
-        input,
-      ),
-      changed: true,
-    };
+    const note = this.viewFromBody(
+      itemId, body, event.payload.version.versionId, contentHash, event.hlc, input,
+    );
+    this.refreshSearchIndex(itemId);
+    return { note, changed: true };
+  }
+
+  /**
+   * Soft-deletes a note by appending an item.deleted event. The source row and
+   * immutable versions remain available for replication and a future restore
+   * flow; physical purge is a separate, explicit crypto-shredding operation.
+   */
+  deleteNote(itemId: string): boolean {
+    const item = this.ctx.storage.getItem(itemId);
+    if (!item || item.kind !== "note") throw new Error("Note not found: " + itemId);
+    if (item.deletedHlc) return false;
+    this.append({ type: "item.deleted", payload: { itemId } });
+    this.refreshSearchIndex(itemId);
+    return true;
+  }
+
+  /** Restores a tombstoned note by appending a lifecycle event. */
+  restoreNote(itemId: string): boolean {
+    const item = this.ctx.storage.getItem(itemId);
+    if (!item || item.kind !== "note") throw new Error("Note not found: " + itemId);
+    if (!item.deletedHlc) return false;
+    this.append({ type: "item.restored", payload: { itemId } });
+    this.refreshSearchIndex(itemId);
+    return true;
+  }
+
+  /** Deleted note titles for the Trash view, newest deletion first. */
+  listTrashNotes(): TrashNoteSummary[] {
+    return this.ctx.storage.listItems()
+      .filter((item) => item.kind === "note" && item.deletedHlc !== null)
+      .sort((a, b) => compareHlc(b.deletedHlc as string, a.deletedHlc as string))
+      .flatMap((item) => {
+        const version = this.ctx.storage.getVersion(item.headVersionId);
+        if (!version) return [];
+        return [{ id: item.id, title: parseNoteBody(version.bodyRef).title, deletedHlc: item.deletedHlc as string }];
+      });
   }
 
   getNote(itemId: string): NoteView | undefined {
@@ -207,7 +254,30 @@ export class CaptureService {
       .map((i) => i.id);
   }
 
+  /** Lightweight live-note list for navigation; image blobs are not read. */
+  listNoteSummaries(): NoteSummary[] {
+    return this.ctx.storage.listItems().flatMap((item) => {
+      if (item.kind !== "note" || item.deletedHlc) return [];
+      const head = this.ctx.storage.getVersion(item.headVersionId);
+      if (!head) return [];
+      return [{
+        id: item.id,
+        title: parseNoteBody(head.bodyRef).title,
+        updatedHlc: head.hlc,
+      }];
+    });
+  }
+
   /* ---------------------------------------------------------------- */
+
+  private refreshSearchIndex(itemId: string): void {
+    try {
+      this.search.syncNote(itemId);
+    } catch (error) {
+      // Derived-index failures must not turn an already committed note save into an apparent failure.
+      console.warn("[search] Note save succeeded but its local index could not be updated:", itemId, error);
+    }
+  }
 
   private normalise(input: NoteInput): NoteBody {
     if (typeof input.title !== "string" || input.title.length > MAX_TITLE_LENGTH) {
@@ -312,7 +382,19 @@ export class CaptureService {
     }
   }
 
-  private append(e: Pick<Extract<DomainEvent, { type: "item.created" | "item.version_added" }>, "type" | "payload">): DomainEvent {
+  private append(
+    e: Pick<Extract<DomainEvent, { type: "item.created" }>, "type" | "payload">,
+  ): Extract<DomainEvent, { type: "item.created" }>;
+  private append(
+    e: Pick<Extract<DomainEvent, { type: "item.version_added" }>, "type" | "payload">,
+  ): Extract<DomainEvent, { type: "item.version_added" }>;
+  private append(
+    e: Pick<Extract<DomainEvent, { type: "item.deleted" }>, "type" | "payload">,
+  ): Extract<DomainEvent, { type: "item.deleted" }>;
+  private append(
+    e: Pick<Extract<DomainEvent, { type: "item.restored" }>, "type" | "payload">,
+  ): Extract<DomainEvent, { type: "item.restored" }>;
+  private append(e: Pick<DomainEvent, "type" | "payload">): DomainEvent {
     const event = {
       eventId: this.ctx.ids.newId(),
       workspaceId: this.ctx.workspaceId,

@@ -14,13 +14,17 @@ const APP_NAME = "AI Knowledge OS";
 const WINDOW_BACKGROUND = "#030303";
 const FLUSH_TIMEOUT_MS = 5000;
 
-function openAllowedExternalUrl(rawUrl: string): void {
+async function openAllowedExternalUrl(rawUrl: unknown): Promise<boolean> {
   const safeUrl = normalizeExternalUrl(rawUrl);
-  if (!safeUrl) return;
+  if (!safeUrl) return false;
 
-  void shell.openExternal(safeUrl).catch((error: unknown) => {
+  try {
+    await shell.openExternal(safeUrl);
+    return true;
+  } catch (error) {
     console.error("[external-link] Could not open URL:", error);
-  });
+    return false;
+  }
 }
 
 app.setName(APP_NAME);
@@ -49,8 +53,15 @@ function activateWorkspace(rawDatabaseKey?: Buffer): void {
     ...(rawDatabaseKey ? { encryptionKey: rawDatabaseKey } : {}),
   });
   try {
+    // requestSingleInstanceLock above guarantees no concurrent workspace writer
+    // can publish a blob while this startup reachability sweep is running.
+    const blobPruneReport = nextStorage.pruneUnreferencedBlobs();
+    if (blobPruneReport.scanned > 0) {
+      console.info("[blob-gc]", blobPruneReport);
+    }
     const nextCore = createCore({
       storage: nextStorage,
+      searchIndex: nextStorage,
       clock: systemClock,
       ids: createSystemIdPort(systemClock),
     });
@@ -77,7 +88,20 @@ function deactivateWorkspace(): void {
   storage = undefined;
   core = undefined;
   ipcMain.removeHandler(IPC.openNote);
+  ipcMain.removeHandler(IPC.createNote);
+  ipcMain.removeHandler(IPC.listNotes);
+  ipcMain.removeHandler(IPC.searchNotes);
+  ipcMain.removeHandler(IPC.searchHistoryGet);
+  ipcMain.removeHandler(IPC.searchHistorySave);
   ipcMain.removeHandler(IPC.saveNote);
+  ipcMain.removeHandler(IPC.deleteNote);
+  ipcMain.removeHandler(IPC.listTrash);
+  ipcMain.removeHandler(IPC.restoreNote);
+  ipcMain.removeHandler(IPC.replicationGetDiagnostics);
+  ipcMain.removeHandler(IPC.replicationRetryPending);
+  ipcMain.removeHandler(IPC.replicationReviewRejected);
+  ipcMain.removeHandler(IPC.replicationRecoverRejected);
+  ipcMain.removeHandler(IPC.replicationResolveRecovery);
   try {
     currentStorage?.close();
   } finally {
@@ -150,10 +174,9 @@ function installNetworkLockdown(): void {
   );
 
   app.on("web-contents-created", (_event, contents) => {
-    contents.setWindowOpenHandler(({ url }) => {
-      // Renderer-created windows remain blocked. Explicit, validated links are
-      // handed to the operating system's default application instead.
-      openAllowedExternalUrl(url);
+    contents.setWindowOpenHandler(() => {
+      // New windows are never opened implicitly. External links go through the
+      // validated IPC path, which the renderer invokes only for modified clicks.
       return { action: "deny" };
     });
     contents.on("will-attach-webview", (e) => e.preventDefault());
@@ -223,6 +246,11 @@ void app.whenReady().then(() => {
     if (!contents.isFocused()) return;
     if (plainText === true) contents.pasteAndMatchStyle();
     else contents.paste();
+  });
+  ipcMain.handle(IPC.openExternalUrl, (event, rawUrl: unknown) => {
+    const contents = mainWindow?.webContents;
+    if (!contents || event.sender !== contents || event.senderFrame !== contents.mainFrame) return false;
+    return openAllowedExternalUrl(rawUrl);
   });
   registerSecurityIpc({
     workspaceDir,

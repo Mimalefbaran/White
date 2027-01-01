@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import type { BackupCredentialType, SecurityPreferences } from "../../shared/ipc";
+import type {
+  BackupCredentialType,
+  ReplicationDiagnosticsDto,
+  ReplicationRetryResultDto,
+  SecurityPreferences,
+} from "../../shared/ipc";
 import { DEFAULT_ACCENT_COLOR } from "../accent-color";
+import { TrashPage } from "./TrashPage";
 
 type SecurityLanguage = "en" | "fa";
 type SecurityTheme = "dark" | "light";
@@ -102,9 +108,13 @@ const SETTINGS_SECTION_IDS = [
   { key: "hotkeys", elementId: "settings-hotkeys" },
   { key: "appearance", elementId: "settings-appearance" },
   { key: "security", elementId: "settings-security" },
+  { key: "recycle-bin", elementId: "settings-recycle-bin" },
+  { key: "replication", elementId: "settings-replication" },
 ] as const;
 
 interface SecuritySettingsProps {
+  initialSection: "general" | "recycle-bin" | "replication";
+  onOpenRestored: (noteId: string) => Promise<void>;
   autoLockMinutes: number;
   onAutoLockChange: (minutes: number) => void;
   language: SecurityLanguage;
@@ -136,6 +146,57 @@ const COPY = {
     languageCopy: "Choose the language used by the Settings page and workspace controls.",
     securityTitle: "Security",
     securityCopy: "Protect your workspace, manage recovery, and control automatic locking.",
+    recycleBinTitle: "Recycle Bin",
+    recycleBinCopy: "Restore notes that you have deleted from the workspace.",
+    replicationTitle: "Replication diagnostics",
+    replicationCopy: "Inspect delayed and rejected remote events. Recovered branches show bounded word-level changes against the quarantined source; raw event payloads are not exposed.",
+    replicationPending: "Waiting for dependencies",
+    replicationRejected: "Quarantined events",
+    replicationRefresh: "Refresh diagnostics",
+    replicationRetry: "Retry waiting events",
+    replicationNoRejected: "No rejected remote events.",
+    replicationLoading: "Loading diagnostics…",
+    replicationRetrySummary: "Added {appended} events; {pending} still waiting; {rejected} newly quarantined.",
+    replicationEventId: "Event ID",
+    replicationHlc: "HLC",
+    replicationReason: "Reason",
+    replicationReviewNote: "Review note (optional)",
+    replicationMarkReviewed: "Mark reviewed",
+    replicationReviewed: "Reviewed",
+    replicationReviewedBy: "Reviewed by device",
+    replicationReviewRecorded: "Review receipt recorded. The event remains quarantined.",
+    replicationRecoveryTitle: "Recover as a new version",
+    replicationRecoveryParent: "Attach recovered content to this existing version",
+    replicationRecoveryAction: "Create corrected version",
+    replicationRecoveryRecorded: "A new corrective version was appended. The quarantined source event remains unchanged.",
+    replicationRecoveryReceipt: "Recovered branch",
+    replicationReconciliationReceipt: "Reconciliation version",
+    replicationRecoverySource: "Source version",
+    replicationRecoveryVersion: "New version",
+    replicationRecoverySafety: "Recovery copies the preserved content into a new version linked to the selected valid parent. It does not edit or replay the quarantined event; the new event can replicate normally.",
+    replicationCompareTitle: "Compare recovered branches",
+    replicationBranchPreview: "Content preview",
+    replicationNoPreview: "No text preview is available for this version.",
+    replicationSourceVersion: "Quarantined source version",
+    replicationChangesFromSource: "Changes from source",
+    replicationNoTextChanges: "No title or text changes",
+    replicationNoChangesInSample: "No differences found in the inspected portion",
+    replicationAddedWords: "Added words",
+    replicationRemovedWords: "Removed words",
+    replicationAdded: "Added",
+    replicationRemoved: "Removed",
+    replicationTitleChanged: "Title differs from source",
+    replicationDiffTruncated: "Comparison is bounded to the first 400 words and short excerpts.",
+    replicationBranchHash: "Content hash",
+    replicationCurrentHead: "Current head",
+    replicationResolutionOf: "Reconciles branch",
+    replicationResolveTitle: "Choose the preferred branch",
+    replicationResolveAction: "Append selected branch as current",
+    replicationResolutionNote: "Operator note",
+    replicationResolutionNoteField: "Operator note (optional; shared with replicas)",
+    replicationResolvedMessage: "A new reconciliation version was appended. Every compared branch remains in history.",
+    replicationResolveSafety: "This creates a fresh child version containing the selected branch's content. It records your choice without deleting or rewriting any branch.",
+    replicationSafetyNote: "Quarantined events remain preserved and are not rewritten or replayed automatically. Retry only rechecks events that are still waiting for dependencies.",
     accessibilityTitle: "Accessibility",
     accessibilityCopy: "Adjust the interface and reading experience to match your needs.",
     hotkeysTitle: "Hotkeys",
@@ -233,6 +294,57 @@ const COPY = {
     languageCopy: "زبان مورد استفاده در صفحهٔ تنظیمات و کنترل‌های فضای کاری را انتخاب کنید.",
     securityTitle: "امنیت",
     securityCopy: "از فضای کاری محافظت کنید، بازیابی را مدیریت کنید و قفل خودکار را تنظیم کنید.",
+    recycleBinTitle: "سطل بازیافت",
+    recycleBinCopy: "یادداشت‌هایی را که از فضای کاری حذف کرده‌اید بازگردانید.",
+    replicationTitle: "گزارش همگام‌سازی",
+    replicationCopy: "رویدادهای دریافتیِ منتظر یا ردشده را بررسی کنید. شاخه‌های بازیابی‌شده اختلاف واژه‌ای محدودی با نسخهٔ اصلیِ قرنطینه‌شده نشان می‌دهند؛ متن کامل یادداشت نمایش داده نمی‌شود.",
+    replicationPending: "در انتظار پیش‌نیاز",
+    replicationRejected: "رویدادهای قرنطینه‌شده",
+    replicationRefresh: "به‌روزرسانی گزارش",
+    replicationRetry: "تلاش دوباره برای رویدادهای منتظر",
+    replicationNoRejected: "رویداد ردشده‌ای وجود ندارد.",
+    replicationLoading: "در حال بارگذاری گزارش…",
+    replicationRetrySummary: "{appended} رویداد ثبت شد؛ {pending} رویداد همچنان منتظر است؛ {rejected} رویداد تازه قرنطینه شد.",
+    replicationEventId: "شناسهٔ رویداد",
+    replicationHlc: "زمان HLC",
+    replicationReason: "علت",
+    replicationReviewNote: "یادداشت بررسی (اختیاری)",
+    replicationMarkReviewed: "ثبت بررسی",
+    replicationReviewed: "بررسی‌شده",
+    replicationReviewedBy: "دستگاه بررسی‌کننده",
+    replicationReviewRecorded: "رسید بررسی ثبت شد؛ رویداد همچنان در قرنطینه باقی می‌ماند.",
+    replicationRecoveryTitle: "بازیابی به‌صورت نسخهٔ جدید",
+    replicationRecoveryParent: "اتصال محتوای بازیابی‌شده به این نسخهٔ موجود",
+    replicationRecoveryAction: "ساخت نسخهٔ اصلاح‌شده",
+    replicationRecoveryRecorded: "نسخهٔ اصلاحی جدید به تاریخچه افزوده شد؛ رویداد قرنطینه‌شده بدون تغییر باقی ماند.",
+    replicationRecoveryReceipt: "شاخهٔ بازیابی‌شده",
+    replicationReconciliationReceipt: "نسخهٔ آشتی‌دهنده",
+    replicationRecoverySource: "نسخهٔ مبدأ",
+    replicationRecoveryVersion: "نسخهٔ جدید",
+    replicationRecoverySafety: "محتوای نگه‌داری‌شده در قالب نسخه‌ای تازه و متصل به والد معتبر انتخابی ثبت می‌شود. رویداد قرنطینه‌شده ویرایش یا دوباره اجرا نمی‌شود؛ رویداد جدید قابلیت همگام‌سازی دارد.",
+    replicationCompareTitle: "مقایسهٔ شاخه‌های بازیابی‌شده",
+    replicationBranchPreview: "پیش‌نمایش محتوا",
+    replicationNoPreview: "برای این نسخه پیش‌نمایش متنی موجود نیست.",
+    replicationSourceVersion: "نسخهٔ اصلیِ قرنطینه‌شده",
+    replicationChangesFromSource: "تغییرات نسبت به نسخهٔ اصلی",
+    replicationNoTextChanges: "عنوان و متن تغییری نکرده‌اند",
+    replicationNoChangesInSample: "در بخش بررسی‌شده تفاوتی پیدا نشد",
+    replicationAddedWords: "واژه‌های افزوده‌شده",
+    replicationRemovedWords: "واژه‌های حذف‌شده",
+    replicationAdded: "افزوده",
+    replicationRemoved: "حذف‌شده",
+    replicationTitleChanged: "عنوان با نسخهٔ اصلی متفاوت است",
+    replicationDiffTruncated: "مقایسه به ۴۰۰ واژهٔ نخست و گزیده‌های کوتاه محدود است.",
+    replicationBranchHash: "هش محتوا",
+    replicationCurrentHead: "سرنسخهٔ فعلی",
+    replicationResolutionOf: "آشتی‌سازی شاخه",
+    replicationResolveTitle: "انتخاب شاخهٔ ترجیحی",
+    replicationResolveAction: "ثبت شاخه به‌عنوان نسخهٔ فعلی",
+    replicationResolutionNote: "یادداشت اپراتور",
+    replicationResolutionNoteField: "یادداشت اپراتور (اختیاری و همگام‌شونده با دستگاه‌ها)",
+    replicationResolvedMessage: "نسخهٔ آشتی‌دهندهٔ جدید ثبت شد؛ همهٔ شاخه‌های مقایسه‌شده در تاریخچه باقی می‌مانند.",
+    replicationResolveSafety: "یک نسخهٔ فرزند تازه با محتوای شاخهٔ انتخابی ساخته می‌شود. انتخاب شما ثبت می‌شود، بدون آنکه شاخه‌ای حذف یا بازنویسی شود.",
+    replicationSafetyNote: "رویدادهای قرنطینه‌شده نگه‌داری می‌شوند و به‌صورت خودکار بازنویسی یا اجرا نمی‌شوند. تلاش دوباره فقط رویدادهای منتظر پیش‌نیاز را بررسی می‌کند.",
     accessibilityTitle: "دسترس‌پذیری",
     accessibilityCopy: "ظاهر رابط و تجربهٔ خواندن را متناسب با نیاز خود تنظیم کنید.",
     hotkeysTitle: "میان‌برها",
@@ -313,6 +425,8 @@ const COPY = {
 } as const;
 
 export function SecuritySettings({
+  initialSection,
+  onOpenRestored,
   autoLockMinutes,
   onAutoLockChange,
   language,
@@ -324,7 +438,7 @@ export function SecuritySettings({
 }: SecuritySettingsProps) {
   const t = COPY[language];
   const isRTL = language === "fa";
-  const [activeSection, setActiveSection] = useState<string>("general");
+  const [activeSection, setActiveSection] = useState<string>(initialSection);
   const [hotkeyQuery, setHotkeyQuery] = useState("");
   const isMacPlatform = /Mac|iPhone|iPad/.test(window.navigator.platform);
   const navigationSections = [
@@ -333,6 +447,8 @@ export function SecuritySettings({
     { ...SETTINGS_SECTION_IDS[2], label: t.hotkeysTitle },
     { ...SETTINGS_SECTION_IDS[3], label: t.appearanceTitle },
     { ...SETTINGS_SECTION_IDS[4], label: t.securityTitle },
+    { ...SETTINGS_SECTION_IDS[5], label: t.recycleBinTitle },
+    { ...SETTINGS_SECTION_IDS[6], label: t.replicationTitle },
   ];
   const hotkeyCategories: Array<{ key: HotkeyCategory; label: string }> = [
     { key: "editing", label: t.hotkeysEditing },
@@ -387,6 +503,135 @@ export function SecuritySettings({
   const [busyAction, setBusyAction] = useState<"password" | "enable" | "remove" | "recovery" | "backup" | "restore" | "lock" | "preferences" | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [replicationDiagnostics, setReplicationDiagnostics] = useState<ReplicationDiagnosticsDto | null>(null);
+  const [replicationBusy, setReplicationBusy] = useState(false);
+  const [replicationError, setReplicationError] = useState("");
+  const [replicationMessage, setReplicationMessage] = useState("");
+  const [replicationReviewNotes, setReplicationReviewNotes] = useState<Record<string, string>>({});
+  const [replicationRecoveryParents, setReplicationRecoveryParents] = useState<Record<string, string>>({});
+  const [replicationResolutionBranches, setReplicationResolutionBranches] = useState<Record<string, string>>({});
+  const [replicationResolutionNotes, setReplicationResolutionNotes] = useState<Record<string, string>>({});
+
+  const refreshReplicationDiagnostics = async (): Promise<void> => {
+    setReplicationBusy(true);
+    setReplicationError("");
+    setReplicationMessage("");
+    try {
+      setReplicationDiagnostics(await window.kos.replication.getDiagnostics());
+    } catch (cause) {
+      setReplicationError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setReplicationBusy(false);
+    }
+  };
+
+  const markRejectedReviewed = async (eventId: string): Promise<void> => {
+    setReplicationBusy(true);
+    setReplicationError("");
+    setReplicationMessage("");
+    try {
+      const note = replicationReviewNotes[eventId]?.trim();
+      await window.kos.replication.markRejectedReviewed(eventId, note || undefined);
+      setReplicationDiagnostics(await window.kos.replication.getDiagnostics());
+      setReplicationReviewNotes((current) => ({ ...current, [eventId]: "" }));
+      setReplicationMessage(t.replicationReviewRecorded);
+    } catch (cause) {
+      setReplicationError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setReplicationBusy(false);
+    }
+  };
+
+  const recoverRejectedVersion = async (
+    sourceRejectedEventId: string,
+    availableParentVersionId: string,
+  ): Promise<void> => {
+    setReplicationBusy(true);
+    setReplicationError("");
+    setReplicationMessage("");
+    try {
+      const result = await window.kos.replication.recoverRejectedVersion(
+        sourceRejectedEventId,
+        availableParentVersionId,
+      );
+      setReplicationDiagnostics(await window.kos.replication.getDiagnostics());
+      setReplicationMessage(`${t.replicationRecoveryRecorded} (${result.versionId})`);
+      setReplicationRecoveryParents((current) => {
+        const next = { ...current };
+        delete next[sourceRejectedEventId];
+        return next;
+      });
+    } catch (cause) {
+      setReplicationError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setReplicationBusy(false);
+    }
+  };
+
+  const resolveRecoveryBranch = async (
+    sourceRejectedEventId: string,
+    chosenRecoveryEventId: string,
+  ): Promise<void> => {
+    setReplicationBusy(true);
+    setReplicationError("");
+    setReplicationMessage("");
+    try {
+      const result = await window.kos.replication.resolveRecoveryBranch(
+        sourceRejectedEventId,
+        chosenRecoveryEventId,
+        replicationResolutionNotes[sourceRejectedEventId] ?? "",
+      );
+      setReplicationDiagnostics(await window.kos.replication.getDiagnostics());
+      setReplicationResolutionBranches((current) => {
+        const next = { ...current };
+        delete next[sourceRejectedEventId];
+        return next;
+      });
+      setReplicationResolutionNotes((current) => {
+        const next = { ...current };
+        delete next[sourceRejectedEventId];
+        return next;
+      });
+      setReplicationMessage(`${t.replicationResolvedMessage} (${result.versionId})`);
+    } catch (cause) {
+      setReplicationError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setReplicationBusy(false);
+    }
+  };
+
+  const retryWaitingEvents = async (): Promise<void> => {
+    setReplicationBusy(true);
+    setReplicationError("");
+    setReplicationMessage("");
+    try {
+      const result: ReplicationRetryResultDto = await window.kos.replication.retryPending();
+      setReplicationDiagnostics(await window.kos.replication.getDiagnostics());
+      setReplicationMessage(t.replicationRetrySummary
+        .replace("{appended}", String(result.appended))
+        .replace("{pending}", String(result.pending))
+        .replace("{rejected}", String(result.rejected)));
+    } catch (cause) {
+      setReplicationError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setReplicationBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeSection !== "replication") return;
+    let cancelled = false;
+    setReplicationBusy(true);
+    setReplicationError("");
+    window.kos.replication.getDiagnostics().then((result) => {
+      if (!cancelled) setReplicationDiagnostics(result);
+    }).catch((cause: unknown) => {
+      if (!cancelled) setReplicationError(cause instanceof Error ? cause.message : t.error);
+    }).finally(() => {
+      if (!cancelled) setReplicationBusy(false);
+    });
+    return () => { cancelled = true; };
+  }, [activeSection, t.error]);
 
   const navigateToSection = (section: typeof navigationSections[number]) => {
     setActiveSection(section.key);
@@ -791,6 +1036,316 @@ export function SecuritySettings({
                   </select>
                 </div>
               </div>
+            </section>
+          )}
+
+          {activeSection === "recycle-bin" && (
+            <section
+              id="settings-recycle-bin"
+              data-testid="settings-section-recycle-bin"
+              className="security-settings__section security-settings__recycle-bin"
+            >
+              <TrashPage onOpenRestored={onOpenRestored} language={language} />
+            </section>
+          )}
+
+          {activeSection === "replication" && (
+            <section
+              id="settings-replication"
+              data-testid="settings-section-replication"
+              className="security-settings__section security-settings__replication"
+            >
+              <div className="security-settings__section-heading">
+                <div>
+                  <h2>{t.replicationTitle}</h2>
+                  <p>{t.replicationCopy}</p>
+                </div>
+              </div>
+
+              <div className="security-settings__replication-actions">
+                <button
+                  type="button"
+                  className="security-settings__secondary"
+                  data-testid="replication-refresh"
+                  disabled={replicationBusy}
+                  onClick={() => void refreshReplicationDiagnostics()}
+                >
+                  {t.replicationRefresh}
+                </button>
+                <button
+                  type="button"
+                  className="security-settings__primary"
+                  data-testid="replication-retry-pending"
+                  disabled={replicationBusy || !replicationDiagnostics || replicationDiagnostics.pendingCount === 0}
+                  onClick={() => void retryWaitingEvents()}
+                >
+                  {t.replicationRetry}
+                </button>
+              </div>
+
+              {replicationBusy && <p className="security-settings__message" role="status">{t.replicationLoading}</p>}
+              {replicationError && <p className="security-settings__error" role="alert">{replicationError}</p>}
+              {replicationMessage && <p className="security-settings__message" role="status">{replicationMessage}</p>}
+
+              {replicationDiagnostics && (
+                <>
+                  <div className="security-settings__replication-counts">
+                    <div>
+                      <span>{t.replicationPending}</span>
+                      <strong data-testid="replication-pending-count">{replicationDiagnostics.pendingCount}</strong>
+                    </div>
+                    <div>
+                      <span>{t.replicationRejected}</span>
+                      <strong data-testid="replication-rejected-count">{replicationDiagnostics.rejected.length}</strong>
+                    </div>
+                  </div>
+
+                  <p className="security-settings__replication-note">{t.replicationSafetyNote}</p>
+
+                  {replicationDiagnostics.rejected.length === 0 ? (
+                    <p className="security-settings__replication-empty" data-testid="replication-empty">
+                      {t.replicationNoRejected}
+                    </p>
+                  ) : (
+                    <ol className="security-settings__replication-list" data-testid="replication-rejected-list">
+                      {replicationDiagnostics.rejected.map((item) => (
+                        <li className="security-settings__replication-item" key={item.eventId}>
+                          <div className="security-settings__replication-item-heading">
+                            <strong>{item.eventType}</strong>
+                            <time dateTime={item.rejectedAt}>{item.rejectedAt}</time>
+                          </div>
+                          <dl>
+                            <div>
+                              <dt>{t.replicationEventId}</dt>
+                              <dd><code>{item.eventId}</code></dd>
+                            </div>
+                            <div>
+                              <dt>{t.replicationHlc}</dt>
+                              <dd><code>{item.hlc}</code></dd>
+                            </div>
+                            <div>
+                              <dt>{t.replicationReason}</dt>
+                              <dd>{item.reason}</dd>
+                            </div>
+                          </dl>
+                          {item.recoveries.length > 0 ? (
+                            <section className="security-settings__replication-branch-compare" data-testid={`replication-recovery-receipts-${item.eventId}`}>
+                              <h4>{t.replicationCompareTitle}</h4>
+                              {item.sourceVersion && (
+                                <div className="security-settings__replication-source-version" data-testid={`replication-source-version-${item.eventId}`}>
+                                  <strong>{t.replicationSourceVersion}</strong>
+                                  <span>{item.sourceVersion.title}</span>
+                                  <p>{item.sourceVersion.preview || t.replicationNoPreview}</p>
+                                  <code>{item.sourceVersion.versionId}</code>
+                                  <code>{item.sourceVersion.contentHash}</code>
+                                </div>
+                              )}
+                              <div className="security-settings__replication-recoveries">
+                                {item.recoveries.map((recovery) => (
+                                  <article className="security-settings__replication-recovery" key={recovery.recoveryEventId}>
+                                    <div className="security-settings__replication-branch-heading">
+                                      <strong>{recovery.title || t.replicationRecoveryReceipt}</strong>
+                                      <span>{recovery.resolvesRecoveryEventId ? t.replicationReconciliationReceipt : t.replicationRecoveryReceipt}</span>
+                                      {recovery.isCurrentHead && <span>{t.replicationCurrentHead}</span>}
+                                    </div>
+                                    <p>{recovery.preview || t.replicationNoPreview}</p>
+                                    {recovery.contentDiff && (
+                                      <div className="security-settings__replication-content-diff" data-testid={`replication-content-diff-${recovery.recoveryEventId}`}>
+                                        <div className="security-settings__replication-content-diff-heading">
+                                          <strong>{t.replicationChangesFromSource}</strong>
+                                          <span>{recovery.contentDiff.isIdentical
+                                            ? t.replicationNoTextChanges
+                                            : recovery.contentDiff.addedWordCount + recovery.contentDiff.removedWordCount > 0
+                                              ? `${recovery.contentDiff.addedWordCount} ${t.replicationAddedWords.toLocaleLowerCase(language)} · ${recovery.contentDiff.removedWordCount} ${t.replicationRemovedWords.toLocaleLowerCase(language)}`
+                                              : t.replicationNoChangesInSample}</span>
+                                        </div>
+                                        {recovery.contentDiff.titleChanged && (
+                                          <p className="security-settings__replication-diff-title">{t.replicationTitleChanged}</p>
+                                        )}
+                                        {recovery.contentDiff.addedPreview && (
+                                          <p><strong>{t.replicationAdded}:</strong> <ins>{recovery.contentDiff.addedPreview}</ins></p>
+                                        )}
+                                        {recovery.contentDiff.removedPreview && (
+                                          <p><strong>{t.replicationRemoved}:</strong> <del>{recovery.contentDiff.removedPreview}</del></p>
+                                        )}
+                                        {recovery.contentDiff.truncated && (
+                                          <small>{t.replicationDiffTruncated}</small>
+                                        )}
+                                      </div>
+                                    )}
+                                    {recovery.resolutionNote && (
+                                      <p className="security-settings__replication-resolution-note">
+                                        <strong>{t.replicationResolutionNote}:</strong> {recovery.resolutionNote}
+                                      </p>
+                                    )}
+                                    <dl>
+                                      <div>
+                                        <dt>{t.replicationRecoveryVersion}</dt>
+                                        <dd><code>{recovery.versionId}</code></dd>
+                                      </div>
+                                      <div>
+                                        <dt>{t.replicationRecoveryParent}</dt>
+                                        <dd><code>{recovery.parentVersionId}</code></dd>
+                                      </div>
+                                      <div>
+                                        <dt>{t.replicationBranchHash}</dt>
+                                        <dd><code>{recovery.contentHash}</code></dd>
+                                      </div>
+                                      {recovery.resolvesRecoveryEventId && (
+                                        <div>
+                                          <dt>{t.replicationResolutionOf}</dt>
+                                          <dd><code>{recovery.resolvesRecoveryEventId}</code></dd>
+                                        </div>
+                                      )}
+                                    </dl>
+                                    <time dateTime={recovery.hlc}>{recovery.hlc}</time>
+                                  </article>
+                                ))}
+                              </div>
+                              {item.recoveries
+                                .filter((recovery) => recovery.resolvesRecoveryEventId === null)
+                                .filter((recovery) => !item.recoveries.some(
+                                  (entry) => entry.resolvesRecoveryEventId === recovery.recoveryEventId,
+                                )).length > 0 && (
+                                <div className="security-settings__replication-resolution-form">
+                                  <strong>{t.replicationResolveTitle}</strong>
+                                  <label>
+                                    <span>{t.replicationResolveTitle}</span>
+                                    <select
+                                      data-testid={`replication-resolution-choice-${item.eventId}`}
+                                      value={replicationResolutionBranches[item.eventId] ??
+                                        item.recoveries.filter((recovery) => recovery.resolvesRecoveryEventId === null)
+                                          .filter((recovery) => !item.recoveries.some(
+                                            (entry) => entry.resolvesRecoveryEventId === recovery.recoveryEventId,
+                                          ))[0]!.recoveryEventId}
+                                      disabled={replicationBusy}
+                                      onChange={(event) => setReplicationResolutionBranches((current) => ({
+                                        ...current,
+                                        [item.eventId]: event.target.value,
+                                      }))}
+                                    >
+                                      {item.recoveries
+                                        .filter((recovery) => recovery.resolvesRecoveryEventId === null)
+                                        .filter((recovery) => !item.recoveries.some(
+                                          (entry) => entry.resolvesRecoveryEventId === recovery.recoveryEventId,
+                                        ))
+                                        .map((recovery) => (
+                                          <option key={recovery.recoveryEventId} value={recovery.recoveryEventId}>
+                                            {recovery.title} — {recovery.hlc} — {recovery.versionId}
+                                          </option>
+                                        ))}
+                                    </select>
+                                  </label>
+                                  <label className="security-settings__replication-resolution-note-field">
+                                    <span>{t.replicationResolutionNoteField}</span>
+                                    <textarea
+                                      data-testid={`replication-resolution-note-${item.eventId}`}
+                                      value={replicationResolutionNotes[item.eventId] ?? ""}
+                                      maxLength={512}
+                                      rows={3}
+                                      disabled={replicationBusy}
+                                      onChange={(event) => setReplicationResolutionNotes((current) => ({
+                                        ...current,
+                                        [item.eventId]: event.target.value,
+                                      }))}
+                                    />
+                                  </label>
+                                  <button
+                                    type="button"
+                                    className="security-settings__secondary"
+                                    data-testid={`replication-resolve-${item.eventId}`}
+                                    disabled={replicationBusy}
+                                    onClick={() => void resolveRecoveryBranch(
+                                      item.eventId,
+                                      replicationResolutionBranches[item.eventId] ??
+                                        item.recoveries.filter((recovery) => recovery.resolvesRecoveryEventId === null)
+                                          .filter((recovery) => !item.recoveries.some(
+                                            (entry) => entry.resolvesRecoveryEventId === recovery.recoveryEventId,
+                                          ))[0]!.recoveryEventId,
+                                    )}
+                                  >
+                                    {t.replicationResolveAction}
+                                  </button>
+                                  <p>{t.replicationResolveSafety}</p>
+                                </div>
+                              )}
+                            </section>
+                          ) : item.recoveryCandidates.length > 0 ? (
+                            <div className="security-settings__replication-recovery-form">
+                              <strong>{t.replicationRecoveryTitle}</strong>
+                              <label>
+                                <span>{t.replicationRecoveryParent}</span>
+                                <select
+                                  data-testid={`replication-recovery-parent-${item.eventId}`}
+                                  value={replicationRecoveryParents[item.eventId] ?? item.recoveryCandidates[0]!.versionId}
+                                  disabled={replicationBusy}
+                                  onChange={(event) => setReplicationRecoveryParents((current) => ({
+                                    ...current,
+                                    [item.eventId]: event.target.value,
+                                  }))}
+                                >
+                                  {item.recoveryCandidates.map((candidate) => (
+                                    <option key={candidate.versionId} value={candidate.versionId}>
+                                      {candidate.hlc} — {candidate.versionId}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              <button
+                                type="button"
+                                className="security-settings__secondary"
+                                data-testid={`replication-recover-${item.eventId}`}
+                                disabled={replicationBusy}
+                                onClick={() => void recoverRejectedVersion(
+                                  item.eventId,
+                                  replicationRecoveryParents[item.eventId] ?? item.recoveryCandidates[0]!.versionId,
+                                )}
+                              >
+                                {t.replicationRecoveryAction}
+                              </button>
+                              <p>{t.replicationRecoverySafety}</p>
+                            </div>
+                          ) : null}
+                          {item.review ? (
+                            <div className="security-settings__replication-review" data-testid={`replication-review-receipt-${item.eventId}`}>
+                              <strong>{t.replicationReviewed}</strong>
+                              <span>{t.replicationReviewedBy}: <code>{item.review.reviewedByDeviceId}</code></span>
+                              <time dateTime={item.review.reviewedAt}>{item.review.reviewedAt}</time>
+                              {item.review.note && <p>{item.review.note}</p>}
+                            </div>
+                          ) : (
+                            <div className="security-settings__replication-review-form">
+                              <label>
+                                <span>{t.replicationReviewNote}</span>
+                                <input
+                                  type="text"
+                                  maxLength={512}
+                                  data-testid={`replication-review-note-${item.eventId}`}
+                                  value={replicationReviewNotes[item.eventId] ?? ""}
+                                  disabled={replicationBusy}
+                                  onChange={(event) => setReplicationReviewNotes((current) => ({
+                                    ...current,
+                                    [item.eventId]: event.target.value,
+                                  }))}
+                                />
+                              </label>
+                              <button
+                                type="button"
+                                className="security-settings__secondary"
+                                data-testid={`replication-mark-reviewed-${item.eventId}`}
+                                disabled={replicationBusy}
+                                onClick={() => void markRejectedReviewed(item.eventId)}
+                              >
+                                {t.replicationMarkReviewed}
+                              </button>
+                            </div>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </>
+              )}
             </section>
           )}
 

@@ -2139,7 +2139,9 @@
      and their pointer/keyboard handles stay reachable. */
   z-index: 2;
   box-sizing: border-box;
-  overflow: hidden;
+  /* The frame itself must not clip the corner-radius controls. The image and
+     editing guides are clipped by the inner viewport instead. */
+  overflow: visible;
   border: 0;
   border-radius: 1px;
   background: var(--surface);
@@ -2167,6 +2169,15 @@
   cursor: grab;
   outline: 1px solid var(--guide-outline);
   outline-offset: 1px;
+}
+
+.page-image__viewport {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
 }
 
 .page-image__content {
@@ -2409,6 +2420,83 @@
   z-index: 3;
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
+}
+
+/* Four independent corner-radius controls, shown only in image-edit mode. */
+.page-image__radius-handle {
+  position: absolute;
+  z-index: 5;
+  display: block;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  touch-action: none;
+}
+
+/* Keep the visible dot centred on its circular arc while giving it a larger
+   hit area that extends into the image. This avoids edge-only hit testing
+   when a zero-radius handle sits exactly on a frame corner. */
+.page-image__radius-dot {
+  position: absolute;
+  display: block;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--selection-outline);
+  box-shadow: 0 1px 4px var(--overlay);
+  pointer-events: none;
+}
+
+.page-image__radius-dot--top-left {
+  top: 8px;
+  left: 8px;
+  transform: translate(-50%, -50%);
+}
+
+.page-image__radius-dot--top-right {
+  top: 8px;
+  right: 8px;
+  transform: translate(50%, -50%);
+}
+
+.page-image__radius-dot--bottom-right {
+  right: 8px;
+  bottom: 8px;
+  transform: translate(50%, 50%);
+}
+
+.page-image__radius-dot--bottom-left {
+  bottom: 8px;
+  left: 8px;
+  transform: translate(-50%, 50%);
+}
+
+.page-image__radius-handle--top-left,
+.page-image__radius-handle--bottom-right {
+  cursor: nwse-resize;
+}
+
+.page-image__radius-handle--top-right,
+.page-image__radius-handle--bottom-left {
+  cursor: nesw-resize;
+}
+
+.page-image__radius-handle:hover {
+  filter: drop-shadow(0 0 2px var(--overlay-strong));
+}
+
+.page-image__radius-handle:focus-visible {
+  z-index: 6;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
 .page-image__announcer {

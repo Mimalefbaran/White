@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import type { Editor, JSONContent } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { NodeSelection, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { type MarkType, type Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { type EditorView } from "@tiptap/pm/view";
 import {
   AlignCenter,
   AlignJustify,
@@ -40,6 +42,10 @@ import {
 } from "lucide-react";
 import { liftListItem, sinkListItem, wrapInList } from "@tiptap/pm/schema-list";
 import { MathPreview } from "./MathExpression";
+import {
+  getMultiCursorSelectionRanges,
+  isMultiCursorSelectionTransaction,
+} from "./MultiCursor";
 import { HighlightColorPicker } from "./HighlightColorPicker";
 import {
   formatReplyTime,
@@ -380,6 +386,50 @@ function applyLink(editor: Editor) {
   }
 }
 
+function rangeHasMarkEverywhere(
+  doc: ProseMirrorNode,
+  from: number,
+  to: number,
+  markType: MarkType,
+): boolean {
+  let foundText = false;
+  let everyTextNodeMarked = true;
+
+  doc.nodesBetween(from, to, (node, position) => {
+    if (!node.isText || !node.text) return;
+    const overlapFrom = Math.max(from, position);
+    const overlapTo = Math.min(to, position + node.nodeSize);
+    if (overlapFrom >= overlapTo) return;
+
+    foundText = true;
+    if (!node.marks.some((mark) => mark.type === markType)) {
+      everyTextNodeMarked = false;
+    }
+  });
+
+  return foundText && everyTextNodeMarked;
+}
+
+function applyHighlightToAllSelections(
+  view: EditorView,
+  color: string,
+  remove = false,
+): boolean {
+  const ranges = getMultiCursorSelectionRanges(view.state);
+  const markType = view.state.schema.marks.highlight;
+  if (ranges.length === 0 || !markType) return false;
+
+  let transaction = view.state.tr;
+  for (const range of ranges) {
+    transaction = remove
+      ? transaction.removeMark(range.from, range.to, markType)
+      : transaction.addMark(range.from, range.to, markType.create({ color }));
+  }
+
+  if (transaction.docChanged) view.dispatch(transaction.scrollIntoView());
+  return true;
+}
+
 function clearFormatting(editor: Editor) {
   if (!editor || !getReadyEditorView(editor)) return;
   editor
@@ -654,27 +704,35 @@ export function EditingToolbar({
         const view = getReadyEditorView(editor);
         if (!view) return;
         const { state: editorState } = view;
-        const { selection } = editorState;
+        const ranges = getMultiCursorSelectionRanges(editorState);
         const markType = editorState.schema.marks.highlight;
-        if (selection.empty || !markType) return;
+        if (ranges.length === 0 || !markType) return;
 
-        view.dispatch(
-          editorState.tr.addMark(
-            selection.from,
-            selection.to,
+        let transaction = editorState.tr;
+        for (const range of ranges) {
+          transaction = transaction.addMark(
+            range.from,
+            range.to,
             markType.create({ color: highlightColor }),
-          ),
-        );
+          );
+        }
+        if (transaction.docChanged) view.dispatch(transaction);
       }, 70);
+    };
+    const onSelectionTransaction = ({ transaction }: { transaction: Transaction }) => {
+      // Secondary multi-cursor ranges can change without changing the primary
+      // ProseMirror selection, so listen for both kinds of selection updates.
+      if (!transaction.selectionSet && !isMultiCursorSelectionTransaction(transaction)) return;
+      applyCurrentSelection();
     };
     const stopHighlightMode = (event: KeyboardEvent) => {
       if (event.key === "Escape") setHighlightModeEnabled(false);
     };
 
-    editor.on("selectionUpdate", applyCurrentSelection);
+    editor.on("transaction", onSelectionTransaction);
     document.addEventListener("keydown", stopHighlightMode);
     return () => {
-      editor.off("selectionUpdate", applyCurrentSelection);
+      editor.off("transaction", onSelectionTransaction);
       document.removeEventListener("keydown", stopHighlightMode);
       if (pendingTimer !== null) window.clearTimeout(pendingTimer);
     };
@@ -705,18 +763,7 @@ export function EditingToolbar({
     setHighlightColor(color);
     const view = getReadyEditorView(editor);
     if (!view) return;
-    const { state: editorState } = view;
-    const { selection } = editorState;
-    const markType = editorState.schema.marks.highlight;
-    if (selection.empty || !markType) return;
-
-    view.dispatch(
-      editorState.tr.addMark(
-        selection.from,
-        selection.to,
-        markType.create({ color }),
-      ).scrollIntoView(),
-    );
+    applyHighlightToAllSelections(view, color);
   };
 
   const toggleHighlight = () => {
@@ -730,23 +777,21 @@ export function EditingToolbar({
     }
 
     const { state: editorState } = view;
-    const { selection } = editorState;
-    if (!selection.empty && editor && editor.isActive("highlight")) {
-      editor.chain().focus().unsetMark("highlight").run();
+    const ranges = getMultiCursorSelectionRanges(editorState);
+    const markType = editorState.schema.marks.highlight;
+    const allRangesHighlighted = markType !== undefined &&
+      ranges.length > 0 &&
+      ranges.every((range) =>
+        rangeHasMarkEverywhere(editorState.doc, range.from, range.to, markType),
+      );
+
+    if (allRangesHighlighted) {
+      applyHighlightToAllSelections(view, highlightColor, true);
       return;
     }
 
     setHighlightModeEnabled(true);
-    const markType = editorState.schema.marks.highlight;
-    if (!selection.empty && markType) {
-      view.dispatch(
-        editorState.tr.addMark(
-          selection.from,
-          selection.to,
-          markType.create({ color: highlightColor }),
-        ).scrollIntoView(),
-      );
-    }
+    if (ranges.length > 0) applyHighlightToAllSelections(view, highlightColor);
     view.focus();
   };
 

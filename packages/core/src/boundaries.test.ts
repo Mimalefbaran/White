@@ -55,7 +55,7 @@ describe("architecture boundaries", () => {
   it("core depends only on domain and ports", () => {
     for (const { file, text } of sources("core")) {
       for (const imp of importsOf(text)) {
-        const ok = imp.startsWith(".") || imp === "@kos/domain" || imp === "@kos/ports";
+        const ok = imp.startsWith(".") || imp === "@kos/domain" || imp === "@kos/domain/search" || imp === "@kos/ports";
         expect(ok, `${file} imports ${imp}`).toBe(true);
       }
     }

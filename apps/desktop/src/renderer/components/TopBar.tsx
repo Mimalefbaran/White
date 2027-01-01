@@ -16,6 +16,7 @@ import {
   Plus,
   Search,
   Settings,
+  Trash2,
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -73,6 +74,10 @@ interface TabStripProps {
   onSelectTab: (id: string) => void;
   onCloseTab: (id: string) => void;
   onNewTab: () => void;
+  splitViewActive: boolean;
+  splitViewAvailable: boolean;
+  onToggleSplitView: () => void;
+  onOpenSearch: () => void;
 }
 
 const GROUP_COLORS = ["#6d6ff4", "#b86b4e", "#287e78", "#5876c9", "#9463b7"] as const;
@@ -131,7 +136,7 @@ function Tab({
   onDragEnd,
 }: TabProps) {
   const icon: LucideIcon =
-    kind === "calendar" ? Calendar : kind === "canvas" ? LayoutDashboard : kind === "new-tab" ? FilePlus2 : kind === "settings" ? Settings : File;
+    kind === "calendar" ? Calendar : kind === "canvas" ? LayoutDashboard : kind === "new-tab" ? FilePlus2 : kind === "settings" ? Settings : kind === "trash" ? Trash2 : File;
   const className = [
     "tab",
     active ? "tab--active" : "",
@@ -238,7 +243,7 @@ export function SidebarToggle() {
  * Group membership remains presentation state; note data and persistence are
  * deliberately kept in their existing application layers.
  */
-export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab, onSelectTab, onCloseTab, onNewTab }: TabStripProps) {
+export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab, onSelectTab, onCloseTab, onNewTab, splitViewActive, splitViewAvailable, onToggleSplitView, onOpenSearch }: TabStripProps) {
   const [groups, setGroups] = useState<TabGroup[]>([]);
   const [tabs, setTabs] = useState<TabItem[]>([
     ...(showNoteTab ? [{ id: "note", kind: "note", label: noteLabel, groupId: null }] : []),
@@ -711,7 +716,7 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
 
   return (
     <div className="topbar__strip">
-      <button type="button" className="icon-btn topbar__search" aria-label="Search">
+      <button type="button" className="icon-btn topbar__search" aria-label="Search" title="Search notes" onClick={onOpenSearch}>
         <Glyph icon={Search} />
       </button>
 
@@ -740,8 +745,8 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
                 key={tab.id}
                 {...tab}
                 active={tab.id === activeTab}
-                onSelect={tab.kind === "note" || tab.kind === "new-tab" || tab.kind === "settings" ? () => onSelectTab(tab.id) : undefined}
-                onClose={tab.kind === "note" || tab.kind === "new-tab" || tab.kind === "settings" ? () => onCloseTab(tab.id) : undefined}
+                onSelect={tab.kind === "note" || tab.kind === "new-tab" || tab.kind === "settings" || tab.kind === "trash" ? () => onSelectTab(tab.id) : undefined}
+                onClose={tab.kind === "note" || tab.kind === "new-tab" || tab.kind === "settings" || tab.kind === "trash" ? () => onCloseTab(tab.id) : undefined}
                 contextMenuOpen={contextMenu?.tabId === tab.id}
                 dragged={draggedTabId === tab.id}
                 dropPosition={dropTarget?.id === tab.id ? dropTarget.position : null}
@@ -889,6 +894,23 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
               updateTabMenuIndicatorPosition(event.currentTarget, event.target)
             }
           >
+            {contextTab.kind === "note" && (
+              <>
+                <div className="tabs__context-menu__heading">TAB</div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-pressed={splitViewActive}
+                  disabled={!splitViewAvailable}
+                  onClick={() => {
+                    onToggleSplitView();
+                    setContextMenu(null);
+                  }}
+                >
+                  <span>{splitViewActive ? "Close split view" : "Split view"}</span>
+                </button>
+              </>
+            )}
             {contextTab.groupId && (() => {
               const group = groups.find((item) => item.id === contextTab.groupId);
               if (!group) return null;

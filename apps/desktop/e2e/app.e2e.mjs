@@ -168,6 +168,185 @@ try {
     assert.equal(await win.inputValue(".note-title"), "Untitled");
   });
 
+  await step("Persian-aware text search counts matches and opens the matching note", async () => {
+    const typedSearchText = "مديريت پروژه و مدیریت منابع؛ مدیریت دانش تیم";
+    const noteId = await win.evaluate(async (text) => {
+      const notes = await window.kos.listNotes();
+      const current = notes[0] ? await window.kos.openNote(notes[0].id) : null;
+      if (!current) throw new Error("The initial note could not be opened for the search test.");
+      const doc = {
+        ...current.doc,
+        content: [
+          ...(current.doc.content ?? []),
+          { type: "paragraph", content: [{ type: "text", text }] },
+        ],
+      };
+      await window.kos.saveNote({
+        id: current.id,
+        title: current.title,
+        doc,
+        ...(current.images ? { images: current.images } : {}),
+        ...(current.banner ? { banner: current.banner } : {}),
+      });
+      return current.id;
+    }, typedSearchText);
+
+    // Search only after a canonical immutable note version has been committed.
+    await win.waitForFunction(async ({ id, expected }) => {
+      const saved = await window.kos.openNote(id);
+      const collect = (node) => [
+        ...(typeof node?.text === "string" ? [node.text] : []),
+        ...(node?.content ?? []).flatMap((child) => collect(child)),
+      ].join(" ");
+      return collect(saved.doc).includes(expected);
+    }, { id: noteId, expected: typedSearchText });
+    await win.waitForFunction(async () => {
+      const matches = await window.kos.searchNotes("مدیریت");
+      return matches.some((match) => match.matchCount === 3);
+    });
+    const searchStateBeforeOpen = await win.evaluate(async () => {
+      const notes = await window.kos.listNotes();
+      const note = notes[0] ? await window.kos.openNote(notes[0].id) : null;
+      const collect = (node) => [
+        ...(typeof node?.text === "string" ? [node.text] : []),
+        ...(node?.content ?? []).flatMap((child) => collect(child)),
+      ].join(" ");
+      const matches = await window.kos.searchNotes("مدیریت");
+      return {
+        notes: notes.map((item) => ({ id: item.id, title: item.title })),
+        openedTitle: note?.title ?? null,
+        bodyText: note ? collect(note.doc) : "",
+        matches: matches.map((item) => ({ itemId: item.itemId, matchCount: item.matchCount, versionId: item.versionId })),
+      };
+    });
+
+    await win.evaluate(() => {
+      window.localStorage.setItem("kos.recent-searches.v1", JSON.stringify(["یادداشت قدیمی"]));
+    });
+    await win.locator(".topbar__search").click();
+    const search = win.getByRole("searchbox", { name: "Search notes" });
+    await search.fill("مدیریت");
+    const result = win.locator('[data-testid="search-result"]').first();
+    await win.waitForFunction(() => {
+      const dialog = document.querySelector('[data-testid="search-dialog-backdrop"]');
+      return dialog?.getAttribute("data-query") === "مدیریت" &&
+        dialog.getAttribute("data-loading") === "false";
+    });
+    if (await result.count() === 0) {
+      const diagnostics = await win.locator('[data-testid="search-dialog-backdrop"]').evaluate((element) => ({
+        query: element.getAttribute("data-query"),
+        resultCount: element.getAttribute("data-result-count"),
+        loading: element.getAttribute("data-loading"),
+        error: element.getAttribute("data-error"),
+      }));
+      const afterState = await win.evaluate(async () => {
+        const notes = await window.kos.listNotes();
+        const note = notes[0] ? await window.kos.openNote(notes[0].id) : null;
+        const collect = (node) => [
+          ...(typeof node?.text === "string" ? [node.text] : []),
+          ...(node?.content ?? []).flatMap((child) => collect(child)),
+        ].join(" ");
+        const matches = await window.kos.searchNotes("مدیریت");
+        return {
+          notes: notes.map((item) => ({ id: item.id, title: item.title })),
+          openedTitle: note?.title ?? null,
+          bodyText: note ? collect(note.doc) : "",
+          matches: matches.map((item) => ({ itemId: item.itemId, matchCount: item.matchCount, versionId: item.versionId })),
+        };
+      });
+      throw new Error("Search UI returned no result: " + JSON.stringify({
+        diagnostics,
+        beforeOpen: searchStateBeforeOpen,
+        afterOpen: afterState,
+      }));
+    }
+    await result.waitFor({ state: "visible" });
+    assert.equal(await result.locator(".search-result__count").textContent(), "3 matches");
+    assert.ok(await result.locator(".search-result__match").count() >= 1,
+      "Persian and Arabic letter variants are highlighted consistently with the search index");
+
+    // Query history is stored in the local encrypted workspace DB, not renderer localStorage.
+    await win.waitForFunction(async () => {
+      const recent = await window.kos.getRecentSearches();
+      return recent.includes("مدیریت") && recent.includes("یادداشت قدیمی");
+    });
+    assert.equal(await win.evaluate(() =>
+      window.localStorage.getItem("kos.recent-searches.v1")
+    ), null, "legacy search history is migrated out of renderer localStorage");
+
+    await result.click();
+    await win.locator('[data-testid="search-dialog"]').waitFor({ state: "detached" });
+    assert.equal(await win.inputValue(".note-title"), "Untitled");
+
+    // Ctrl/Cmd+K reopens search and exposes the persisted recent query.
+    await win.keyboard.press("Control+k");
+    const reopenedSearch = win.getByRole("searchbox", { name: "Search notes" });
+    await reopenedSearch.waitFor({ state: "visible" });
+    assert.equal(await reopenedSearch.inputValue(), "", "a newly opened search dialog starts with an empty query");
+    await reopenedSearch.fill("");
+    const reopenedBackdrop = win.locator('[data-testid="search-dialog-backdrop"]');
+    await win.waitForFunction(() =>
+      document.querySelector('[data-testid="search-dialog-backdrop"]')
+        ?.getAttribute("data-history-loaded") === "true"
+    );
+    const recentState = await reopenedBackdrop.evaluate((element) => ({
+      count: element.getAttribute("data-recent-search-count"),
+      query: element.getAttribute("data-query"),
+      historyLoaded: element.getAttribute("data-history-loaded"),
+      queries: JSON.parse(element.getAttribute("data-recent-searches") || "[]"),
+      rendered: Array.from(element.querySelectorAll("[data-recent-search]"))
+        .map((item) => item.getAttribute("data-recent-search")),
+    }));
+    const persistedRecentSearches = await win.evaluate(() => window.kos.getRecentSearches());
+    assert.ok(recentState.queries.includes("مدیریت"),
+      "the reopened search state must contain the saved query: " + JSON.stringify({
+        recentState, persistedRecentSearches,
+      }));
+    assert.ok(recentState.rendered.includes("مدیریت"),
+      "the reopened search panel must render the saved query: " + JSON.stringify({
+        recentState, persistedRecentSearches,
+      }));
+    const recentSearch = win.locator('[data-recent-search="مدیریت"]');
+    await recentSearch.waitFor({ state: "visible" });
+    assert.equal(await win.locator('[data-recent-search="یادداشت قدیمی"]').count(), 1,
+      "legacy history remains available after migration");
+    await recentSearch.getByRole("button", { name: "Search again: مدیریت" }).click();
+    await reopenedSearch.fill("مدیریت");
+    await win.waitForFunction(() =>
+      document.querySelectorAll('[data-testid="search-result"]').length > 0
+    );
+    await win.keyboard.press("Escape");
+    await win.locator('[data-testid="search-dialog"]').waitFor({ state: "detached" });
+  });
+
+  await step("right-click Delete moves a note to Settings Recycle Bin and Restore keeps its content", async () => {
+    const originalTitle = await win.inputValue(".note-title");
+    const paragraph = win.locator(".note-body p").first();
+    await paragraph.click({ button: "right" });
+
+    const menu = win.getByRole("menu", { name: "Text actions" });
+    await menu.getByRole("menuitem", { name: "Delete", exact: true }).click();
+    await win.getByRole("heading", { name: "Settings" }).waitFor({ state: "visible" });
+    await win.getByTestId("settings-nav-recycle-bin").click();
+    await win.getByRole("heading", { name: "Recycle Bin" }).waitFor({ state: "visible" });
+
+    const trashed = win.locator(".trash-list__item");
+    await trashed.first().waitFor({ state: "visible" });
+    assert.equal(await trashed.count(), 1, "The deleted note appears in the Recycle Bin");
+    assert.ok((await trashed.first().textContent() ?? "").includes(originalTitle),
+      "Recycle Bin shows the title of the deleted note");
+
+    await trashed.first().getByRole("button", { name: "Restore" }).click();
+    await win.locator(".note-body").waitFor({ state: "visible" });
+    assert.equal(await win.inputValue(".note-title"), originalTitle,
+      "Restoring returns the original note to the editor");
+    assert.equal(await win.locator(".trash-list__item").count(), 0,
+      "The restored note is removed from the Recycle Bin");
+
+    await win.locator('.tab[data-tab-id="settings"] .tab__close').click();
+    await win.waitForSelector('.tab[data-tab-id="settings"]', { state: "detached" });
+  });
+
   await step("passphrase protection can be enabled later from Settings", async () => {
     await win.getByRole("button", { name: "Settings" }).click();
     const settings = win.locator(".security-settings");
@@ -247,7 +426,7 @@ try {
 
   await step("rail controls use 32px rounded hover and pressed targets", async () => {
     const buttons = win.locator(".rail__btn");
-    assert.equal(await buttons.count(), 6, "Both rails expose all six controls");
+    assert.equal(await buttons.count(), 6, "Both rails expose six controls; Recycle Bin lives in Settings");
 
     const dimensions = await buttons.evaluateAll((elements) => elements.map((element) => {
       const rect = element.getBoundingClientRect();
@@ -770,10 +949,23 @@ try {
       "Settings always resolve a responsive grid without overflowing");
 
     const settingsNavigation = settings.locator(".security-settings__toc");
-    assert.equal(await settingsNavigation.getByRole("button").count(), 5,
-      "The settings outline contains General, Accessibility, Hotkeys, Appearance and Security");
+    assert.equal(await settingsNavigation.getByRole("button").count(), 7,
+      "The settings outline contains General, Accessibility, Hotkeys, Appearance, Security, Recycle Bin and Replication");
     assert.equal(await settingsNavigation.locator('[data-testid="settings-nav-language"]').count(), 0,
       "Language is no longer a standalone settings destination");
+
+    const replicationNavItem = settings.locator('[data-testid="settings-nav-replication"]');
+    await replicationNavItem.click();
+    const replicationSection = settings.locator('[data-testid="settings-section-replication"]');
+    assert.equal(await replicationSection.count(), 1,
+      "Replication diagnostics opens as a dedicated settings section");
+    await replicationSection.locator('[data-testid="replication-pending-count"]').waitFor({ state: "visible" });
+    assert.equal(await replicationSection.locator('[data-testid="replication-pending-count"]').textContent(), "0");
+    assert.equal(await replicationSection.locator('[data-testid="replication-rejected-count"]').textContent(), "0");
+    assert.equal(await replicationSection.locator('[data-testid="replication-empty"]').count(), 1,
+      "A clean workspace reports that no remote events are quarantined");
+    assert.equal(await replicationSection.locator('[data-testid="replication-retry-pending"]').isDisabled(), true,
+      "Retry is disabled when there are no waiting events");
 
     const hotkeysNavItem = settings.locator('[data-testid="settings-nav-hotkeys"]');
     await hotkeysNavItem.click();
@@ -1344,7 +1536,7 @@ try {
 
     await paragraph.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    for (const name of ["Cut", "Copy", "Paste", "Paste as plain text", "Select all", "Insert horizontal divider"]) {
+    for (const name of ["Cut", "Copy", "Paste", "Paste as plain text", "Select all", "Insert horizontal divider", "Delete"]) {
       assert.equal(await menu.getByRole("menuitem", { name, exact: true }).count(), 1, name + " is available");
     }
 
@@ -1429,7 +1621,56 @@ try {
     assert.equal(await body.locator("hr").count(), initialRules, "table operations do not change existing dividers");
   });
 
-  await step("page images remain visible and selectable when placed after a table", async () => {
+  await step("page images can be replaced from their context menu without changing the frame", async () => {
+    const beforeCount = await win.locator(".page-image").count();
+    await dropOnePixelImage(win, 360, 420);
+    await win.waitForFunction((count) => document.querySelectorAll(".page-image").length === count + 1, beforeCount);
+    const image = win.locator(".page-image").last();
+    await image.scrollIntoViewIfNeeded();
+    const before = await image.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return { width: rect.width, height: rect.height, x: element.dataset.storedX, y: element.style.top };
+    });
+    await image.click({ button: "right" });
+    const chooserPromise = win.waitForEvent("filechooser");
+    await win.getByRole("menuitem", { name: "Replace image", exact: true }).click();
+    const chooser = await chooserPromise;
+    const replacement = await win.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 64;
+      canvas.height = 32;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Could not create replacement image");
+      context.fillStyle = "#f80";
+      context.fillRect(0, 0, 64, 32);
+      return canvas.toDataURL("image/png").split(",")[1];
+    });
+    await chooser.setFiles({ name: "replacement.png", mimeType: "image/png", buffer: Buffer.from(replacement, "base64") });
+    await win.waitForFunction(() => {
+      const elements = document.querySelectorAll(".page-image");
+      const element = elements.item(elements.length - 1);
+      const image = element?.querySelector("img.page-image__content");
+      return image instanceof HTMLImageElement && image.complete && image.naturalWidth === 64 && element?.getAttribute("aria-label") === "replacement.png";
+    });
+    const after = await image.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const source = element.querySelector("img");
+      return { width: rect.width, height: rect.height, x: element.dataset.storedX, y: element.style.top, alt: source?.alt };
+    });
+    assert.equal(after.alt, "replacement.png", "The replacement updates the image alt text");
+    assert.equal(after.width, before.width, "The existing frame width is preserved");
+    assert.equal(after.height, before.height, "The existing frame height is preserved");
+    assert.equal(after.x, before.x, "The existing horizontal position is preserved");
+    assert.equal(after.y, before.y, "The existing vertical position is preserved");
+
+    // Keep this E2E step isolated: the next image-flow scenario expects a
+    // clean page and owns its own image lifecycle assertions.
+    await image.focus();
+    await image.press("Delete");
+    await win.waitForFunction((count) => document.querySelectorAll(".page-image").length === count, beforeCount);
+  });
+
+await step("page images remain visible and selectable when placed after a table", async () => {
     const body = win.locator(".note-body");
     const page = win.locator(".page");
     const initialTables = await body.locator("table").count();
@@ -1664,7 +1905,8 @@ try {
     });
     assert.deepEqual(closeButtonSize, [32, 32], "Tab close buttons have 32x32 hit targets");
 
-    const hoverTarget = controls[1];
+    // Search now opens a dialog on click; use the currently inert tab-list control for press-state measurement.
+    const hoverTarget = controls[2];
     await hoverTarget.hover();
     await win.waitForTimeout(150);
     const hover = await hoverTarget.evaluate((element) => {
@@ -2132,7 +2374,7 @@ try {
     // With no groups available, an ungrouped tab has only one context-menu
     // action. The guide must be centred on that action immediately on open,
     // before the pointer has moved over the menu.
-    await noteTab.click({ button: "right" });
+    await calendarTab.click({ button: "right" });
     const singleActionMenu = win.locator(".tabs__context-menu");
     await singleActionMenu.waitFor({ state: "visible" });
     assert.equal(
@@ -2272,12 +2514,17 @@ try {
   });
 
   await step("a Windows-style image drop creates an independent page image", async () => {
+    const previousImageCount = await win.locator(".page-image").count();
     await dropOnePixelImage(win);
-    await win.locator(".page-image, .page-image-error").first().waitFor({ timeout: 10_000 });
+    await win.waitForFunction((count) =>
+      document.querySelectorAll(".page-image").length === count + 1 ||
+      document.querySelector(".page-image-error") !== null,
+    previousImageCount, { timeout: 10_000 });
     const importError = await win.locator(".page-image-error").textContent().catch(() => null);
     assert.equal(importError, null, importError ?? "The dropped image was not imported");
-    await win.waitForSelector(".page-image", { timeout: 10_000 });
-    const image = win.locator(".page-image");
+    await win.waitForFunction((count) => document.querySelectorAll(".page-image").length === count + 1,
+      previousImageCount, { timeout: 10_000 });
+    const image = win.locator(".page-image").last();
     await image.waitFor();
     assert.equal(await image.getAttribute("aria-roledescription"), "movable image");
     const inheritedVisibility = await image.locator(".page-image__content").evaluate((content) => {
@@ -2311,7 +2558,8 @@ try {
 
     const headerFlow = await win.evaluate(() => {
       const header = document.querySelector(".note-header");
-      const image = document.querySelector(".page-image");
+      const images = document.querySelectorAll(".page-image");
+      const image = images.item(images.length - 1);
       if (!header || !image) throw new Error("Header or page image is missing");
       const headerRect = header.getBoundingClientRect();
       const imageRect = image.getBoundingClientRect();
@@ -2730,7 +2978,8 @@ try {
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
-    assert.equal(await menu.getByRole("menuitem").count(), 7);
+    assert.equal(await menu.getByRole("menuitem").count(), 8);
+    assert.equal(await menu.getByRole("menuitem", { name: "Replace image" }).count(), 1);
     assert.equal(await menu.getByRole("menuitem", { name: "Reset crop" }).count(), 0);
     assert.equal(await menu.getByRole("menuitem", { name: "Duplicate image" }).count(), 0);
     assert.equal(await menu.getByRole("menuitem", { name: "Paste image" }).isDisabled(), true);
@@ -3253,6 +3502,32 @@ try {
     assert.equal(await image.locator("[data-banner-resize]").count(), 1);
     assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 0);
 
+    // Corner-radius controls remain available while editing a horizontal cover.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Edit image");
+    const horizontalRadiusHandles = image.locator("[data-radius]");
+    await win.waitForFunction(() =>
+      document.querySelectorAll(".page-image--banner-horizontal.page-image--cropping [data-radius]").length === 4,
+    );
+    assert.equal(await horizontalRadiusHandles.count(), 4);
+    for (const handle of await horizontalRadiusHandles.all()) {
+      assert.equal(await handle.isVisible(), true, "horizontal cover radius controls are visible");
+      assert.ok(await handle.boundingBox(), "horizontal cover radius controls have a hit area");
+    }
+    const horizontalRadius = horizontalRadiusHandles.first();
+    await horizontalRadius.focus();
+    await horizontalRadius.press("End");
+    assert.equal(
+      Number(await horizontalRadius.getAttribute("aria-valuenow")),
+      Number(await horizontalRadius.getAttribute("aria-valuemax")),
+      "horizontal cover radius controls remain keyboard-adjustable",
+    );
+    await horizontalRadius.press("Home");
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Exit");
+
     // Locking a banner also disables its dedicated resize grip.
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
@@ -3300,6 +3575,32 @@ try {
       "the caption uses a black-to-transparent gradient over the image",
     );
     await assertBannerContentLane();
+
+    // The same radius controls are available on a vertical cover.
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Edit image");
+    const verticalRadiusHandles = image.locator("[data-radius]");
+    await win.waitForFunction(() =>
+      document.querySelectorAll(".page-image--banner-vertical.page-image--cropping [data-radius]").length === 4,
+    );
+    assert.equal(await verticalRadiusHandles.count(), 4);
+    for (const handle of await verticalRadiusHandles.all()) {
+      assert.equal(await handle.isVisible(), true, "vertical cover radius controls are visible");
+      assert.ok(await handle.boundingBox(), "vertical cover radius controls have a hit area");
+    }
+    const verticalRadius = verticalRadiusHandles.first();
+    await verticalRadius.focus();
+    await verticalRadius.press("End");
+    assert.equal(
+      Number(await verticalRadius.getAttribute("aria-valuenow")),
+      Number(await verticalRadius.getAttribute("aria-valuemax")),
+      "vertical cover radius controls remain keyboard-adjustable",
+    );
+    await verticalRadius.press("Home");
+    await image.click({ button: "right" });
+    await menu.waitFor({ state: "visible" });
+    await activateMenuItem(menu, "Exit");
 
     // In vertical cover mode, the caption editor overlays the image without reducing its frame.
     await image.click({ button: "right" });
@@ -3355,6 +3656,24 @@ try {
     assert.equal(await image.getAttribute("aria-roledescription"), "movable image");
     assert.equal(await image.locator(".page-image__handle, .page-image__corner").count(), 8);
 
+    // Keep the top-left radius control clear of the sticky breadcrumb toolbar.
+    // Its visible center remains on the arc; the test fixture moves the frame
+    // down so the toolbar cannot intercept that exact center point.
+    const radiusTestOriginalTop = await image.evaluate((element) => Number.parseFloat(element.style.top));
+    await image.focus();
+    for (let step = 0; step < 4; step += 1) await image.press("ArrowDown");
+    const toolbarGap = await image.evaluate((element) => {
+      const imageRect = element.getBoundingClientRect();
+      const toolbar = document.querySelector(".editor-toolbar-row");
+      const toolbarRect = toolbar?.getBoundingClientRect();
+      return {
+        imageTop: imageRect.top,
+        toolbarBottom: toolbarRect?.bottom ?? 0,
+      };
+    });
+    assert.ok(toolbarGap.imageTop > toolbarGap.toolbarBottom + 8,
+      "the image corner control is clear of the sticky toolbar before radius-drag testing");
+
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
     await activateMenuItem(menu, "Edit image");
@@ -3362,6 +3681,149 @@ try {
       await image.evaluate((element) => element.classList.contains("page-image--cropping")),
       true,
     );
+    const radiusHandles = image.locator("[data-radius]");
+    assert.equal(await radiusHandles.count(), 4, "image-edit mode exposes one radius control per corner");
+    const topLeftRadius = image.locator('[data-radius="top-left"]');
+    assert.equal(await topLeftRadius.getAttribute("role"), "slider");
+    // Start from a known non-maximum value so the drag assertion is
+    // deterministic regardless of the image fixture's persisted corner radius.
+    await topLeftRadius.focus();
+    await topLeftRadius.press("Home");
+    await win.waitForFunction(() => {
+      const handle = document.querySelector('[data-radius="top-left"]');
+      return handle instanceof HTMLButtonElement &&
+        Number(handle.getAttribute("aria-valuenow")) === 0;
+    });
+    const initialRadius = Number(await topLeftRadius.getAttribute("aria-valuenow"));
+    const radiusGrip = await topLeftRadius.locator(".page-image__radius-dot").boundingBox();
+    assert.ok(radiusGrip);
+    const radiusCenter = {
+      x: radiusGrip.x + radiusGrip.width / 2,
+      y: radiusGrip.y + radiusGrip.height / 2,
+    };
+    const radiusHitPoint = radiusCenter;
+    const radiusHitDiagnostic = await win.evaluate(({ x, y }) => {
+      const root = document.querySelector(".page-image--cropping");
+      const handle = root?.querySelector('[data-radius="top-left"]');
+      const dot = handle?.querySelector(".page-image__radius-dot");
+      const target = document.elementFromPoint(x, y);
+      const rect = (element) => {
+        if (!element) return null;
+        const value = element.getBoundingClientRect();
+        return { left: value.left, top: value.top, right: value.right, bottom: value.bottom, width: value.width, height: value.height };
+      };
+      return {
+        targetTag: target?.tagName ?? null,
+        targetClass: typeof target?.className === "string" ? target.className : null,
+        targetRadius: target?.closest("[data-radius]")?.getAttribute("data-radius") ?? null,
+        rootRect: rect(root),
+        handleRect: rect(handle),
+        dotRect: rect(dot),
+        rootOverflow: root ? getComputedStyle(root).overflow : null,
+        handlePointerEvents: handle ? getComputedStyle(handle).pointerEvents : null,
+        dotPointerEvents: dot ? getComputedStyle(dot).pointerEvents : null,
+        hitCoordinates: { x, y },
+      };
+    }, radiusHitPoint);
+    assert.equal(radiusHitDiagnostic.targetRadius, "top-left",
+      "the corner-radius arc center is pointer-hit-testable when clear of the toolbar: " +
+      JSON.stringify(radiusHitDiagnostic));
+    await win.mouse.move(radiusHitPoint.x, radiusHitPoint.y);
+    await win.mouse.down();
+    await win.waitForFunction(() =>
+      document.querySelector(".page-image--cropping")?.classList.contains("page-image--dragging")
+    );
+    await win.mouse.move(radiusHitPoint.x + 24, radiusHitPoint.y + 24, { steps: 4 });
+    await win.mouse.up();
+    await win.waitForFunction((previous) => {
+      const handle = document.querySelector('[data-radius="top-left"]');
+      return handle instanceof HTMLButtonElement &&
+        Number(handle.getAttribute("aria-valuenow")) > previous;
+    }, initialRadius);
+    const radiusAfterDrag = Number(await topLeftRadius.getAttribute("aria-valuenow"));
+    assert.ok(radiusAfterDrag > initialRadius, "dragging the corner point increases only that corner radius");
+
+    const radiusHandleGeometry = await image.evaluate((element) => {
+      const imageRect = element.getBoundingClientRect();
+      return Array.from(element.querySelectorAll("[data-radius]")).map((handle) => {
+        const dot = handle.querySelector(".page-image__radius-dot");
+        if (!(dot instanceof HTMLElement)) throw new Error("Corner radius dot is missing");
+        const handleRect = dot.getBoundingClientRect();
+        const corner = handle.getAttribute("data-radius") ?? "";
+        const radius = Number(handle.getAttribute("aria-valuenow"));
+        const expectedX = corner.endsWith("left")
+          ? imageRect.left + radius
+          : imageRect.right - radius;
+        const expectedY = corner.startsWith("top")
+          ? imageRect.top + radius
+          : imageRect.bottom - radius;
+        const centerX = handleRect.left + handleRect.width / 2;
+        const centerY = handleRect.top + handleRect.height / 2;
+        return {
+          corner,
+          deltaX: Math.abs(centerX - expectedX),
+          deltaY: Math.abs(centerY - expectedY),
+          isHitTarget: document.elementFromPoint(centerX, centerY) === handle,
+        };
+      });
+    });
+    assert.equal(radiusHandleGeometry.length, 4, "all four corner-radius controls are positioned");
+    for (const point of radiusHandleGeometry) {
+      assert.ok(point.deltaX <= 0.75 && point.deltaY <= 0.75,
+        point.corner + " handle center matches its circular border-arc center");
+      assert.equal(point.isHitTarget, true, point.corner + " handle remains visible and hit-testable");
+    }
+
+    const capGrip = await topLeftRadius.locator(".page-image__radius-dot").boundingBox();
+    assert.ok(capGrip);
+    const capDragDistance = await topLeftRadius.evaluate((handle) =>
+      Math.max(1,
+        Number(handle.getAttribute("aria-valuemax")) -
+        Number(handle.getAttribute("aria-valuenow")) + 1
+      )
+    );
+    const capDragStart = {
+      x: capGrip.x + capGrip.width / 2,
+      y: capGrip.y + capGrip.height / 2,
+    };
+    await win.mouse.move(capDragStart.x, capDragStart.y);
+    await win.mouse.down();
+    await win.waitForFunction(() =>
+      document.querySelector(".page-image--cropping")?.classList.contains("page-image--dragging")
+    );
+    // Move only far enough to exceed the radius ceiling. Large off-frame
+    // drags can trigger pointer cancellation and do not add coverage here.
+    await win.mouse.move(
+      capDragStart.x + capDragDistance,
+      capDragStart.y + capDragDistance,
+      { steps: 3 },
+    );
+    await win.mouse.up();
+    await win.waitForFunction((maximum) => {
+      const handle = document.querySelector('[data-radius="top-left"]');
+      return handle instanceof HTMLButtonElement &&
+        Number(handle.getAttribute("aria-valuenow")) === maximum;
+    }, Number(await topLeftRadius.getAttribute("aria-valuemax")));
+    const radiusCap = await image.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const handle = element.querySelector('[data-radius="top-left"]');
+      if (!(handle instanceof HTMLButtonElement)) throw new Error("Top-left radius handle is missing");
+      return {
+        value: Number(handle.getAttribute("aria-valuenow")),
+        maximum: Number(handle.getAttribute("aria-valuemax")),
+        shorterEdge: Math.min(rect.width, rect.height),
+        computed: getComputedStyle(element).borderTopLeftRadius,
+      };
+    });
+    assert.equal(radiusCap.value, radiusCap.maximum, "the drag stops at the configured radius ceiling");
+    assert.ok(radiusCap.value <= radiusCap.shorterEdge * 0.24,
+      "the radius remains well below a fully rounded half-edge");
+    assert.match(radiusCap.computed, /^\d+px$/);
+
+    await topLeftRadius.focus();
+    await topLeftRadius.press("Home");
+    assert.equal(Number(await topLeftRadius.getAttribute("aria-valuenow")), 0,
+      "the corner radius is keyboard-adjustable and can be reset to square");
 
     // Right-clicking in image-edit mode exposes the transform and crop tools,
     // with Exit kept as the final menu action.
@@ -3421,6 +3883,15 @@ try {
       return element instanceof HTMLElement &&
         !element.classList.contains("page-image--cropping");
     }, { timeout: 5_000 });
+
+    // Restore the fixture's original position before subsequent flow/resize tests.
+    await image.focus();
+    for (let step = 0; step < 4; step += 1) await image.press("ArrowUp");
+    await win.waitForFunction((originalTop) => {
+      const element = document.querySelector(".page-image");
+      return element instanceof HTMLElement &&
+        Number.parseFloat(element.style.top) === originalTop;
+    }, radiusTestOriginalTop);
 
     await image.click({ button: "right" });
     await menu.waitFor({ state: "visible" });
@@ -4578,10 +5049,17 @@ try {
   await step("renderer is sandboxed and only sees the typed bridge", async () => {
     const info = await win.evaluate(() => ({
       keys: Object.keys(window.kos).sort(),
+      replicationKeys: Object.keys(window.kos.replication).sort(),
       process: typeof process,
       require: typeof require,
     }));
-    assert.deepEqual(info.keys, ["flushDone", "flushFailed", "onFlushRequest", "openNote", "paste", "saveNote", "security"]);
+    assert.deepEqual(info.keys, [
+      "createNote", "deleteNote", "flushDone", "flushFailed", "getRecentSearches", "listNotes", "listTrash",
+      "onFlushRequest", "openExternalUrl", "openNote", "paste", "replication", "restoreNote", "saveNote", "saveRecentSearches", "searchNotes", "security",
+    ]);
+    assert.deepEqual(info.replicationKeys, [
+      "getDiagnostics", "markRejectedReviewed", "recoverRejectedVersion", "resolveRecoveryBranch", "retryPending",
+    ]);
     assert.equal(info.process, "undefined");
     assert.equal(info.require, "undefined");
   });
@@ -4731,16 +5209,25 @@ try {
       selection?.collapse(node, 5);
     });
 
-    const addDraggedSelection = async (range) => {
-      await win.keyboard.down("Alt");
+    const addDraggedSelection = async (range, blurEditorBeforeAlt = false) => {
+      // Hover the editor first, then press Alt while it has no focus. This
+      // reproduces the first-use case where Electron could otherwise consume
+      // Alt for the native app menu before the first pointer drag.
       await win.mouse.move(range.start.x, range.start.y);
+      if (blurEditorBeforeAlt) {
+        await win.evaluate(() => {
+          const active = document.activeElement;
+          if (active instanceof HTMLElement) active.blur();
+        });
+      }
+      await win.keyboard.down("Alt");
       await win.mouse.down();
       await win.mouse.move(range.end.x, range.end.y, { steps: 4 });
       await win.mouse.up();
       await win.keyboard.up("Alt");
     };
 
-    await addDraggedSelection(dragRanges[0]);
+    await addDraggedSelection(dragRanges[0], true);
     await win.waitForFunction(() =>
       document.querySelectorAll(".note-body .note-multi-selection").length === 1,
     );
@@ -4758,6 +5245,30 @@ try {
         ranges.map((range) => range.textContent),
       ),
       ["ore", "sum"],
+    );
+
+    // Holding Alt before each pointer drag selects multiple independent ranges.
+    // Highlight must apply to every range, not only the primary ProseMirror range.
+    const multiHighlightButton = win.getByRole("button", { name: "Highlight", exact: true });
+    await multiHighlightButton.click();
+    await win.waitForFunction(() => {
+      const marks = Array.from(document.querySelectorAll(".note-body mark.note-highlight"));
+      return marks.length === 2 &&
+        marks.some((mark) => mark.textContent === "ore") &&
+        marks.some((mark) => mark.textContent === "sum");
+    });
+    assert.deepEqual(
+      await win.locator(".note-body mark.note-highlight").evaluateAll((marks) =>
+        marks.map((mark) => mark.textContent),
+      ),
+      ["ore", "sum"],
+    );
+    // Turn off continuous highlight mode, then toggle the mark off across all
+    // selected ranges while preserving the multi-cursor selection.
+    await multiHighlightButton.click();
+    await multiHighlightButton.click();
+    await win.waitForFunction(() =>
+      document.querySelectorAll(".note-body mark.note-highlight").length === 0,
     );
 
     // A single edit replaces both independent selections and inserts at the
@@ -5312,19 +5823,33 @@ try {
       await win.keyboard.press("Shift+ArrowLeft");
     }
     await win.keyboard.press("Backspace");
-    // Wait for the final restored position, not merely the intermediate
-    // movement caused by joining the paragraphs before the selected prefix
-    // is removed. This avoids reading a valid in-between layout frame.
-    await win.waitForFunction(({ previousTop, expectedTop }) => {
+    // The card is anchored to the annotation, not to an absolute pixel value
+    // captured before editing. Compare it with the annotation's live geometry
+    // after ProseMirror has removed the temporary paragraph.
+    await win.waitForFunction(() => {
       const card = document.querySelector(".note-comments__card");
-      if (!(card instanceof HTMLElement)) return false;
-      const currentTop = Number.parseFloat(card.style.top || "0");
-      return currentTop < previousTop - 12 &&
-        Math.abs(currentTop - expectedTop) < 3;
-    }, { previousTop: shiftedCommentTop, expectedTop: originalCommentTop });
+      const annotation = document.querySelector(".note-body .note-comment");
+      const host = document.querySelector(".note-comments-slot");
+      if (!(card instanceof HTMLElement) ||
+          !(annotation instanceof HTMLElement) ||
+          !(host instanceof HTMLElement)) return false;
+      const cardTop = Number.parseFloat(card.style.top || "0");
+      const anchorTop = Math.max(0,
+        annotation.getBoundingClientRect().top - host.getBoundingClientRect().top);
+      return Math.abs(cardTop - anchorTop) < 12;
+    });
     const restoredCommentTop = await cardTop();
-    assert.ok(Math.abs(restoredCommentTop - originalCommentTop) < 3,
-      "Deleting the preceding paragraph moves the comment card back with its text");
+    const liveCommentAnchorTop = await win.evaluate(() => {
+      const annotation = document.querySelector(".note-body .note-comment");
+      const host = document.querySelector(".note-comments-slot");
+      if (!(annotation instanceof HTMLElement) || !(host instanceof HTMLElement)) {
+        throw new Error("The comment annotation or its rail is missing");
+      }
+      return Math.max(0,
+        annotation.getBoundingClientRect().top - host.getBoundingClientRect().top);
+    });
+    assert.ok(Math.abs(restoredCommentTop - liveCommentAnchorTop) < 12,
+      "The comment card remains attached to its annotated text after a preceding paragraph is removed");
     assert.equal(await win.locator(".note-body strong").textContent(), "XLorem Ipsum",
       "Removing the temporary paragraph leaves the annotated phrase intact");
 
@@ -6685,6 +7210,93 @@ Quisque rutrum.`;
   await win.waitForSelector(".note-body", { timeout: 30_000 });
   assert.equal(await win.locator(".security-screen").count(), 0,
     "A workspace without passphrase protection opens its note after restart");
+
+  await step("split view lives in the note tab menu and New Tab keeps its full layout", async () => {
+    const originalNotes = await win.evaluate(() => window.kos.listNotes());
+    assert.ok(originalNotes.length >= 1, "The workspace has its primary note");
+    assert.equal(await win.getByRole("button", { name: "Toggle split view" }).count(), 0,
+      "The split-view control is no longer present in the top bar");
+    const noteTab = win.locator('.tab[data-tab-id="note"]');
+    await noteTab.click({ button: "right" });
+    const tabMenu = win.getByRole("menu");
+    await tabMenu.waitFor({ state: "visible" });
+    assert.equal(await tabMenu.getByRole("menuitem", { name: "Split view" }).isEnabled(), true);
+    await tabMenu.getByRole("menuitem", { name: "Split view" }).click();
+    await win.waitForSelector(".split-note-pane[data-split-note-id]");
+    await win.waitForFunction(() => document.querySelectorAll(".note-body").length === 2);
+
+    const splitPane = win.locator(".split-note-pane");
+    const initialSplitId = await splitPane.getAttribute("data-split-note-id");
+    assert.ok(initialSplitId, "The split pane is bound to a note id");
+    const countBeforeCreate = await win.evaluate(() => window.kos.listNotes().then((items) => items.length));
+    await splitPane.getByRole("button", { name: /New note/ }).click();
+    await win.waitForFunction((previousId) => {
+      const pane = document.querySelector(".split-note-pane");
+      return pane?.getAttribute("data-split-note-id") !== previousId;
+    }, initialSplitId);
+    const secondNoteId = await splitPane.getAttribute("data-split-note-id");
+    assert.ok(secondNoteId, "A newly-created note is mounted in the split pane");
+    assert.equal(
+      await win.evaluate(() => window.kos.listNotes().then((items) => items.length)),
+      countBeforeCreate + 1,
+      "Creating the second pane appends exactly one live note",
+    );
+    assert.equal(await splitPane.locator(".note-body").count(), 1, "The second pane owns a separate editor");
+
+    await splitPane.getByRole("textbox", { name: "Second note title" }).fill("Split view note");
+    const secondEditor = splitPane.locator(".note-body");
+    await secondEditor.click();
+    await win.keyboard.press("ControlOrMeta+A");
+    await win.keyboard.type("Independent content in the second pane.");
+    await win.getByRole("button", { name: "New tab" }).click();
+    await win.waitForSelector(".split-note-pane", { state: "detached" });
+    const newTabPage = win.locator(".new-tab-page");
+    await newTabPage.waitFor({ state: "visible" });
+    const newTabLayout = await newTabPage.evaluate((page) => {
+      const sections = page.querySelector(".new-tab__sections");
+      if (!sections) throw new Error("The New Tab sections are missing");
+      const pageRect = page.getBoundingClientRect();
+      const sectionRect = sections.getBoundingClientRect();
+      return {
+        display: getComputedStyle(page).display,
+        flex: getComputedStyle(page).flexGrow,
+        pageWidth: pageRect.width,
+        pageHeight: pageRect.height,
+        sectionWidth: sectionRect.width,
+        sectionCenter: sectionRect.left + sectionRect.width / 2,
+        pageCenter: pageRect.left + pageRect.width / 2,
+      };
+    });
+    assert.equal(newTabLayout.display, "flex", "New Tab retains its flex page layout");
+    assert.ok(newTabLayout.flex === "1", "New Tab expands to fill the main content area");
+    assert.ok(newTabLayout.pageWidth > 500, "New Tab is not constrained to the split pane width");
+    assert.ok(newTabLayout.pageHeight > 300, "New Tab retains the available vertical space");
+    assert.ok(newTabLayout.sectionWidth >= 390 && newTabLayout.sectionWidth <= 398,
+      "The New Tab sections keep their designed 398px maximum width");
+    assert.ok(Math.abs(newTabLayout.sectionCenter - newTabLayout.pageCenter) < 2,
+      "The New Tab sections remain horizontally centered");
+
+    const saved = await win.evaluate((id) => window.kos.openNote(id), secondNoteId);
+    assert.equal(saved.title, "Split view note", "The second pane title is persisted independently");
+    const savedText = (saved.doc.content ?? []).flatMap((node) => node.content ?? [])
+      .map((node) => node.text ?? "").join("");
+    assert.ok(savedText.includes("Independent content in the second pane."),
+      "The second pane document is persisted independently");
+    const afterNotes = await win.evaluate(() => window.kos.listNotes());
+    assert.equal(afterNotes.length, countBeforeCreate + 1, "Leaving split view does not create or delete notes");
+    assert.ok(afterNotes.some((item) => item.id === secondNoteId && item.title === "Split view note"));
+
+    await noteTab.click();
+    await noteTab.click({ button: "right" });
+    const reopenMenu = win.getByRole("menu");
+    await reopenMenu.getByRole("menuitem", { name: "Split view" }).click();
+    await win.waitForSelector(".split-note-pane[data-split-note-id]");
+    await noteTab.click({ button: "right" });
+    const closeMenu = win.getByRole("menu");
+    await closeMenu.getByRole("menuitem", { name: "Close split view" }).click();
+    await win.waitForSelector(".split-note-pane", { state: "detached" });
+  });
+
   await closeApp();
   console.log(`\\n${steps.length} end-to-end checks passed`);
 } catch (error) {

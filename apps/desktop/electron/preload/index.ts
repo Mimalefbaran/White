@@ -4,8 +4,26 @@ import { IPC, type KosBridge } from "../../src/shared/ipc";
 /** The only surface the renderer gets: a small, typed, promise-based API. */
 const bridge: KosBridge = {
   paste: (plainText) => ipcRenderer.invoke(IPC.paste, plainText),
-  openNote: () => ipcRenderer.invoke(IPC.openNote),
+  openExternalUrl: (url) => ipcRenderer.invoke(IPC.openExternalUrl, url),
+  openNote: (noteId) => ipcRenderer.invoke(IPC.openNote, noteId),
+  createNote: () => ipcRenderer.invoke(IPC.createNote),
+  listNotes: () => ipcRenderer.invoke(IPC.listNotes),
+  searchNotes: (query) => ipcRenderer.invoke(IPC.searchNotes, query),
+  getRecentSearches: () => ipcRenderer.invoke(IPC.searchHistoryGet),
+  saveRecentSearches: (queries) => ipcRenderer.invoke(IPC.searchHistorySave, queries),
   saveNote: (request) => ipcRenderer.invoke(IPC.saveNote, request),
+  deleteNote: (noteId) => ipcRenderer.invoke(IPC.deleteNote, noteId),
+  listTrash: () => ipcRenderer.invoke(IPC.listTrash),
+  restoreNote: (noteId) => ipcRenderer.invoke(IPC.restoreNote, noteId),
+  replication: {
+    getDiagnostics: () => ipcRenderer.invoke(IPC.replicationGetDiagnostics),
+    retryPending: () => ipcRenderer.invoke(IPC.replicationRetryPending),
+    markRejectedReviewed: (eventId, note) => ipcRenderer.invoke(IPC.replicationReviewRejected, eventId, note),
+    recoverRejectedVersion: (sourceRejectedEventId, parentVersionId) =>
+      ipcRenderer.invoke(IPC.replicationRecoverRejected, sourceRejectedEventId, parentVersionId),
+    resolveRecoveryBranch: (sourceRejectedEventId, chosenRecoveryEventId, resolutionNote) =>
+      ipcRenderer.invoke(IPC.replicationResolveRecovery, sourceRejectedEventId, chosenRecoveryEventId, resolutionNote),
+  },
   security: {
     getStatus: () => ipcRenderer.invoke(IPC.securityStatus),
     continueWithoutPassphrase: () => ipcRenderer.invoke(IPC.securityContinueWithoutPassphrase),

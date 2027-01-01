@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculatePageImageBounds, clampPageImageX, getRenderedPageImageX } from "./page-image-bounds";
+import { calculatePageImageBounds, clampPageImageX, getRenderedPageImageX } from "./page-image-bounds.js";
 
 describe("calculatePageImageBounds", () => {
   it("keeps the full frame inside main's horizontal client area and page height", () => {

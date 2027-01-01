@@ -1,10 +1,12 @@
 import { createHlcClock, type HlcClock } from "@kos/domain";
-import type { ClockPort, IdPort, StoragePort } from "@kos/ports";
+import type { ClockPort, IdPort, SearchIndexPort, StoragePort } from "@kos/ports";
 import { CaptureService } from "./capture-service.js";
 import { ReplicationService } from "./replication-service.js";
+import { SearchService } from "./search-service.js";
 
 export interface CoreDeps {
   storage: StoragePort;
+  searchIndex: SearchIndexPort;
   clock: ClockPort;
   ids: IdPort;
   /**
@@ -19,6 +21,7 @@ export interface Core {
   deviceId: string;
   capture: CaptureService;
   replication: ReplicationService;
+  search: SearchService;
 }
 
 const META_WORKSPACE_ID = "workspace_id";
@@ -44,12 +47,15 @@ export function createCore(deps: CoreDeps): Core {
   }
 
   const hlc: HlcClock = createHlcClock(deviceId, () => clock.nowMs(), storage.maxHlc());
-  const ctx = { storage, ids, hlc, workspaceId, deviceId };
+  const ctx = { storage, searchIndex: deps.searchIndex, ids, hlc, workspaceId, deviceId };
+  const search = new SearchService(ctx);
+  search.rebuild();
 
   return {
     workspaceId,
     deviceId,
-    capture: new CaptureService(ctx),
-    replication: new ReplicationService(ctx),
+    capture: new CaptureService(ctx, search),
+    replication: new ReplicationService(ctx, search),
+    search,
   };
 }
