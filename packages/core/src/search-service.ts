@@ -68,6 +68,19 @@ export class SearchService {
     return this.ctx.searchIndex.getRecentSearches();
   }
 
+  /** Records an executed search at the source of the query, avoiding renderer write races. */
+  recordRecentSearch(query: string): void {
+    if (typeof query !== "string" || query.length > MAX_SEARCH_QUERY_LENGTH || !buildFtsMatchQuery(query)) {
+      return;
+    }
+    const normalizedQuery = query.trim().replace(/\s+/gu, " ").slice(0, MAX_SEARCH_QUERY_LENGTH);
+    const key = normalizeSearchText(normalizedQuery);
+    if (!key) return;
+    const recent = this.getRecentSearches().filter((item) => normalizeSearchText(item) !== key);
+    this.ctx.searchIndex.replaceRecentSearches([normalizedQuery, ...recent].slice(0, MAX_RECENT_SEARCHES));
+  }
+
+
   /** Replaces local history with normalized, bounded, de-duplicated user queries. */
   replaceRecentSearches(queries: readonly string[]): void {
     const recent: string[] = [];
