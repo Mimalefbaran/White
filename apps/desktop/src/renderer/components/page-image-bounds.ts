@@ -1,45 +1,43 @@
-export interface PageImageBoundsInput {
-  pageLeft: number;
-  pageWidth: number;
-  pageHeight: number;
-  mainLeft: number;
-  mainClientLeft: number;
-  mainClientWidth: number;
-}
-
-export interface PageImageBounds {
-  minX: number;
-  maxX: number;
-  minY: number;
-  maxY: number;
-  /** Right and bottom edges of the available page area, in page coordinates. */
-  rightEdge: number;
-  bottomEdge: number;
-}
+/**
+ * Render-only image bounds helpers.
+ *
+ * Keep this module valid JavaScript as well as TypeScript. It is consumed by
+ * the renderer and can be served directly by lightweight development hosts.
+ *
+ * @typedef {Object} PageImageBoundsInput
+ * @property {number} pageLeft
+ * @property {number} pageWidth
+ * @property {number} pageHeight
+ * @property {number} mainLeft
+ * @property {number} mainClientLeft
+ * @property {number} mainClientWidth
+ *
+ * @typedef {Object} PageImageBounds
+ * @property {number} minX
+ * @property {number} maxX
+ * @property {number} minY
+ * @property {number} maxY
+ * @property {number} rightEdge
+ * @property {number} bottomEdge
+ */
 
 /**
- * Returns a render-only horizontal position that keeps a frame inside the
- * visible main column. The persisted image.x is deliberately not modified:
- * widening the window restores the original position automatically.
+ * @param {number} imageX
+ * @param {PageImageBounds} bounds
+ * @returns {number}
  */
-export function clampPageImageX(
-  imageX: number,
-  bounds: PageImageBounds,
-): number {
+export function clampPageImageX(imageX, bounds) {
   return Math.min(bounds.maxX, Math.max(bounds.minX, imageX));
 }
 
 /**
- * Computes the render-only X coordinate used by PageImageElement. The note
- * text-flow calculator must use the same constrained position so the text
- * never wraps around a stale stored coordinate on a narrow viewport.
+ * @param {number} imageX
+ * @param {number} imageWidth
+ * @param {number} imageHeight
+ * @param {PageImageBoundsInput} input
+ * @returns {number}
  */
-export function getRenderedPageImageX(
-  imageX: number,
-  imageWidth: number,
-  imageHeight: number,
-  input: PageImageBoundsInput,
-): number {
+export function getRenderedPageImageX(imageX, imageWidth, imageHeight, input) {
   return clampPageImageX(
     imageX,
     calculatePageImageBounds(imageWidth, imageHeight, input),
@@ -50,12 +48,13 @@ export function getRenderedPageImageX(
  * Returns the image frame limits in .page coordinates.
  * X is constrained by the visible .main client area; Y is constrained by
  * the scrollable page content so images can still be placed below the fold.
+ *
+ * @param {number} imageWidth
+ * @param {number} imageHeight
+ * @param {PageImageBoundsInput} input
+ * @returns {PageImageBounds}
  */
-export function calculatePageImageBounds(
-  imageWidth: number,
-  imageHeight: number,
-  input: PageImageBoundsInput,
-): PageImageBounds {
+export function calculatePageImageBounds(imageWidth, imageHeight, input) {
   const mainContentLeft = input.mainLeft + input.mainClientLeft;
   const mainContentRight = mainContentLeft + input.mainClientWidth;
   const minX = Math.max(0, mainContentLeft - input.pageLeft);
