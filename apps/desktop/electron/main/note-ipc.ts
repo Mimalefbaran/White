@@ -1,5 +1,6 @@
 import { ipcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
 import type { Core } from "@kos/core";
+import { MAX_RECENT_SEARCHES, MAX_SEARCH_QUERY_LENGTH } from "@kos/domain/search";
 import { IPC, type NoteDto, type SaveNoteResponse } from "../../src/shared/ipc";
 import { parseSaveRequest } from "./request-validation";
 import { DESIGN_REFERENCE_NOTE } from "./seed";
@@ -60,8 +61,22 @@ export function registerNoteIpc(core: Core, trustedContents: () => WebContents |
 
   ipcMain.handle(IPC.searchNotes, (e, rawQuery: unknown) => {
     if (!trusted(e)) throw new Error("Untrusted sender");
-    if (typeof rawQuery !== "string" || rawQuery.length > 256) throw new Error("Invalid search query");
+    if (typeof rawQuery !== "string" || rawQuery.length > MAX_SEARCH_QUERY_LENGTH) throw new Error("Invalid search query");
     return core.search.searchNotes(rawQuery, 25);
+  });
+
+  ipcMain.handle(IPC.searchHistoryGet, (e): string[] => {
+    if (!trusted(e)) throw new Error("Untrusted sender");
+    return core.search.getRecentSearches();
+  });
+
+  ipcMain.handle(IPC.searchHistorySave, (e, rawQueries: unknown): void => {
+    if (!trusted(e)) throw new Error("Untrusted sender");
+    if (!Array.isArray(rawQueries) || rawQueries.length > MAX_RECENT_SEARCHES ||
+        !rawQueries.every((query) => typeof query === "string" && query.length <= MAX_SEARCH_QUERY_LENGTH)) {
+      throw new Error("Invalid search history");
+    }
+    core.search.replaceRecentSearches(rawQueries as string[]);
   });
 
   ipcMain.handle(IPC.deleteNote, (e, noteId: unknown): boolean => {
