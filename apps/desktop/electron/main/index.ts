@@ -91,6 +91,8 @@ function deactivateWorkspace(): void {
   ipcMain.removeHandler(IPC.createNote);
   ipcMain.removeHandler(IPC.listNotes);
   ipcMain.removeHandler(IPC.searchNotes);
+  ipcMain.removeHandler(IPC.searchHistoryGet);
+  ipcMain.removeHandler(IPC.searchHistorySave);
   ipcMain.removeHandler(IPC.saveNote);
   ipcMain.removeHandler(IPC.deleteNote);
   ipcMain.removeHandler(IPC.listTrash);
