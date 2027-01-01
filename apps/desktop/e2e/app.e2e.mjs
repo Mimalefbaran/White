@@ -3590,6 +3590,35 @@ await step("page images remain visible and selectable when placed after a table"
     const radiusAfterDrag = Number(await topLeftRadius.getAttribute("aria-valuenow"));
     assert.ok(radiusAfterDrag > initialRadius, "dragging the corner point increases only that corner radius");
 
+    const radiusHandleGeometry = await image.evaluate((element) => {
+      const imageRect = element.getBoundingClientRect();
+      return Array.from(element.querySelectorAll("[data-radius]")).map((handle) => {
+        const handleRect = handle.getBoundingClientRect();
+        const corner = handle.getAttribute("data-radius") ?? "";
+        const radius = Number(handle.getAttribute("aria-valuenow"));
+        const expectedX = corner.endsWith("left")
+          ? imageRect.left + radius
+          : imageRect.right - radius;
+        const expectedY = corner.startsWith("top")
+          ? imageRect.top + radius
+          : imageRect.bottom - radius;
+        const centerX = handleRect.left + handleRect.width / 2;
+        const centerY = handleRect.top + handleRect.height / 2;
+        return {
+          corner,
+          deltaX: Math.abs(centerX - expectedX),
+          deltaY: Math.abs(centerY - expectedY),
+          isHitTarget: document.elementFromPoint(centerX, centerY) === handle,
+        };
+      });
+    });
+    assert.equal(radiusHandleGeometry.length, 4, "all four corner-radius controls are positioned");
+    for (const point of radiusHandleGeometry) {
+      assert.ok(point.deltaX <= 0.75 && point.deltaY <= 0.75,
+        point.corner + " handle center matches its circular border-arc center");
+      assert.equal(point.isHitTarget, true, point.corner + " handle remains visible and hit-testable");
+    }
+
     const capGrip = await topLeftRadius.boundingBox();
     assert.ok(capGrip);
     await win.mouse.move(capGrip.x + capGrip.width / 2, capGrip.y + capGrip.height / 2);
