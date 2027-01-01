@@ -2444,6 +2444,24 @@
   touch-action: none;
 }
 
+/* Each anchor is offset so the button center, not its edge, lands on the
+   corresponding circle center. Right/bottom anchors need the opposite shift. */
+.page-image__radius-handle--top-left {
+  transform: translate(-50%, -50%);
+}
+
+.page-image__radius-handle--top-right {
+  transform: translate(50%, -50%);
+}
+
+.page-image__radius-handle--bottom-right {
+  transform: translate(50%, 50%);
+}
+
+.page-image__radius-handle--bottom-left {
+  transform: translate(-50%, 50%);
+}
+
 .page-image__radius-handle--top-left,
 .page-image__radius-handle--bottom-right {
   cursor: nwse-resize;
