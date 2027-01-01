@@ -66,48 +66,40 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
         return [];
       }
     })();
-    loadPersistedRecentSearches().then((queries) => {
-      if (!cancelled) {
-        setHistory((current) => {
-          const merged = [...current.queries];
-          for (const query of [...queries, ...legacyHistory]) {
-            const key = normalizeSearchText(query);
-            if (key && !merged.some((item) => normalizeSearchText(item) === key)) merged.push(query);
+
+    const load = async () => {
+      try {
+        const persisted = await loadPersistedRecentSearches();
+        const merged = [...persisted];
+        for (const item of legacyHistory) {
+          const key = normalizeSearchText(item);
+          if (key && !merged.some((existing) => normalizeSearchText(existing) === key)) merged.push(item);
+        }
+        const bounded = merged.slice(0, MAX_RECENT_SEARCHES);
+        if (legacyHistory.length > 0) {
+          await persistRecentSearches(bounded);
+          try {
+            window.localStorage.removeItem(RECENT_SEARCHES_STORAGE_KEY);
+          } catch {
+            // A stale legacy copy is harmless; migration will be retried next time.
           }
-          return { loaded: true, canPersist: true, queries: merged.slice(0, MAX_RECENT_SEARCHES) };
-        });
+        }
+        if (!cancelled) setHistory({ loaded: true, canPersist: true, queries: bounded });
+      } catch (cause: unknown) {
+        // Search must remain available if optional history storage cannot be read.
+        console.warn("[search] Could not load recent searches:", cause);
+        if (!cancelled) setHistory({ loaded: true, canPersist: false, queries: legacyHistory });
       }
-    }).catch((cause: unknown) => {
-      // History is optional; its absence must never block searching notes.
-      console.warn("[search] Could not load recent searches:", cause);
-      if (!cancelled) {
-        setHistory((current) => ({
-          loaded: true,
-          canPersist: false,
-          queries: [...current.queries, ...legacyHistory].slice(0, MAX_RECENT_SEARCHES),
-        }));
-      }
-    });
+    };
+    void load();
     return () => { cancelled = true; };
   }, []);
 
-  useEffect(() => {
-    if (!history.loaded || !history.canPersist) return;
-    persistRecentSearches(history.queries).then(() => {
-      try {
-        // Keep the legacy copy until the encrypted workspace write succeeds.
-        window.localStorage.removeItem(RECENT_SEARCHES_STORAGE_KEY);
-      } catch {
-        // A stale legacy copy is harmless; it will be merged and retried next time.
-      }
-    }).catch((cause: unknown) => {
-      console.warn("[search] Could not save recent searches:", cause);
-    });
-  }, [history]);
-
+  // Keep the current dialog responsive; the main-process search handler records
+  // executed queries durably, so this local update never rewrites the DB snapshot.
   useEffect(() => {
     const normalizedQuery = query.trim().replace(/\s+/gu, " ");
-    if (!normalizedQuery) return;
+    if (!normalizedQuery || !history.loaded) return;
     const timer = window.setTimeout(() => {
       setHistory((current) => ({
         ...current,
@@ -115,9 +107,10 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
       }));
     }, 650);
     return () => window.clearTimeout(timer);
-  }, [query]);
+  }, [query, history.loaded]);
 
   useEffect(() => {
+    if (!history.loaded) return;
     const value = query.trim();
     if (!value) {
       setResults([]);
@@ -147,7 +140,7 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, history.loaded]);
 
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -189,11 +182,19 @@ export function SearchDialog({ onClose, onSelectNote }: SearchDialogProps) {
         onOpenResult={onSelectNote}
         recentSearches={recentSearches}
         onSelectRecentSearch={setQuery}
-        onClearRecentSearches={() => setHistory((current) => ({ ...current, queries: [] }))}
-        onRemoveRecentSearch={(recent) => setHistory((current) => ({
-          ...current,
-          queries: removeRecentSearch(current.queries, recent),
-        }))}
+        onClearRecentSearches={() => {
+          setHistory((current) => ({ ...current, queries: [] }));
+          void persistRecentSearches([]).then(() => {
+            try { window.localStorage.removeItem(RECENT_SEARCHES_STORAGE_KEY); } catch { /* optional legacy cleanup */ }
+          }).catch((cause: unknown) => console.warn("[search] Could not clear recent searches:", cause));
+        }}
+        onRemoveRecentSearch={(recent) => {
+          const next = removeRecentSearch(recentSearches, recent);
+          setHistory((current) => ({ ...current, queries: next }));
+          void persistRecentSearches(next).catch((cause: unknown) =>
+            console.warn("[search] Could not remove recent search:", cause)
+          );
+        }}
         matchCount={0}
         activeMatchIndex={0}
         onNavigateMatch={() => undefined}
