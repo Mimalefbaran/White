@@ -34,8 +34,8 @@
   height: var(--topbar-h);
   min-height: var(--topbar-h);
   padding: 0;
-  border: 0;
-  border-right: 1px solid var(--line-subtle);
+  border: 1px solid var(--line-subtle);
+  border-radius: 8px;
   background: var(--bg);
 }
 .command-palette__search-icon {
@@ -94,7 +94,7 @@
   --command-palette-panel-width: min(520px, calc(100vw - var(--rail-left-w) - var(--rail-right-w) - 16px));
   box-sizing: border-box;
   position: absolute;
-  top: calc(var(--topbar-h) + 1px);
+  top: calc(var(--topbar-h) + 8px);
   left: calc(var(--rail-left-w) + 1px);
   width: var(--command-palette-panel-width);
   max-height: calc(100dvh - var(--topbar-h) - 16px);
@@ -102,7 +102,7 @@
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 0 0 12px 12px;
+  border-radius: 8px;
   background: var(--bg);
   color: var(--fg);
   box-shadow: var(--shadow-dialog);
@@ -280,7 +280,7 @@
 @media (max-width: 640px) {
   .command-palette {
     max-height: calc(100dvh - var(--topbar-h) - 12px);
-    border-radius: 0 0 10px 10px;
+    border-radius: 8px;
   }
   .command-palette__filters { gap: 6px; padding-inline: 11px; }
   .command-palette__content { padding-inline: 10px; max-height: calc(100dvh - 190px); }
