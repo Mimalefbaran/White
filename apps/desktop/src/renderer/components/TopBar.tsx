@@ -15,6 +15,7 @@ import {
   PanelRight,
   Plus,
   Search,
+  SlidersHorizontal,
   Settings,
   X,
 } from "lucide-react";
@@ -73,7 +74,9 @@ interface TabStripProps {
   onSelectTab: (id: string) => void;
   onCloseTab: (id: string) => void;
   onNewTab: () => void;
+  searchOpen: boolean;
   onSearchClick: () => void;
+  onSearchClose: () => void;
 }
 
 const GROUP_COLORS = ["#6d6ff4", "#b86b4e", "#287e78", "#5876c9", "#9463b7"] as const;
@@ -239,7 +242,7 @@ export function SidebarToggle() {
  * Group membership remains presentation state; note data and persistence are
  * deliberately kept in their existing application layers.
  */
-export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab, onSelectTab, onCloseTab, onNewTab, onSearchClick }: TabStripProps) {
+export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab, onSelectTab, onCloseTab, onNewTab, searchOpen, onSearchClick, onSearchClose }: TabStripProps) {
   const [groups, setGroups] = useState<TabGroup[]>([]);
   const [tabs, setTabs] = useState<TabItem[]>([
     ...(showNoteTab ? [{ id: "note", kind: "note", label: noteLabel, groupId: null }] : []),
@@ -712,9 +715,18 @@ export function TabStrip({ noteLabel, otherTabs, showNoteTab, newTabs, activeTab
 
   return (
     <div className="topbar__strip">
-      <button type="button" className="icon-btn topbar__search" aria-label="Search" title="Search" onClick={onSearchClick}>
-        <Glyph icon={Search} />
-      </button>
+      {searchOpen ? (
+        <div className="command-palette__search command-palette__search--topbar" role="search" aria-label="Search assistants and topics">
+          <span className="command-palette__search-icon" aria-hidden="true"><Search size={18} strokeWidth={1.8} /></span>
+          <div className="command-palette__query"><strong>New</strong><span>programming learning assistant</span></div>
+          <button type="button" className="command-palette__close" aria-label="Close search" title="Close search" onClick={onSearchClose}><X size={16} /></button>
+          <button type="button" className="command-palette__menu" aria-label="Search options" title="Search options"><SlidersHorizontal size={16} /></button>
+        </div>
+      ) : (
+        <button type="button" className="icon-btn topbar__search" aria-label="Search" title="Search" onClick={onSearchClick}>
+          <Glyph icon={Search} />
+        </button>
+      )}
 
       <div
         className={[
