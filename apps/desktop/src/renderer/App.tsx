@@ -65,6 +65,17 @@ export function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  useEffect(() => {
+    if (!commandPaletteOpen) return;
+    const onPointerDown = (event: globalThis.PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest(".command-palette")) return;
+      setCommandPaletteOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [commandPaletteOpen]);
   const [tabState, setTabState] = useState<TabState>({
     openTabs: ["note"],
     activeTab: "note",
